@@ -8,6 +8,17 @@ import styles from './popper.stories.module.css'
 
 export default {
   title: 'Utilities/Popper',
+  description: 'Positions a floating element against an anchor, flipping and shifting to stay in view.',
+  stories: {
+    HideWhenDetachedInScrollContainer: 'The content hides once its anchor scrolls out of the box.',
+    AvailableSizeWithCustomPortal: 'Reports the room left inside a portal of your own.',
+    Placement: 'Sets the side, alignment and both offsets.',
+    Collisions: 'Flips and shifts to stay inside a boundary as the anchor moves.',
+    Arrow: 'An arrow that points at the anchor, with padding at the corners.',
+    FollowsPointer: 'An anchor that follows the pointer.',
+    Animated: 'Grows from the side it opens on.',
+    AvailableSize: "Content sized to the room between the anchor and the screen's edge.",
+  },
 }
 
 export const HideWhenDetachedInScrollContainer = () => {
@@ -213,6 +224,11 @@ export const FollowsPointer = () => {
       <div
         className={styles.boundary}
         data-testid="area"
+        ref={(node) => {
+          if (!node || pointer.current.x !== 0) return
+          const area = node.getBoundingClientRect()
+          pointer.current = { x: area.left + area.width / 2, y: area.top + area.height / 2 }
+        }}
         onPointerMove={(event) => {
           pointer.current = { x: event.clientX, y: event.clientY }
         }}>

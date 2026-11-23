@@ -4,6 +4,11 @@ import styles from './primitive-elements.stories.module.css'
 
 export default {
   title: 'Utilities/Primitive',
+  description: 'The plain elements every primitive renders, with asChild.',
+  stories: {
+    Form: 'A form built from primitive elements.',
+    AsChild: 'A button rendered as a link, with both handlers called.',
+  },
 }
 
 export const Form = () => {

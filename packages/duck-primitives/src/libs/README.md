@@ -15,6 +15,7 @@ re-exports it, as `roving-focus` does `focusFirst` and `wrapArray`.
 | `focusOn` | Turns `initialFocus` and `finalFocus` into the focus scope's mount and unmount handlers | `alert-dialog`, `dialog`, `popover` |
 | `getComponentRef` | Reads a child element's ref under React 18 and 19 without the warning either logs | `presence`, `slot` |
 | `getState` | `open` or `closed`, for `data-state` | `dialog`, `popover` |
+| `isUsingKeyboardRef`, `trackKeyboard`, `focusTrigger` | Whether the last input was a key, and a trigger focus that asks for its ring only then | `menu`, `dropdown-menu`, `menubar`, `select` |
 | `joinIds` | Joins id lists, dropping blanks, repeats and anything not a string | `dialog`, `slot`, `tooltip` |
 | `findNextItem`, `useTypeaheadSearch`, `useTypeaheadListNavigation` | Moves to the item a typed letter or word starts | `menu`, `radio-group`, `select` |
 | `getNavigationCandidates`, `useVimNavigation` | The items an arrow key, `Home` or `End` can reach, and `gg` and `G` | `menu`, `radio-group`, `select` |
@@ -33,14 +34,14 @@ Each test was proven by changing the code and watching a test fail.
 <!-- tests -->
 | Suite | Tests | Files |
 |---|--:|---|
-| Unit | 105 | `associated-form.test.ts` 8, `compose-ref.test.tsx` 4, `create-collection.test.tsx` 24, `create-context.test.tsx` 9, `focus-on.test.ts` 4, `get-component-ref.test.ts` 4, `join-ids.test.ts` 3, `list-navigation.test.tsx` 27, `primitives-utils.test.ts` 20, `scoped-part.test.tsx` 2 |
+| Unit | 110 | `associated-form.test.ts` 8, `compose-ref.test.tsx` 4, `create-collection.test.tsx` 24, `create-context.test.tsx` 9, `focus-on.test.ts` 5, `get-component-ref.test.ts` 4, `join-ids.test.ts` 3, `keyboard-modality.test.ts` 4, `list-navigation.test.tsx` 27, `primitives-utils.test.ts` 20, `scoped-part.test.tsx` 2 |
 | End to end | 0 | - |
 | registry-ui | 0 | - |
 <!-- /tests -->
 
 <!-- behaviour -->
 <details>
-<summary>105 behaviours, one per test</summary>
+<summary>106 behaviours, one per test</summary>
 
 **Unit, `associated-form.test.ts`**
 
@@ -121,7 +122,17 @@ Each test was proven by changing the code and watching a test fail.
   - hands back the handler it is given when no target is named
   - calls the handler, keeps the focus scope from moving focus, and focuses the target without scrolling
   - keeps the focus scope from moving focus and focuses nothing for a target of false
+  - leaves focus to the focus scope when the target holds no element
   - leaves focus to a handler that prevents the default itself
+
+**Unit, `keyboard-modality.test.ts`**
+
+- trackKeyboard
+  - reads a key as keyboard use until the next pointer press or move
+  - keeps listening while any tracker is mounted, and forgets the key once the last one goes
+- focusTrigger
+  - asks for the ring only after a key, and keeps the options it is given
+  - does nothing without an element
 
 **Unit, `get-component-ref.test.ts`**
 
@@ -230,6 +241,9 @@ ship them.
 
 ## Fixed
 
+- `focusOn` leaves focus to the focus scope when the ref it is given holds nothing. It prevented the default
+  and then had nothing to focus, so a `finalFocus` naming an element that had unmounted dropped focus to the
+  page instead of handing it to the trigger.
 - Typeahead counts from the item focused inside an iframe or a shadow root, in a menu, a select and a radio group
   alike. It read the top document, which names only the iframe or the shadow host, so a letter went to the first
   item it starts instead of the next one after the focused item, as Radix's menu and select still do.

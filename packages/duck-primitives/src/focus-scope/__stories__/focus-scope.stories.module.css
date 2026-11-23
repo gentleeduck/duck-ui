@@ -17,6 +17,10 @@
   border-radius: 6px;
 }
 
+.scope[hidden] {
+  display: none;
+}
+
 .floating,
 .stray {
   position: fixed;

@@ -4,7 +4,20 @@ import { Frame, ShadowRoot } from '../../__stories__/hosts'
 import { DismissableLayer, DismissableLayerBranch, useDismissableLayerSurface } from '..'
 import styles from './dismissable-layer.stories.module.css'
 
-export default { title: 'Components/DismissableLayer' }
+export default {
+  title: 'Components/DismissableLayer',
+  description: 'A layer that closes on Escape, a press outside or focus moving out.',
+  stories: {
+    Basic: 'Switches that stop each way of closing, one at a time.',
+    Nested: 'A layer inside another: Escape and a press outside close the top one first.',
+    Branch: 'A branch outside the layer that counts as inside, so pressing it keeps the layer open.',
+    DeferredPress: 'A press outside waits for the pointer to come up before closing the layer.',
+    Scrollbars: 'A press on a scrollbar, styled to take room, does not close the layer.',
+    SystemScrollbars: 'The same with the scrollbars the system draws, which take no room on macOS.',
+    InIframe: 'A press inside an iframe counts as outside, and a switch blocks pointer events outside the layer.',
+    InShadowRoot: 'A layer inside a shadow root.',
+  },
+}
 
 type Toggle = readonly [string, boolean, (checked: boolean) => void]
 

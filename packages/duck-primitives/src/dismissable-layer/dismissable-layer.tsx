@@ -24,7 +24,7 @@ function useDismissableLayer<E extends HTMLElement>(
   props: IDismissableLayer.IHookProps<E>,
   forwardedRef?: React.Ref<E>,
 ): IDismissableLayer.IHookResult<E> {
-  const { disableOutsidePointerEvents = false } = props
+  const { active = true, disableOutsidePointerEvents = false } = props
   const stack = React.useContext(DismissableLayerContext)
   const nodeRef = React.useRef<E | null>(null)
   const layerRef = React.useRef<Layer | null>(null)
@@ -38,7 +38,7 @@ function useDismissableLayer<E extends HTMLElement>(
 
   // Before paint, so the layer is never painted inheriting the body's `none`.
   useLayoutEffect(() => {
-    const node = nodeRef.current
+    const node = active ? nodeRef.current : null
     const layer = layerRef.current
     if (layer && layer.node === node) {
       return updateLayer(stack, layer, disableOutsidePointerEvents, ownsPointerEvents, props.style?.pointerEvents)
@@ -76,6 +76,7 @@ function useDismissableLayer<E extends HTMLElement>(
 
 const DismissableLayer = React.forwardRef<DismissableLayerElement, IDismissableLayer.IProps>((props, forwardedRef) => {
   const {
+    active,
     disableOutsidePointerEvents,
     deferPointerDownOutside,
     onEscapeKeyDown,

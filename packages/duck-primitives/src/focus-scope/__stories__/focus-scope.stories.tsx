@@ -4,7 +4,25 @@ import { Frame, ShadowRoot } from '../../__stories__/hosts'
 import { FocusScope, FocusScopeBranchProvider, useFocusScopeBranch, useFocusScopeBranchRegistry } from '..'
 import styles from './focus-scope.stories.module.css'
 
-export default { title: 'Components/FocusScope' }
+export default {
+  title: 'Components/FocusScope',
+  description: 'Keeps Tab inside a region, and decides where focus goes as the region mounts and unmounts.',
+  stories: {
+    Basic: 'Switches for trapping, looping and moving focus as the scope opens and closes.',
+    Removal: 'Focus stays inside as the focused element is removed.',
+    Radios: 'Tab treats each radio group as one stop.',
+    Skipped: 'Disabled, hidden, inert and undisplayed elements are skipped.',
+    PositiveTabIndex: 'Elements with a positive tabIndex come first, in their order.',
+    Svg: 'An SVG that takes focus counts as a stop.',
+    KeptMounted:
+      'Kept in the page while closed and switched on with active, so it takes focus as it opens and gives it back as it closes.',
+    Nested: 'A scope inside another, where the inner one traps while it is mounted.',
+    Branches: 'A branch outside the scope that focus may go to.',
+    ShadowContent: 'Fields inside a shadow root count as part of the scope.',
+    InIframe: 'A scope inside an iframe.',
+    InShadowRoot: 'A scope inside a shadow root.',
+  },
+}
 
 type Toggle = readonly [string, boolean, (checked: boolean) => void]
 
@@ -82,6 +100,33 @@ export const Basic = () => {
       </button>
       <output aria-label="Events">{events}</output>
       <output aria-label="Last key">{lastKey}</output>
+    </div>
+  )
+}
+
+export const KeptMounted = () => {
+  const [active, setActive] = React.useState(false)
+  const [events, record] = useEvents()
+
+  return (
+    <div className={styles.page}>
+      <button onClick={() => setActive(true)} type="button">
+        Open
+      </button>
+      <FocusScope
+        active={active}
+        aria-label="Scope"
+        className={styles.scope}
+        hidden={!active}
+        loop
+        onMountAutoFocus={record('onMountAutoFocus')}
+        onUnmountAutoFocus={record('onUnmountAutoFocus')}
+        role="group"
+        trapped={active}>
+        <Form onClose={() => setActive(false)} />
+      </FocusScope>
+      <button type="button">Outside</button>
+      <output aria-label="Events">{events}</output>
     </div>
   )
 }

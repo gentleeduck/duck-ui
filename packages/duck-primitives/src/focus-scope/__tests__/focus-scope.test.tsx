@@ -147,6 +147,24 @@ describe('FocusScope trapped when the focused element goes', () => {
   })
 })
 
+describe('FocusScope trapped around an element that focused itself', () => {
+  it('takes focus back to it from outside, though it focused before the scope listened', () => {
+    render(
+      <>
+        <button type="button">Outside</button>
+        <FocusScope trapped>
+          {/* biome-ignore lint/a11y/noAutofocus: the element focusing itself on mount is the case under test */}
+          <input aria-label="Search" autoFocus />
+        </FocusScope>
+      </>,
+    )
+
+    act(() => screen.getByText('Outside').focus())
+
+    expect(document.activeElement).toBe(screen.getByLabelText('Search'))
+  })
+})
+
 describe('FocusScope among other trapped scopes', () => {
   it('traps again once a scope opened inside it closes', async () => {
     function Nested({ inner }: { inner: boolean }) {
@@ -295,6 +313,36 @@ describe('FocusScope rendering another element', () => {
     expect([document.activeElement?.textContent, onUnmountAutoFocus.mock.calls.length]).toEqual(['Inside', 0])
 
     rerender(<Opened open={false} section />)
+    await wait(0)
+
+    expect([document.activeElement?.textContent, onUnmountAutoFocus.mock.calls.length]).toEqual(['Open', 1])
+  })
+})
+
+describe('FocusScope kept mounted and switched by active', () => {
+  it('takes focus only once switched on, and gives it back when switched off, as mounting and unmounting do', async () => {
+    const onMountAutoFocus = vi.fn()
+    const onUnmountAutoFocus = vi.fn()
+    const page = (active: boolean) => (
+      <>
+        <button type="button">Open</button>
+        <FocusScope active={active} onMountAutoFocus={onMountAutoFocus} onUnmountAutoFocus={onUnmountAutoFocus}>
+          <button type="button">Inside</button>
+        </FocusScope>
+      </>
+    )
+    const { rerender } = render(page(false))
+    act(() => screen.getByText('Open').focus())
+    await wait(0)
+
+    expect([document.activeElement?.textContent, onMountAutoFocus.mock.calls.length]).toEqual(['Open', 0])
+
+    rerender(page(true))
+    await wait(0)
+
+    expect([document.activeElement?.textContent, onMountAutoFocus.mock.calls.length]).toEqual(['Inside', 1])
+
+    rerender(page(false))
     await wait(0)
 
     expect([document.activeElement?.textContent, onUnmountAutoFocus.mock.calls.length]).toEqual(['Open', 1])

@@ -130,6 +130,20 @@ describe('DismissableLayer stack', () => {
     expect(screen.getByRole('status').textContent).toBe('inner')
   })
 
+  it('leaves Escape to the layer under one that is not active', () => {
+    const onDismiss = vi.fn()
+    render(
+      <>
+        <DismissableLayer onDismiss={() => onDismiss('outer')} />
+        <DismissableLayer active={false} onDismiss={() => onDismiss('inner')} />
+      </>,
+    )
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    expect(onDismiss.mock.calls).toEqual([['outer']])
+  })
+
   it('makes a layer the highest once the one under it is gone', () => {
     const { rerender } = render(<Stack />)
     rerender(<Stack outer={false} />)
@@ -430,6 +444,17 @@ async function renderLayer(props: React.ComponentProps<typeof DismissableLayer> 
 }
 
 describe('DismissableLayer outside a deferred press', () => {
+  it('dismisses nothing on a press outside while it is not active', async () => {
+    const onDismiss = vi.fn()
+    const outside = await renderLayer({ active: false, deferPointerDownOutside: true, onDismiss })
+
+    fireEvent.pointerDown(outside)
+    fireEvent.click(outside)
+    await wait(0)
+
+    expect(onDismiss).not.toHaveBeenCalled()
+  })
+
   it('waits for the click after a touch even without deferPointerDownOutside', async () => {
     const onDismiss = vi.fn()
     const outside = await renderLayer({ onDismiss })

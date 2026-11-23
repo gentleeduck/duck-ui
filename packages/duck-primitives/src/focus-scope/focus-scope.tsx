@@ -30,6 +30,7 @@ const FocusScope = React.forwardRef<FocusScopeElement, IFocusScope.IProps>((prop
   const {
     loop = false,
     trapped = false,
+    active = true,
     branches,
     onKeyDown,
     onMountAutoFocus: onMountAutoFocusProp,
@@ -66,6 +67,9 @@ const FocusScope = React.forwardRef<FocusScopeElement, IFocusScope.IProps>((prop
     const root = container.getRootNode()
     const isInScope = (target: EventTarget | null) =>
       contains(container, target) || !!branchesRef.current?.some((branch) => contains(branch, target))
+    // An element with autoFocus focuses itself during the commit, before this listens for it.
+    const focused = activeElement(document)
+    if (isInScope(focused)) lastFocusedComponentRef.current = focused
     // The element last focused may have gone with a branch since, which the observer below never sees.
     const focusBack = () => {
       const tabbing = tabbingRef.current
@@ -116,12 +120,14 @@ const FocusScope = React.forwardRef<FocusScopeElement, IFocusScope.IProps>((prop
   }, [trapped, container, focusScope])
 
   React.useEffect(() => {
-    if (!container) return
+    if (!container || !active) return
     const focusedElement = activeElement(container.ownerDocument)
     // Mounting again before the unmount timer runs is rendering another element: the scope never left.
     if (unmountTimerRef.current === undefined) {
       focusScopesStack.add(focusScope)
-      restoreFocusRef.current = focusedElement
+      // Kept mounted, a scope can be switched on with focus still inside it from its last opening; it keeps going
+      // back to where that opening started.
+      if (!contains(container, focusedElement)) restoreFocusRef.current = focusedElement
     } else clearTimeout(unmountTimerRef.current)
 
     if (!contains(container, focusedElement)) {
@@ -152,7 +158,7 @@ const FocusScope = React.forwardRef<FocusScopeElement, IFocusScope.IProps>((prop
         focusScopesStack.remove(focusScope)
       }, 0)
     }
-  }, [container, onMountAutoFocus, onUnmountAutoFocus, focusScope])
+  }, [container, active, onMountAutoFocus, onUnmountAutoFocus, focusScope])
 
   // Tab/Shift+Tab looping at container edges
   const handleKeyDown = (event: React.KeyboardEvent<FocusScopeElement>) => {

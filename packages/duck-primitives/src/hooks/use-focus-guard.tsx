@@ -14,8 +14,10 @@ function FocusGuards(props: { children?: React.ReactNode }) {
  * focusin/focusout fire consistently for focus-trap when the scope is portalled outside
  * the trap's container.
  */
-function useFocusGuards() {
+function useFocusGuards(enabled = true) {
   React.useEffect(() => {
+    // Content kept mounted while closed adds no guards, or the page keeps two invisible Tab stops.
+    if (!enabled) return
     guards ??= [createFocusGuard(), createFocusGuard()]
     const [start, end] = guards
     // Moving a guard that is already in place still dirties layout for every overlay that measures after it.
@@ -29,7 +31,7 @@ function useFocusGuards() {
       end.remove()
       guards = undefined
     }
-  }, [])
+  }, [enabled])
 }
 
 function createFocusGuard() {

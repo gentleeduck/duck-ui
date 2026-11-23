@@ -88,4 +88,32 @@ function useHeldOpen(open: boolean) {
   return React.useContext(PresenceClosingContext) || open
 }
 
-export { getComponentRef, PresenceClosingContext, useHeldOpen, usePresence }
+/**
+ * `open`, held while the element's CSS exit animation runs. A scroll lock let go as the exit starts gives the page its
+ * scrollbar back, which narrows the viewport and moves a dialog placed against it while it fades.
+ */
+function useHeldUntilAnimatedOut(open: boolean, ref: React.RefObject<HTMLElement | null>) {
+  const [held, setHeld] = React.useState(open)
+  if (open && !held) setHeld(true)
+
+  useLayoutEffect(() => {
+    const node = ref.current
+    if (open || !node) return
+    const exits = exitAnimations(node)
+    if (!exits.length) {
+      setHeld(false)
+      return
+    }
+    let leaving = true
+    Promise.allSettled(exits.map((animation) => animation.finished)).then(() => {
+      if (leaving) setHeld(false)
+    })
+    return () => {
+      leaving = false
+    }
+  }, [open, ref])
+
+  return held
+}
+
+export { getComponentRef, PresenceClosingContext, useHeldOpen, useHeldUntilAnimatedOut, usePresence }

@@ -7,7 +7,9 @@ export function focusOn(
 ) {
   if (target === undefined) return handler
   return composeEventHandlers(handler, (event: Event) => {
+    const element = target && target.current
+    if (element === null) return
     event.preventDefault()
-    if (target) target.current?.focus({ preventScroll: true })
+    if (element) element.focus({ preventScroll: true })
   })
 }

@@ -27,14 +27,14 @@ out, and not every case in them was proven that way.
 <!-- tests -->
 | Suite | Tests | Files |
 |---|--:|---|
-| Unit | 91 | `branches.test.tsx` 5, `focus-scope.headless.test.tsx` 7, `focus-scope.radix.test.tsx` 19, `focus-scope.test.tsx` 60 |
+| Unit | 92 | `branches.test.tsx` 5, `focus-scope.headless.test.tsx` 7, `focus-scope.radix.test.tsx` 19, `focus-scope.test.tsx` 61 |
 | End to end | 26 | `focus-scope.e2e.ts` 26 |
 | registry-ui | 0 | - |
 <!-- /tests -->
 
 <!-- behaviour -->
 <details>
-<summary>117 behaviours, one per test</summary>
+<summary>118 behaviours, one per test</summary>
 
 **Unit, `branches.test.tsx`**
 
@@ -103,6 +103,8 @@ out, and not every case in them was proven that way.
   - takes focus back to the container
   - leaves focus alone when content is only added while nothing has focus
   - leaves focus where it is when another element inside goes
+- FocusScope trapped around an element that focused itself
+  - takes focus back to it from outside, though it focused before the scope listened
 - FocusScope among other trapped scopes
   - traps again once a scope opened inside it closes
   - leaves focus going outside both to the scope opened inside it, never taking it to its own element
@@ -111,6 +113,8 @@ out, and not every case in them was proven that way.
   - keeps trapping after the element it renders is replaced
 - FocusScope rendering another element
   - neither gives focus back nor reports an unmount until it unmounts, then gives it to what had it first
+- FocusScope kept mounted and switched by active
+  - takes focus only once switched on, and gives it back when switched off, as mounting and unmounting do
 - FocusScope whose element goes and comes back
   - gives focus back on unmount to what had it when the element came back
 - FocusScope focusing an input
@@ -238,6 +242,9 @@ Against Radix 1.1.16, the version `@radix-ui/react-dialog` 1.1.23 ships.
   custom element at the scope's edge is its first or last stop. Radix's walk stops at the host.
 - A trapped scope whose last focused element has gone, such as a button in a branch that closed, takes focus to
   its own element when focus leaves. Radix focuses the element that has gone, so focus stays outside.
+- An element inside a trapped scope that focused itself as it mounted, as one with `autoFocus` does, is where focus
+  goes back to when something outside takes it. Radix learns what has focus only from its own listener, which comes
+  later, so focus taken outside before anything inside was focused again stayed outside.
 - Mount focus passes over a link inside an svg, as it does an html one. Radix passes over only the html one.
 - A Tab while an input method is composing text is left to the input method.
 - A Tab the browser would take to a positive `tabIndex` outside a trapped scope lands on the next stop inside it, read

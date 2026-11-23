@@ -44,11 +44,15 @@ function createContextScope(scopeName: string, createContextScopeDeps: ICreateSc
     const index = defaultContexts.length
     defaultContexts = [...defaultContexts, defaultContext]
 
+    function contextOf(scope: Scope): React.Context<ContextValueType | undefined> {
+      return scope?.[scopeName]?.[index] || BaseContext
+    }
+
     const Provider: React.FC<ContextValueType & { scope: Scope<ContextValueType>; children: React.ReactNode }> = (
       props,
     ) => {
       const { scope, children, ...context } = props
-      const Context = scope?.[scopeName]?.[index] || BaseContext
+      const Context = contextOf(scope)
       // biome-ignore lint/correctness/useExhaustiveDependencies: context object values are used as individual deps to avoid unnecessary re-renders
       const value = React.useMemo(() => context, Object.values(context)) as ContextValueType
       return <Context.Provider value={value}>{children}</Context.Provider>
@@ -57,14 +61,13 @@ function createContextScope(scopeName: string, createContextScopeDeps: ICreateSc
     Provider.displayName = `${rootComponentName}Provider`
 
     function useContext(consumerName: string, scope: Scope<ContextValueType | undefined>) {
-      const Context = scope?.[scopeName]?.[index] || BaseContext
-      const context = React.useContext(Context)
+      const context = React.useContext(contextOf(scope))
       if (context) return context
       if (defaultContext !== undefined) return defaultContext
       throw new Error(`\`${consumerName}\` must be used within \`${rootComponentName}\``)
     }
 
-    return [Provider, useContext] as const
+    return [Provider, useContext, contextOf] as const
   }
 
   const createScope: ICreateScope = () => {

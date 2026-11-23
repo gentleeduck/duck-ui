@@ -3,7 +3,7 @@ import * as React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { freshDom } from '../../__tests__/dom'
 import { Presence } from '../presence'
-import { useHeldOpen } from '../presence.libs'
+import { useHeldOpen, useHeldUntilAnimatedOut } from '../presence.libs'
 
 freshDom()
 
@@ -454,6 +454,24 @@ describe('Presence with a CSS exit animation', () => {
     })
 
     expect([fillMode, screen.queryByTestId('content')]).toEqual(['', content])
+  })
+
+  it('keeps holding once the content reopens, though the exit it cut short settles afterwards', async () => {
+    const held: boolean[] = []
+    function Overlay({ open }: { open: boolean }) {
+      const ref = React.useRef<HTMLDivElement>(null)
+      held.push(useHeldUntilAnimatedOut(open, ref))
+      return <div ref={ref} />
+    }
+    const { rerender } = render(<Overlay open />)
+    const fadeOut = animate('fade-out')
+    rerender(<Overlay open={false} />)
+    rerender(<Overlay open />)
+    const reopened = held.length
+
+    await settle(() => fadeOut.cancel())
+
+    expect(held.slice(reopened)).toEqual([])
   })
 
   it('forgets the animation it opened with once it reopens, so an exit by that name runs after an opening without one', async () => {

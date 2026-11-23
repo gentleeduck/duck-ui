@@ -481,6 +481,42 @@ describe('Popper positioning', () => {
     ])
   })
 
+  it('grows from the anchor once a shift moves the content to fit, and from its aligned corner where none does', async () => {
+    const wide: Box = [0, 0, 560, 40]
+
+    const shifted = await place({ side: 'bottom', align: 'start' }, { anchor: [480, 100, 0, 0], wrapper: wide })
+    const inPlace = await place({ side: 'bottom', align: 'start' }, { anchor: [100, 100, 0, 0], wrapper: wide })
+
+    expect([shifted.position, shifted.origin, inPlace.origin]).toEqual([
+      'translate(440px, 100px)',
+      'calc(0% + 40px) 0px',
+      '0% 0px',
+    ])
+  })
+
+  it('with `fallbackAxisSide`, still flips where the other side has room, and goes across where neither has', async () => {
+    const point: Box = [480, 100, 0, 0]
+    const wide: Box = [0, 0, 560, 40]
+
+    const offScreen = await place({ side: 'right', align: 'start' }, { anchor: point, wrapper: wide })
+    const below = await place(
+      { side: 'right', align: 'start', fallbackAxisSide: 'end' },
+      { anchor: point, wrapper: wide },
+    )
+    const above = await place(
+      { side: 'right', align: 'start', fallbackAxisSide: 'start' },
+      { anchor: point, wrapper: wide },
+    )
+    const flipped = await place({ side: 'right', fallbackAxisSide: 'end' }, { anchor: [940, 100, 50, 20] })
+
+    expect([offScreen, below, above, flipped].map(({ side, position }) => [side, position])).toEqual([
+      ['right', 'translate(480px, 100px)'],
+      ['bottom', 'translate(440px, 100px)'],
+      ['top', 'translate(440px, 60px)'],
+      ['left', 'translate(860px, 90px)'],
+    ])
+  })
+
   it('counts an anchor inside its collision padding as out of view when hiding', async () => {
     const nearTop: Box = [100, 5, 50, 20]
 
@@ -762,7 +798,7 @@ describe('Popper positioning', () => {
       ['0px', ''],
       '5px -5px',
       ['8px', 'hidden'],
-      '50% 0px',
+      'calc(50% - 35px) 0px',
     ])
   })
 

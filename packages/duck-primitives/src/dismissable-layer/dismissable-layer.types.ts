@@ -8,6 +8,8 @@ export namespace IDismissableLayer {
   type PrimitiveDivProps = React.ComponentPropsWithoutRef<typeof Primitive.div>
 
   export interface IOptions {
+    /** Off, the layer leaves the stack: a closed content kept mounted dismisses nothing and takes no Escape. */
+    active?: boolean | undefined
     disableOutsidePointerEvents?: boolean | undefined
     /** Waits for the click after a primary pointer down outside, so code that stops a later event cancels the dismissal. */
     deferPointerDownOutside?: boolean | undefined

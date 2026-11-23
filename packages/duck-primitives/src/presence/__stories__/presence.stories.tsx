@@ -3,6 +3,10 @@ import { Presence } from '..'
 
 export default {
   title: 'Utilities/Presence',
+  description: 'Keeps an element mounted until its exit animation ends.',
+  stories: {
+    Animated: 'Choose the exit animation, and whether the children are a render function.',
+  },
 }
 
 const EXITS = {

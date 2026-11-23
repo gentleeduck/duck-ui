@@ -26,14 +26,14 @@ Each test was proven by changing the code and watching a test fail.
 <!-- tests -->
 | Suite | Tests | Files |
 |---|--:|---|
-| Unit | 57 | `popper.radix.test.tsx` 9, `popper.test.tsx` 48 |
+| Unit | 59 | `popper.radix.test.tsx` 9, `popper.test.tsx` 50 |
 | End to end | 22 | `popper.e2e.ts` 20, `popper.radix.e2e.ts` 2 |
 | registry-ui | 0 | - |
 <!-- /tests -->
 
 <!-- behaviour -->
 <details>
-<summary>79 behaviours, one per test</summary>
+<summary>81 behaviours, one per test</summary>
 
 **Unit, `popper.radix.test.tsx`**
 
@@ -82,6 +82,8 @@ Each test was proven by changing the code and watching a test fail.
   - skips a null collision boundary
   - keeps its collision padding when it shifts
   - shifts along its side's own axis rather than flipping, when told to
+  - grows from the anchor once a shift moves the content to fit, and from its aligned corner where none does
+  - with `fallbackAxisSide`, still flips where the other side has room, and goes across where neither has
   - counts an anchor inside its collision padding as out of view when hiding
   - keeps clear of only the edges a collision padding names
   - takes one element as its collision boundary
@@ -156,6 +158,8 @@ Against `@radix-ui/react-popper` 1.3.7, the version `@radix-ui/react-popover` 1.
   direction comes from `dir` on the content, then the nearest `DirectionProvider`, then `<html dir>`. Radix reads
   no direction.
 - `shiftCrossAxis` lets a shift also move the content along its side's own axis. Radix never shifts along it.
+- `fallbackAxisSide` tries the two sides across from `side` where neither it nor its opposite has room. Radix only
+  ever tries the opposite, and leaves the content off the screen.
 - `anchor` on the root places the content against an element the caller already holds, so a part that has its
   trigger renders no `Popper.Anchor`.
 - `updateOnScroll={false}` on the content adds no scroll listeners, for content that closes when its anchor
@@ -169,6 +173,8 @@ Against `@radix-ui/react-popper` 1.3.7, the version `@radix-ui/react-popover` 1.
 - Content portalled out of a right-to-left `DirectionProvider` lines its `start` up with the anchor's right edge
   and grows from there. The side mirrored by the provider while the alignment read the page's direction, so
   `side="left"` opened on the right but `align="start"` still lined up on the left.
+- Content with no arrow that a shift moved to fit grows from its anchor, where it grew from the corner or middle
+  it would have had unshifted, as Radix's still does.
 - An arrow that points at the middle of a small anchor, once `arrowPadding` slid the content over, stays visible.
   Floating UI's arithmetic left it a hair off centre, and an arrow not exactly centred was hidden, as Radix's
   still is.

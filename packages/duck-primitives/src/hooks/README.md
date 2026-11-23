@@ -11,6 +11,7 @@ The hooks the components are built from. Each is its own entry point, `@gentledu
 | `useId` | A stable id, or the one it is given | `react-id` |
 | `useLayoutEffect` | React's layout effect, and nothing on the server | `react-use-layout-effect` |
 | `usePrevious` | The value before the last change | `react-use-previous` |
+| `useResizeObserver` | Calls back with the element each time it resizes, with no re-render, so a size can be written straight onto a node | inside `react-navigation-menu` |
 | `useSize` | An element's border-box size as it changes | `react-use-size` |
 | `useStateMachine` | `[state, send]` over a transition table | inside `react-presence` |
 

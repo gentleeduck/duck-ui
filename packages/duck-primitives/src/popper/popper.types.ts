@@ -65,5 +65,7 @@ export namespace IPopper {
     onPlaced?: (() => void) | undefined
     /** Lets a shift also correct along the side's own axis, such as vertically for a top or bottom placement. */
     shiftCrossAxis?: boolean | undefined
+    /** Where neither the side nor its opposite has room: tries the two sides across from them, this one first. */
+    fallbackAxisSide?: 'none' | 'start' | 'end' | undefined
   }
 }

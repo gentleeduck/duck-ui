@@ -27,7 +27,7 @@ Each test was proven by changing the code and watching a test fail.
 <!-- tests -->
 | Suite | Tests | Files |
 |---|--:|---|
-| Unit | 115 | `dismissable-layer.radix.test.tsx` 35, `dismissable-layer.test.tsx` 80 |
+| Unit | 117 | `dismissable-layer.radix.test.tsx` 35, `dismissable-layer.test.tsx` 82 |
 | End to end | 31 | `dismissable-layer.e2e.ts` 31 |
 | registry-ui | 0 | - |
 <!-- /tests -->
@@ -265,7 +265,10 @@ Against Radix 1.1.19, the version `@radix-ui/react-dialog` 1.1.23 ships.
 - A press inside the layer that is stopped before it reaches the document no longer makes the layer miss the
   next press outside, and an `onPointerDownCapture` that prevents the default no longer makes a press inside read
   as outside. Radix's layer misses or dismisses on both.
-- These fixes cost 380 bytes, and the module is 4,170 bytes gzipped against Radix's 3,785.
+- A layer kept mounted while closed, as a `forceMount` content is, leaves the stack until it opens again. It went on
+  hearing the page, so the press on its trigger that opened it closed it again, and an Escape meant for the layer
+  under it closed nothing.
+- These fixes cost 393 bytes, and the module is 4,183 bytes gzipped against Radix's 3,785.
 
 ## Smaller and faster
 

@@ -24,14 +24,19 @@ Each test was proven by changing the code and watching a test fail.
 <!-- tests -->
 | Suite | Tests | Files |
 |---|--:|---|
-| Unit | 25 | `primitive-elements.test.tsx` 13, `primitive.radix.test.tsx` 12 |
+| Unit | 26 | `primitive-element.server.test.ts` 1, `primitive-elements.test.tsx` 13, `primitive.radix.test.tsx` 12 |
 | End to end | 2 | `primitive-elements.e2e.ts` 2 |
 | registry-ui | 0 | - |
 <!-- /tests -->
 
 <!-- behaviour -->
 <details>
-<summary>27 behaviours, one per test</summary>
+<summary>28 behaviours, one per test</summary>
+
+**Unit, `primitive-element.server.test.ts`**
+
+- primitiveElement on the server
+  - loads where there is no window, and names the element it renders
 
 **Unit, `primitive-elements.test.tsx`**
 
@@ -99,4 +104,4 @@ same elements.
 
 ## Smaller and faster
 
-- The module is 1,358 bytes against Radix 2.1.10's 1,584 and 2.2.0's 1,714, each minified and gzipped with everything it imports but React.
+- The module is 1,357 bytes against Radix 2.1.10's 1,584 and 2.2.0's 1,714, each minified and gzipped with everything it imports but React.

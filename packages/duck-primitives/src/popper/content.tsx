@@ -47,6 +47,7 @@ export const PopperContent = React.forwardRef<PopperContentElement, IPopper.ICon
       updateOnScroll = true,
       onPlaced,
       shiftCrossAxis = false,
+      fallbackAxisSide = 'none',
       ...contentProps
     } = props
 
@@ -135,7 +136,7 @@ export const PopperContent = React.forwardRef<PopperContentElement, IPopper.ICon
             ...(sticky === 'partial' ? { limiter: limitShift() } : {}),
             ...detectOverflowOptions,
           }),
-        avoidCollisions && flip({ ...detectOverflowOptions }),
+        avoidCollisions && flip({ ...detectOverflowOptions, fallbackAxisSideDirection: fallbackAxisSide }),
         size({
           ...detectOverflowOptions,
           apply: ({ elements, rects, availableWidth, availableHeight }) => {
@@ -293,8 +294,13 @@ const transformOrigin = (options: { arrowWidth: number; arrowHeight: number }): 
     const noArrowAlign = { start: startOrigin, center: '50%', end: endOrigin }[placedAlign]
 
     const { x: arrowX = 0, y: arrowY = 0 } = middlewareData.arrow ?? {}
+    // A shift moves the content off the anchor its aligned corner sat on, so the origin moves back onto it.
+    const { x: shiftX = 0, y: shiftY = 0 } = middlewareData.shift ?? {}
+    const shifted = isVertical ? shiftX : shiftY
     const along = isArrowHidden
-      ? noArrowAlign
+      ? shifted === 0
+        ? noArrowAlign
+        : `calc(${noArrowAlign} ${shifted > 0 ? '-' : '+'} ${Math.abs(shifted)}px)`
       : `${isVertical ? arrowX + options.arrowWidth / 2 : arrowY + arrowHeight / 2}px`
     const across = `${placedSide === 'bottom' || placedSide === 'right' ? -arrowHeight : (isVertical ? rects.floating.height : rects.floating.width) + arrowHeight}px`
 

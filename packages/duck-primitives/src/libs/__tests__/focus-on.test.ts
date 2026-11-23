@@ -38,6 +38,19 @@ describe('focusOn', () => {
     expect([event.defaultPrevented, document.activeElement]).toEqual([true, document.body])
   })
 
+  it('leaves focus to the focus scope when the target holds no element', () => {
+    const handler = vi.fn((_event: Event) => {})
+    const event = autoFocus()
+
+    focusOn(handler, { current: null })?.(event)
+
+    expect([handler.mock.calls.length, event.defaultPrevented, document.activeElement]).toEqual([
+      1,
+      false,
+      document.body,
+    ])
+  })
+
   it('leaves focus to a handler that prevents the default itself', () => {
     const target = document.body.appendChild(document.createElement('button'))
     const event = autoFocus()

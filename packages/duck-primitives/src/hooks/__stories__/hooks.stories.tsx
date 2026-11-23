@@ -10,6 +10,16 @@ import styles from './hooks.stories.module.css'
 
 export default {
   title: 'Utilities/Hooks',
+  description: 'The hooks the primitives share, each shown on its own.',
+  stories: {
+    EscapeKeydown: 'Counts the Escape presses anywhere on the page.',
+    Guards: 'Focus guards at the edges of the page, shared by everyone who mounts them.',
+    Size: 'Measures an element as its width changes.',
+    ControllableState: 'One switch left to itself and one controlled, logging each change.',
+    Previous: 'Shows the value from the render before.',
+    StateMachine: 'A small player that moves between stopped, playing and paused.',
+    Id: 'A stable id for each field, linking its label to its input.',
+  },
 }
 
 export const EscapeKeydown = () => {

@@ -3,8 +3,8 @@ import * as React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FocusGuards, useFocusGuards } from '../use-focus-guard'
 
-function Guarded() {
-  useFocusGuards()
+function Guarded({ enabled }: { enabled?: boolean }) {
+  useFocusGuards(enabled)
   return null
 }
 
@@ -27,6 +27,17 @@ describe('useFocusGuards', () => {
       expect(guard.style.position).toBe('fixed')
       expect(guard.style.pointerEvents).toBe('none')
     }
+  })
+
+  it('adds no guards while disabled, and adds them once enabled', () => {
+    const { rerender } = render(<Guarded enabled={false} />)
+    expect(guards()).toHaveLength(0)
+
+    rerender(<Guarded enabled />)
+    expect(guards()).toHaveLength(2)
+
+    rerender(<Guarded enabled={false} />)
+    expect(guards()).toHaveLength(0)
   })
 
   it('leaves the body alone when another consumer mounts with the guards in place', () => {

@@ -5,7 +5,7 @@ import { MenuAnchor } from './anchor'
 import { useMenuContentContext } from './content'
 import { MenuItemImpl } from './item'
 import { useMenuContext, useMenuRootContext } from './menu'
-import { getOpenState, SUB_OPEN_KEYS, whenMouse } from './menu.libs'
+import { getGraceArea, getOpenState, SIDES, SUB_OPEN_KEYS, whenMouse } from './menu.libs'
 import type { IMenu } from './menu.types'
 import { useMenuSubContext } from './sub'
 
@@ -74,23 +74,11 @@ const MenuSubTrigger = React.forwardRef<MenuSubTriggerElement, IMenu.ISubTrigger
             whenMouse((event) => {
               clearOpenTimer()
 
-              const contentRect = subContext.content?.getBoundingClientRect()
-              if (contentRect && subContext.content) {
-                const side = subContext.content.getAttribute('data-side') === 'left' ? 'left' : 'right'
-
-                const rightSide = side === 'right'
-                const bleed = rightSide ? -5 : +5
-                const contentNearEdge = contentRect[rightSide ? 'left' : 'right']
-                const contentFarEdge = contentRect[rightSide ? 'right' : 'left']
-
+              const content = subContext.content
+              if (content) {
+                const side = SIDES.find((side) => side === content.getAttribute('data-side')) ?? 'right'
                 contentContext.onPointerGraceIntentChange({
-                  area: [
-                    { x: event.clientX + bleed, y: event.clientY },
-                    { x: contentNearEdge, y: contentRect.top },
-                    { x: contentFarEdge, y: contentRect.top },
-                    { x: contentFarEdge, y: contentRect.bottom },
-                    { x: contentNearEdge, y: contentRect.bottom },
-                  ],
+                  area: getGraceArea({ x: event.clientX, y: event.clientY }, content.getBoundingClientRect(), side),
                   side,
                 })
 

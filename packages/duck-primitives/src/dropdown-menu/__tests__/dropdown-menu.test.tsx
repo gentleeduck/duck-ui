@@ -296,6 +296,26 @@ describe('DropdownMenu trigger pointer', () => {
     expect(fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false })).toBe(true)
   })
 
+  it('stays open after a whole press on its trigger while kept mounted closed', async () => {
+    render(
+      <DropdownMenu>
+        <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+        <DropdownMenuContent forceMount>
+          <DropdownMenuItem>Edit</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    )
+    await wait(0)
+    const trigger = screen.getByText('Open')
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' })
+    fireEvent.pointerUp(trigger, { button: 0, pointerType: 'mouse' })
+    fireEvent.click(trigger)
+    await wait(0)
+
+    expect(trigger.dataset.state).toBe('open')
+  })
+
   it('ignores a secondary button, a control click and a disabled trigger', () => {
     const { trigger } = renderDropdownBesideButton()
 
@@ -366,6 +386,26 @@ describe('DropdownMenu focus on close', () => {
 
     expect(isOpen()).toBe(false)
     expect(document.activeElement).toBe(trigger)
+  })
+
+  // A trigger that cancels its pointer down took no focus, so the browser rings any focus a script gives it after.
+  it('gives focus back to the trigger without its ring after a click outside', async () => {
+    const { trigger, outside } = await openWithPointer()
+    const focus = vi.spyOn(trigger, 'focus')
+
+    fireEvent.pointerDown(outside, { button: 0 })
+    await wait(0)
+
+    expect(focus).toHaveBeenLastCalledWith(expect.objectContaining({ focusVisible: false }))
+  })
+
+  it('gives focus back to the trigger with its ring after Escape', async () => {
+    const { trigger } = await openWithPointer()
+    const focus = vi.spyOn(trigger, 'focus')
+
+    await press('Escape')
+
+    expect(focus).toHaveBeenLastCalledWith(expect.objectContaining({ focusVisible: true }))
   })
 })
 
@@ -470,6 +510,7 @@ describe('DropdownMenu item pointer', () => {
     const onSelect = vi.fn((_fruit: string) => {})
     renderOpenFruitMenu({ onSelect })
 
+    fireEvent.pointerMove(screen.getByText('Apple'), { pointerType: 'mouse' })
     fireEvent.pointerUp(screen.getByText('Apple'))
 
     expect(onSelect.mock.calls).toEqual([['Apple']])

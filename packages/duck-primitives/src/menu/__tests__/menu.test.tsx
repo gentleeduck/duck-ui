@@ -8,6 +8,7 @@ import {
   MenuAnchor,
   MenuCheckboxItem,
   MenuContent,
+  MenuHighlight,
   MenuItem,
   MenuItemIndicator,
   MenuLabel,
@@ -735,6 +736,22 @@ describe('Menu modal', () => {
 })
 
 describe('Menu items', () => {
+  it('takes a release only on the item the pointer moved onto, not on one that came to sit under a still pointer', () => {
+    const onSelect = vi.fn((_fruit: string) => {})
+    renderMenu(
+      <>
+        <MenuItem onSelect={() => onSelect('Apple')}>Apple</MenuItem>
+        <MenuItem onSelect={() => onSelect('Banana')}>Banana</MenuItem>
+      </>,
+    )
+
+    fireEvent.pointerUp(screen.getByText('Apple'), mouse)
+    fireEvent.pointerMove(screen.getByText('Banana'), mouse)
+    fireEvent.pointerUp(screen.getByText('Banana'), mouse)
+
+    expect(onSelect.mock.calls).toEqual([['Banana']])
+  })
+
   it('selects again on a release alone after a select that keeps it open', () => {
     const onSelect = vi.fn()
     renderMenu(
@@ -744,6 +761,7 @@ describe('Menu items', () => {
     )
     const apple = screen.getByText('Apple')
 
+    fireEvent.pointerMove(apple, mouse)
     fireEvent.pointerDown(apple, mouse)
     fireEvent.pointerUp(apple, mouse)
     fireEvent.click(apple)
@@ -1072,8 +1090,42 @@ describe('Menu pointer grace toward a sub menu', () => {
     expect(document.activeElement?.textContent).toBe('Grape')
   })
 
+  it('keeps a sub menu dropped below its trigger open when the mouse heads down and to the left into it', () => {
+    render(<SubMenu sub={{ open: true }} />)
+    const subContent = screen.getByTestId('sub-content')
+    subContent.getBoundingClientRect = () => new DOMRect(0, 40, 100, 100)
+    subContent.setAttribute('data-side', 'bottom')
+    moveOverContent(80)
+    act(() => screen.getByText('Grape').focus())
+
+    fireEvent.pointerLeave(screen.getByText('More'), { ...mouse, clientX: 60, clientY: 45 })
+
+    expect(document.activeElement?.textContent).toBe('Grape')
+  })
+
+  it('keeps a sub menu flipped above its trigger open when the mouse heads up and to the left into it', () => {
+    render(<SubMenu sub={{ open: true }} />)
+    const subContent = screen.getByTestId('sub-content')
+    subContent.getBoundingClientRect = () => new DOMRect(0, -100, 100, 100)
+    subContent.setAttribute('data-side', 'top')
+    moveOverContent(80, 30)
+    act(() => screen.getByText('Grape').focus())
+
+    fireEvent.pointerLeave(screen.getByText('More'), { ...mouse, clientX: 60, clientY: -5 })
+
+    expect(document.activeElement?.textContent).toBe('Grape')
+  })
+
   it('keeps an item inside the path to the sub menu from taking focus', () => {
     openSubToTheRight()
+    leaveTrigger()
+
+    expect(crossApple()).toBe(false)
+  })
+
+  it('reads a sub menu that carries no data-side as opening to the right', () => {
+    openSubToTheRight()
+    screen.getByTestId('sub-content').removeAttribute('data-side')
     leaveTrigger()
 
     expect(crossApple()).toBe(false)
@@ -1142,5 +1194,27 @@ describe('Menu pointer grace toward a sub menu', () => {
     rerender(<SubMenu withSub={false} />)
 
     expect(crossApple()).toBe(true)
+  })
+})
+
+describe('MenuHighlight', () => {
+  it('lands on the item the pointer moves to, a sub-menu trigger among them', () => {
+    render(
+      <Menu open>
+        <MenuAnchor />
+        <MenuContent>
+          <MenuHighlight />
+          <MenuItem>Cut</MenuItem>
+          <MenuSub>
+            <MenuSubTrigger>Share</MenuSubTrigger>
+          </MenuSub>
+        </MenuContent>
+      </Menu>,
+    )
+    const highlight = document.querySelector('[data-slot="menu-highlight"]') as HTMLElement
+
+    fireEvent.pointerOver(screen.getByText('Share'))
+
+    expect(highlight.hasAttribute('data-visible')).toBe(true)
   })
 })

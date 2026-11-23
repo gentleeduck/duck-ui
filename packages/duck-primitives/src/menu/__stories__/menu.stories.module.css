@@ -54,6 +54,11 @@
   &[data-state="open"]:not([data-highlighted]) {
     background: #eee;
   }
+
+  &:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+  }
 }
 
 .indicator {

@@ -2,12 +2,15 @@ import type * as React from 'react'
 import type { IDirection } from '../direction'
 import type { IDismissableLayer } from '../dismissable-layer'
 import type { IFocusScope } from '../focus-scope'
+import type { IHighlight } from '../highlight'
 import type { Scope } from '../libs/create-context'
 import type { IPopper } from '../popper'
 import type { IPortal } from '../portal'
 import type { Primitive } from '../primitive-elements'
 
 export namespace ISelect {
+  export interface IHighlightProps extends Omit<IHighlight.IProps, 'items' | 'active'> {}
+
   export type IScoped<TProps> = TProps & { __scopeSelect?: Scope }
 
   export type INativeOption = React.ReactElement<React.ComponentProps<'option'>>
@@ -176,7 +179,7 @@ export namespace ISelect {
   export interface IScrollDownButtonProps extends Omit<PrimitiveDivProps, 'onAutoScroll'> {}
 
   export interface IScrollButtonImplProps extends PrimitiveDivProps {
-    onAutoScroll(): void
+    direction: 'up' | 'down'
   }
 
   export interface IPopperPrivateProps {

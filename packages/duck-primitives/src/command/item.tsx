@@ -110,9 +110,10 @@ export const CommandItem = React.forwardRef<CommandItemElement, ICommand.IItemPr
               }
             })}
             onPointerLeave={composeEventHandlers(itemProps.onPointerLeave, (event) => {
-              if (event.currentTarget === document.activeElement) {
-                listContext.onItemLeave?.()
-              }
+              if (event.currentTarget !== document.activeElement) return
+              // The pointer moves no highlight there, so the item a click highlighted keeps it.
+              if (context.disablePointerSelection) context.inputRef.current?.focus({ preventScroll: true })
+              else listContext.onItemLeave?.()
             })}
             onKeyDown={composeEventHandlers(itemProps.onKeyDown, (event) => {
               if (event.key !== ' ' || context.typeaheadSearchRef.current !== '') return

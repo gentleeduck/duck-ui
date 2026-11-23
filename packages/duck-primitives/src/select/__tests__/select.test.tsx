@@ -3,6 +3,7 @@ import * as React from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { freshDom, pageChangesOnClose, wait } from '../../__tests__/dom'
+import { SelectHighlight } from '../highlight'
 import {
   Select,
   SelectArrow,
@@ -898,6 +899,94 @@ function getComputedStyleWithZeroBorders(element: Element) {
   })
 }
 
+describe('Select scroll buttons over a popper list', () => {
+  const ARROW_HEIGHT = 24
+  const arrowGeometry: Record<string, (element: HTMLElement) => number> = {
+    ...geometry,
+    offsetHeight: (element) =>
+      element.dataset.slot?.startsWith('select-scroll-') ? ARROW_HEIGHT : (geometry.offsetHeight?.(element) ?? 0),
+  }
+  beforeAll(() => {
+    for (const [name, measure] of Object.entries(arrowGeometry)) {
+      Object.defineProperty(HTMLElement.prototype, name, {
+        configurable: true,
+        get() {
+          return measure(this)
+        },
+      })
+    }
+  })
+  afterAll(() => {
+    for (const name of Object.keys(arrowGeometry)) Reflect.deleteProperty(HTMLElement.prototype, name)
+  })
+
+  async function openPopper() {
+    render(
+      <Select defaultOpen>
+        <SelectTrigger data-testid="trigger">
+          <SelectValue placeholder="Choose" />
+        </SelectTrigger>
+        <SelectPortal>
+          <SelectContent position="popper">
+            <SelectScrollUpButton data-testid="scroll-up" />
+            <SelectViewport data-testid="viewport">
+              {FRUITS.map((fruit) => (
+                <SelectItem key={fruit} value={fruit.toLowerCase()}>
+                  <SelectItemText>{fruit}</SelectItemText>
+                </SelectItem>
+              ))}
+            </SelectViewport>
+            <SelectScrollDownButton data-testid="scroll-down" />
+          </SelectContent>
+        </SelectPortal>
+      </Select>,
+    )
+    await wait(0)
+  }
+  const viewport = () => screen.getByTestId('viewport')
+  function scrollTo(top: number) {
+    viewport().scrollTop = top
+    fireEvent.scroll(viewport())
+  }
+
+  it('scrolls the list on by the scroll-up button as it appears, so what was on screen stays where it was', async () => {
+    await openPopper()
+    scrollTo(10)
+
+    expect(screen.queryByTestId('scroll-up')).not.toBeNull()
+    expect(viewport().scrollTop).toBe(10 + ARROW_HEIGHT)
+  })
+
+  it('takes the scroll-up button away once only its own height is left above, and gives that height back', async () => {
+    await openPopper()
+    scrollTo(10)
+    scrollTo(ARROW_HEIGHT)
+
+    expect(screen.queryByTestId('scroll-up')).toBeNull()
+    expect(viewport().scrollTop).toBe(0)
+  })
+
+  it('glides up to where the scroll-up button goes and no further, so the list ends flush at the top', async () => {
+    await openPopper()
+    scrollTo(10)
+
+    fireEvent.pointerMove(screen.getByTestId('scroll-up'), mouse)
+    await wait(300)
+    fireEvent.pointerLeave(screen.getByTestId('scroll-up'), mouse)
+
+    expect(viewport().scrollTop).toBe(ARROW_HEIGHT)
+  })
+
+  it('takes the scroll-down button away once only its own height is left below, so the list ends flush', async () => {
+    await openPopper()
+    scrollTo(FRUITS.length * ITEM_HEIGHT - 2 * ITEM_HEIGHT - ARROW_HEIGHT - 1)
+    expect(screen.queryByTestId('scroll-down')).not.toBeNull()
+
+    scrollTo(FRUITS.length * ITEM_HEIGHT - 2 * ITEM_HEIGHT - ARROW_HEIGHT)
+    expect(screen.queryByTestId('scroll-down')).toBeNull()
+  })
+})
+
 describe('Select with a list taller than its viewport', () => {
   // react-remove-scroll's scroll handler reads a global ShadowRoot, which only jsdom's window has unless the radix
   // harness was imported first.
@@ -937,31 +1026,58 @@ describe('Select with a list taller than its viewport', () => {
     expect(viewport().scrollTop).toBe(35)
   })
 
-  it('scrolls down an item at a time while the pointer rests on the scroll-down button', async () => {
+  async function framesOf(read: () => number, count: number) {
+    const seen: number[] = []
+    for (let frame = 0; frame < count; frame++) {
+      await new Promise(requestAnimationFrame)
+      seen.push(read())
+    }
+    return seen.slice(1).map((at, index) => at - (seen[index] ?? at))
+  }
+
+  it('glides down while the pointer rests on the scroll-down button, a little every frame and faster as it rests', async () => {
     openBananaUnder(new DOMRect(0, 300, 100, 40))
     expect(screen.queryByTestId('scroll-up')).toBeNull()
+    Object.defineProperty(viewport(), 'scrollHeight', { configurable: true, get: () => 100 * ITEM_HEIGHT })
 
     fireEvent.pointerMove(screen.getByTestId('scroll-down'), mouse)
-    fireEvent.pointerMove(screen.getByTestId('scroll-down'), mouse)
-    await wait(75)
-    expect(viewport().scrollTop).toBe(ITEM_HEIGHT)
-
+    const first = await framesOf(() => viewport().scrollTop, 6)
+    await wait(700)
+    const later = await framesOf(() => viewport().scrollTop, 6)
     fireEvent.pointerLeave(screen.getByTestId('scroll-down'), mouse)
-    await wait(150)
-    expect(viewport().scrollTop).toBe(ITEM_HEIGHT)
+    const left = viewport().scrollTop
+    await wait(100)
+
+    expect(first.every((step) => step > 0 && step < ITEM_HEIGHT / 2)).toBe(true)
+    expect(later.reduce((sum, step) => sum + step, 0)).toBeGreaterThan(2 * first.reduce((sum, step) => sum + step, 0))
+    expect(viewport().scrollTop).toBe(left)
   })
 
-  it('shows the scroll-up button once scrolled, and scrolls up while it is pressed', async () => {
+  it('glides on from where a wheel turned mid-glide left the list, rather than back from where it was', async () => {
+    openBananaUnder(new DOMRect(0, 300, 100, 40))
+    Object.defineProperty(viewport(), 'scrollHeight', { configurable: true, get: () => 100 * ITEM_HEIGHT })
+
+    fireEvent.pointerMove(screen.getByTestId('scroll-down'), mouse)
+    await framesOf(() => viewport().scrollTop, 3)
+    viewport().scrollTop = 20 * ITEM_HEIGHT
+    const [step] = await framesOf(() => viewport().scrollTop, 2)
+    fireEvent.pointerLeave(screen.getByTestId('scroll-down'), mouse)
+
+    expect(viewport().scrollTop).toBeGreaterThan(20 * ITEM_HEIGHT)
+    expect(step).toBeLessThan(ITEM_HEIGHT / 2)
+  })
+
+  it('shows the scroll-up button once scrolled, and glides up while it is pressed', async () => {
     openBananaUnder(new DOMRect(0, 300, 100, 40))
     viewport().scrollTop = 2 * ITEM_HEIGHT
     fireEvent.scroll(viewport())
     expect(screen.queryByTestId('scroll-down')).toBeNull()
 
     fireEvent.pointerDown(screen.getByTestId('scroll-up'), mouse)
-    await wait(75)
+    const steps = await framesOf(() => viewport().scrollTop, 6)
     fireEvent.pointerLeave(screen.getByTestId('scroll-up'), mouse)
 
-    expect(viewport().scrollTop).toBe(ITEM_HEIGHT)
+    expect(steps.every((step) => step < 0 && step > -ITEM_HEIGHT / 2)).toBe(true)
   })
 
   it('grows with what the list is scrolled by, pinned to the bottom, up to the window less its margins', async () => {
@@ -1015,17 +1131,22 @@ describe('Select with a list taller than its viewport', () => {
     expect([Number.parseFloat(wrapper().style.height) > before, wrapper().style.justifyContent]).toEqual([true, ''])
   })
 
-  it('scrolls once per tick while the pointer both rests on and presses the scroll-down button', async () => {
+  it('glides at one pace, not two, while the pointer both rests on and presses the scroll-down button', async () => {
     openBananaUnder(new DOMRect(0, 300, 100, 40))
+    Object.defineProperty(viewport(), 'scrollHeight', { configurable: true, get: () => 100 * ITEM_HEIGHT })
     const scrollDown = screen.getByTestId('scroll-down')
+    const sum = (steps: number[]) => steps.reduce((total, step) => total + step, 0)
 
     fireEvent.pointerMove(scrollDown, mouse)
-    fireEvent.pointerDown(scrollDown, mouse)
-    await wait(75)
+    const resting = sum(await framesOf(() => viewport().scrollTop, 6))
     fireEvent.pointerLeave(scrollDown, mouse)
-    await wait(75)
+    viewport().scrollTop = 0
+    fireEvent.pointerMove(scrollDown, mouse)
+    fireEvent.pointerDown(scrollDown, mouse)
+    const both = sum(await framesOf(() => viewport().scrollTop, 6))
+    fireEvent.pointerLeave(scrollDown, mouse)
 
-    expect(viewport().scrollTop).toBe(ITEM_HEIGHT)
+    expect(both / resting).toBeLessThan(1.5)
   })
 
   it('scrolls nothing either way once the item it scrolls by has left the list', async () => {
@@ -1228,6 +1349,34 @@ describe('Select closing', () => {
       'Outside',
     ])
     await act(async () => finish())
+  })
+
+  it('gives focus back to the trigger without its ring after a pick with the mouse', async () => {
+    renderFruitSelect()
+    const trigger = screen.getByTestId('trigger')
+    const focus = vi.spyOn(trigger, 'focus')
+    fireEvent.pointerDown(trigger, { ...mouse, clientX: 10, clientY: 10 })
+
+    fireEvent.pointerMove(option('Cherry'), { ...mouse, clientX: 10, clientY: 60 })
+    fireEvent.pointerUp(option('Cherry'), { ...mouse, clientX: 10, clientY: 60 })
+    await wait(0)
+
+    expect([screen.queryByRole('listbox'), focus.mock.lastCall]).toEqual([
+      null,
+      [expect.objectContaining({ focusVisible: false })],
+    ])
+  })
+
+  it('gives focus back to the trigger with its ring after Escape', async () => {
+    renderFruitSelect()
+    const trigger = screen.getByTestId('trigger')
+    const focus = vi.spyOn(trigger, 'focus')
+    fireEvent.keyDown(trigger, { key: 'Enter' })
+
+    fireEvent.keyDown(screen.getByRole('listbox'), { key: 'Escape' })
+    await wait(0)
+
+    expect(focus).toHaveBeenLastCalledWith(expect.objectContaining({ focusVisible: true }))
   })
 
   it('cancels a right click in the list, so no context menu opens over it', () => {
@@ -2229,5 +2378,23 @@ describe('Select and its native select in a form', () => {
     act(() => (container.querySelector('form') as HTMLFormElement).reset())
 
     expect([native().value, shownValue()]).toEqual(['apple', 'Apple'])
+  })
+})
+
+describe('SelectHighlight', () => {
+  it("lands on the select's options", () => {
+    render(
+      <div role="listbox" aria-label="Ducks">
+        <SelectHighlight />
+        <div role="option" aria-selected="false" tabIndex={-1}>
+          Mallard
+        </div>
+      </div>,
+    )
+    const highlight = document.querySelector('[data-slot="select-highlight"]')
+
+    fireEvent.pointerOver(screen.getByRole('option', { name: 'Mallard' }))
+
+    expect(highlight?.hasAttribute('data-visible')).toBe(true)
   })
 })

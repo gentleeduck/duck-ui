@@ -2,6 +2,9 @@
 
 A listbox select with a hidden native `<select>` for forms.
 
+`Select.Highlight` is the shared `Highlight` over the options, sliding to the one the pointer or the keyboard is on,
+so a fast pointer still passes over every option between. registry-ui only styles it.
+
 | Part | Where |
 |---|---|
 | Primitive | `@gentleduck/primitives/select` |
@@ -12,18 +15,20 @@ A listbox select with a hidden native `<select>` for forms.
 ## Benchmarks
 
 <!-- benchmarks -->
-Smaller than all 5. Faster in all 22 timed comparisons.
+Smaller than Base UI, React Aria, Ark UI and Headless UI; larger than Radix. Faster in all 22 timed comparisons.
 
-| | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI |
+| Measure | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI |
 |---|--:|--:|--:|--:|--:|--:|
-| Size, gzipped bytes | 31,289 | 31,643 (0.99x) | 46,138 (0.68x) | 59,115 (0.53x) | 35,369 (0.88x) | 35,005 (0.89x) |
+| Size, gzipped bytes | 31,991 | **31,643 (1.01x)** | 46,138 (0.69x) | 59,115 (0.54x) | 35,369 (0.90x) | 35,005 (0.91x) |
 | Mount x100, ms | 9.96 | 59.5 (0.17x) | 13.8 (0.72x) | 33.7 (0.30x) | 15.2 (0.65x) | 18.3 (0.55x) |
 | Unmount x100, ms | 0.857 | 4.14 (0.21x) | 1.30 (0.66x) | 3.40 (0.25x) | 1.64 (0.52x) | 2.92 (0.29x) |
 | Unmount open x100, ms | 6.73 | 11.0 (0.61x) | 10.8 (0.62x) | 16.5 (0.41x) | 828 (0.01x) | - |
 | Open, ms | 2.23 | 3.17 (0.70x) | 2.97 (0.75x) | 3.56 (0.63x) | 2.86 (0.78x) | - |
 | Close, ms | 1.23 | 1.83 (0.67x) | 2.13 (0.58x) | 2.11 (0.58x) | 1.67 (0.74x) | - |
 
-Behind nowhere: smaller and faster than every library here, in every case.
+Where gentleduck is behind:
+
+- Size against Radix: 1.01x, 348 bytes more.
 
 Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. The hundred copies mount and unmount closed, Unmount open tears them down once every one shows, and Open and Close time a single copy. Versions: Radix 2.3.7, Base UI 1.0.0-rc.0, React Aria 1.22.1, Ark UI 5.40.0 and Headless UI 2.2.10.
 
@@ -51,7 +56,7 @@ names its source and every case left out, and not every case in them was proven 
 <!-- tests -->
 | Suite | Tests | Files |
 |---|--:|---|
-| Unit | 284 | `select.ark.test.tsx` 8, `select.base-ui.test.tsx` 12, `select.headless.test.tsx` 49, `select.radix.test.tsx` 65, `select.react-aria.test.tsx` 7, `select.test.tsx` 143 |
+| Unit | 287 | `select.ark.test.tsx` 8, `select.base-ui.test.tsx` 12, `select.headless.test.tsx` 49, `select.radix.test.tsx` 65, `select.react-aria.test.tsx` 7, `select.test.tsx` 146 |
 | End to end | 34 | `select.e2e.ts` 25, `select.radix.e2e.ts` 9 |
 | registry-ui | 11 | `select.test.tsx` 11 |
 <!-- /tests -->
@@ -350,6 +355,8 @@ names its source and every case left out, and not every case in them was proven 
   - stays open when focus is reported outside it while trapped
   - closes on Escape
   - gives the page back as soon as it starts to animate out: its pointer events, and focus that leaves
+  - gives focus back to the trigger without its ring after a pick with the mouse
+  - gives focus back to the trigger with its ring after Escape
   - cancels a right click in the list, so no context menu opens over it
 - Select in another root
   - opens on the picked item and moves one item at a time inside a shadow root

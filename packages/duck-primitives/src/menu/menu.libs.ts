@@ -1,5 +1,5 @@
 import type * as React from 'react'
-import type { Polygon } from '../libs/shared-utils'
+import type { IPoint, Polygon } from '../libs/shared-utils'
 import { isPointInPolygon } from '../libs/shared-utils'
 
 export type { IDirection } from '../direction'
@@ -7,8 +7,9 @@ export type { IPoint, Polygon } from '../libs/shared-utils'
 export { focusFirst, isPointInPolygon, wrapArray } from '../libs/shared-utils'
 
 export type CheckedState = boolean | 'indeterminate'
-export type Side = 'left' | 'right'
+export type Side = 'top' | 'right' | 'bottom' | 'left'
 export type GraceIntent = { area: Polygon; side: Side }
+export const SIDES: Side[] = ['top', 'right', 'bottom', 'left']
 
 export const SELECTION_KEYS = ['Enter', ' ']
 export const FIRST_KEYS = ['ArrowDown', 'PageUp', 'Home']
@@ -38,6 +39,55 @@ export function getCheckedState(checked: CheckedState) {
 export function isPointerInGraceArea(event: React.PointerEvent, area: Polygon) {
   const cursorPos = { x: event.clientX, y: event.clientY }
   return isPointInPolygon(cursorPos, area)
+}
+
+/** The pointer, pulled 5px back from the sub menu, then the sub menu's corners, its near edge first and last. */
+export function getGraceArea(pointer: IPoint, { top, right, bottom, left }: DOMRect, side: Side): Polygon {
+  switch (side) {
+    case 'right':
+      return [
+        { x: pointer.x - 5, y: pointer.y },
+        { x: left, y: top },
+        { x: right, y: top },
+        { x: right, y: bottom },
+        { x: left, y: bottom },
+      ]
+    case 'left':
+      return [
+        { x: pointer.x + 5, y: pointer.y },
+        { x: right, y: top },
+        { x: left, y: top },
+        { x: left, y: bottom },
+        { x: right, y: bottom },
+      ]
+    case 'bottom':
+      return [
+        { x: pointer.x, y: pointer.y - 5 },
+        { x: left, y: top },
+        { x: left, y: bottom },
+        { x: right, y: bottom },
+        { x: right, y: top },
+      ]
+    case 'top':
+      return [
+        { x: pointer.x, y: pointer.y + 5 },
+        { x: left, y: bottom },
+        { x: left, y: top },
+        { x: right, y: top },
+        { x: right, y: bottom },
+      ]
+  }
+}
+
+export function getAxis(side: Side) {
+  return side === 'left' || side === 'right' ? 'x' : 'y'
+}
+
+/** The side a move from one point to another heads toward along an axis, or undefined when it holds still on it. */
+export function getHeading(from: IPoint, to: IPoint, axis: 'x' | 'y'): Side | undefined {
+  if (to[axis] === from[axis]) return undefined
+  if (axis === 'x') return to.x > from.x ? 'right' : 'left'
+  return to.y > from.y ? 'bottom' : 'top'
 }
 
 /** A field typed into, whose letters and arrow keys are its own rather than the menu's. */

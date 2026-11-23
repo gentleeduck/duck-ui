@@ -28,6 +28,7 @@ const MenuSubContent = React.forwardRef<MenuSubContentElement, IMenu.ISubContent
         <MenuContentImpl
           id={subContext.contentId}
           aria-labelledby={subContext.triggerId}
+          fallbackAxisSide="end"
           {...subContentProps}
           ref={composedRefs}
           align="start"

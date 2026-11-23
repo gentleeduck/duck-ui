@@ -18,7 +18,10 @@ import {
   FIRST_LAST_KEYS,
   focusFirst,
   type GraceIntent,
+  getAxis,
+  getHeading,
   getOpenState,
+  type IPoint,
   isPointerInGraceArea,
   isTextEntry,
   LAST_KEYS,
@@ -203,9 +206,9 @@ const MenuContentImpl = React.forwardRef<MenuContentImplElement, IMenu.IContentI
     }, [context.open])
     const pointerGraceTimerRef = React.useRef(0)
     const pointerGraceIntentRef = React.useRef<GraceIntent | null>(null)
-    const pointerDirRef = React.useRef<Side>('right')
+    const pointerDirRef = React.useRef<Record<'x' | 'y', Side>>({ x: 'right', y: 'bottom' })
     // Null until the pointer moves inside the content, since a direction read against a made-up start is a guess.
-    const lastPointerXRef = React.useRef<number | null>(null)
+    const lastPointerRef = React.useRef<IPoint | null>(null)
 
     const ScrollLockWrapper = disableOutsideScroll ? RemoveScroll : React.Fragment
     const scrollLockWrapperProps = disableOutsideScroll
@@ -227,14 +230,20 @@ const MenuContentImpl = React.forwardRef<MenuContentImplElement, IMenu.IContentI
 
     const handleVimKey = useVimNavigation({ onNavigate: resetTypeahead })
 
-    useFocusGuards()
+    useFocusGuards(context.open)
 
-    const isPointerMovingToSubmenu = React.useCallback((event: React.PointerEvent, dir?: Side) => {
+    const isPointerMovingToSubmenu = React.useCallback((event: React.PointerEvent, leaving = false) => {
       const intent = pointerGraceIntentRef.current
       if (!intent) return false
+      const last = lastPointerRef.current
       // With no move recorded there is no direction to read, so the grace area alone decides.
-      const side = dir ?? (lastPointerXRef.current === null ? intent.side : pointerDirRef.current)
-      return side === intent.side && isPointerInGraceArea(event, intent.area)
+      if (!last) return isPointerInGraceArea(event, intent.area)
+      const axis = getAxis(intent.side)
+      // A single jump into a submenu leaves the item before any move inside the content records
+      // which way it went, so a submenu flipped to the other side would read as moving away.
+      const heading =
+        (leaving && getHeading(last, { x: event.clientX, y: event.clientY }, axis)) || pointerDirRef.current[axis]
+      return heading === intent.side && isPointerInGraceArea(event, intent.area)
     }, [])
 
     return (
@@ -251,12 +260,7 @@ const MenuContentImpl = React.forwardRef<MenuContentImplElement, IMenu.IContentI
           )}
           onItemLeave={React.useCallback(
             (event) => {
-              // A single jump into a submenu leaves the item before any move inside the content records
-              // which way it went, so a submenu flipped to the other side would read as moving away.
-              const lastX = lastPointerXRef.current
-              const dir =
-                lastX === null || event.clientX === lastX ? undefined : event.clientX > lastX ? 'right' : 'left'
-              if (!context.open || isPointerMovingToSubmenu(event, dir)) return
+              if (!context.open || isPointerMovingToSubmenu(event, true)) return
               contentRef.current?.focus()
               setCurrentItemId(null)
             },
@@ -276,13 +280,15 @@ const MenuContentImpl = React.forwardRef<MenuContentImplElement, IMenu.IContentI
             <FocusScope
               asChild
               trapped={trapFocus}
+              active={context.open}
               onMountAutoFocus={composeEventHandlers(onOpenAutoFocus, (event) => {
                 event.preventDefault()
                 takesFocusRef.current = true
-                if (context.open) contentRef.current?.focus({ preventScroll: true })
+                contentRef.current?.focus({ preventScroll: true })
               })}
               onUnmountAutoFocus={onCloseAutoFocus}>
               <DismissableLayer
+                active={held}
                 asChild
                 disableOutsidePointerEvents={disableOutsidePointerEvents}
                 onEscapeKeyDown={onEscapeKeyDown}
@@ -325,13 +331,16 @@ const MenuContentImpl = React.forwardRef<MenuContentImplElement, IMenu.IContentI
                   onPointerMove={composeEventHandlers(
                     props.onPointerMove,
                     whenMouse((event) => {
-                      const target = event.target as HTMLElement
-                      const lastX = lastPointerXRef.current
-
-                      if (event.currentTarget.contains(target) && lastX !== event.clientX) {
-                        if (lastX !== null) pointerDirRef.current = event.clientX > lastX ? 'right' : 'left'
-                        lastPointerXRef.current = event.clientX
+                      if (!event.currentTarget.contains(event.target as HTMLElement)) return
+                      const last = lastPointerRef.current
+                      const point = { x: event.clientX, y: event.clientY }
+                      if (last) {
+                        pointerDirRef.current = {
+                          x: getHeading(last, point, 'x') ?? pointerDirRef.current.x,
+                          y: getHeading(last, point, 'y') ?? pointerDirRef.current.y,
+                        }
                       }
+                      lastPointerRef.current = point
                     }),
                   )}
                 />

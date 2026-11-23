@@ -9,6 +9,7 @@ import {
   Command,
   CommandEmpty,
   CommandGroup,
+  CommandHighlight,
   CommandInput,
   CommandItem,
   CommandList,
@@ -521,6 +522,26 @@ describe('Command filtering', () => {
     expect(screen.getByTestId('separator').hidden).toBe(false)
   })
 
+  it('hides a group that mounts after the list with no item in it', () => {
+    function Later() {
+      const [shown, setShown] = React.useState(false)
+      return (
+        <Command shouldFilter={false}>
+          <CommandInput aria-label="Search" />
+          <button type="button" onClick={() => setShown(true)}>
+            Show
+          </button>
+          <CommandList>{shown && <CommandGroup heading="People" />}</CommandList>
+        </Command>
+      )
+    }
+    render(<Later />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+
+    expect(group('People').hidden).toBe(true)
+  })
+
   it('shows the empty state for a list with no items', () => {
     render(
       <Command>
@@ -600,6 +621,16 @@ describe('Command item', () => {
     fireEvent.pointerUp(pear, { pointerType: 'mouse' })
 
     expect([moved, onSelect.mock.calls]).toEqual(['Apple', [['pear']]])
+  })
+
+  it('keeps a clicked item highlighted with disablePointerSelection once the mouse leaves it, and gives the input focus back', () => {
+    render(<Fruits disablePointerSelection extra={<CommandItem value="pear">Pear</CommandItem>} />)
+    const pear = option('Pear')
+
+    act(() => pear.focus())
+    fireEvent.pointerLeave(pear, { pointerType: 'mouse' })
+
+    expect([highlighted(), document.activeElement]).toEqual(['Pear', screen.getByRole('combobox')])
   })
 
   it('selects a touched item on the click, not the pointer up', () => {
@@ -1139,7 +1170,7 @@ describe('Command ranking', () => {
     ])
   })
 
-  it('orders the groups by their best item, leaving each heading, separator and the empty state where they were', () => {
+  it('orders the groups by their best item, leaving each heading and separator where they were, and the empty state beside the list', () => {
     const score = (text: string) => ({ Apple: 0.2, Cherry: 0.5, Carrot: 0.9 })[text] ?? 0
     render(
       <Command filter={score}>
@@ -1168,29 +1199,10 @@ describe('Command ranking', () => {
     const ranked = layout()
     type('')
 
-    expect([ranked, layout()]).toEqual([
-      [
-        'command-empty',
-        'command-group',
-        'Vegetables',
-        'Carrot',
-        'command-separator',
-        'command-group',
-        'Fruits',
-        'Cherry',
-        'Apple',
-      ],
-      [
-        'command-empty',
-        'command-group',
-        'Fruits',
-        'Apple',
-        'Cherry',
-        'command-separator',
-        'command-group',
-        'Vegetables',
-        'Carrot',
-      ],
+    expect([ranked, layout(), screen.getByText('No results').parentElement?.dataset.slot]).toEqual([
+      ['command-group', 'Vegetables', 'Carrot', 'command-separator', 'command-group', 'Fruits', 'Cherry', 'Apple'],
+      ['command-group', 'Fruits', 'Apple', 'Cherry', 'command-separator', 'command-group', 'Vegetables', 'Carrot'],
+      'command-list-status',
     ])
   })
 
@@ -1757,8 +1769,8 @@ describe('Command list height', () => {
     expect([all, one, added, removed, observer.targets.size]).toEqual([
       '60px',
       '20px',
-      [['No results', 'Apple', 'Banana', 'Cherry', 'Pear'], '80px'],
-      ['No results', 'Apple', 'Banana', 'Cherry'],
+      [['Apple', 'Banana', 'Cherry', 'Pear'], '80px'],
+      ['Apple', 'Banana', 'Cherry'],
       0,
     ])
   })
@@ -2048,6 +2060,41 @@ describe('Command virtual list', () => {
     expect([keys('PageDown'), keys('PageUp')]).toEqual(['Row 99', 'Row 0'])
   })
 
+  it('starts a search at the first row, bringing it in when the list has scrolled away from it', () => {
+    render(<Virtual />)
+    fireEvent.click(screen.getByText('Scroll away'))
+
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Row' } })
+
+    expect(highlighted()).toBe('Row 0')
+  })
+
+  it('highlights nothing when a search leaves the virtual list empty', () => {
+    function Searched() {
+      const [search, setSearch] = React.useState('')
+      const rows = ROWS.filter((row) => row.includes(search))
+      return (
+        <Command shouldFilter={false}>
+          <CommandInput aria-label="Search" value={search} onChange={(event) => setSearch(event.target.value)} />
+          <CommandList virtual={{ count: rows.length, scrollToIndex: () => {} }}>
+            {rows.slice(0, WINDOW).map((row, index) => (
+              <CommandItem key={row} index={index} value={row}>
+                {row}
+              </CommandItem>
+            ))}
+          </CommandList>
+        </Command>
+      )
+    }
+    render(<Searched />)
+    const input = screen.getByRole('combobox')
+    const before = highlighted()
+
+    fireEvent.change(input, { target: { value: 'Column' } })
+
+    expect([before, highlighted(), input.getAttribute('aria-activedescendant')]).toEqual(['Row 0', null, null])
+  })
+
   it('keeps the highlight on a row scrolled out of the DOM, and draws it again when the row comes back', () => {
     const onValueChange = vi.fn()
     render(<Virtual onValueChange={onValueChange} />)
@@ -2271,7 +2318,7 @@ describe('Command parts', () => {
     expect([separator.getAttribute('role'), separator.getAttribute('aria-hidden')]).toEqual(['separator', 'true'])
   })
 
-  it('renders the empty state hidden on the server, as a status, since only the list in the browser knows what matches', () => {
+  it('renders a place for the empty state beside the listbox on the server, and the state itself once the browser has counted what matches', () => {
     const html = renderToString(
       <Command>
         <CommandList>
@@ -2280,7 +2327,50 @@ describe('Command parts', () => {
       </Command>,
     )
 
-    expect(html).toContain('<div data-slot="command-empty" role="status" aria-live="polite" hidden="">No results</div>')
+    expect([
+      html.includes('<div data-slot="command-list-status"></div><ul data-slot="command-list" role="listbox"'),
+      html.includes('No results'),
+    ]).toEqual([true, false])
+  })
+
+  it('keeps the empty state and a status out of the listbox, which may hold only options and groups', () => {
+    render(
+      <Command>
+        <CommandInput aria-label="Search" />
+        <CommandList>
+          <CommandStatus>{(count) => `${count} found`}</CommandStatus>
+          <CommandEmpty>No results</CommandEmpty>
+          <CommandItem value="apple">Apple</CommandItem>
+        </CommandList>
+      </Command>,
+    )
+
+    type('zz')
+    const listbox = screen.getByRole('listbox')
+    const statuses = screen.getAllByRole('status')
+
+    expect([
+      statuses.map((status) => status.textContent),
+      statuses.some((status) => listbox.contains(status)),
+      statuses.map((status) => status.parentElement?.dataset.slot),
+    ]).toEqual([['0 found', 'No results'], false, ['command-list-status', 'command-list-status']])
+  })
+
+  it('renders a status placed outside the list where it stands', () => {
+    render(
+      <Command>
+        <CommandInput aria-label="Search" />
+        <CommandStatus data-testid="status">{(count) => `${count} found`}</CommandStatus>
+        <CommandList>
+          <CommandItem value="apple">Apple</CommandItem>
+        </CommandList>
+      </Command>,
+    )
+
+    expect([
+      screen.getByTestId('status').textContent,
+      screen.getByTestId('status').parentElement?.dataset.slot,
+    ]).toEqual(['1 found', 'command'])
   })
 })
 
@@ -2537,5 +2627,28 @@ describe('fuzzyFilter scoring', () => {
     const score = fuzzyFilter(text, 'aq', [])
 
     expect([score, performance.now() - started < 100]).toEqual([0, true])
+  })
+})
+
+describe('CommandHighlight', () => {
+  it('is an li in the list, on the item highlighted while focus stays in the input', async () => {
+    const { container } = render(
+      <Command>
+        <CommandInput placeholder="Search..." />
+        <CommandList>
+          <CommandHighlight />
+          <CommandItem value="apple">Apple</CommandItem>
+          <CommandItem value="banana">Banana</CommandItem>
+        </CommandList>
+      </Command>,
+    )
+    const highlight = container.querySelector('[data-slot="command-highlight"]') as HTMLElement
+    await act(async () => {})
+
+    expect([highlight.tagName, highlight.getAttribute('aria-hidden'), highlight.hasAttribute('data-visible')]).toEqual([
+      'LI',
+      'true',
+      true,
+    ])
   })
 })

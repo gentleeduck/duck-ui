@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { visitStory } from '../../__tests__/e2e-helpers'
+import { expectHighlightOn, visitStory } from '../../__tests__/e2e-helpers'
 
 const view = (page: Page) => page.getByRole('button', { name: 'View' })
 
@@ -380,5 +380,40 @@ test.describe('DropdownMenu with an exit animation', () => {
     await expect(page.getByRole('menu')).toHaveAttribute('data-state', 'closed')
     await expect(page.getByRole('menu')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Open' })).toBeFocused()
+  })
+})
+
+test.describe('DropdownMenu.Highlight', () => {
+  test('slides to the item the pointer is on and then to the one the keys move to, past the disabled one', async ({
+    page,
+  }) => {
+    await visitStory(page, 'dropdownmenu--highlight')
+    await page.getByRole('button', { name: 'Edit' }).click()
+    const highlight = page.locator('[data-slot="menu-highlight"]')
+    const item = (name: string) => page.getByRole('menuitem', { name })
+
+    await item('Redo').hover()
+    await expectHighlightOn(highlight, item('Redo'))
+
+    await page.keyboard.press('ArrowDown')
+    await expect(item('Copy')).toBeFocused()
+    await expectHighlightOn(highlight, item('Copy'))
+  })
+
+  test('stays on the sub-trigger while the pointer crosses the menu into its submenu, which has its own', async ({
+    page,
+  }) => {
+    await visitStory(page, 'dropdownmenu--highlight')
+    await page.getByRole('button', { name: 'Edit' }).click()
+    const highlights = page.locator('[data-slot="menu-highlight"]')
+    const item = (name: string | RegExp) => page.getByRole('menuitem', { name })
+
+    await item(/Share/).hover()
+    await expect(item('Notes')).toBeVisible()
+    const notes = await item('Notes').boundingBox()
+    await page.mouse.move((notes?.x ?? 0) + 10, (notes?.y ?? 0) + (notes?.height ?? 0) / 2, { steps: 10 })
+
+    await expectHighlightOn(highlights.nth(1), item('Notes'))
+    await expectHighlightOn(highlights.first(), item(/Share/))
   })
 })

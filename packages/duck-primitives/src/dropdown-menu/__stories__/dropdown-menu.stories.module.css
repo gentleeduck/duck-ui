@@ -9,7 +9,8 @@
   font-size: 13px;
 
   &:focus {
-    outline: none;
+    outline: 2px solid transparent;
+    outline-offset: -2px;
     box-shadow: 0 0 0 2px rgb(0 0 0 / 0.5);
   }
 }
@@ -60,6 +61,11 @@
   &[data-disabled] {
     color: var(--color-gray100);
   }
+
+  &:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+  }
 }
 
 .subTrigger {
@@ -75,43 +81,57 @@
   background-color: var(--color-gray100);
 }
 
+/* registry-ui's motion: a fade and a zoom from 95%, sliding 0.5rem in from the side it opens toward. */
 @keyframes dropdownMenu-animateIn {
   from {
-    transform: scale(0.95);
     opacity: 0;
-  }
-  to {
-    transform: scale(1);
-    opacity: 1;
+    transform: translate(var(--slide-x, 0), var(--slide-y, 0)) scale(0.95);
   }
 }
 
 @keyframes dropdownMenu-animateOut {
-  from {
-    transform: scale(1);
-    opacity: 1;
-  }
   to {
-    transform: scale(0.95);
     opacity: 0;
+    transform: scale(0.95);
   }
 }
 
 .animatedContent {
+  transform-origin: var(--gentleduck-dropdown-menu-content-transform-origin);
+  &[data-side="bottom"] {
+    --slide-y: -0.5rem;
+  }
+  &[data-side="top"] {
+    --slide-y: 0.5rem;
+  }
+  &[data-side="left"] {
+    --slide-x: 0.5rem;
+  }
+  &[data-side="right"] {
+    --slide-x: -0.5rem;
+  }
   &[data-state="open"] {
-    animation: dropdownMenu-animateIn 300ms ease;
+    animation-name: dropdownMenu-animateIn;
+    animation-duration: var(--motion-in);
+    animation-timing-function: var(--motion-ease);
   }
   &[data-state="closed"] {
-    animation: dropdownMenu-animateOut 300ms ease;
+    animation-name: dropdownMenu-animateOut;
+    animation-duration: var(--motion-out);
+    animation-timing-function: var(--motion-ease);
   }
 }
 
 .animatedItemIndicator {
   &[data-state="checked"] {
-    animation: dropdownMenu-animateIn 300ms ease;
+    animation-name: dropdownMenu-animateIn;
+    animation-duration: var(--motion-in);
+    animation-timing-function: var(--motion-ease);
   }
   &[data-state="unchecked"] {
-    animation: dropdownMenu-animateOut 300ms ease;
+    animation-name: dropdownMenu-animateOut;
+    animation-duration: var(--motion-out);
+    animation-timing-function: var(--motion-ease);
   }
 }
 
@@ -203,5 +223,44 @@
   }
   &[data-state="open"] {
     border-color: green;
+  }
+}
+
+/* One black highlight sliding from item to item under the pointer and the keys; an item only turns its text white. */
+.sliding {
+  position: relative;
+
+  & .item,
+  & .subTrigger {
+    position: relative;
+    transition: color 150ms;
+  }
+
+  & .item[data-highlighted],
+  & .subTrigger[data-highlighted] {
+    background-color: transparent;
+  }
+}
+
+.highlight {
+  border-radius: 3px;
+  background-color: var(--color-black);
+  opacity: 0;
+  transition:
+    opacity 150ms,
+    transform 150ms,
+    width 150ms,
+    height 150ms;
+
+  &[data-visible] {
+    opacity: 1;
+  }
+
+  &[data-instant] {
+    transition: opacity 150ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }

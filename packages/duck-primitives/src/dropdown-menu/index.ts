@@ -1,3 +1,4 @@
+export { MenuHighlight as DropdownMenuHighlight } from '../menu/highlight'
 export { DropdownMenuArrow } from './arrow'
 export { DropdownMenuCheckboxItem } from './checkbox-item'
 export { DropdownMenuContent } from './content'
@@ -16,6 +17,7 @@ export { DropdownMenuSubContent } from './sub-content'
 export { DropdownMenuSubTrigger } from './sub-trigger'
 export { DropdownMenuTrigger } from './trigger'
 
+import { MenuHighlight } from '../menu/highlight'
 import { DropdownMenuArrow } from './arrow'
 import { DropdownMenuCheckboxItem } from './checkbox-item'
 import { DropdownMenuContent } from './content'
@@ -38,6 +40,7 @@ const Trigger = DropdownMenuTrigger
 const Portal = DropdownMenuPortal
 const Content = DropdownMenuContent
 const Group = DropdownMenuGroup
+const Highlight = MenuHighlight
 const Label = DropdownMenuLabel
 const Item = DropdownMenuItem
 const CheckboxItem = DropdownMenuCheckboxItem
@@ -55,6 +58,7 @@ export {
   CheckboxItem,
   Content,
   Group,
+  Highlight,
   Item,
   ItemIndicator,
   Label,

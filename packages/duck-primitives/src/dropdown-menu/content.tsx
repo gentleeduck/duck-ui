@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { composeEventHandlers } from '../libs/compose-event-handler'
+import { focusTrigger } from '../libs/keyboard-modality'
 import * as MenuPrimitive from '../menu'
 import { useDropdownMenuContext, useMenuScope } from './dropdown-menu'
 import type { IDropdownMenu } from './dropdown-menu.types'
@@ -31,7 +32,7 @@ const DropdownMenuContent = React.forwardRef<DropdownMenuContentElement, IDropdo
         {...contentProps}
         ref={forwardedRef}
         onCloseAutoFocus={composeEventHandlers(props.onCloseAutoFocus, (event) => {
-          if (!hasInteractedOutsideRef.current) context.triggerRef.current?.focus()
+          if (!hasInteractedOutsideRef.current) focusTrigger(context.triggerRef.current)
           hasInteractedOutsideRef.current = false
           event.preventDefault()
         })}

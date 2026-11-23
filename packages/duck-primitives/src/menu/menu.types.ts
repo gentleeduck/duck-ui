@@ -2,6 +2,7 @@ import type * as React from 'react'
 import type { IDirection } from '../direction'
 import type { IDismissableLayer } from '../dismissable-layer'
 import type { IFocusScope } from '../focus-scope'
+import type { IHighlight } from '../highlight'
 import type { Scope } from '../libs/create-context'
 import type * as PopperPrimitive from '../popper'
 import type { IPopper } from '../popper'
@@ -67,6 +68,8 @@ export namespace IMenu {
   export interface IGroupProps extends PrimitiveDivProps {}
   export interface ILabelProps extends PrimitiveDivProps {}
   export interface ISeparatorProps extends PrimitiveDivProps {}
+
+  export interface IHighlightProps extends Omit<IHighlight.IProps, 'items' | 'active'> {}
 
   export interface IPortalProps {
     children?: React.ReactNode | undefined

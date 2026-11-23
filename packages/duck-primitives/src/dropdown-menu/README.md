@@ -2,6 +2,9 @@
 
 A menu opened from a button.
 
+`Highlight` is the shared `Highlight` over the items, a submenu's trigger among them, sliding to the one the pointer or
+the keyboard is on. Each content and sub-content takes its own. registry-ui only styles it.
+
 | Part | Where |
 |---|---|
 | Primitive | `@gentleduck/primitives/dropdown-menu` |
@@ -16,9 +19,9 @@ The menu it shares with Context Menu and Menubar has its own README in [`../menu
 <!-- benchmarks -->
 Smaller than all 5. Faster in all 22 timed comparisons.
 
-| | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI |
+| Measure | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI |
 |---|--:|--:|--:|--:|--:|--:|
-| Size, gzipped bytes | 30,891 | 31,764 (0.97x) | 51,013 (0.61x) | 52,023 (0.59x) | 35,423 (0.87x) | 33,023 (0.94x) |
+| Size, gzipped bytes | 31,672 | 31,764 (1.00x) | 51,013 (0.62x) | 52,023 (0.61x) | 35,423 (0.89x) | 33,023 (0.96x) |
 | Mount x100, ms | 3.66 | 4.56 (0.80x) | 9.84 (0.37x) | 7.65 (0.48x) | 5.08 (0.72x) | 16.5 (0.22x) |
 | Unmount x100, ms | 0.634 | 0.758 (0.84x) | 1.41 (0.45x) | 1.12 (0.57x) | 0.957 (0.66x) | 2.55 (0.25x) |
 | Unmount open x100, ms | 4.24 | 12.8 (0.33x) | 12.8 (0.33x) | 18.7 (0.23x) | 908 (0.00x) | - |
@@ -48,14 +51,14 @@ names its source and every case left out, and not every case in them was proven 
 <!-- tests -->
 | Suite | Tests | Files |
 |---|--:|---|
-| Unit | 173 | `dropdown-menu.ark.test.tsx` 7, `dropdown-menu.base-ui.test.tsx` 4, `dropdown-menu.headless.test.tsx` 44, `dropdown-menu.radix.test.tsx` 40, `dropdown-menu.react-aria.test.tsx` 3, `dropdown-menu.test.tsx` 75 |
-| End to end | 50 | `dropdown-menu.e2e.ts` 33, `dropdown-menu.radix.e2e.ts` 17 |
-| registry-ui | 16 | `dropdown-menu-force-mount.test.tsx` 1, `dropdown-menu.test.tsx` 15 |
+| Unit | 176 | `dropdown-menu.ark.test.tsx` 7, `dropdown-menu.base-ui.test.tsx` 4, `dropdown-menu.headless.test.tsx` 44, `dropdown-menu.radix.test.tsx` 40, `dropdown-menu.react-aria.test.tsx` 3, `dropdown-menu.test.tsx` 78 |
+| End to end | 52 | `dropdown-menu.e2e.ts` 35, `dropdown-menu.radix.e2e.ts` 17 |
+| registry-ui | 19 | `dropdown-menu-force-mount.test.tsx` 1, `dropdown-menu.test.tsx` 18 |
 <!-- /tests -->
 
 <!-- behaviour -->
 <details>
-<summary>223 behaviours, one per test</summary>
+<summary>226 behaviours, one per test</summary>
 
 **Unit, `dropdown-menu.ark.test.tsx`**
 
@@ -230,6 +233,7 @@ names its source and every case left out, and not every case in them was proven 
 - DropdownMenu trigger pointer
   - toggles the menu on a primary pointer down
   - stops the opening pointer down from moving focus, and lets the closing one through
+  - stays open after a whole press on its trigger while kept mounted closed
   - ignores a secondary button, a control click and a disabled trigger
 - DropdownMenu focus on close
   - returns focus to the trigger after a primary click outside a modal menu
@@ -237,6 +241,8 @@ names its source and every case left out, and not every case in them was proven 
   - leaves focus alone after a control click outside
   - leaves focus where the user put it after any click outside a non-modal menu
   - gives focus back to the trigger on Escape after an earlier click outside closed the menu
+  - gives focus back to the trigger without its ring after a click outside
+  - gives focus back to the trigger with its ring after Escape
 - DropdownMenu content keyboard
   - moves focus to the item a typed letter starts
   - starts the search again from the last letter when the letters typed so far match nothing
@@ -346,6 +352,9 @@ names its source and every case left out, and not every case in them was proven 
   - shows no tooltip when an item chosen with the pointer gives focus back to the trigger
 - DropdownMenu with an exit animation
   - stays until its animation ends, then gives focus back to the trigger
+- DropdownMenu.Highlight
+  - slides to the item the pointer is on and then to the one the keys move to, past the disabled one
+  - stays on the sub-trigger while the pointer crosses the menu into its submenu, which has its own
 
 **End to end, `dropdown-menu.radix.e2e.ts`**
 

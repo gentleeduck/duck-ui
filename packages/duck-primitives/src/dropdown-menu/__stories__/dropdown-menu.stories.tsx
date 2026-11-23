@@ -8,6 +8,22 @@ import styles from './dropdown-menu.stories.module.css'
 
 export default {
   title: 'Components/DropdownMenu',
+  description: 'A menu opened from a button.',
+  stories: {
+    Submenus: 'Nested submenus, with a switch for right to left.',
+    WithExtensionOverlay: "A browser extension's overlay on the page, which a press on does not close the menu.",
+    DismissesOnlyMenuInsideDialog: 'A menu inside a dialog: Escape closes the menu and leaves the dialog open.',
+    CheckableItems: 'Checkbox and radio items that keep the menu open as they change.',
+    ModalAndDisabled: 'Switches for a modal menu and a disabled trigger.',
+    OpensDialog: 'An item that opens a dialog, which hands focus back to the menu as it closes.',
+    Links: 'Items that are links, which change the page address.',
+    LongList: 'A long list of countries that scrolls inside the menu.',
+    Placement: 'Picks the side and alignment the menu opens on.',
+    WithTooltip: 'A trigger that also carries a tooltip.',
+    Animated: 'Opens and closes with the animation registry-ui gives it.',
+    Highlight:
+      'One highlight slides from item to item under the pointer and the keys, past the disabled one, and stays on the submenu trigger while the pointer is in its submenu.',
+  },
 }
 
 const subTriggerClass = [styles.item, styles.subTrigger].join(' ')
@@ -484,6 +500,39 @@ export const Animated = () => (
         <DropdownMenu.Content className={[styles.content, styles.animatedContent].join(' ')} sideOffset={5}>
           <DropdownMenu.Item className={styles.item}>New Tab</DropdownMenu.Item>
           <DropdownMenu.Item className={styles.item}>New Window</DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  </div>
+)
+
+export const Highlight = () => (
+  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh' }}>
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger className={styles.trigger}>Edit</DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content className={[styles.content, styles.sliding].join(' ')} sideOffset={5}>
+          <DropdownMenu.Highlight className={styles.highlight} />
+          <DropdownMenu.Item className={styles.item}>Undo</DropdownMenu.Item>
+          <DropdownMenu.Item className={styles.item}>Redo</DropdownMenu.Item>
+          <DropdownMenu.Separator className={styles.separator} />
+          <DropdownMenu.Item className={styles.item} disabled>
+            Cut
+          </DropdownMenu.Item>
+          <DropdownMenu.Item className={styles.item}>Copy</DropdownMenu.Item>
+          <DropdownMenu.Sub>
+            <DropdownMenu.SubTrigger className={subTriggerClass}>Share →</DropdownMenu.SubTrigger>
+            <DropdownMenu.SubContent
+              alignOffset={-6}
+              className={[styles.content, styles.sliding].join(' ')}
+              sideOffset={12}>
+              <DropdownMenu.Highlight className={styles.highlight} />
+              <DropdownMenu.Item className={styles.item}>Email</DropdownMenu.Item>
+              <DropdownMenu.Item className={styles.item}>Messages</DropdownMenu.Item>
+              <DropdownMenu.Item className={styles.item}>Notes</DropdownMenu.Item>
+            </DropdownMenu.SubContent>
+          </DropdownMenu.Sub>
+          <DropdownMenu.Item className={styles.item}>Paste</DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

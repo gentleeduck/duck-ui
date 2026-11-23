@@ -2,6 +2,9 @@
 
 A search input over a list of items it filters as you type, with the highlight moved by the arrow keys.
 
+`Command.Highlight` is the shared `Highlight` in its `active` mode, sitting on the item marked `data-highlighted` while
+focus stays in the input. It is an `li`, since the list is a `ul`. registry-ui only styles it.
+
 | Part | Where |
 |---|---|
 | Primitive | `@gentleduck/primitives/command` |
@@ -14,9 +17,9 @@ A search input over a list of items it filters as you type, with the highlight m
 <!-- benchmarks -->
 Smaller than all 3. Faster in 8 of 9 timed comparisons.
 
-| | gentleduck | Base UI | React Aria | cmdk |
+| Measure | gentleduck | Base UI | React Aria | cmdk |
 |---|--:|--:|--:|--:|
-| Size, gzipped bytes | 7,663 | 48,724 (0.16x) | 44,329 (0.17x) | 18,812 (0.41x) |
+| Size, gzipped bytes | 8,738 | 48,724 (0.18x) | 44,329 (0.20x) | 18,812 (0.46x) |
 | Mount x100, ms | 23.7 | 41.6 (0.57x) | 151 (0.16x) | **21.6 (1.09x)** |
 | Type x100, ms | 9.24 | 32.9 (0.28x) | 30.1 (0.31x) | 14.5 (0.64x) |
 | Unmount x100, ms | 2.00 | 3.28 (0.61x) | 5.75 (0.35x) | 2.14 (0.93x) |
@@ -46,14 +49,14 @@ and not every case in them was proven that way.
 <!-- tests -->
 | Suite | Tests | Files |
 |---|--:|---|
-| Unit | 208 | `command.cmdk.test.tsx` 39, `command.test.tsx` 169 |
-| End to end | 22 | `command.e2e.ts` 22 |
-| registry-ui | 14 | `command.test.tsx` 14 |
+| Unit | 212 | `command.cmdk.test.tsx` 39, `command.test.tsx` 173 |
+| End to end | 25 | `command.e2e.ts` 25 |
+| registry-ui | 15 | `command.test.tsx` 15 |
 <!-- /tests -->
 
 <!-- behaviour -->
 <details>
-<summary>230 behaviours, one per test</summary>
+<summary>237 behaviours, one per test</summary>
 
 **Unit, `command.cmdk.test.tsx`**
 
@@ -151,12 +154,14 @@ and not every case in them was proven that way.
 - Command filtering
   - hides the items that do not match and highlights the first that does
   - hides a group left with no match, and the separator after it, until the search clears
+  - hides a group that mounts after the list with no item in it
   - shows the empty state for a list with no items
   - shows the empty state only when nothing matches
   - hides nothing while shouldFilter is off, leaving the filtering to the caller
 - Command item
   - highlights an item the mouse moves over and selects it on pointer up, once
   - leaves the highlight where it is as the mouse moves with disablePointerSelection, and still selects on a click
+  - keeps a clicked item highlighted with disablePointerSelection once the mouse leaves it, and gives the input focus back
   - selects a touched item on the click, not the pointer up
   - selects an item a screen reader clicks after the mouse moved over it
   - leaves the highlight where it is when a touch moves over an item
@@ -195,7 +200,7 @@ and not every case in them was proven that way.
 - Command ranking
   - orders the matches by a custom filter, hides the ones it scores 0, and puts them back once the search clears
   - passes the filter the text, the search and the keywords
-  - orders the groups by their best item, leaving each heading, separator and the empty state where they were
+  - orders the groups by their best item, leaving each heading and separator where they were, and the empty state beside the list
   - moves the highlight through the items in their ranked order
   - puts an item added under a ranked search back in its own place once the search clears
   - puts the items back in order when the filter is taken away under a search
@@ -258,6 +263,7 @@ and not every case in them was proven that way.
   - stops at the ends without loop
   - skips a disabled row whether it is drawn or brought in
   - jumps to the edges on PageDown and PageUp when nothing scrolls
+  - starts a search at the first row, bringing it in when the list has scrolled away from it
   - keeps the highlight on a row scrolled out of the DOM, and draws it again when the row comes back
   - places each row in the whole list for a screen reader, and counts the rows not drawn
   - starts from the first row on ArrowDown and the last on ArrowUp when nothing is highlighted
@@ -279,7 +285,9 @@ and not every case in them was proven that way.
   - runs an item's own onClick
   - takes a disabled item out of the focus order
   - draws a separator a screen reader passes over
-  - renders the empty state hidden on the server, as a status, since only the list in the browser knows what matches
+  - renders a place for the empty state beside the listbox on the server, and the state itself once the browser has counted what matches
+  - keeps the empty state and a status out of the listbox, which may hold only options and groups
+  - renders a status placed outside the list where it stands
 - Command highlight marking
   - marks only the highlighted item selected
   - leaves the highlighted item alone when the list runs again with the same highlight
@@ -304,6 +312,8 @@ and not every case in them was proven that way.
   - scores a letter at the start of a word over one inside a word
   - keeps the best of the places the search could start
   - gives up at once on a long text missing a letter of the search
+- CommandHighlight
+  - is an li in the list, on the item highlighted while focus stays in the input
 
 **End to end, `command.e2e.ts`**
 
@@ -319,6 +329,7 @@ and not every case in them was proven that way.
   - orders the matches by their score, and keeps a Create item beside the empty state
   - moves a controlled highlight through its owner
   - highlights the results of its own search as they arrive, and shows the empty state without them
+  - shows one state at a time while its own search runs
   - finds an item by letters in order, best first, whatever their case and accents
   - shows the best few matches up to its limit, and announces how many
   - moves a page of a scrolling list on PageDown and PageUp, keeping the item in view
@@ -330,6 +341,9 @@ and not every case in them was proven that way.
   - highlights the item defaultValue names first, and the best match once a search starts
   - leaves Ctrl+N to the input with vimBindings off, and still moves on the arrows
   - keeps a forceMount group and its heading through any search, beside the empty state
+- Command.Highlight
+  - slides to the item the arrows highlight while focus stays in the search, and to the one the pointer is on
+  - takes no room once its item is filtered away, so an empty list scrolls nothing
 
 </details>
 <!-- /behaviour -->
@@ -386,7 +400,8 @@ and not every case in them was proven that way.
   highlighted one's group, or from there of the group before; items outside a group count as one group.
   Meta+ArrowDown and Meta+ArrowUp go to the last and first item. PageDown and PageUp move by the height of the
   nearest box that scrolls the items, or to the last and first item when nothing scrolls.
-- `disablePointerSelection` leaves the highlight where it is as the mouse moves. A click still selects.
+- `disablePointerSelection` leaves the highlight where it is as the mouse moves. A click still selects, and the
+  item it highlights keeps the highlight once the mouse moves off it.
 - `Command.List` writes the height of the rows it shows to `--gentleduck-command-list-height`, measuring the
   rows rather than the list so the list's own height can follow it. A DOM with no `ResizeObserver` leaves it
   unset.
@@ -394,12 +409,15 @@ and not every case in them was proven that way.
   Each item takes its `index`, written as `aria-posinset` with `count` as `aria-setsize`. The keys move by
   index, and a row they reach that is not drawn is brought in through `scrollToIndex` and highlighted once it
   mounts, passing over a disabled one. A page is as many rows as the scrolling box shows, and Alt+Arrow moves
-  one row, since no group is known past the rows drawn. A highlighted row scrolled out of the DOM stays
+  one row, since no group is known past the rows drawn. A search highlights the first row, brought in the
+  same way when the list has scrolled away from it. A highlighted row scrolled out of the DOM stays
   highlighted, without `aria-activedescendant` while it is gone. The caller filters, under
   `shouldFilter={false}`, and `count` is `virtual.count`.
 
 ## Fixed
 
+- With `disablePointerSelection`, the mouse leaving a clicked item cleared the highlight, so the pointer moved it
+  after all, and Enter then ran nothing.
 - Tab and Shift+Tab leave the command, which cancelled both, so a keyboard user could not get past an inline
   palette. A dialog around one still holds focus inside it.
 - The Enter Safari sends to confirm an input method's text, after `compositionend` with `keyCode` 229, selects
@@ -410,6 +428,8 @@ and not every case in them was proven that way.
   longer makes a fresh one on every read, which React reads as a store that never settles.
 - A virtual row scrolled out of the DOM is not clicked by Enter, and a virtual list that unmounts takes its
   virtualizer and its pending move with it.
+- A search in a virtual list scrolled down highlighted the first row drawn, partway down, rather than the first
+  row.
 - The input names the highlighted option in `aria-activedescendant`. Focus stays in the input, so a screen
   reader announced nothing as the arrow keys moved.
 - A controlled `value` on the input filters the list whenever it changes. Clearing it from outside the input

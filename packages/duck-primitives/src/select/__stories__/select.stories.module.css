@@ -15,7 +15,8 @@
   overflow: hidden;
 
   &:focus {
-    outline: none;
+    outline: 2px solid transparent;
+    outline-offset: -2px;
     box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5);
   }
 }
@@ -84,6 +85,11 @@
     font-size: 16px;
     font-weight: bold;
   }
+
+  &:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+  }
 }
 
 .itemInGroup {
@@ -133,34 +139,44 @@
   background-color: var(--color-gray100);
 }
 
-@keyframes select-fade-in {
+/* registry-ui's motion: a fade and a zoom from 95%, sliding 0.5rem in from the side it opens toward. */
+@keyframes select-animateIn {
   from {
     opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+    transform: translate(var(--slide-x, 0), var(--slide-y, 0)) scale(0.95);
   }
 }
 
-@keyframes select-fade-out {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
+@keyframes select-animateOut {
   to {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: scale(0.95);
   }
 }
 
 .animatedContent {
+  transform-origin: var(--gentleduck-select-content-transform-origin);
+  &[data-side="bottom"] {
+    --slide-y: -0.5rem;
+  }
+  &[data-side="top"] {
+    --slide-y: 0.5rem;
+  }
+  &[data-side="left"] {
+    --slide-x: 0.5rem;
+  }
+  &[data-side="right"] {
+    --slide-x: -0.5rem;
+  }
   &[data-state="open"] {
-    animation: select-fade-in 300ms ease-out;
+    animation-name: select-animateIn;
+    animation-duration: var(--motion-in);
+    animation-timing-function: var(--motion-ease);
   }
   &[data-state="closed"] {
-    animation: select-fade-out 300ms ease-in;
+    animation-name: select-animateOut;
+    animation-duration: var(--motion-out);
+    animation-timing-function: var(--motion-ease);
   }
 }
 

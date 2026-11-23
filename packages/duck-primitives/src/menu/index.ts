@@ -3,6 +3,7 @@ export { MenuArrow } from './arrow'
 export { MenuCheckboxItem } from './checkbox-item'
 export { MenuContent } from './content'
 export { MenuGroup } from './group'
+export { MenuHighlight } from './highlight'
 export { MenuItem } from './item'
 export { MenuItemIndicator } from './item-indicator'
 export { MenuLabel } from './label'
@@ -21,6 +22,7 @@ import { MenuArrow } from './arrow'
 import { MenuCheckboxItem } from './checkbox-item'
 import { MenuContent } from './content'
 import { MenuGroup } from './group'
+import { MenuHighlight } from './highlight'
 import { MenuItem } from './item'
 import { MenuItemIndicator } from './item-indicator'
 import { MenuLabel } from './label'
@@ -38,6 +40,7 @@ const Anchor = MenuAnchor
 const Portal = MenuPortal
 const Content = MenuContent
 const Group = MenuGroup
+const Highlight = MenuHighlight
 const Label = MenuLabel
 const Item = MenuItem
 const CheckboxItem = MenuCheckboxItem
@@ -56,6 +59,7 @@ export {
   CheckboxItem,
   Content,
   Group,
+  Highlight,
   Item,
   ItemIndicator,
   Label,

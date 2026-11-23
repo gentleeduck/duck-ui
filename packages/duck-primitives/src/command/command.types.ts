@@ -1,5 +1,6 @@
 import type * as React from 'react'
 import type { IDirection } from '../direction'
+import type { IHighlight } from '../highlight'
 import type { Scope } from '../libs/create-context'
 import type { Primitive } from '../primitive-elements'
 
@@ -76,10 +77,18 @@ export namespace ICommand {
     limit: number | undefined
   }
 
+  export interface IStatusHost {
+    get: () => HTMLDivElement | null
+    set: (node: HTMLDivElement | null) => void
+    subscribe: (listener: () => void) => () => void
+  }
+
   export interface IListContext {
     onItemLeave?: (() => void) | undefined
     listRef: React.RefObject<HTMLUListElement | null>
     emptyRef: React.RefObject<HTMLDivElement | null>
+    /** Where a status inside the list renders, beside the listbox. `undefined` outside a list. */
+    statusHost: IStatusHost | undefined
     /** How many items a `virtual` list holds. */
     setSize: number | undefined
   }
@@ -146,6 +155,8 @@ export namespace ICommand {
     virtual?: IVirtual
   }
   export interface ISeparatorProps extends PrimitiveDivProps {}
+
+  export interface IHighlightProps extends Omit<IHighlight.IProps, 'items' | 'active' | 'asChild' | 'children'> {}
 
   export interface IItemProps extends Omit<PrimitiveLiProps, 'onSelect'> {
     value?: string

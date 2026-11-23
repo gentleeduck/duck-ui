@@ -1,7 +1,8 @@
 import * as React from 'react'
 import { flushSync } from 'react-dom'
 import { composeEventHandlers } from '../libs/compose-event-handler'
-import { type Primitive, primitiveElement } from '../primitive-elements/primitive-elements'
+import { primitiveElement } from '../primitive-elements/primitive-element'
+import type { Primitive } from '../primitive-elements/primitive-elements'
 import { useRovingFocusItem } from '../roving-focus'
 import { useMenuContentContext } from './content'
 import { useMenuRootContext, useRovingFocusGroupScope } from './menu'
@@ -51,7 +52,9 @@ const MenuItem = React.forwardRef<MenuItemElement, IMenu.IItemProps>(
           isPointerDownRef.current = true
         },
         onPointerUp: composeEventHandlers(props.onPointerUp, (event) => {
-          if (!isPointerDownRef.current) event.currentTarget?.click()
+          const item = event.currentTarget
+          // Moving onto an item focuses it, so a menu that opens or slides in under a still pointer is not chosen from.
+          if (!isPointerDownRef.current && item.ownerDocument.activeElement === item) item.click()
         }),
         onKeyDown: composeEventHandlers(props.onKeyDown, (event) => {
           // A key typed into a focusable descendant, even one portalled out, still bubbles here through React.

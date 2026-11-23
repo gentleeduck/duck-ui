@@ -1,8 +1,37 @@
 import { expect, type Page, test } from '@playwright/test'
-import { visitStory } from '../../__tests__/e2e-helpers'
+import { expectHighlightOn, visitStory } from '../../__tests__/e2e-helpers'
 
 const shown = (page: Page) => page.getByRole('option')
 const highlighted = (page: Page) => page.locator('[data-highlighted]')
+
+async function statesWhileTyping(page: Page, keys: string[]) {
+  const sampling = page.evaluate(
+    (ms) =>
+      new Promise<string[]>((done) => {
+        const seen = new Set<string>()
+        const shown = (selector: string) =>
+          Array.from(document.querySelectorAll<HTMLElement>(selector)).some((part) => part.offsetParent !== null)
+        const end = performance.now() + ms
+        const frame = () => {
+          const states = [
+            ['loading', '[role="progressbar"]'],
+            ['empty', '[data-slot="command-empty"]'],
+            ['results', '[role="option"]'],
+          ].flatMap(([state, selector]) => (shown(selector as string) ? [state] : []))
+          seen.add(states.join(' and ') || 'nothing')
+          if (performance.now() < end) requestAnimationFrame(frame)
+          else done([...seen])
+        }
+        requestAnimationFrame(frame)
+      }),
+    keys.length * 400 + 200,
+  )
+  for (const key of keys) {
+    await page.keyboard.press(key)
+    await page.waitForTimeout(400)
+  }
+  return sampling
+}
 
 test.describe('Command', () => {
   test('filters as you type, and hides a group and shows the empty state once nothing matches', async ({ page }) => {
@@ -154,6 +183,15 @@ test.describe('Command', () => {
     await search.fill('gr')
     await expect(shown(page)).toHaveText(['Grace Hopper'])
     await expect(highlighted(page)).toHaveText('Grace Hopper')
+  })
+
+  test('shows one state at a time while its own search runs', async ({ page }) => {
+    await visitStory(page, 'command--own-search')
+    await page.getByRole('combobox').focus()
+
+    const states = await statesWhileTyping(page, ['a', 'z', 'z', 'Backspace', 'Backspace'])
+
+    expect(states.filter((state) => state.includes(' and ') || state === 'nothing')).toEqual([])
   })
 
   test('finds an item by letters in order, best first, whatever their case and accents', async ({ page }) => {
@@ -314,5 +352,50 @@ test.describe('Command', () => {
     await expect(page.getByText('Edit')).toBeHidden()
     await expect(shown(page)).toHaveCount(0)
     await expect(page.getByText('No results')).toBeVisible()
+  })
+})
+
+test.describe('Command.Highlight', () => {
+  test('slides to the item the arrows highlight while focus stays in the search, and to the one the pointer is on', async ({
+    page,
+  }) => {
+    await visitStory(page, 'command--highlight')
+    const highlight = page.locator('[data-slot="command-highlight"]')
+    const item = (name: string) => page.getByRole('option', { name })
+    await page.getByRole('combobox', { name: 'Search' }).focus()
+
+    await expectHighlightOn(highlight, item('Apple'))
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowDown')
+    await expectHighlightOn(highlight, item('Carrot'))
+    await expect(page.getByRole('combobox', { name: 'Search' })).toBeFocused()
+
+    await item('Leek').hover()
+    await expectHighlightOn(highlight, item('Leek'))
+
+    await page.keyboard.type('ban')
+    await expectHighlightOn(highlight, item('Banana'))
+  })
+
+  test('takes no room once its item is filtered away, so an empty list scrolls nothing', async ({ page }) => {
+    await visitStory(page, 'command--highlight')
+    const search = page.getByRole('combobox', { name: 'Search' })
+    await search.focus()
+    await page.keyboard.press('End')
+    await expectHighlightOn(page.locator('[data-slot="command-highlight"]'), page.getByRole('option', { name: 'Leek' }))
+
+    await page.keyboard.type('zzz')
+
+    await expect
+      .poll(() =>
+        page.getByRole('listbox').evaluate((list) => {
+          const highlight = list.querySelector('[data-slot="command-highlight"]') as HTMLElement
+          return [
+            highlight.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom + 0.5,
+            list.scrollHeight - list.clientHeight,
+          ]
+        }),
+      )
+      .toEqual([true, 0])
   })
 })

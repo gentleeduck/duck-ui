@@ -15,6 +15,11 @@
   border-bottom: 1px solid #888;
   outline: none;
   font: inherit;
+
+  &:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+  }
 }
 
 .command ul {
@@ -93,4 +98,44 @@
   inset-inline: 4px;
   box-sizing: border-box;
   height: 28px;
+}
+
+/* One blue highlight sliding to the highlighted item; the item only turns its text white. */
+.sliding {
+  & ul {
+    position: relative;
+  }
+
+  & li[data-slot="command-item"] {
+    position: relative;
+    transition: color 150ms;
+  }
+
+  & li[data-highlighted] {
+    background: transparent;
+  }
+}
+
+.command .highlight {
+  padding: 0;
+  border-radius: 4px;
+  background: #2563eb;
+  opacity: 0;
+  transition:
+    opacity 150ms,
+    transform 150ms,
+    width 150ms,
+    height 150ms;
+
+  &[data-visible] {
+    opacity: 1;
+  }
+
+  &[data-instant] {
+    transition: opacity 150ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
 }

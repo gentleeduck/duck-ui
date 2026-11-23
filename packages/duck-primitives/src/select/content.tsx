@@ -12,6 +12,7 @@ import { useLayoutEffect } from '../hooks/use-layout-effect'
 import { clamp } from '../libs/clamp'
 import { composeEventHandlers } from '../libs/compose-event-handler'
 import { useComposedRefs } from '../libs/compose-ref'
+import { focusTrigger } from '../libs/keyboard-modality'
 import { getNavigationCandidates, NAVIGATION_KEYS, useVimNavigation } from '../libs/list-navigation'
 import { getRootActiveElement } from '../libs/shared-utils'
 import * as PopperPrimitive from '../popper'
@@ -144,7 +145,7 @@ const SelectContentImpl = React.forwardRef<HTMLDivElement, ISelect.IContentImplP
     }, [content])
 
     // Select may be the last element in the DOM via Portal; guard focus from escaping the tree
-    useFocusGuards()
+    useFocusGuards(open)
 
     const focusFirstItem = React.useCallback(
       (candidates: Array<HTMLElement | null>) => {
@@ -305,15 +306,17 @@ const SelectContentImpl = React.forwardRef<HTMLDivElement, ISelect.IContentImplP
               asChild
               // release trap once closed (closed !== unmounted during exit animation)
               trapped={resolvedTrapFocus}
+              active={open}
               onMountAutoFocus={(event) => {
                 // suppress default autofocus; we focus the selected item manually
                 event.preventDefault()
               }}
               onUnmountAutoFocus={composeEventHandlers(onCloseAutoFocus, (event) => {
-                context.trigger?.focus({ preventScroll: true })
+                focusTrigger(context.trigger, { preventScroll: true })
                 event.preventDefault()
               })}>
               <DismissableLayer
+                active={held}
                 asChild
                 disableOutsidePointerEvents={resolvedDisableOutsidePointerEvents}
                 onEscapeKeyDown={onEscapeKeyDown}

@@ -10,6 +10,7 @@ import { composeEventHandlers } from '../libs/compose-event-handler'
 import { useComposedRefs } from '../libs/compose-ref'
 import { createCollection } from '../libs/create-collection'
 import { createContextScope } from '../libs/create-context'
+import { trackKeyboard } from '../libs/keyboard-modality'
 import * as PopperPrimitive from '../popper'
 import { createPopperScope } from '../popper'
 import { VisuallyHidden } from '../visibility-hidden'
@@ -118,6 +119,8 @@ export const SelectProvider: React.FC<ISelect.IProps> = (props: ISelect.IScoped<
     },
     [multiple, value, setValue],
   )
+
+  React.useEffect(trackKeyboard, [])
 
   const initialValueRef = React.useRef(value)
   React.useEffect(() => {

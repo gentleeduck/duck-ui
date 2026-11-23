@@ -71,12 +71,22 @@ const defaultListContext: ICommand.IListContext = {
   onItemLeave: undefined,
   listRef: { current: null },
   emptyRef: { current: null },
+  statusHost: undefined,
   setSize: undefined,
 }
 export const [CommandListProvider, useCommandListContext] = createCommandContext<ICommand.IListContext>(
   LIST_CONTEXT_NAME,
   defaultListContext,
 )
+
+const noHost = () => () => {}
+const outsideList = () => undefined
+const notYet = () => null
+
+/** Where a status inside a list renders: `undefined` outside a list, `null` on the server and until the list mounts. */
+export function useStatusHost(store: ICommand.IStatusHost | undefined) {
+  return React.useSyncExternalStore(store?.subscribe ?? noHost, store?.get ?? outsideList, store ? notYet : outsideList)
+}
 
 type CollectedItem = ReturnType<ReturnType<typeof useCollection>>[number]
 

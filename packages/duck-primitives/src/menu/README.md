@@ -14,9 +14,9 @@ What changed here reaches all three, and each of them has its own README for the
 <!-- benchmarks -->
 Smaller than all 2.
 
-| | gentleduck | Base UI | Ark UI |
+| Measure | gentleduck | Base UI | Ark UI |
 |---|--:|--:|--:|
-| Size, gzipped bytes | 29,813 | 51,013 (0.58x) | 35,225 (0.85x) |
+| Size, gzipped bytes | 30,581 | 51,013 (0.60x) | 35,225 (0.87x) |
 
 Behind nowhere: smaller than every library here.
 
@@ -37,14 +37,14 @@ Each test was proven by changing the code and watching a test fail.
 <!-- tests -->
 | Suite | Tests | Files |
 |---|--:|---|
-| Unit | 65 | `menu.test.tsx` 65 |
+| Unit | 67 | `menu.test.tsx` 67 |
 | End to end | 18 | `menu.e2e.ts` 18 |
 | registry-ui | 0 | - |
 <!-- /tests -->
 
 <!-- behaviour -->
 <details>
-<summary>83 behaviours, one per test</summary>
+<summary>85 behaviours, one per test</summary>
 
 **Unit, `menu.test.tsx`**
 
@@ -92,6 +92,7 @@ Each test was proven by changing the code and watching a test fail.
   - locks scrolling outside, letting a pinch zoom over it through and leaving the scrollbar alone
   - leaves the page scrolling while closed, and with disableOutsideScroll false
 - Menu items
+  - takes a release only on the item the pointer moved onto, not on one that came to sit under a still pointer
   - selects again on a release alone after a select that keeps it open
   - keeps a disabled item rendered as a link from following it on a middle click
   - calls its own onPointerDown
@@ -117,6 +118,7 @@ Each test was proven by changing the code and watching a test fail.
   - does not open once its trigger has unmounted
 - Menu pointer grace toward a sub menu
   - keeps a sub menu flipped to the left open when the mouse jumps into it before moving over the menu
+  - keeps a sub menu dropped below its trigger open when the mouse heads down and to the left into it
   - keeps an item inside the path to the sub menu from taking focus
   - lets that item take focus once the mouse heads away from the sub menu
   - keeps heading toward the sub menu through a move straight up or down
@@ -125,6 +127,8 @@ Each test was proven by changing the code and watching a test fail.
   - drops the path once the sub menu has closed and the mouse leaves the trigger elsewhere
   - drops the path once the sub menu has closed and the mouse comes back over the trigger
   - drops the path when the sub menu unmounts
+- MenuHighlight
+  - lands on the item the pointer moves to, a sub-menu trigger among them
 
 **End to end, `menu.e2e.ts`**
 
@@ -170,6 +174,8 @@ Each test was proven by changing the code and watching a test fail.
 - A modal menu kept mounted with `forceMount` leaves the page to screen readers while it is closed, where it hid
   the page as soon as its content attached.
 - A menu that is closing but still mounted no longer lets its items take focus under the pointer.
+- A submenu with no room on either side of its sub-trigger, as on a phone, opens below the sub-trigger, where it ran
+  off the screen.
 - A menu kept mounted with `forceMount` takes focus each time it opens, not when it mounts closed, which pulled
   focus off the page into a hidden menu.
 - A submenu no longer mounts while closed because its menu's portal is force mounted. It takes `forceMount` from
@@ -183,6 +189,8 @@ Each test was proven by changing the code and watching a test fail.
 - Every `SubTrigger` keeps one composed ref across renders, so a ref that sets state no longer loops.
 - Typeahead searches the label an item shows now, where it searched the one the item mounted with, and a match
   disabled before focus moves to it leaves focus where it was.
+- A release on an item chooses it only once the pointer has moved onto it. A menu that opened or slid in under a
+  still pointer took the release of the press that opened it as a choice of the item beneath.
 - In development under StrictMode, a letter typed before React ran the menu's mount effects stayed in the
   search, so the next letter, however much later, searched for both. The replayed cleanup cleared the
   timer that empties the search.

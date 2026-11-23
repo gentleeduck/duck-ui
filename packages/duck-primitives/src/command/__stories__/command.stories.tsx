@@ -4,6 +4,24 @@ import styles from './command.stories.module.css'
 
 export default {
   title: 'Components/Command',
+  description: 'A searchable list of commands, filtered as you type and picked from the keyboard.',
+  stories: {
+    Basic: 'Filters fruit as you type, and Enter picks the highlighted one.',
+    Loop: 'The arrow keys wrap from the last item to the first.',
+    Ranked: 'Your own scoring decides the order of the matches.',
+    OwnSearch: 'Filtering turned off, so your own search decides what shows.',
+    Fuzzy: 'Fuzzy matching that skips letters and ignores accents.',
+    Limited: 'Shows the best three matches and how many are shown.',
+    LongList: 'A long scrolling list that keeps the highlighted item in view.',
+    NoPointerHighlight: 'The pointer does not move the highlight, only the keyboard does.',
+    Virtual: 'A thousand rows, rendering only the ones in view.',
+    Links: 'Items that are links, which Enter follows.',
+    RightToLeft: 'In Arabic, right to left.',
+    DefaultHighlight: 'Opens with Paste highlighted instead of the first item.',
+    NoVimKeys: 'Ctrl+J and Ctrl+K left to the browser instead of moving the highlight.',
+    PinnedGroup: 'A Recent group that stays shown whatever you search.',
+    Highlight: 'One highlight slides to the item the arrows or the pointer highlight, while focus stays in the search.',
+  },
 }
 
 export const Basic = () => {
@@ -100,17 +118,24 @@ function People() {
     }, 100)
     return () => clearTimeout(timer)
   }, [query])
+  const loading = found.query !== query
   return (
     <>
-      {found.query !== query && <Command.Loading>Searching...</Command.Loading>}
-      <Command.Status className={styles.status}>{(count) => `${count} found`}</Command.Status>
+      <Command.Status className={styles.status}>
+        {(count) => (loading ? 'Searching...' : `${count} found`)}
+      </Command.Status>
+      {loading ? <Command.Loading>Searching...</Command.Loading> : null}
       <Command.List>
-        <Command.Empty>No one found</Command.Empty>
-        {found.people.map((person) => (
-          <Command.Item key={person} value={person}>
-            {person}
-          </Command.Item>
-        ))}
+        {loading ? null : (
+          <>
+            <Command.Empty>No one found</Command.Empty>
+            {found.people.map((person) => (
+              <Command.Item key={person} value={person}>
+                {person}
+              </Command.Item>
+            ))}
+          </>
+        )}
       </Command.List>
     </>
   )
@@ -299,6 +324,22 @@ export const PinnedGroup = () => (
         <Command.Item value="copy">Copy</Command.Item>
         <Command.Item value="paste">Paste</Command.Item>
       </Command.Group>
+    </Command.List>
+  </Command.Root>
+)
+
+export const Highlight = () => (
+  <Command.Root className={[styles.command, styles.sliding].join(' ')}>
+    <Command.Input aria-label="Search" placeholder="Search..." />
+    <Command.List>
+      <Command.Highlight className={styles.highlight} />
+      <Command.Item value="apple">Apple</Command.Item>
+      <Command.Item value="banana">Banana</Command.Item>
+      <Command.Item disabled value="cherry">
+        Cherry
+      </Command.Item>
+      <Command.Item value="carrot">Carrot</Command.Item>
+      <Command.Item value="leek">Leek</Command.Item>
     </Command.List>
   </Command.Root>
 )

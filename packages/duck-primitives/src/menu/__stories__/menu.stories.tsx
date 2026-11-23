@@ -2,7 +2,15 @@ import * as React from 'react'
 import * as Menu from '..'
 import styles from './menu.stories.module.css'
 
-export default { title: 'Components/Menu' }
+export default {
+  title: 'Components/Menu',
+  description: 'The menu every other menu is built on: items, groups, checkable items and submenus.',
+  stories: {
+    Basic: 'Switches for right to left, modal and looping.',
+    CheckableItems: 'Checkbox and radio items, and one that checks them all.',
+    Submenus: 'Nested submenus, where Escape can close one level or all of them.',
+  },
+}
 
 type Toggle = readonly [string, boolean, (checked: boolean) => void]
 

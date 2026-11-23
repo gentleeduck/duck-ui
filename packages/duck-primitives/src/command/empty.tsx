@@ -1,8 +1,8 @@
 import * as React from 'react'
-import { useLayoutEffect } from '../hooks/use-layout-effect'
+import { createPortal } from 'react-dom'
 import { useComposedRefs } from '../libs/compose-ref'
 import { Primitive } from '../primitive-elements'
-import { useCommandContext, useCommandListContext } from './command'
+import { useCommandContext, useCommandListContext, useStatusHost } from './command'
 import type { ICommand } from './command.types'
 
 const EMPTY_NAME = 'CommandEmpty'
@@ -12,14 +12,20 @@ type CommandEmptyElement = React.ComponentRef<typeof Primitive.div>
 export const CommandEmpty = React.forwardRef<CommandEmptyElement, ICommand.IEmptyProps>(
   (props: ICommand.IScoped<ICommand.IEmptyProps>, forwardedRef) => {
     const { __scopeCommand, ...emptyProps } = props
-    const { onItemsChange } = useCommandContext(EMPTY_NAME, __scopeCommand)
+    const { store } = useCommandContext(EMPTY_NAME, __scopeCommand)
     const listContext = useCommandListContext(EMPTY_NAME, __scopeCommand)
-    const composedRef = useComposedRefs(forwardedRef, listContext.emptyRef)
+    // It renders once its place beside the list exists, after the list has counted what matches.
+    const showWhenNothingMatches = React.useCallback(
+      (node: HTMLDivElement | null) => {
+        if (node) node.hidden = store.get().count > 0
+      },
+      [store],
+    )
+    const composedRef = useComposedRefs(forwardedRef, listContext.emptyRef, showWhenNothingMatches)
+    const host = useStatusHost(listContext.statusHost)
 
-    // It mounts hidden, and only the list knows whether anything matches.
-    useLayoutEffect(() => onItemsChange(), [onItemsChange])
-
-    return (
+    if (!host) return null
+    return createPortal(
       <Primitive.div
         data-slot="command-empty"
         role="status"
@@ -27,7 +33,8 @@ export const CommandEmpty = React.forwardRef<CommandEmptyElement, ICommand.IEmpt
         hidden
         {...emptyProps}
         ref={composedRef}
-      />
+      />,
+      host,
     )
   },
 )

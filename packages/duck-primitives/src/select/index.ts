@@ -1,6 +1,7 @@
 export { SelectArrow, SelectArrow as Arrow } from './arrow'
 export { SelectContent, SelectContent as Content } from './content'
 export { SelectGroup, SelectGroup as Group } from './group'
+export { SelectHighlight, SelectHighlight as Highlight } from './highlight'
 export { SelectIcon, SelectIcon as Icon } from './icon'
 export { SelectItem, SelectItem as Item } from './item'
 export { SelectItemIndicator, SelectItemIndicator as ItemIndicator } from './item-indicator'

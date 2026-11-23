@@ -100,6 +100,22 @@ export const CommandList = React.forwardRef<CommandListElement, ICommand.IListPr
     const getItems = useCollection(__scopeCommand)
     const listRef = React.useRef<HTMLUListElement | null>(null)
     const emptyRef = React.useRef<HTMLDivElement | null>(null)
+    // Only the parts that render into it hear when it mounts, so the list itself renders no more.
+    const statusHost = React.useMemo<ICommand.IStatusHost>(() => {
+      let node: HTMLDivElement | null = null
+      const listeners = new Set<() => void>()
+      return {
+        get: () => node,
+        set: (next) => {
+          node = next
+          for (const listener of listeners) listener()
+        },
+        subscribe: (listener) => {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+      }
+    }, [])
     const composedRef = useComposedRefs(forwardedRef, listRef)
     const [version, onItemsChange] = React.useReducer((count: number) => count + 1, 0)
     const [order] = React.useState<IOrder>(() => ({ rank: new WeakMap(), moved: new Set() }))
@@ -225,7 +241,11 @@ export const CommandList = React.forwardRef<CommandListElement, ICommand.IListPr
       const first = choices[0] ?? null
 
       const heldValue = value ?? store.get().value
-      if (virtualList && !searched) {
+      if (virtualList && searched) {
+        // A search starts at the first row, which a list scrolled down has not drawn.
+        if (virtualList.count > 0) seek(shown, virtualList, context, 0, 1)
+        else highlight(null)
+      } else if (virtualList) {
         // A row scrolled out of the DOM stays highlighted, and is drawn so again when it comes back.
         const pending = pendingRef.current
         const held = named(heldValue)
@@ -276,7 +296,10 @@ export const CommandList = React.forwardRef<CommandListElement, ICommand.IListPr
         onItemLeave={handleItemLeave}
         listRef={listRef}
         emptyRef={emptyRef}
+        statusHost={statusHost}
         setSize={virtual?.count}>
+        {/* A listbox may hold only options and groups, so the list's empty and status messages render here, beside it. */}
+        <div data-slot="command-list-status" ref={statusHost.set} />
         <Collection.Slot scope={__scopeCommand}>
           <Primitive.ul data-slot="command-list" role="listbox" id={context.listId} {...listProps} ref={composedRef} />
         </Collection.Slot>

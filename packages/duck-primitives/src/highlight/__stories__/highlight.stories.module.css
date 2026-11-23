@@ -1,0 +1,87 @@
+/* duck-ui's highlight in plain CSS, on its light zinc palette: the accent grey, sliding over 150ms. */
+
+.page {
+  display: flex;
+  justify-content: center;
+  color: #09090b;
+  font-family: system-ui, sans-serif;
+}
+
+.menu {
+  position: relative;
+  display: grid;
+  width: 220px;
+  padding: 4px;
+  border: 1px solid #e4e4e7;
+  border-radius: 8px;
+  background-color: #ffffff;
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+}
+
+.grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 96px);
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid #e4e4e7;
+  border-radius: 10px;
+  background-color: #ffffff;
+}
+
+.highlight {
+  border-radius: 6px;
+  background-color: #f4f4f5;
+  opacity: 0;
+  transition:
+    opacity 150ms var(--motion-ease),
+    transform 150ms var(--motion-ease),
+    width 150ms var(--motion-ease),
+    height 150ms var(--motion-ease);
+
+  &[data-visible] {
+    opacity: 1;
+  }
+
+  &[data-instant] {
+    transition: opacity 150ms var(--motion-ease);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.item,
+.tile {
+  /* Above the highlight, which is positioned and comes first. */
+  position: relative;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font:
+    400 14px / 1 system-ui,
+    sans-serif;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid #71717a;
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    color: #a1a1aa;
+    cursor: not-allowed;
+  }
+}
+
+.item {
+  height: 32px;
+  padding: 0 8px;
+  text-align: start;
+}
+
+.tile {
+  height: 56px;
+}

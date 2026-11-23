@@ -18,10 +18,11 @@ export const CommandGroup = React.forwardRef<CommandGroupElement, ICommand.IGrou
     const groupRef = React.useRef<HTMLDivElement | null>(null)
     const composedRef = useComposedRefs(forwardedRef, groupRef)
 
+    // A group mounted after the list may hold no item, so no item's mount runs the pass that hides it.
     useLayoutEffect(() => {
-      const group = groupRef.current
-      if (!forceMount || !group) return
-      forcedGroups.add(group)
+      // biome-ignore lint/style/noNonNullAssertion: the group is mounted when its own layout effect runs
+      const group = groupRef.current!
+      if (forceMount) forcedGroups.add(group)
       onItemsChange()
       return () => {
         forcedGroups.delete(group)

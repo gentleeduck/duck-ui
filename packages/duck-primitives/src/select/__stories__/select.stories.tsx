@@ -10,6 +10,17 @@ import styles from './select.stories.module.css'
 
 export default {
   title: 'Components/Select',
+  description: 'Picks one value or several from a list that opens over the page.',
+  stories: {
+    WithExtensionOverlay: "A browser extension's overlay on the page, which a press on does not close the select.",
+    DismissesOnlySelectInsideDialog: 'A select inside a dialog: Escape closes the list and leaves the dialog open.',
+    DismissesOnlySelectInPopover: 'Selects inside a popover: Escape closes the list and leaves the popover open.',
+    Cypress: "Several selects inside a form, ported from Radix's tests.",
+    CypressShadowDom: 'A select inside a shadow root.',
+    Basic: 'Groups of food, with switches for right to left and item-aligned placement, inside a form.',
+    Multiple: 'Picks several foods at once.',
+    Hosts: 'Selects inside an iframe and a shadow root.',
+  },
 }
 
 const Label = LabelPrimitive.Root

@@ -21,6 +21,11 @@
     background-color: var(--gray-12);
     color: var(--gray-1);
   }
+
+  &:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+  }
 }
 
 .content {
@@ -69,6 +74,11 @@
   &[data-disabled] {
     color: var(--color-gray100);
   }
+
+  &:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+  }
 }
 
 .subTrigger {
@@ -84,42 +94,95 @@
   background-color: var(--color-gray100);
 }
 
+/* registry-ui's motion: a fade and a zoom from 95%, sliding 0.5rem in from the side it opens toward. */
 @keyframes menu-animateIn {
   from {
-    transform: scale(0.95);
     opacity: 0;
-  }
-  to {
-    transform: scale(1);
-    opacity: 1;
+    transform: translate(var(--slide-x, 0), var(--slide-y, 0)) scale(0.95);
   }
 }
 
 @keyframes menu-animateOut {
-  from {
-    transform: scale(1);
-    opacity: 1;
-  }
   to {
-    transform: scale(0.95);
     opacity: 0;
+    transform: scale(0.95);
   }
 }
 
 .animatedContent {
+  transform-origin: var(--gentleduck-menubar-content-transform-origin);
+  &[data-side="bottom"] {
+    --slide-y: -0.5rem;
+  }
+  &[data-side="top"] {
+    --slide-y: 0.5rem;
+  }
+  &[data-side="left"] {
+    --slide-x: 0.5rem;
+  }
+  &[data-side="right"] {
+    --slide-x: -0.5rem;
+  }
   &[data-state="open"] {
-    animation: menu-animateIn 300ms ease;
+    animation-name: menu-animateIn;
+    animation-duration: var(--motion-in);
+    animation-timing-function: var(--motion-ease);
   }
   &[data-state="closed"] {
-    animation: menu-animateOut 300ms ease;
+    animation-name: menu-animateOut;
+    animation-duration: var(--motion-out);
+    animation-timing-function: var(--motion-ease);
   }
 }
 
 .animatedItemIndicator {
   &[data-state="checked"] {
-    animation: menu-animateIn 300ms ease;
+    animation-name: menu-animateIn;
+    animation-duration: var(--motion-in);
+    animation-timing-function: var(--motion-ease);
   }
   &[data-state="unchecked"] {
-    animation: menu-animateOut 300ms ease;
+    animation-name: menu-animateOut;
+    animation-duration: var(--motion-out);
+    animation-timing-function: var(--motion-ease);
+  }
+}
+
+/* One black highlight sliding from item to item under the pointer and the keys; an item only turns its text white. */
+.sliding {
+  position: relative;
+
+  & .item,
+  & .subTrigger {
+    position: relative;
+    transition: color 150ms;
+  }
+
+  & .item[data-highlighted],
+  & .subTrigger[data-highlighted] {
+    background-color: transparent;
+  }
+}
+
+.highlight {
+  border-radius: 3px;
+  background-color: var(--color-black);
+  opacity: 0;
+  transition:
+    opacity 150ms,
+    transform 150ms,
+    width 150ms,
+    height 150ms;
+
+  &[data-visible] {
+    opacity: 1;
+  }
+
+  &[data-instant] {
+    transition: opacity 150ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
 }

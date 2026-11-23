@@ -1,3 +1,4 @@
+export { MenuHighlight as ContextMenuHighlight } from '../menu/highlight'
 export { ContextMenuArrow } from './arrow'
 export { ContextMenuCheckboxItem } from './checkbox-item'
 export { ContextMenuContent } from './content'
@@ -16,6 +17,7 @@ export { ContextMenuSubContent } from './sub-content'
 export { ContextMenuSubTrigger } from './sub-trigger'
 export { ContextMenuTrigger } from './trigger'
 
+import { MenuHighlight } from '../menu/highlight'
 import { ContextMenuArrow } from './arrow'
 import { ContextMenuCheckboxItem } from './checkbox-item'
 import { ContextMenuContent } from './content'
@@ -38,6 +40,7 @@ const Trigger = ContextMenuTrigger
 const Portal = ContextMenuPortal
 const Content = ContextMenuContent
 const Group = ContextMenuGroup
+const Highlight = MenuHighlight
 const Label = ContextMenuLabel
 const Item = ContextMenuItem
 const CheckboxItem = ContextMenuCheckboxItem
@@ -55,6 +58,7 @@ export {
   CheckboxItem,
   Content,
   Group,
+  Highlight,
   Item,
   ItemIndicator,
   Label,

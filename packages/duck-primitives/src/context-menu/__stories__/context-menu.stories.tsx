@@ -7,6 +7,16 @@ import styles from './context-menu.stories.module.css'
 
 export default {
   title: 'Components/ContextMenu',
+  description: 'A menu opened by a right click or a long press, at the pointer.',
+  stories: {
+    Submenus: 'Nested submenus, with a switch for right to left.',
+    WithExtensionOverlay: "A browser extension's overlay on the page, which a press on does not close the menu.",
+    DismissesOnlyContextMenuInsideDialog: 'A menu inside a dialog: Escape closes the menu and leaves the dialog open.',
+    CheckableItems: 'Checkbox and radio items that keep the menu open as they change.',
+    ModalAndDisabled: 'Switches for a modal menu and a disabled trigger.',
+    Animated: 'Opens and closes with the animation registry-ui gives it.',
+    Highlight: 'One highlight slides from item to item under the pointer and the keys, a submenu trigger among them.',
+  },
 }
 
 export const Submenus = () => {
@@ -290,3 +300,44 @@ export const ModalAndDisabled = () => {
     </div>
   )
 }
+
+export const Animated = () => (
+  <div style={{ padding: 50 }}>
+    <ContextMenu.Root>
+      <ContextMenu.Trigger className={styles.trigger}>Right Click Here</ContextMenu.Trigger>
+      <ContextMenu.Portal>
+        <ContextMenu.Content className={[styles.content, styles.animatedContent].join(' ')}>
+          <ContextMenu.Item className={styles.item}>New Tab</ContextMenu.Item>
+          <ContextMenu.Item className={styles.item}>New Window</ContextMenu.Item>
+        </ContextMenu.Content>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
+  </div>
+)
+
+export const Highlight = () => (
+  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh' }}>
+    <ContextMenu.Root>
+      <ContextMenu.Trigger className={styles.trigger}>Right Click Here</ContextMenu.Trigger>
+      <ContextMenu.Portal>
+        <ContextMenu.Content className={[styles.content, styles.sliding].join(' ')}>
+          <ContextMenu.Highlight className={styles.highlight} />
+          <ContextMenu.Item className={styles.item}>Back</ContextMenu.Item>
+          <ContextMenu.Item className={styles.item}>Reload</ContextMenu.Item>
+          <ContextMenu.Separator className={styles.separator} />
+          <ContextMenu.Sub>
+            <ContextMenu.SubTrigger className={styles.subTrigger}>Share</ContextMenu.SubTrigger>
+            <ContextMenu.Portal>
+              <ContextMenu.SubContent className={[styles.content, styles.sliding].join(' ')} sideOffset={8}>
+                <ContextMenu.Highlight className={styles.highlight} />
+                <ContextMenu.Item className={styles.item}>Email</ContextMenu.Item>
+                <ContextMenu.Item className={styles.item}>Messages</ContextMenu.Item>
+              </ContextMenu.SubContent>
+            </ContextMenu.Portal>
+          </ContextMenu.Sub>
+          <ContextMenu.Item className={styles.item}>Inspect</ContextMenu.Item>
+        </ContextMenu.Content>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
+  </div>
+)

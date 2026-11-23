@@ -7,6 +7,15 @@ import styles from './menubar.stories.module.css'
 
 export default {
   title: 'Components/Menubar',
+  description: "A row of menus, as an application's menu bar.",
+  stories: {
+    WithExtensionOverlay: "A browser extension's overlay on the page, which a press on does not close the menu.",
+    Cypress: "Switches for looping, right to left and a portal, ported from Radix's tests.",
+    CheckableItems: 'Checkbox and radio items in a View menu.',
+    ControlledAndDisabled: 'The open menu held in state, with switches for disabled, vertical and modal.',
+    Animated: 'Opens and closes with the animation registry-ui gives it, moving between menus as they swap.',
+    Highlight: 'One highlight slides from item to item in each menu, under the pointer and the keys.',
+  },
 }
 
 const subTriggerClass = [styles.item, styles.subTrigger].join(' ')
@@ -307,3 +316,53 @@ export const ControlledAndDisabled = () => {
     </div>
   )
 }
+
+export const Animated = () => (
+  <div style={{ padding: 50 }}>
+    <Menubar.Root className={styles.root}>
+      <Menubar.Menu value="file">
+        <Menubar.Trigger className={styles.trigger}>File</Menubar.Trigger>
+        <Menubar.Portal>
+          <Menubar.Content className={[styles.content, styles.animatedContent].join(' ')} sideOffset={2}>
+            <Menubar.Item className={styles.item}>New Tab</Menubar.Item>
+            <Menubar.Item className={styles.item}>New Window</Menubar.Item>
+          </Menubar.Content>
+        </Menubar.Portal>
+      </Menubar.Menu>
+      <Menubar.Menu value="edit">
+        <Menubar.Trigger className={styles.trigger}>Edit</Menubar.Trigger>
+        <Menubar.Portal>
+          <Menubar.Content className={[styles.content, styles.animatedContent].join(' ')} sideOffset={2}>
+            <Menubar.Item className={styles.item}>Undo</Menubar.Item>
+            <Menubar.Item className={styles.item}>Redo</Menubar.Item>
+          </Menubar.Content>
+        </Menubar.Portal>
+      </Menubar.Menu>
+    </Menubar.Root>
+  </div>
+)
+
+export const Highlight = () => (
+  <div style={{ display: 'grid', padding: 50, justifyItems: 'start' }}>
+    <Menubar.Root className={styles.root}>
+      {[
+        ['File', ['New', 'Open', 'Save']],
+        ['Edit', ['Undo', 'Redo', 'Copy']],
+      ].map(([menu, items]) => (
+        <Menubar.Menu key={menu as string}>
+          <Menubar.Trigger className={styles.trigger}>{menu}</Menubar.Trigger>
+          <Menubar.Portal>
+            <Menubar.Content className={[styles.content, styles.sliding].join(' ')} sideOffset={2}>
+              <Menubar.Highlight className={styles.highlight} />
+              {(items as string[]).map((item) => (
+                <Menubar.Item className={styles.item} key={item}>
+                  {item}
+                </Menubar.Item>
+              ))}
+            </Menubar.Content>
+          </Menubar.Portal>
+        </Menubar.Menu>
+      ))}
+    </Menubar.Root>
+  </div>
+)

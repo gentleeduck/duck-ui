@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { visitStory } from '../../__tests__/e2e-helpers'
+import { expectHighlightOn, visitStory } from '../../__tests__/e2e-helpers'
 
 const trigger = (page: Page, name: string) => page.getByRole('menuitem', { exact: true, name })
 
@@ -199,5 +199,21 @@ test.describe('Menubar controlled, disabled, vertical and modal', () => {
 
     await expect(page.getByRole('menu')).toHaveCount(0)
     await expect(page.getByLabel('Clicks')).toHaveText('0')
+  })
+})
+
+test.describe('Menubar.Highlight', () => {
+  test("slides from item to item in a menu, and starts again in the next menu's", async ({ page }) => {
+    await visitStory(page, 'menubar--highlight')
+    await trigger(page, 'File').click()
+    const highlight = page.locator('[data-slot="menu-highlight"]')
+
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowDown')
+    await expectHighlightOn(highlight, trigger(page, 'Open'))
+
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowDown')
+    await expectHighlightOn(highlight, trigger(page, 'Undo'))
   })
 })

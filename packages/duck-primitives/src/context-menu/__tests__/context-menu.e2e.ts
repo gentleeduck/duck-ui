@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { visitStory } from '../../__tests__/e2e-helpers'
+import { expectHighlightOn, visitStory } from '../../__tests__/e2e-helpers'
 
 const openMenu = (page: Page) => page.getByText('Right Click Here', { exact: true }).click({ button: 'right' })
 
@@ -96,5 +96,67 @@ test.describe('ContextMenu modal and disabled', () => {
 
     await expect(page.getByText('Right Click Here', { exact: true })).toHaveAttribute('data-disabled', '')
     await expect(page.getByRole('menu')).toHaveCount(0)
+  })
+})
+
+test.describe('ContextMenu.Highlight', () => {
+  test("slides from item to item, lands on a submenu's trigger, and runs in the submenu on its own", async ({
+    page,
+  }) => {
+    await visitStory(page, 'contextmenu--highlight')
+    await openMenu(page)
+    const highlights = page.locator('[data-slot="menu-highlight"]')
+    const item = (name: string) => page.getByRole('menuitem', { name })
+
+    await item('Reload').hover()
+    await expectHighlightOn(highlights.first(), item('Reload'))
+    await item('Share').hover()
+    await expectHighlightOn(highlights.first(), item('Share'))
+
+    await page.keyboard.press('ArrowRight')
+    await expect(item('Email')).toBeFocused()
+    await expectHighlightOn(highlights.nth(1), item('Email'))
+  })
+})
+
+test.describe('ContextMenu on a narrow screen', () => {
+  test.use({ viewport: { width: 240, height: 600 } })
+
+  test('opens below the point when neither side of it has room, in view and clear of the point', async ({ page }) => {
+    await visitStory(page, 'contextmenu--submenus')
+    const box = await page.getByText('Right Click Here', { exact: true }).boundingBox()
+    if (!box) throw new Error('the trigger has no box')
+    const point = { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) }
+
+    await page.mouse.click(point.x, point.y, { button: 'right' })
+    const menu = page.getByRole('menu')
+    await expect(menu).toBeVisible()
+
+    expect(
+      await menu.evaluate((element, at) => {
+        const { left, right, top } = element.getBoundingClientRect()
+        return [element.getAttribute('data-side'), left >= 0 && right <= window.innerWidth, top > at.y]
+      }, point),
+    ).toEqual(['bottom', true, true])
+  })
+
+  test('chooses nothing when the press that opened it below the point is let go at once, as the menu slides in', async ({
+    page,
+  }) => {
+    await visitStory(page, 'contextmenu--animated')
+    const box = await page.getByText('Right Click Here', { exact: true }).boundingBox()
+    if (!box) throw new Error('the trigger has no box')
+
+    await page.mouse.move(120, box.y + box.height / 2)
+    await page.mouse.down({ button: 'right' })
+    await page.mouse.up({ button: 'right' })
+    await expect(page.getByRole('menu')).toHaveCount(1)
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)))
+
+    expect(
+      await page
+        .getByRole('menu')
+        .evaluateAll((menus) => menus.map((menu) => [menu.getAttribute('data-side'), menu.getAttribute('data-state')])),
+    ).toEqual([['bottom', 'open']])
   })
 })

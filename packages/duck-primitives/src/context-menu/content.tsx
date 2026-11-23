@@ -29,6 +29,7 @@ const ContextMenuContent = React.forwardRef<ContextMenuContentElement, IContextM
 
     return (
       <MenuPrimitive.Content
+        fallbackAxisSide="end"
         {...menuScope}
         {...contentProps}
         ref={forwardedRef}
@@ -44,7 +45,7 @@ const ContextMenuContent = React.forwardRef<ContextMenuContentElement, IContextM
           if (event.defaultPrevented) return
           if (!context.modal) hasInteractedOutsideRef.current = true
           const press = event.detail.originalEvent
-          if (!('button' in press) || !(press.button === 2 || press.ctrlKey)) return
+          if (!context.open || !('button' in press) || !(press.button === 2 || press.ctrlKey)) return
           // A modal menu leaves the page no pointer events, so only the layer sees a press that lands on the trigger.
           // The contextmenu after it clears the mark wherever it goes, or the next press does where none follows.
           const closes = context.rightClickClosesRef

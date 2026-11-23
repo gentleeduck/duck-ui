@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { composeEventHandlers } from '../libs/compose-event-handler'
+import { focusTrigger } from '../libs/keyboard-modality'
 import * as MenuPrimitive from '../menu'
 import { getFocusableItems } from '../roving-focus'
 import { useMenubarMenuContext } from './menu'
@@ -36,7 +37,7 @@ const MenubarContent = React.forwardRef<MenubarContentElement, IMenubar.IContent
         onCloseAutoFocus={composeEventHandlers(props.onCloseAutoFocus, (event) => {
           const menubarOpen = Boolean(context.value)
           if (!menubarOpen && !hasInteractedOutsideRef.current) {
-            menuContext.triggerRef.current?.focus()
+            focusTrigger(menuContext.triggerRef.current)
           }
 
           hasInteractedOutsideRef.current = false

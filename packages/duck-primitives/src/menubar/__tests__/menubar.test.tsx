@@ -390,6 +390,27 @@ describe('Menubar content outside focus and interaction', () => {
 
     expect(document.activeElement).toBe(screen.getByText('File'))
   })
+
+  it('gives focus back to its trigger without its ring after a click on an item', async () => {
+    await openFileWithPointer()
+    const focus = vi.spyOn(screen.getByText('File'), 'focus')
+
+    fireEvent.pointerDown(screen.getByText('New'))
+    fireEvent.click(screen.getByText('New'))
+    await wait(0)
+
+    expect([openMenuItem(), focus.mock.lastCall]).toEqual([null, [expect.objectContaining({ focusVisible: false })]])
+  })
+
+  it('gives focus back to its trigger with its ring after Escape', async () => {
+    await openFileWithPointer()
+    const focus = vi.spyOn(screen.getByText('File'), 'focus')
+
+    fireEvent.keyDown(screen.getByTestId('file-content'), { key: 'Escape' })
+    await wait(0)
+
+    expect(focus).toHaveBeenLastCalledWith(expect.objectContaining({ focusVisible: true }))
+  })
 })
 
 describe('Menubar content', () => {

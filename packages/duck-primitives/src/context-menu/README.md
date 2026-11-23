@@ -2,6 +2,9 @@
 
 A menu opened at the pointer by a right click or a long press.
 
+`Highlight` is the shared `Highlight` over the items, a submenu's trigger among them, sliding to the one the pointer or
+the keyboard is on. Each content and sub-content takes its own. registry-ui only styles it.
+
 | Part | Where |
 |---|---|
 | Primitive | `@gentleduck/primitives/context-menu` |
@@ -16,9 +19,9 @@ The menu it shares with Dropdown Menu and Menubar has its own README in [`../men
 <!-- benchmarks -->
 Smaller than all 3. Faster in 14 of 15 timed comparisons.
 
-| | gentleduck | Radix | Base UI | Ark UI |
+| Measure | gentleduck | Radix | Base UI | Ark UI |
 |---|--:|--:|--:|--:|
-| Size, gzipped bytes | 31,252 | 32,057 (0.97x) | 51,777 (0.60x) | 35,423 (0.88x) |
+| Size, gzipped bytes | 32,050 | 32,057 (1.00x) | 51,777 (0.62x) | 35,423 (0.90x) |
 | Mount x100, ms | 3.39 | 3.50 (0.97x) | 8.53 (0.40x) | 5.08 (0.67x) |
 | Unmount x100, ms | 0.549 | 0.743 (0.74x) | 1.04 (0.53x) | 0.931 (0.59x) |
 | Unmount open x100, ms | 4.01 | 11.7 (0.34x) | 10.9 (0.37x) | 922 (0.00x) |
@@ -48,14 +51,14 @@ out, and not every case in them was proven that way.
 <!-- tests -->
 | Suite | Tests | Files |
 |---|--:|---|
-| Unit | 121 | `context-menu.base-ui.test.tsx` 7, `context-menu.radix.test.tsx` 56, `context-menu.test.tsx` 58 |
-| End to end | 25 | `context-menu.e2e.ts` 6, `context-menu.radix.e2e.ts` 19 |
-| registry-ui | 17 | `context-menu-force-mount.test.tsx` 1, `context-menu.test.tsx` 16 |
+| Unit | 122 | `context-menu.base-ui.test.tsx` 7, `context-menu.radix.test.tsx` 56, `context-menu.test.tsx` 59 |
+| End to end | 28 | `context-menu.e2e.ts` 9, `context-menu.radix.e2e.ts` 19 |
+| registry-ui | 19 | `context-menu-force-mount.test.tsx` 1, `context-menu.test.tsx` 18 |
 <!-- /tests -->
 
 <!-- behaviour -->
 <details>
-<summary>146 behaviours, one per test</summary>
+<summary>150 behaviours, one per test</summary>
 
 **Unit, `context-menu.base-ui.test.tsx`**
 
@@ -186,6 +189,7 @@ out, and not every case in them was proven that way.
   - opens on a right click after a control press elsewhere closed it without a contextmenu, as on Windows
   - clears the mark when a right click elsewhere lands on the root element, as it does under a modal menu
   - leaves no listener behind once the contextmenu after a right click lands
+  - opens on the first right click when its content stays mounted while closed
   - hands a press outside to the content's own onPointerDownOutside
 - ContextMenu long press
   - opens when the finger drifts 10px while it holds
@@ -238,6 +242,11 @@ out, and not every case in them was proven that way.
   - keeps a press outside from the page while modal, and closes either way
   - closes on a right click at the trigger while open, modal or not
   - opens nothing from a disabled trigger
+- ContextMenu.Highlight
+  - slides from item to item, lands on a submenu's trigger, and runs in the submenu on its own
+- ContextMenu on a narrow screen
+  - opens below the point when neither side of it has room, in view and clear of the point
+  - chooses nothing when the press that opened it below the point is let go at once, as the menu slides in
 
 **End to end, `context-menu.radix.e2e.ts`**
 
@@ -295,8 +304,12 @@ out, and not every case in them was proven that way.
 - A non-modal menu kept mounted with `forceMount` forgets a press outside when it opens again, where one on the
   page while it was closed, or the one that closed it, kept focus from going back to where it was once the menu
   unmounted.
+- A right click on the trigger opens a menu kept mounted with `forceMount` the first time. The closed menu took
+  that press as one outside it and marked it as the one that closes the menu, so it stayed shut.
 - A second finger coming down during a long press gives the press up, where it started the timer again, so a
   pinch on the trigger opened the menu.
+- Where neither side of the pointer has room, as in the middle of a phone, the menu opens below it. It ran off the
+  screen to one side, as Radix's and Base UI's do.
 
 ## Smaller and faster
 

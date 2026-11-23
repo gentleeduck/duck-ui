@@ -2,6 +2,9 @@
 
 A bar of menus moved between with the arrow keys.
 
+`Highlight` is the shared `Highlight` over the items, a submenu's trigger among them, sliding to the one the pointer or
+the keyboard is on. Each content and sub-content takes its own. registry-ui only styles it.
+
 | Part | Where |
 |---|---|
 | Primitive | `@gentleduck/primitives/menubar` |
@@ -14,18 +17,20 @@ The menu it shares with Dropdown Menu and Context Menu has its own README in [`.
 ## Benchmarks
 
 <!-- benchmarks -->
-Smaller than all 2. Faster in all 10 timed comparisons.
+Smaller than Base UI; larger than Radix. Faster in all 10 timed comparisons.
 
-| | gentleduck | Radix | Base UI |
+| Measure | gentleduck | Radix | Base UI |
 |---|--:|--:|--:|
-| Size, gzipped bytes | 31,594 | 32,339 (0.98x) | 52,659 (0.60x) |
+| Size, gzipped bytes | 32,373 | **32,339 (1.00x)** | 52,659 (0.61x) |
 | Mount x100, ms | 10.4 | 20.5 (0.51x) | 52.5 (0.20x) |
 | Unmount x100, ms | 1.32 | 2.37 (0.55x) | 5.49 (0.24x) |
 | Unmount open x100, ms | 4.09 | 13.2 (0.31x) | 15.4 (0.27x) |
 | Open, ms | 1.63 | 2.64 (0.62x) | 4.28 (0.38x) |
 | Close, ms | 1.04 | 1.49 (0.70x) | 2.73 (0.38x) |
 
-Behind nowhere: smaller and faster than every library here, in every case.
+Where gentleduck is behind:
+
+- Size against Radix: 1.00x, 34 bytes more.
 
 Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. The hundred copies mount and unmount closed, Unmount open tears them down once every one shows, and Open and Close time a single copy. Versions: Radix 1.1.24 and Base UI 1.0.0-rc.0.
 
@@ -47,14 +52,14 @@ out, and not every case in them was proven that way.
 <!-- tests -->
 | Suite | Tests | Files |
 |---|--:|---|
-| Unit | 107 | `menubar.base-ui.test.tsx` 13, `menubar.radix.test.tsx` 30, `menubar.test.tsx` 64 |
-| End to end | 35 | `menubar.e2e.ts` 17, `menubar.radix.e2e.ts` 18 |
-| registry-ui | 13 | `menubar-force-mount.test.tsx` 2, `menubar.test.tsx` 11 |
+| Unit | 109 | `menubar.base-ui.test.tsx` 13, `menubar.radix.test.tsx` 30, `menubar.test.tsx` 66 |
+| End to end | 36 | `menubar.e2e.ts` 18, `menubar.radix.e2e.ts` 18 |
+| registry-ui | 16 | `menubar-force-mount.test.tsx` 2, `menubar.test.tsx` 14 |
 <!-- /tests -->
 
 <!-- behaviour -->
 <details>
-<summary>142 behaviours, one per test</summary>
+<summary>143 behaviours, one per test</summary>
 
 **Unit, `menubar.base-ui.test.tsx`**
 
@@ -159,6 +164,8 @@ out, and not every case in them was proven that way.
   - closes when focus moves out of the menubar, and leaves focus there
   - leaves focus where the user clicked outside
   - returns focus to its trigger on Escape after an earlier close by a click outside
+  - gives focus back to its trigger without its ring after a click on an item
+  - gives focus back to its trigger with its ring after Escape
 - Menubar content
   - opens below its trigger and aligned to its start, labelled by it, with the popper sizes handed on
   - opens a submenu its defaultOpen names, with the popper sizes handed on
@@ -227,6 +234,8 @@ out, and not every case in them was proven that way.
   - lets a click outside a menu reach the page, and closes
   - closes on a second press of the trigger that opened it
   - keeps a click outside a modal bar from reaching the page, and closes
+- Menubar.Highlight
+  - slides from item to item in a menu, and starts again in the next menu's
 
 **End to end, `menubar.radix.e2e.ts`**
 

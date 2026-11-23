@@ -1,3 +1,4 @@
+export { MenuHighlight as Highlight, MenuHighlight as MenubarHighlight } from '../menu/highlight'
 export { MenubarArrow, MenubarArrow as Arrow } from './arrow'
 export { MenubarCheckboxItem, MenubarCheckboxItem as CheckboxItem } from './checkbox-item'
 export { MenubarContent, MenubarContent as Content } from './content'

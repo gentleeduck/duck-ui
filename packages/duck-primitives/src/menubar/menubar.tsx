@@ -4,7 +4,7 @@ import { useControllableState } from '../hooks/use-controllable-state'
 import { createContextScope } from '../libs/create-context'
 import { createScopedPart } from '../libs/scoped-part'
 import { createMenuScope } from '../menu'
-import { primitiveElement } from '../primitive-elements/primitive-elements'
+import { primitiveElement } from '../primitive-elements/primitive-element'
 import { createRovingFocusGroupScope, RovingFocusProvider, useRovingFocusGroup } from '../roving-focus'
 import type { IMenubar } from './menubar.types'
 

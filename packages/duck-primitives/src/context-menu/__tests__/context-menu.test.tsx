@@ -367,6 +367,24 @@ describe('ContextMenu right-click mark', () => {
     expect(heard).toHaveBeenCalledTimes(1)
   })
 
+  it('opens on the first right click when its content stays mounted while closed', async () => {
+    render(
+      <ContextMenu>
+        <ContextMenuTrigger>Right click me</ContextMenuTrigger>
+        <ContextMenuContent forceMount>
+          <ContextMenuItem>Edit</ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>,
+    )
+    const trigger = screen.getByText('Right click me')
+    await wait(0)
+
+    fireEvent.pointerDown(trigger, { button: 2, pointerType: 'mouse' })
+    fireEvent.contextMenu(trigger)
+
+    expect(trigger.dataset.state).toBe('open')
+  })
+
   it("hands a press outside to the content's own onPointerDownOutside", async () => {
     const onPointerDownOutside = vi.fn()
     const trigger = renderStopping({ onPointerDownOutside })

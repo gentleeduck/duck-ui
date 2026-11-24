@@ -90,25 +90,53 @@ test.describe('Sheet', () => {
     await visit(page)
     await trigger(page).click()
 
-    expect((await edges(page)).right).toBe(0)
+    await expect.poll(async () => (await edges(page)).right).toBe(0)
 
     await page.keyboard.press('Escape')
     await page.getByRole('checkbox', { name: 'Start side' }).check()
     await trigger(page).click()
 
-    expect((await edges(page)).left).toBe(0)
+    await expect.poll(async () => (await edges(page)).left).toBe(0)
 
     await page.keyboard.press('Escape')
     await page.getByRole('checkbox', { name: 'Right-to-left' }).check()
     await trigger(page).click()
 
     await expect(sheet(page)).toHaveAttribute('dir', 'rtl')
-    expect((await edges(page)).right).toBe(0)
+    await expect.poll(async () => (await edges(page)).right).toBe(0)
 
     await page.keyboard.press('Escape')
     await page.getByRole('checkbox', { name: 'Start side' }).uncheck()
     await trigger(page).click()
 
-    expect((await edges(page)).left).toBe(0)
+    await expect.poll(async () => (await edges(page)).left).toBe(0)
+  })
+})
+
+test.describe('Sheet opened from a sheet', () => {
+  test('draws its own overlay, leaves the sheet behind as it was, and Escape closes only the top one', async ({
+    page,
+  }) => {
+    await visitStory(page, 'sheet--nested')
+    await page.getByRole('button', { name: 'Order' }).click()
+    const order = page.getByRole('dialog', { name: 'Order 1042', includeHidden: true })
+    const place = () =>
+      order.evaluate((node) => `${getComputedStyle(node).scale} ${JSON.stringify(node.getBoundingClientRect())}`)
+    await page.waitForTimeout(400)
+    const resting = await place()
+
+    await page.getByRole('button', { name: 'Show the customer' }).click()
+
+    await expect(page.getByRole('dialog', { name: 'Ada Lovelace' })).toBeVisible()
+    await expect(page.getByTestId('nested-overlay')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(page.getByTestId('overlay')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    // Past the 200ms a step back would take.
+    await page.waitForTimeout(400)
+    expect(await place()).toBe(resting)
+
+    await page.keyboard.press('Escape')
+
+    await expect(page.getByRole('dialog', { name: 'Ada Lovelace' })).toHaveCount(0)
+    await expect(order).toBeVisible()
   })
 })

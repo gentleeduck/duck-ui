@@ -210,6 +210,22 @@ test.describe('Dialog guarded and nested', () => {
     await expect.poll(nestedCount).toBe('0')
   })
 
+  test('dims again with each nested overlay, and leaves the dialogs behind where they were', async ({ page }) => {
+    const outer = page.getByRole('dialog', { name: 'Edit the pond', includeHidden: true })
+    const place = () => outer.evaluate((node) => `${getComputedStyle(node).scale} ${node.getBoundingClientRect().top}`)
+    const resting = await place()
+
+    await page.getByRole('button', { name: 'discard' }).click()
+    await page.getByRole('button', { name: 'why' }).click()
+
+    await expect(page.getByRole('dialog', { name: 'Why discard?' })).toBeVisible()
+    await expect(page.getByTestId('nested-overlay')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(page.getByTestId('overlay')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    // Past the 200ms a step back would take.
+    await page.waitForTimeout(400)
+    expect(await place()).toBe(resting)
+  })
+
   test('closes only the nested dialog on Escape, and both from its own button', async ({ page }) => {
     await page.getByRole('textbox', { name: 'notes' }).fill('reeds')
     await page.getByRole('button', { name: 'discard' }).click()

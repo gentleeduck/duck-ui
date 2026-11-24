@@ -84,7 +84,7 @@ const DialogContentImpl = React.forwardRef<HTMLDivElement, IDialog.IContentProps
       pointerDownOutsideRef.current = false
     }, [open])
 
-    useFocusGuards()
+    useFocusGuards(open)
 
     const nestingStyle = { '--gentleduck-dialog-nested-dialogs': context.nestedCount }
 
@@ -100,6 +100,7 @@ const DialogContentImpl = React.forwardRef<HTMLDivElement, IDialog.IContentProps
                 asChild
                 loop
                 trapped={modal && (trapFocus ?? open)}
+                active={open}
                 branches={branches}
                 onMountAutoFocus={focusOn(onOpenAutoFocus, initialFocus)}
                 onUnmountAutoFocus={composeEventHandlers(focusOn(onCloseAutoFocus, finalFocus), (event) => {
@@ -107,8 +108,10 @@ const DialogContentImpl = React.forwardRef<HTMLDivElement, IDialog.IContentProps
                   event.preventDefault()
                 })}>
                 <DismissableLayer
+                  active={held}
                   data-slot="dialog-content"
                   role="dialog"
+                  aria-modal={modal && held ? true : undefined}
                   id={idProp || context.contentId}
                   aria-labelledby={titleIds}
                   aria-describedby={joinIds(ariaDescribedBy, descriptionIds)}

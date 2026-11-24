@@ -68,3 +68,25 @@ test.describe('AlertDialog', () => {
     await expect(page.getByRole('alertdialog')).toHaveAttribute('dir', 'rtl')
   })
 })
+
+test.describe('AlertDialog opened from a dialog', () => {
+  test('draws its own overlay, and leaves the dialog behind where it was', async ({ page }) => {
+    await visitStory(page, 'alertdialog--nested')
+    await page.getByRole('button', { name: 'Rename the project' }).click()
+    const outer = page.getByRole('dialog', { name: 'Rename the project', includeHidden: true })
+    const place = () => outer.evaluate((node) => `${getComputedStyle(node).scale} ${node.getBoundingClientRect().top}`)
+    await page.waitForTimeout(400)
+    const resting = await place()
+
+    await page.getByRole('button', { name: 'Discard' }).click()
+
+    await expect(page.getByRole('alertdialog', { name: 'Discard the new name?' })).toBeVisible()
+    await expect(page.locator('[data-slot="dialog-overlay"][data-nested]')).not.toHaveCSS(
+      'background-color',
+      'rgba(0, 0, 0, 0)',
+    )
+    // Past the 200ms a step back would take.
+    await page.waitForTimeout(400)
+    expect(await place()).toBe(resting)
+  })
+})

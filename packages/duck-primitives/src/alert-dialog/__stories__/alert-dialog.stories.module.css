@@ -1,25 +1,416 @@
+/* duck-ui's alert dialog in plain CSS, on its light zinc palette: the card, the footer and the three buttons it uses. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: #09090b;
+  font-family: system-ui, sans-serif;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font:
+    500 14px / 1 system-ui,
+    sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 150ms,
+    color 150ms,
+    box-shadow 150ms;
+
+  &:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+    box-shadow:
+      0 0 0 2px #ffffff,
+      0 0 0 4px #71717a;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  & svg {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+  }
+}
+
+.primary {
+  background-color: #18181b;
+  color: #fafafa;
+
+  &:hover:not(:disabled) {
+    background-color: rgb(24 24 27 / 0.9);
+  }
+}
+
+.outline {
+  border-color: #e4e4e7;
+  background-color: #ffffff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+  color: #09090b;
+
+  &:hover:not(:disabled) {
+    background-color: #f4f4f5;
+  }
+}
+
+.destructive {
+  background-color: #dc2626;
+  color: #ffffff;
+
+  &:hover:not(:disabled) {
+    background-color: rgb(220 38 38 / 0.9);
+  }
+}
+
+.icon {
+  width: 36px;
+  padding: 0;
+}
+
 .overlay {
   position: fixed;
   inset: 0;
-  background-color: rgb(0 0 0 / 0.2);
+  background-color: rgb(0 0 0 / 0.5);
+
+  &[data-state="open"] {
+    animation-name: alertDialog-fadeIn;
+    animation-duration: var(--motion-in);
+    animation-timing-function: var(--motion-ease);
+  }
+
+  &[data-state="closed"] {
+    animation-name: alertDialog-fadeOut;
+    animation-duration: var(--motion-out);
+    animation-timing-function: var(--motion-ease);
+    animation-fill-mode: forwards;
+  }
 }
 
 .content {
   position: fixed;
   top: 50%;
   left: 50%;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 300px;
+  display: grid;
+  gap: 16px;
+  width: min(512px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
   padding: 24px;
+  border: 1px solid #e4e4e7;
   border-radius: 8px;
-  background-color: white;
-  transform: translate(-50%, -50%);
+  background-color: #ffffff;
+  box-shadow:
+    0 10px 15px -3px rgb(0 0 0 / 0.1),
+    0 4px 6px -4px rgb(0 0 0 / 0.1);
+  color: #09090b;
+  font-family: system-ui, sans-serif;
+  translate: -50% -50%;
+
+  &:focus {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+  }
+
+  &[data-state="open"] {
+    animation-name: alertDialog-contentIn;
+    animation-duration: var(--motion-in);
+    animation-timing-function: var(--motion-ease);
+  }
+
+  &[data-state="closed"] {
+    animation-name: alertDialog-contentOut;
+    animation-duration: var(--motion-out);
+    animation-timing-function: var(--motion-ease);
+    animation-fill-mode: forwards;
+  }
 }
 
-.actions {
-  display: flex;
-  justify-content: flex-end;
+.header {
+  display: grid;
   gap: 8px;
+}
+
+.title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.description {
+  margin: 0;
+  color: #71717a;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* Stacked on a phone, the action on top; in a row from 640px, the action last. */
+.footer {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+
+  @media (min-width: 640px) {
+    flex-direction: row;
+    justify-content: flex-end;
+  }
+}
+
+.status {
+  margin: 0;
+  color: #71717a;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 500;
+
+  & input {
+    height: 36px;
+    padding: 0 12px;
+    border: 1px solid #e4e4e7;
+    border-radius: 6px;
+    background-color: transparent;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+    color: inherit;
+    font:
+      400 14px system-ui,
+      sans-serif;
+
+    &:focus-visible {
+      outline: 2px solid transparent;
+      outline-offset: -2px;
+      border-color: #71717a;
+      box-shadow: 0 0 0 3px rgb(113 113 122 / 0.25);
+    }
+  }
+}
+
+/* A long agreement scrolls inside the card, which keeps its title and buttons in view. */
+.terms {
+  max-height: 180px;
+  margin: 0;
+  padding: 12px;
+  overflow-y: auto;
+  border: 1px solid #e4e4e7;
+  border-radius: 6px;
+  color: #3f3f46;
+  font-size: 13px;
+  line-height: 1.6;
+
+  &:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+    box-shadow:
+      0 0 0 2px #ffffff,
+      0 0 0 4px #71717a;
+  }
+
+  & p {
+    margin: 0 0 8px;
+  }
+}
+
+/* A box the dialog portals into, standing in for an app's own window. */
+.window {
+  position: relative;
+  width: min(560px, calc(100vw - 48px));
+  height: 300px;
+  overflow: hidden;
+  border: 1px solid #e4e4e7;
+  border-radius: 10px;
+  background-color: #ffffff;
+}
+
+.windowBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid #e4e4e7;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.windowBody {
+  padding: 14px;
+  color: #71717a;
+  font-size: 13px;
+}
+
+.contained {
+  position: absolute;
+}
+
+/* Kept in the page while closed, so it waits out its exit and then hides. */
+.kept[data-state="closed"] {
+  animation-fill-mode: forwards;
+  visibility: hidden;
+  transition: visibility 0s var(--motion-out);
+}
+
+.log {
+  width: min(420px, calc(100vw - 48px));
+  max-height: 180px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow-y: auto;
+  border: 1px solid #e4e4e7;
+  border-radius: 6px;
+  background-color: #ffffff;
+  color: #3f3f46;
+  font:
+    12px / 1.6 ui-monospace,
+    monospace;
+  list-style: none;
+}
+
+.spinner {
+  animation-name: alertDialog-spin;
+  animation-duration: 700ms;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* MotionAlertDialog's motion: the content scales from 95% out of an 8px blur and leaves to 90%, on a spring of
+   stiffness 400 and damping 30, sampled here for CSS. It settles in 400ms, 2.75% past its end. */
+.spring {
+  --spring: linear(
+    0,
+    0.05,
+    0.166,
+    0.31,
+    0.459,
+    0.597,
+    0.716,
+    0.812,
+    0.887,
+    0.942,
+    0.98,
+    1.005,
+    1.019,
+    1.026,
+    1.028,
+    1.026,
+    1.023,
+    1.019,
+    1.015,
+    1.011,
+    1.008,
+    1.005,
+    1.003,
+    1.002,
+    1
+  );
+  --spring-duration: 400ms;
+
+  &.overlay[data-state="open"] {
+    animation-name: alertDialog-fadeIn;
+    animation-duration: var(--spring-duration);
+    animation-timing-function: var(--spring);
+  }
+
+  &.overlay[data-state="closed"] {
+    animation-name: alertDialog-fadeOut;
+    animation-duration: var(--spring-duration);
+    animation-timing-function: var(--spring);
+    animation-fill-mode: forwards;
+  }
+
+  &.content[data-state="open"] {
+    animation-name: alertDialog-springIn;
+    animation-duration: var(--spring-duration);
+    animation-timing-function: var(--spring);
+  }
+
+  &.content[data-state="closed"] {
+    animation-name: alertDialog-springOut;
+    animation-duration: var(--spring-duration);
+    animation-timing-function: var(--spring);
+    animation-fill-mode: forwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    --spring-duration: 1ms;
+  }
+}
+
+/* registry-ui's motion: the overlay fades, the content fades and zooms from 95%. */
+@keyframes alertDialog-fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes alertDialog-fadeOut {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes alertDialog-contentIn {
+  from {
+    opacity: 0;
+    scale: 0.95;
+  }
+}
+
+@keyframes alertDialog-contentOut {
+  to {
+    opacity: 0;
+    scale: 0.95;
+  }
+}
+
+@keyframes alertDialog-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes alertDialog-springIn {
+  from {
+    opacity: 0;
+    scale: 0.95;
+    filter: blur(8px);
+  }
+}
+
+@keyframes alertDialog-springOut {
+  to {
+    opacity: 0;
+    scale: 0.9;
+    filter: blur(8px);
+  }
 }

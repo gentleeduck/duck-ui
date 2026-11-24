@@ -16,9 +16,9 @@ Every part is the matching [Dialog](../dialog) part under a sheet name, so Dialo
 <!-- benchmarks -->
 Smaller than all 3. Faster in all 15 timed comparisons.
 
-| | gentleduck | React Aria | Ark UI | vaul |
+| Measure | gentleduck | React Aria | Ark UI | vaul |
 |---|--:|--:|--:|--:|
-| Size, gzipped bytes | 13,909 | 32,732 (0.42x) | 32,018 (0.43x) | 19,993 (0.70x) |
+| Size, gzipped bytes | 13,991 | 32,732 (0.43x) | 32,018 (0.44x) | 19,993 (0.70x) |
 | Mount x100, ms | 1.93 | 6.05 (0.32x) | 5.36 (0.36x) | 3.44 (0.56x) |
 | Unmount x100, ms | 0.409 | 0.990 (0.41x) | 0.955 (0.43x) | 0.732 (0.56x) |
 | Unmount open x100, ms | 3.25 | 5.91 (0.55x) | 1249 (0.00x) | 5.65 (0.57x) |
@@ -36,8 +36,8 @@ gentleduck's sheet is its dialog drawn from an edge, so Dialog's table has Radix
 
 The stories cover a sheet that its trigger opens with focus inside, looping on Shift+Tab, and that Escape or its
 close button closes; a modal sheet whose page takes no press outside and does not scroll, while its long body
-does; a non-modal sheet that leaves the page usable; and a sheet at its end edge and its start edge, left to right
-and right to left. The end-to-end suite runs each in Chromium, Firefox and WebKit. The rest is Dialog's, which
+does; a non-modal sheet that leaves the page usable; a sheet at its end edge and its start edge, left to right
+and right to left; and a sheet opened from another, over its own overlay. The end-to-end suite runs each in Chromium, Firefox and WebKit. The rest is Dialog's, which
 its own stories and tests cover, and the unit test checks that every part is the Dialog part itself.
 
 Each test written for this module was proven by changing the code and watching a test fail. The suites taken from
@@ -148,7 +148,6 @@ portalled out of the content takes focus and scrolls under its lock. The rest st
 - `Sheet`, `SheetTrigger`, `SheetClose` and `SheetPortal` set no `displayName`, so a dialog no longer
   shows in React DevTools as a sheet.
 - `SheetFooter` spaces its buttons when they stack on small screens, where they touched.
-- The overlay is clear when the sheet is opened from a dialog's content.
 - The close button drops its `disabled` and `data-[state=open]` classes, which never applied.
 - The sidebar's mobile sheet takes `SIDEBAR_WIDTH_MOBILE` again. Its `w-[--sidebar-width]` compiled to
   `width: --sidebar-width` under Tailwind 4, which the browser drops. Eight chart and block classes and one

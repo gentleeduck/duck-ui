@@ -14,9 +14,9 @@ The modal and non-modal dialog that Alert Dialog and Sheet build on.
 <!-- benchmarks -->
 Smaller than Base UI, React Aria, Ark UI and Headless UI; larger than Radix. Faster in all 25 timed comparisons.
 
-| | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI |
+| Measure | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI |
 |---|--:|--:|--:|--:|--:|--:|
-| Size, gzipped bytes | 13,999 | **13,725 (1.02x)** | 25,200 (0.56x) | 28,852 (0.49x) | 21,680 (0.65x) | 20,827 (0.67x) |
+| Size, gzipped bytes | 14,075 | **13,725 (1.03x)** | 25,200 (0.56x) | 28,852 (0.49x) | 21,680 (0.65x) | 20,827 (0.68x) |
 | Mount x100, ms | 2.08 | 2.17 (0.96x) | 6.24 (0.33x) | 5.37 (0.39x) | 5.23 (0.40x) | 3.59 (0.58x) |
 | Unmount x100, ms | 0.417 | 0.519 (0.80x) | 1.20 (0.35x) | 1.02 (0.41x) | 0.978 (0.43x) | 0.564 (0.74x) |
 | Unmount open x100, ms | 3.67 | 6.21 (0.59x) | 4.55 (0.81x) | 4.31 (0.85x) | 1452 (0.00x) | 20.3 (0.18x) |
@@ -25,7 +25,7 @@ Smaller than Base UI, React Aria, Ark UI and Headless UI; larger than Radix. Fas
 
 Where gentleduck is behind:
 
-- Size against Radix: 1.02x, 274 bytes more.
+- Size against Radix: 1.03x, 350 bytes more.
 
 Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. The hundred copies mount and unmount closed, Unmount open tears them down once every one shows, and Open and Close time a single copy. Versions: Radix 1.1.23, Base UI 1.0.0-rc.0, React Aria 1.22.1, Ark UI 5.40.0 and Headless UI 2.2.10.
 <!-- /benchmarks -->
@@ -34,7 +34,7 @@ Each cell after gentleduck's is that library's figure, with gentleduck's as a mu
 
 The stories cover a modal and a non-modal dialog, an overlay with `lockScroll` off, right-to-left, a popover
 opened from the dialog that takes focus and scrolls under its lock, a dropdown menu inside, `initialFocus` and
-`finalFocus` as refs and as `false`, a dialog kept open while its notes are unsaved, three dialogs nested, and
+`finalFocus` as refs and as `false`, a dialog kept open while its notes are unsaved, three dialogs nested, each over its own overlay, and
 Radix's own cases. The end-to-end suite runs each in Chromium, Firefox and WebKit.
 
 Each test written for this module was proven by changing the code and watching a test fail. The suites taken from
@@ -44,14 +44,14 @@ names its source and every case left out, and not every case in them was proven 
 <!-- tests -->
 | Suite | Tests | Files |
 |---|--:|---|
-| Unit | 156 | `dialog.ark.test.tsx` 5, `dialog.base-ui.test.tsx` 12, `dialog.headless.test.tsx` 12, `dialog.radix.test.tsx` 48, `dialog.react-aria.test.tsx` 2, `dialog.test.tsx` 77 |
-| End to end | 22 | `dialog.e2e.ts` 12, `dialog.radix.e2e.ts` 10 |
+| Unit | 163 | `dialog.ark.test.tsx` 5, `dialog.base-ui.test.tsx` 12, `dialog.headless.test.tsx` 12, `dialog.radix.test.tsx` 48, `dialog.react-aria.test.tsx` 2, `dialog.test.tsx` 84 |
+| End to end | 23 | `dialog.e2e.ts` 13, `dialog.radix.e2e.ts` 10 |
 | registry-ui | 10 | `dialog-responsive.test.tsx` 2, `dialog.test.tsx` 8 |
 <!-- /tests -->
 
 <!-- behaviour -->
 <details>
-<summary>178 behaviours, one per test</summary>
+<summary>185 behaviours, one per test</summary>
 
 **Unit, `dialog.ark.test.tsx`**
 
@@ -199,11 +199,13 @@ names its source and every case left out, and not every case in them was proven 
 - Dialog with modal
   - stays open on a right click or a control click outside, which open a context menu rather than press
   - closes on a middle click outside with control held, which opens no context menu
+  - tells assistive technology it is modal while open, and not while kept mounted closed
   - lets focus leave when trapFocus is false
   - leaves the page its pointer events when disableOutsidePointerEvents is false
   - hands a focus outside to onFocusOutside and stays open, with the trap off
 - Dialog without modal
   - renders no overlay
+  - does not tell assistive technology it is modal
   - closes on a click outside and leaves focus where the user clicked
   - returns focus to the trigger when it closes from inside
   - leaves its own trigger to the trigger
@@ -214,6 +216,8 @@ names its source and every case left out, and not every case in them was proven 
   - forgets a click outside once it closes, so focus leaving closes it the next time
   - forgets a click outside once it closes, so the next close from inside returns focus to the trigger
   - kept mounted, closes when focus leaves it after a click on the page while it was closed
+  - kept mounted and closed, leaves focus on the page until it opens
+  - kept mounted and closed, adds no focus guards to the page until it opens
   - kept mounted, returns focus to the trigger on unmount when its last opening closed from inside
   - stays open when a right click on its trigger moves focus to a focusable box around it
 - Dialog accessibility warnings in development
@@ -237,6 +241,7 @@ names its source and every case left out, and not every case in them was proven 
   - lets a style on the content set its nesting variable
   - renders into the container its portal names
   - mounts a closed overlay forced by itself or by its portal
+  - lets the pointer through a closed, kept-mounted overlay, and takes it once the dialog opens
   - keeps a title in its place among the others when its id changes
   - puts focus guards at both ends of the page while open, and takes them away once closed
   - moves focus from its last element to its first on Tab, and back on Shift+Tab
@@ -253,6 +258,8 @@ names its source and every case left out, and not every case in them was proven 
   - removes the content before it gives the page back its pointer events and its scroll
   - gives the page back at once when the content is force mounted to animate out
   - gives the page its pointer events back while a CSS exit animation runs
+  - keeps the page from scrolling until a removed overlay has animated out, so the scrollbar does not move the dialog
+  - keeps the page from scrolling until a kept mounted overlay has animated out, so the scrollbar does not move the dialog
 - Dialog opened from another dialog
   - marks the dialog opened from another as nested, and the one it was opened from as holding it
   - counts how deep the open dialogs go, and stops counting one once it closes
@@ -261,6 +268,7 @@ names its source and every case left out, and not every case in them was proven 
   - is not nested in a dialog whose root holds it outside the content
 - Dialog focus targets
   - focuses the element initialFocus names on open rather than the first one
+  - falls back to the first element on open and the trigger on close when the elements named are gone
   - leaves focus on the trigger when initialFocus is false
   - focuses the element finalFocus names on close rather than the trigger
   - lets an auto focus handler that prevents the default win over the targets
@@ -281,6 +289,7 @@ names its source and every case left out, and not every case in them was proven 
   - closes on Escape while nothing is unsaved
   - stays open on Escape and an outside press while notes are unsaved
   - marks a nested dialog and its overlay, and counts the dialogs in front of the one they were opened from
+  - dims again with each nested overlay, and leaves the dialogs behind where they were
   - closes only the nested dialog on Escape, and both from its own button
 
 **End to end, `dialog.radix.e2e.ts`**
@@ -312,6 +321,9 @@ names its source and every case left out, and not every case in them was proven 
 - `FocusScope` takes `branches`, nodes outside its DOM that focus may move into, so a popover or select
   portalled out of a modal dialog can take focus and scrolls under the dialog's scroll lock.
 - `Portal` takes a ref as its `container`.
+- A modal content carries `aria-modal="true"` while it is open, beside hiding the rest of the page, as Base UI
+  and Headless UI do. Radix only hides the page, which axe reports as focusable content hidden from screen readers
+  whenever it cannot otherwise tell the dialog is modal.
 - `Dialog.Content` takes `initialFocus` and `finalFocus`, as in Base UI and Ark: the element to focus on
   open and on close, or `false` to leave focus where it is. A handler that prevents the default still
   wins. Sheet's content is this one, and Alert Dialog's takes them too.
@@ -335,6 +347,9 @@ names its source and every case left out, and not every case in them was proven 
   the rest of the page. It hid every layer that mounted with it. A dialog opened from it stays reachable when one
   of those layers closes, however deep it is nested.
 - A modal dialog kept mounted with `forceMount` leaves the page to screen readers while it is closed.
+- The scroll lock holds until the overlay's CSS exit animation ends. Let go as the exit started, it gave the page
+  its scrollbar back mid-fade, and a dialog placed against the viewport moved by half the scrollbar's width, a
+  sheet by all of it.
 - A non-modal dialog kept mounted with `forceMount` forgets a press outside when it opens again. A press on the
   page while it was closed, or the one that closed it, kept focus moving outside from closing it, and kept focus
   from going back to the trigger once it unmounted.
@@ -370,9 +385,6 @@ names its source and every case left out, and not every case in them was proven 
 
 ## registry-ui
 
-- `DialogContent` and `MotionDialogContent` step back behind a dialog opened from them, smaller and
-  higher for each one in front, with the transition off under `prefers-reduced-motion`.
-- The overlay of a dialog, alert dialog or sheet opened from a dialog is clear, so the page dims once.
 - `IDialogContentProps` is exported.
 - `DialogFooter` spaces its buttons when they stack on small screens, where they touched.
 - The close button drops its `disabled` and `data-[state=open]` classes, which never applied.

@@ -4,7 +4,7 @@ import { useDismissableLayerSurface } from '../dismissable-layer'
 import { useComposedRefs } from '../libs/compose-ref'
 import { getState } from '../libs/get-state'
 import { Presence } from '../presence'
-import { useHeldOpen } from '../presence/presence.libs'
+import { useHeldUntilAnimatedOut } from '../presence/presence.libs'
 import { Primitive } from '../primitive-elements'
 import { createSlot } from '../slot'
 import { useDialogContext } from './dialog'
@@ -34,9 +34,10 @@ const DialogOverlayImpl = React.forwardRef<HTMLDivElement, IDialog.IOverlayImplP
   (props: IDialog.IScoped<IDialog.IOverlayImplProps>, forwardedRef) => {
     const { __scopeDialog, lockScroll: lockScrollProp, ...overlayProps } = props
     const context = useDialogContext(OVERLAY_NAME, __scopeDialog)
-    const held = useHeldOpen(context.open)
+    const overlayRef = React.useRef<HTMLDivElement>(null)
+    const held = useHeldUntilAnimatedOut(context.open, overlayRef)
     // The overlay dismisses the dialog even when a consumer stops propagation on it.
-    const composedRefs = useComposedRefs(forwardedRef, useDismissableLayerSurface())
+    const composedRefs = useComposedRefs(forwardedRef, overlayRef, useDismissableLayerSurface())
     // A portalled branch, such as a nested popover's content, has to scroll too.
     const shards = React.useMemo(
       () => [context.contentRef, ...context.branches],
@@ -51,7 +52,8 @@ const DialogOverlayImpl = React.forwardRef<HTMLDivElement, IDialog.IOverlayImplP
           dir={context.dir}
           {...overlayProps}
           ref={composedRefs}
-          style={{ pointerEvents: 'auto', ...overlayProps.style }}
+          // Closed and kept mounted, it still covers the page, so it lets the pointer through.
+          style={{ pointerEvents: context.open ? 'auto' : 'none', ...overlayProps.style }}
         />
       </RemoveScroll>
     )

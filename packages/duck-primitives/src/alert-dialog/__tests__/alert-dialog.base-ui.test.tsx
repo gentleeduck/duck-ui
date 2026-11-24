@@ -1,6 +1,5 @@
 // From Base UI, packages/react/src/alert-dialog/root/AlertDialogRoot.test.tsx. MIT, see
-// src/__tests__/base-ui/LICENSE. Left out: its handles, detached triggers and viewport, which have no counterpart, and
-// aria-modal on the popup, which Radix leaves off and hides the rest of the page instead.
+// src/__tests__/base-ui/LICENSE. Left out: its handles, detached triggers and viewport, which have no counterpart.
 
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'

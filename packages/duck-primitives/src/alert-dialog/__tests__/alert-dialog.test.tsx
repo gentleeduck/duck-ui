@@ -111,11 +111,10 @@ describe('AlertDialog', () => {
     expect(container.querySelector('[data-slot="dialog-trigger"]')?.getAttribute('type')).toBe('button')
   })
 
-  it('is always modal (no non-modal option)', () => {
-    // AlertDialog wraps Dialog with modal=true forced
-    const { baseElement } = renderAlertDialog({ defaultOpen: true })
-    const content = baseElement.querySelector('[role="alertdialog"]')
-    expect(content).not.toBeNull()
+  it('tells assistive technology it is modal, even when told it is not', () => {
+    renderAlertDialog({ modal: false, defaultOpen: true })
+
+    expect(screen.getByRole('alertdialog').getAttribute('aria-modal')).toBe('true')
   })
 
   it('stays modal when told otherwise, hiding the page behind it', async () => {
@@ -366,6 +365,12 @@ describe('AlertDialog focus targets', () => {
     expect(document.activeElement).toBe(screen.getByLabelText('Type the name'))
   })
 
+  it('focuses the cancel button when the element initialFocus names is gone', async () => {
+    await open({ initialFocus: field('Not rendered') })
+
+    expect(document.activeElement).toBe(screen.getByText('Cancel'))
+  })
+
   it('leaves focus on the trigger when initialFocus is false', async () => {
     await open({ initialFocus: false })
 
@@ -379,5 +384,44 @@ describe('AlertDialog focus targets', () => {
     await wait(0)
 
     expect(document.activeElement).toBe(screen.getByLabelText('Search'))
+  })
+
+  it('returns focus to the trigger when the element finalFocus names is gone', async () => {
+    await open({ finalFocus: field('Not rendered') })
+
+    fireEvent.click(screen.getByText('Confirm'))
+    await wait(0)
+
+    expect(document.activeElement).toBe(screen.getByText('Delete'))
+  })
+
+  async function openWithout(cancel: React.ReactNode) {
+    render(
+      <AlertDialog>
+        <AlertDialogTrigger>Delete</AlertDialogTrigger>
+        <AlertDialogPortal>
+          <AlertDialogContent>
+            <AlertDialogTitle>Session expired</AlertDialogTitle>
+            <AlertDialogDescription>Sign in again to keep working.</AlertDialogDescription>
+            {cancel}
+          </AlertDialogContent>
+        </AlertDialogPortal>
+      </AlertDialog>,
+    )
+    act(() => screen.getByText('Delete').focus())
+    fireEvent.click(screen.getByText('Delete'))
+    await wait(0)
+  }
+
+  it('focuses the first tabbable element on open when there is no cancel button', async () => {
+    await openWithout(<AlertDialogAction>Sign in</AlertDialogAction>)
+
+    expect(document.activeElement).toBe(screen.getByText('Sign in'))
+  })
+
+  it('focuses the content on open when nothing in it takes focus', async () => {
+    await openWithout(null)
+
+    expect(document.activeElement).toBe(screen.getByRole('alertdialog'))
   })
 })

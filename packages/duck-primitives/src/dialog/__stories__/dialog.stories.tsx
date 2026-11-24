@@ -7,6 +7,15 @@ import styles from './dialog.stories.module.css'
 
 export default {
   title: 'Components/Dialog',
+  description: 'A window over the page that holds focus until it closes.',
+  stories: {
+    Basic: 'A settings dialog with switches for modal, scroll lock and right to left.',
+    Cypress: "Switches for modal, animation and a close button, ported from Radix's tests.",
+    WithExtensionOverlay: "A browser extension's overlay on the page, which a press on does not close the dialog.",
+    WithDropdownMenu: 'A dialog that holds a dropdown menu, where Escape closes the menu first.',
+    FocusTargets: 'Chooses where focus goes as the dialog opens and as it closes.',
+    GuardedAndNested: 'Unsaved notes keep it open, and a second dialog asks before discarding them.',
+  },
 }
 
 const PONDS = Array.from({ length: 30 }, (_, index) => `Pond ${index + 1}`)
@@ -34,8 +43,12 @@ export const Basic = () => {
       <Dialog.Root dir={rtl ? 'rtl' : 'ltr'} modal={modal} onOpenChange={setOpen} open={open}>
         <Dialog.Trigger className={styles.trigger}>Pond settings</Dialog.Trigger>
         <Dialog.Portal>
-          <Dialog.Overlay className={styles.overlay} data-testid="overlay" lockScroll={lockScroll} />
-          <Dialog.Content className={styles.contentDefault}>
+          <Dialog.Overlay
+            className={`${styles.overlay} ${styles.animatedOverlay}`}
+            data-testid="overlay"
+            lockScroll={lockScroll}
+          />
+          <Dialog.Content className={`${styles.contentDefault} ${styles.animatedContent}`}>
             <Dialog.Title>Pond settings</Dialog.Title>
             <Dialog.Description>Pick the ponds the ducks may visit.</Dialog.Description>
             <ul aria-label="Ponds" className={styles.list}>

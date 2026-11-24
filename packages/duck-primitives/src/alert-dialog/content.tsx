@@ -28,7 +28,7 @@ export const AlertDialogContent = React.forwardRef<HTMLDivElement, IAlertDialog.
             {...dialogScope}
             {...contentProps}
             ref={forwardedRef}
-            onOpenAutoFocus={focusOn(contentProps.onOpenAutoFocus, initialFocus ?? cancelRef)}
+            onOpenAutoFocus={focusOn(focusOn(contentProps.onOpenAutoFocus, initialFocus), cancelRef)}
             onInteractOutside={(event) => event.preventDefault()}>
             {children}
           </DialogPrimitive.Content>

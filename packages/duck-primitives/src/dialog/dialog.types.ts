@@ -57,7 +57,7 @@ export namespace IDialog {
   export interface ITitleProps extends PrimitiveHeading2Props {}
   export interface IDescriptionProps extends PrimitiveParagraphProps {}
 
-  /** The element to focus, or `false` to leave focus where it is. */
+  /** The element to focus, or `false` to leave focus where it is. A ref holding nothing keeps the default. */
   export type IFocusTarget = React.RefObject<HTMLElement | null> | false
 
   export interface IContentProps extends Omit<IDismissableLayer.IProps, 'onDismiss' | 'deferPointerDownOutside'> {

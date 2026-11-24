@@ -262,6 +262,44 @@ describe('Dialog with modal', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('tells assistive technology it is modal while open, and not while kept mounted closed', async () => {
+    render(
+      <Dialog>
+        <DialogTrigger>Open</DialogTrigger>
+        <DialogContent aria-describedby={undefined} forceMount>
+          <DialogTitle>Title</DialogTitle>
+        </DialogContent>
+      </Dialog>,
+    )
+    const content = document.querySelector('[data-slot="dialog-content"]')
+    const closed = content?.getAttribute('aria-modal')
+
+    fireEvent.click(screen.getByText('Open'))
+    await wait(0)
+
+    expect([closed, content?.getAttribute('aria-modal')]).toEqual([null, 'true'])
+  })
+
+  it('stays open after a whole press on its trigger while kept mounted closed', async () => {
+    render(
+      <Dialog>
+        <DialogTrigger>Open</DialogTrigger>
+        <DialogContent aria-describedby={undefined} forceMount>
+          <DialogTitle>Title</DialogTitle>
+        </DialogContent>
+      </Dialog>,
+    )
+    await wait(0)
+    const trigger = screen.getByText('Open')
+
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' })
+    fireEvent.pointerUp(trigger, { button: 0, pointerType: 'mouse' })
+    fireEvent.click(trigger)
+    await wait(0)
+
+    expect(document.querySelector('[data-slot="dialog-content"]')?.getAttribute('data-state')).toBe('open')
+  })
+
   function renderBeside(contentProps: React.ComponentProps<typeof DialogContent>) {
     render(
       <>
@@ -311,6 +349,12 @@ describe('Dialog without modal', () => {
     expect(screen.queryByTestId('overlay')).toBeNull()
   })
 
+  it('does not tell assistive technology it is modal', async () => {
+    await openDialog()
+
+    expect(screen.getByRole('dialog').getAttribute('aria-modal')).toBeNull()
+  })
+
   it('closes on a click outside and leaves focus where the user clicked', async () => {
     const { trigger, outside } = await openDialog()
 
@@ -355,7 +399,6 @@ describe('Dialog without modal', () => {
     const events = onInteractOutside.mock.calls.map(([event]) => event as CustomEvent<{ originalEvent: Event }>)
     expect(events.map((event) => [event.detail.originalEvent.type, event.defaultPrevented])).toEqual([
       ['pointerdown', false],
-      ['focusin', true],
     ])
   })
 
@@ -425,6 +468,47 @@ describe('Dialog without modal', () => {
     await wait(0)
 
     expect(contentState()).toBe('closed')
+  })
+
+  it('kept mounted and closed, leaves focus on the page until it opens', async () => {
+    render(
+      <Dialog>
+        <DialogTrigger>Open</DialogTrigger>
+        <DialogContent forceMount aria-describedby={undefined}>
+          <DialogTitle>Title</DialogTitle>
+          <button type="button">Inside</button>
+        </DialogContent>
+      </Dialog>,
+    )
+    await wait(0)
+
+    expect(document.activeElement).toBe(document.body)
+
+    fireEvent.click(screen.getByText('Open'))
+    await wait(0)
+
+    expect(document.activeElement).toBe(screen.getByText('Inside'))
+  })
+
+  it('kept mounted and closed, adds no focus guards to the page until it opens', async () => {
+    render(
+      <Dialog>
+        <DialogTrigger>Open</DialogTrigger>
+        <DialogContent forceMount aria-describedby={undefined}>
+          <DialogTitle>Title</DialogTitle>
+        </DialogContent>
+      </Dialog>,
+    )
+    const guards = () => document.querySelectorAll('[data-slot="focus-guard"]')
+    expect(guards()).toHaveLength(0)
+
+    fireEvent.click(screen.getByText('Open'))
+    await wait(0)
+    expect(guards()).toHaveLength(2)
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' })
+    await wait(0)
+    expect(guards()).toHaveLength(0)
   })
 
   it('kept mounted, returns focus to the trigger on unmount when its last opening closed from inside', async () => {
@@ -735,6 +819,21 @@ describe('Dialog part props', () => {
       'closed',
       'closed',
     ])
+  })
+
+  it('lets the pointer through a closed, kept-mounted overlay, and takes it once the dialog opens', () => {
+    render(
+      <Dialog>
+        <DialogTrigger>Open</DialogTrigger>
+        <DialogOverlay data-testid="overlay" forceMount />
+      </Dialog>,
+    )
+    const overlay = screen.getByTestId('overlay')
+    expect(overlay.style.pointerEvents).toBe('none')
+
+    fireEvent.click(screen.getByText('Open'))
+
+    expect(overlay.style.pointerEvents).toBe('auto')
   })
 
   it('keeps a title in its place among the others when its id changes', () => {
@@ -1059,6 +1158,52 @@ describe('Dialog giving the page back on close', () => {
     styleSpy.mockRestore()
     Reflect.deleteProperty(HTMLElement.prototype, 'getAnimations')
   })
+
+  it.each([
+    ['removed', undefined],
+    ['kept mounted', true],
+  ] as const)(
+    'keeps the page from scrolling until a %s overlay has animated out, so the scrollbar does not move the dialog',
+    async (_, forceMount) => {
+      let animationName = 'none'
+      const computedStyle = globalThis.getComputedStyle
+      const styleSpy = vi.spyOn(globalThis, 'getComputedStyle').mockImplementation((element, pseudo) =>
+        element.getAttribute('data-slot') === 'dialog-overlay'
+          ? ({
+              get animationName() {
+                return animationName
+              },
+            } as CSSStyleDeclaration)
+          : computedStyle(element, pseudo),
+      )
+      let finish = () => {}
+      const exit = {
+        animationName: 'fade-out',
+        finished: new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+        pending: true,
+        playState: 'running',
+      }
+      Object.defineProperty(HTMLElement.prototype, 'getAnimations', {
+        configurable: true,
+        value(this: HTMLElement) {
+          return this.getAttribute('data-slot') === 'dialog-overlay' ? [exit] : []
+        },
+      })
+      renderLocked(forceMount)
+      await untilScrollLocked()
+
+      animationName = 'fade-out'
+      fireEvent.click(screen.getByText('Close'))
+      const whileLeaving = document.body.hasAttribute('data-scroll-locked')
+      await act(async () => finish())
+
+      expect([whileLeaving, document.body.hasAttribute('data-scroll-locked')]).toEqual([true, false])
+      styleSpy.mockRestore()
+      Reflect.deleteProperty(HTMLElement.prototype, 'getAnimations')
+    },
+  )
 })
 
 describe('Dialog opened from another dialog', () => {
@@ -1221,6 +1366,18 @@ describe('Dialog focus targets', () => {
       await open({ modal, initialFocus: field('Name') })
 
       expect(document.activeElement).toBe(screen.getByLabelText('Name'))
+      cleanup()
+    }
+  })
+
+  it('falls back to the first element on open and the trigger on close when the elements named are gone', async () => {
+    for (const modal of [true, false]) {
+      await open({ modal, initialFocus: field('Not rendered'), finalFocus: field('Not rendered') })
+      expect(document.activeElement).toBe(screen.getByText('First'))
+
+      await close()
+
+      expect(document.activeElement).toBe(screen.getByText('Open'))
       cleanup()
     }
   })

@@ -1,16 +1,23 @@
 import * as React from 'react'
 import { useId } from '../hooks/use-id'
-import { Primitive } from '../primitive-elements'
+import { primitiveElement } from '../primitive-elements/primitive-element'
 import { createAccordionContext, useAccordionContext } from './accordion'
 import type { IAccordion } from './accordion.types'
 
 const ITEM_NAME = 'AccordionItem'
 
-const [AccordionItemProvider, useAccordionItemContext] = createAccordionContext<IAccordion.IItemContext>(ITEM_NAME)
+const [, useAccordionItemContext, accordionItemContext] = createAccordionContext<IAccordion.IItemContext>(ITEM_NAME)
 
 const AccordionItem = React.forwardRef<HTMLDivElement, IAccordion.IItemProps>(
   (props: IAccordion.IScoped<IAccordion.IItemProps>, forwardedRef) => {
-    const { __scopeAccordion, value: valueProp, disabled: disabledProp = false, onOpenChange, ...itemProps } = props
+    const {
+      __scopeAccordion,
+      asChild,
+      value: valueProp,
+      disabled: disabledProp = false,
+      onOpenChange,
+      ...itemProps
+    } = props
     const context = useAccordionContext(ITEM_NAME, __scopeAccordion)
     const disabled = context.disabled || disabledProp
     const generatedValue = useId()
@@ -28,19 +35,17 @@ const AccordionItem = React.forwardRef<HTMLDivElement, IAccordion.IItemProps>(
       onItemOpenChange(value)
       onOpenChange?.(!open)
     }, [open, collapsible, onItemOpenChange, value, onOpenChange])
+    const itemValue = React.useMemo(
+      () => ({ value, open, disabled, triggerId, contentId, onOpenToggle, onTriggerIdChange, onContentIdChange }),
+      [value, open, disabled, triggerId, contentId, onOpenToggle],
+    )
+    // Provided here rather than through the scope's Provider, which would add a component to every item.
+    const Context = accordionItemContext(__scopeAccordion)
+    const Element = primitiveElement('div', asChild)
 
     return (
-      <AccordionItemProvider
-        scope={__scopeAccordion}
-        value={value}
-        open={open}
-        disabled={disabled}
-        triggerId={triggerId}
-        contentId={contentId}
-        onOpenToggle={onOpenToggle}
-        onTriggerIdChange={onTriggerIdChange}
-        onContentIdChange={onContentIdChange}>
-        <Primitive.div
+      <Context.Provider value={itemValue}>
+        <Element
           data-slot="accordion-item"
           data-state={open ? 'open' : 'closed'}
           data-disabled={disabled ? '' : undefined}
@@ -49,11 +54,11 @@ const AccordionItem = React.forwardRef<HTMLDivElement, IAccordion.IItemProps>(
           {...itemProps}
           ref={forwardedRef}
         />
-      </AccordionItemProvider>
+      </Context.Provider>
     )
   },
 )
 
 AccordionItem.displayName = ITEM_NAME
 
-export { AccordionItem, AccordionItemProvider, useAccordionItemContext }
+export { AccordionItem, useAccordionItemContext }

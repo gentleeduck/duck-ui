@@ -32,6 +32,7 @@ export namespace IAccordion {
     value?: string
     defaultValue?: string
     onValueChange?(value: string): void
+    /** Lets the open item close when its trigger is pressed again. On by default. */
     collapsible?: boolean
   }
 
@@ -54,7 +55,7 @@ export namespace IAccordion {
   export interface IItemProps extends React.ComponentPropsWithoutRef<typeof Primitive.div> {
     value?: string
     disabled?: boolean
-    /** Called when the item's trigger, or the browser's find-in-page, opens or closes it. */
+    /** Called with the state its trigger or find-in-page asks for, even one a controlled value refuses. */
     onOpenChange?(open: boolean): void
   }
 
@@ -72,7 +73,10 @@ export namespace IAccordion {
 
   export interface IContentProps extends React.ComponentPropsWithoutRef<typeof Primitive.div> {
     forceMount?: boolean
-    /** Keeps the closed content in the page as `hidden="until-found"`, so the browser's find-in-page opens the item. */
+    /**
+     * Keeps the closed content in the page as `hidden="until-found"`, so the browser's find-in-page opens the item. On
+     * unless `forceMount` is set, which leaves the closed content's visibility to you.
+     */
     hiddenUntilFound?: boolean
   }
 

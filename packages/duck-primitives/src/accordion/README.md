@@ -18,12 +18,12 @@ The registry-ui `Collapsible` is its own component, not built on this one, but i
 <!-- benchmarks -->
 Smaller than all 4. Faster in all 12 timed comparisons.
 
-| | gentleduck | Radix | Base UI | React Aria | Ark UI |
+| Measure | gentleduck | Radix | Base UI | React Aria | Ark UI |
 |---|--:|--:|--:|--:|--:|
-| Size, gzipped bytes | 4,975 | 8,770 (0.57x) | 9,260 (0.54x) | 14,752 (0.34x) | 11,953 (0.42x) |
-| Mount x100, ms | 11.2 | 23.0 (0.49x) | 25.5 (0.44x) | 34.5 (0.33x) | 19.2 (0.58x) |
-| Update x100, ms | 11.1 | 17.8 (0.62x) | 15.8 (0.71x) | 35.8 (0.31x) | 40.0 (0.28x) |
-| Unmount x100, ms | 2.17 | 2.98 (0.73x) | 2.92 (0.74x) | 4.86 (0.45x) | 2.63 (0.83x) |
+| Size, gzipped bytes | 5,335 | 8,770 (0.61x) | 9,260 (0.58x) | 14,752 (0.36x) | 11,953 (0.45x) |
+| Mount x100, ms | 15.4 | 23.7 (0.65x) | 26.1 (0.59x) | 33.8 (0.45x) | 18.0 (0.85x) |
+| Update x100, ms | 12.2 | 17.2 (0.71x) | 16.4 (0.75x) | 32.0 (0.38x) | 39.1 (0.31x) |
+| Unmount x100, ms | 2.14 | 2.85 (0.75x) | 2.71 (0.79x) | 4.14 (0.52x) | 2.45 (0.87x) |
 
 Behind nowhere: smaller and faster than every library here, in every case.
 
@@ -34,9 +34,10 @@ Each cell after gentleduck's is that library's figure, with gentleduck's as a mu
 
 The stories cover a single accordion that collapses, one open on load, one that cannot collapse, one with no
 animation, an indicator, a multiple accordion, right to left, a trigger styled from its state, force-mounted and
-hidden-until-found content, horizontal accordions left to right and right to left, a disabled root and a disabled
+hidden-until-found and unmounted content, horizontal accordions left to right and right to left, a disabled root and a disabled
 item, `loop={false}`, controlled single and multiple accordions, the events, a nested accordion, items added at
-runtime and `asChild`. The end-to-end suite runs each in Chromium, Firefox and WebKit, animations included. Its
+runtime, `asChild`, a section pressed again mid-animation, items without a value, ids of your own and a link to
+one, a height set by the content's style, and a section its controlled value refuses. The end-to-end suite runs each in Chromium, Firefox and WebKit, animations included. Its
 `Combinations` story renders all 72 combinations of type, orientation, direction, animation and content
 mounting, and each one is opened, closed and walked with the keyboard.
 
@@ -47,14 +48,14 @@ and every case left out, and not every case in them was proven that way.
 <!-- tests -->
 | Suite | Tests | Files |
 |---|--:|---|
-| Unit | 166 | `accordion.ark.test.tsx` 14, `accordion.base-ui.test.tsx` 8, `accordion.radix.test.tsx` 84, `accordion.react-aria.test.tsx` 4, `accordion.test.tsx` 56 |
-| End to end | 116 | `accordion.e2e.ts` 116 |
-| registry-ui | 23 | `accordion.dom.test.tsx` 3, `accordion.test.tsx` 7, `collapsible.test.tsx` 12, `motion-collapsible.test.tsx` 1 |
+| Unit | 171 | `accordion.ark.test.tsx` 14, `accordion.base-ui.test.tsx` 8, `accordion.radix.test.tsx` 84, `accordion.react-aria.test.tsx` 4, `accordion.test.tsx` 61 |
+| End to end | 131 | `accordion.e2e.ts` 131 |
+| registry-ui | 29 | `accordion.dom.test.tsx` 5, `accordion.test.tsx` 8, `collapsible.test.tsx` 14, `motion-collapsible.test.tsx` 2 |
 <!-- /tests -->
 
 <!-- behaviour -->
 <details>
-<summary>282 behaviours, one per test</summary>
+<summary>302 behaviours, one per test</summary>
 
 **Unit, `accordion.ark.test.tsx`**
 
@@ -233,9 +234,9 @@ and every case left out, and not every case in them was proven that way.
 - Accordion
   - renders root with data-slot="accordion"
   - renders triggers with data-slot="accordion-trigger"
-  - does not render content when closed by default
+  - keeps closed content in the page, hidden until the browser finds it, by default
   - renders defaultValue content for single accordions
-  - toggles a collapsible single item open and closed on click
+  - toggles a single item open and closed on click, since it collapses by default
   - keeps force-mounted content in the DOM while closed
   - calls onValueChange when a single item opens
   - forwards refs to the trigger
@@ -265,6 +266,7 @@ and every case left out, and not every case in them was proven that way.
   - reports the focused item, once per move, and null once focus leaves the triggers
 - Accordion find-in-page
   - keeps a closed item in the page as hidden until found
+  - keeps closed content out of the tab order while it stays in the page
   - opens the item when the browser finds a match in its content
   - hides the content until found again once the item closes
   - keeps a disabled item out of find-in-page
@@ -281,11 +283,15 @@ and every case left out, and not every case in them was proven that way.
   - reads a dir on any element around it for the arrow keys
 - Accordion content animation
   - exposes the open size as CSS variables for the animation to read
+  - measures no content it keeps hidden until found, so a page of closed items lays out once
   - keeps a size variable its style sets, measuring only the other
-  - keeps closing content mounted until its exit animation ends
+  - keeps closing content shown until its exit animation ends, then hides it until found
+  - removes closing content once its exit animation ends, when it is not kept findable
   - skips the open animation of an item open on mount, and plays every one after
   - hides findable content until found only once its exit animation ends
   - skips the animation of closed content kept in the page until its item first opens
+  - keeps the animation of content hidden until found off, so the close it finished does not play again
+  - starts the animation of a change that interrupts another at the size the content had reached
   - drops a size variable once it measures nothing, so the stylesheet falls back to its own
 - Accordion multiple
   - hands its ref to the root element
@@ -314,10 +320,12 @@ and every case left out, and not every case in them was proven that way.
 **End to end, `accordion.e2e.ts`**
 
 - Accordion &gt; single and collapsible
-  - starts with every item closed and no content in the page
+  - starts with every item closed and its section hidden until found
   - opens with an animation and exposes the open height for it
+  - opens an item pressed again while it closes from the height it had reached
+  - closes an item pressed again while it opens from the height it had reached
   - ties each trigger to the region it controls
-  - plays the exit animation of the open item before removing it when another opens
+  - plays the exit animation of the open item before putting it away when another opens
   - collapses the open item when its trigger is pressed again
   - passes over a trigger a stylesheet hides, since it cannot take focus
   - opens and closes from the keyboard
@@ -330,7 +338,7 @@ and every case left out, and not every case in them was proven that way.
   - keeps the open item open when its trigger is pressed
   - still swaps the open item for another
 - Accordion &gt; without an animation
-  - removes closed content at once
+  - puts closed content away at once
   - opens without an animation
 - Accordion &gt; with reduced motion
   - opens and closes without waiting for an animation the page turned off
@@ -347,6 +355,10 @@ and every case left out, and not every case in them was proven that way.
 - Accordion &gt; force mounted
   - keeps every item in the page, the closed ones hidden
   - opens and closes with the item transition, keeping the content mounted
+- Accordion &gt; found by the browser
+  - opens the section of the default accordion whose answer the browser finds
+- Accordion &gt; unmounted
+  - removes a closed section from the page, where the browser cannot find it
 - Accordion &gt; hidden until found
   - keeps closed content in the page for find-in-page
   - opens the item whose content the browser finds
@@ -354,6 +366,7 @@ and every case left out, and not every case in them was proven that way.
 - Accordion &gt; horizontal
   - moves with the horizontal arrows only
   - opens across with an animation and exposes the open width for it
+  - opens an item pressed again while it closes from the width it had reached
   - turns the arrows around right to left
 - Accordion &gt; disabled
   - disables every trigger and leaves the open item open
@@ -371,11 +384,26 @@ and every case left out, and not every case in them was proven that way.
   - keeps the arrow keys among each accordion own triggers
   - opens an inner item without touching the outer one
   - closes the outer item with the inner accordion inside it
+  - reopens the outer item from the height it had closed to, with the inner item still open
+  - keeps the inner item open while the outer item closes and opens again
+  - plays no animation on the outer section once it is hidden
 - Accordion &gt; dynamic items
   - follows an item added before the others
   - skips an item once it is removed
 - Accordion &gt; as child
   - renders each part as the element it is given and keeps working
+- Accordion &gt; turn around
+  - turns a section pressed again while it closes back from the height it had reached
+- Accordion &gt; without values
+  - names each item itself and still opens one at a time
+- Accordion &gt; custom ids
+  - points each trigger and section at the ids they were given
+  - opens the section a link to its id names
+- Accordion &gt; set height
+  - opens to the height its style sets and scrolls the rest, measuring only its width
+- Accordion &gt; locked
+  - keeps a section its value refuses shut when it is pressed
+  - hides a section its value refuses again after the browser finds it
 - Accordion combinations
   - single-vertical-ltr-animated-unmount
   - single-vertical-ltr-animated-force-mount
@@ -455,17 +483,18 @@ and every case left out, and not every case in them was proven that way.
 
 ## Beyond Radix
 
-- `Accordion.Item` takes `onOpenChange`, as in Base UI and React Aria: it is called with the item's new
-  state when its trigger, or the browser's find-in-page, opens or closes it, and not when another item's
-  opening closes it.
+- `Accordion.Item` takes `onOpenChange`, as in Base UI and React Aria: it is called with the state its
+  trigger, or the browser's find-in-page, asks for, even when a controlled value then refuses it, and not
+  when another item's opening closes it.
 - `onFocusChange` on the root reports the focused item's value, then `null` once focus leaves the
   triggers. `loop={false}` stops the arrow keys at either end.
 - `disabled` on the root disables every item.
 - `Accordion.Header` renders the `h3` that holds a trigger, and `Accordion.Indicator` an `aria-hidden` span
   for the icon. Both carry the item's `data-state`, `data-disabled` and `data-orientation`.
-- `hiddenUntilFound` keeps closed content in the page as `hidden="until-found"`, as in Base UI, so the
+- Closed content stays in the page as `hidden="until-found"` by default, as Base UI's `hiddenUntilFound` does, so the
   browser's find-in-page opens the item holding the match. A disabled item stays out of the search, and content a
-  controlled `value` keeps closed is hidden again.
+  controlled `value` keeps closed is hidden again. `hiddenUntilFound={false}` unmounts it instead, and `forceMount`
+  turns it off, leaving the closed content's visibility to the page.
 
 ## Fixed
 
@@ -481,7 +510,12 @@ and every case left out, and not every case in them was proven that way.
   `--gentleduck-accordion-content-height` and `--gentleduck-accordion-content-width` for the keyframes. A
   `style` that sets one of them keeps its value, and only the other is measured. An item open on load skips
   its opening animation.
-- Content is inert while it animates closed, so Tab passes over it, and findable again once it is hidden.
+- An item pressed again mid-animation turns around from the size it had reached. Radix starts the other
+  keyframes over, so an item reopened while closing snapped shut first, and one closed while opening snapped
+  fully open.
+- Content is inert while it animates closed, so Tab passes over it, and findable again once it is hidden. A
+  `tabIndex` given to it, as content that scrolls takes, applies only while it is open, since content hidden until
+  found is still an empty box Tab would stop on.
 - `forceMount` content stays visible when closed, for a JavaScript animation library to drive.
 
 ## Smaller and faster
@@ -500,17 +534,26 @@ and every case left out, and not every case in them was proven that way.
   shares.
 - Each part's ref is typed as its DOM element.
 - The context drops `type`, which no part read.
+- Each part renders its element itself, and the root and each item provide their context without a provider component,
+  so an accordion of five items is 70 nodes in React's tree, where Radix's is 131.
+- Changing a controlled value leaves every closed item's `hidden` alone, so updating a hundred accordions lays out the
+  page twice, as Radix does. Rewriting it took each closed item out of the layout and back, and the next item's
+  measurement laid the page out again.
+- The trigger and the content register an `id` only when given one, and unmounting writes nothing to closed content.
 
 ## Breaking changes
 
-- A single accordion is no longer collapsible by default. Pass `collapsible` to let a click close the open
-  item, as Radix requires.
+- A single accordion collapses by default: pressing the open item closes it. Pass `collapsible={false}` to keep one
+  item open, as Radix does by default.
+- Closed content stays in the page, hidden until found, rather than unmounting. Pass `hiddenUntilFound={false}` to
+  unmount it.
 - The root carries a `dir` attribute only when given one, and the items, triggers and content carry none.
 - `IAccordion.IContext` has no `type`.
 
 ## registry-ui
 
-- `Accordion` and `MotionAccordion` put each trigger in an `h3` and mark the chevron `aria-hidden`.
+- `Accordion` and `MotionAccordion` put each trigger in a heading, an `h3` unless `level` says otherwise, and mark
+  the chevron `aria-hidden`.
   `Accordion` takes the primitive's `disabled`, `loop` and `onFocusChange`, and `AccordionItem` its
   `onOpenChange`.
 - Closed `AccordionContent` stays in the page as `hidden="until-found"`. With `renderOnce` an item still

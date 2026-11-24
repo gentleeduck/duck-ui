@@ -3,7 +3,7 @@ import { useControllableState } from '../hooks/use-controllable-state'
 import { composeEventHandlers } from '../libs/compose-event-handler'
 import { createContextScope } from '../libs/create-context'
 import { focusFirst, wrapArray } from '../libs/shared-utils'
-import { Primitive } from '../primitive-elements'
+import { primitiveElement } from '../primitive-elements/primitive-element'
 import type { IAccordion } from './accordion.types'
 
 const ACCORDION_NAME = 'Accordion'
@@ -14,7 +14,7 @@ const TRIGGER_SELECTOR = '[data-slot="accordion-trigger"]'
 
 const [createAccordionContext, createAccordionScope] = createContextScope(ACCORDION_NAME)
 
-const [AccordionProvider, useAccordionContext] = createAccordionContext<IAccordion.IContext>(ACCORDION_NAME)
+const [, useAccordionContext, accordionContext] = createAccordionContext<IAccordion.IContext>(ACCORDION_NAME)
 
 const Accordion = React.forwardRef<HTMLDivElement, IAccordion.IProps>(
   (props: IAccordion.IScoped<IAccordion.IProps>, forwardedRef) => {
@@ -30,7 +30,7 @@ Accordion.displayName = ACCORDION_NAME
 
 const AccordionSingle = React.forwardRef<HTMLDivElement, IAccordion.ISingle>(
   (props: IAccordion.IScoped<IAccordion.ISingle>, forwardedRef) => {
-    const { type: _, value: valueProp, defaultValue, onValueChange, collapsible = false, ...accordionProps } = props
+    const { type: _, value: valueProp, defaultValue, onValueChange, collapsible = true, ...accordionProps } = props
 
     const [value, setValue] = useControllableState({
       prop: valueProp,
@@ -108,6 +108,7 @@ const AccordionImpl = React.forwardRef<HTMLDivElement, IAccordion.IImplPrivate>(
   (props: IAccordion.IScoped<IAccordion.IImplPrivate>, forwardedRef) => {
     const {
       __scopeAccordion,
+      asChild,
       openItems,
       onItemOpenChange,
       collapsible,
@@ -140,16 +141,16 @@ const AccordionImpl = React.forwardRef<HTMLDivElement, IAccordion.IImplPrivate>(
       focusFirst(candidates)
     })
 
+    const value = React.useMemo(
+      () => ({ openItems, onItemOpenChange, collapsible, disabled, orientation, onFocusChange }),
+      [openItems, onItemOpenChange, collapsible, disabled, orientation, onFocusChange],
+    )
+    const Context = accordionContext(__scopeAccordion)
+    const Element = primitiveElement('div', asChild)
+
     return (
-      <AccordionProvider
-        scope={__scopeAccordion}
-        openItems={openItems}
-        onItemOpenChange={onItemOpenChange}
-        collapsible={collapsible}
-        disabled={disabled}
-        orientation={orientation}
-        onFocusChange={onFocusChange}>
-        <Primitive.div
+      <Context.Provider value={value}>
+        <Element
           data-slot="accordion"
           data-orientation={orientation}
           data-disabled={disabled ? '' : undefined}
@@ -158,7 +159,7 @@ const AccordionImpl = React.forwardRef<HTMLDivElement, IAccordion.IImplPrivate>(
           ref={forwardedRef}
           onKeyDown={handleKeyDown}
         />
-      </AccordionProvider>
+      </Context.Provider>
     )
   },
 )

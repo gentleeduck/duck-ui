@@ -12,6 +12,7 @@ radixEnvironment()
 
 const ITEMS = ['One', 'Two', 'Three']
 
+// Changed from Radix: a single accordion collapses by default here, so these ask it not to.
 describe('given a single Accordion', () => {
   let handleValueChange: Mock
   let rendered: RenderResult
@@ -22,7 +23,7 @@ describe('given a single Accordion', () => {
     beforeEach(() => {
       handleValueChange = vi.fn()
       rendered = render(
-        <Accordion.Root data-testid="container" type="single" onValueChange={handleValueChange}>
+        <Accordion.Root data-testid="container" type="single" collapsible={false} onValueChange={handleValueChange}>
           {ITEMS.map((val) => (
             <Accordion.Item value={val} key={val} data-testid={`item-${val.toLowerCase()}`}>
               <Accordion.Header data-testid={`header-${val.toLowerCase()}`}>
@@ -152,7 +153,7 @@ describe('given a single Accordion', () => {
     beforeEach(() => {
       handleValueChange = vi.fn()
       rendered = render(
-        <Accordion.Root data-testid="container" type="single" onValueChange={handleValueChange}>
+        <Accordion.Root data-testid="container" type="single" collapsible={false} onValueChange={handleValueChange}>
           {ITEMS.map((val) => (
             <Accordion.Item value={val} key={val} data-testid={`item-${val.toLowerCase()}`}>
               <Accordion.Header data-testid={`header-${val.toLowerCase()}`}>
@@ -604,7 +605,8 @@ describe('given a controlled single collapsible Accordion', () => {
       })
 
       it('should close the item in a single click', () => {
-        expect(rendered.queryByText('Content One')).not.toBeInTheDocument()
+        // Changed from Radix: a closed item's content stays in the page, hidden until found.
+        expect(rendered.getByText('Content One')).not.toBeVisible()
       })
 
       it('should call onValueChange exactly once more (with an empty value)', () => {

@@ -1,10 +1,50 @@
 import * as React from 'react'
 import { DirectionProvider } from '../../direction'
 import * as Accordion from '..'
-import { COMBINATION_ITEMS, COMBINATIONS, type ICombination } from './accordion.combinations'
+import { COMBINATION_ITEMS, COMBINATIONS, type ICombination, TYPES } from './accordion.combinations'
 import styles from './accordion.stories.module.css'
 
-export default { title: 'Components/Accordion' }
+export default {
+  title: 'Components/Accordion',
+  description: 'A stack of headings that each show or hide a section of content.',
+  stories: {
+    Single:
+      'One section open at a time, and the open one closes when you press it again. Search the page for an answer to open its section.',
+    DefaultOpen: 'Starts with the first section open.',
+    NotCollapsible: 'One section always stays open: pressing the open one does nothing.',
+    NotAnimated: 'Sections show and hide at once, without the height animation.',
+    Indicator: 'Each trigger carries a chevron that turns as its section opens.',
+    Multiple: 'Any number of sections open together.',
+    Rtl: 'Right to left, in Arabic, with the chevron on the other side.',
+    StyledTrigger: 'Triggers styled by their open and closed state.',
+    ForceMount: 'Closed sections stay in the page, hidden, so their content is always there.',
+    HiddenUntilFound:
+      'Closed content stays findable, as it does by default: searching the page, or a link to a phrase, opens its section.',
+    Unmounted:
+      'With hiddenUntilFound off, a closed section leaves the page, so searching the page finds nothing in it.',
+    Horizontal: 'Laid out in a row, so the left and right arrow keys move between triggers.',
+    HorizontalRtl: 'A row laid out right to left, where the arrow keys follow the reading direction.',
+    Disabled: 'The whole accordion disabled: nothing opens and the triggers skip focus.',
+    DisabledItem: 'One section disabled, which the arrow keys pass over.',
+    NoLoop: 'The arrow keys stop at the first and last trigger instead of wrapping around.',
+    Controlled: 'The open section held in state, with buttons outside that open each one.',
+    ControlledMultiple: 'The open sections held in state, with buttons that open or close them all.',
+    Events: 'Logs each value, focus and open change as you use it.',
+    Nested: 'An accordion inside a section of another, each keeping its own state.',
+    Dynamic: 'Adds a section at the top and removes one, while the open section stays open.',
+    AsChild: 'Its parts rendered as a section, articles and headings of your own.',
+    TurnAround:
+      'Slowed to a second, so you can press a trigger again before its section finishes opening or closing: it turns around from where it is.',
+    WithoutValues: 'Items given no value, so the accordion names each one itself. One still opens at a time.',
+    CustomIds:
+      'Triggers and sections given ids of their own, which each still points at. The link below opens the section it names.',
+    SetHeight:
+      "Its content's style sets the height variable, so the section opens to 120px and scrolls, while its width is still measured.",
+    Locked:
+      'Its value refuses one section, so pressing Members only, or searching the page for its answer, leaves it shut.',
+    Combinations: 'Every combination of type, orientation, direction, motion and content mode, side by side.',
+  },
+}
 
 interface IFaqProps {
   items?: readonly { value: string; question: React.ReactNode; answer: React.ReactNode; disabled?: boolean }[]
@@ -87,6 +127,18 @@ const SHIPPING = [
 
 const WITH_DISABLED = FAQ.map((item) => ({ ...item, disabled: item.value === 'item-2' }))
 
+const WITH_MEMBERS = [
+  ...FAQ.slice(0, 2),
+  { value: 'members', question: 'Members only', answer: 'Sign in to read the rules for members.' },
+]
+
+const TERMS = [
+  'Orders are confirmed by email once payment clears.',
+  'Prices include tax where the law asks for it, and shipping is shown before you pay.',
+  'You can return an unworn item within thirty days for a full refund.',
+  'Refunds go back to the card you paid with, within ten working days.',
+]
+
 const ADDED = { value: 'item-0', question: 'Is it new?', answer: 'Yes. It was added after the first render.' }
 
 const COMBINATION_FAQ = COMBINATION_ITEMS.map(({ value, label, disabled }) => ({
@@ -112,7 +164,14 @@ const Plus = () => (
   </Accordion.Indicator>
 )
 
-function Faq({ items = FAQ, mode = 'unmount', animated = true, indicator, styled = false, onOpenChange }: IFaqProps) {
+function Faq({
+  items = FAQ,
+  mode = 'until-found',
+  animated = true,
+  indicator,
+  styled = false,
+  onOpenChange,
+}: IFaqProps) {
   const forceMount = mode === 'force-mount'
   return (
     <>
@@ -142,31 +201,31 @@ function Faq({ items = FAQ, mode = 'unmount', animated = true, indicator, styled
 }
 
 export const Single = () => (
-  <Accordion.Root type="single" collapsible className={styles.root}>
+  <Accordion.Root type="single" className={styles.root}>
     <Faq />
   </Accordion.Root>
 )
 
 export const DefaultOpen = () => (
-  <Accordion.Root type="single" collapsible defaultValue="item-1" className={styles.root}>
-    <Faq />
-  </Accordion.Root>
-)
-
-export const NotCollapsible = () => (
   <Accordion.Root type="single" defaultValue="item-1" className={styles.root}>
     <Faq />
   </Accordion.Root>
 )
 
+export const NotCollapsible = () => (
+  <Accordion.Root type="single" collapsible={false} defaultValue="item-1" className={styles.root}>
+    <Faq />
+  </Accordion.Root>
+)
+
 export const NotAnimated = () => (
-  <Accordion.Root type="single" collapsible defaultValue="item-1" className={styles.root}>
+  <Accordion.Root type="single" defaultValue="item-1" className={styles.root}>
     <Faq animated={false} />
   </Accordion.Root>
 )
 
 export const Indicator = () => (
-  <Accordion.Root type="single" collapsible className={styles.root}>
+  <Accordion.Root type="single" className={styles.root}>
     <Faq indicator={<Chevron />} />
   </Accordion.Root>
 )
@@ -179,58 +238,64 @@ export const Multiple = () => (
 
 export const Rtl = () => (
   <DirectionProvider dir="rtl">
-    <Accordion.Root type="single" collapsible className={styles.root}>
+    <Accordion.Root type="single" className={styles.root} lang="ar">
       <Faq items={ARABIC} indicator={<Chevron />} />
     </Accordion.Root>
   </DirectionProvider>
 )
 
 export const StyledTrigger = () => (
-  <Accordion.Root type="single" collapsible className={styles.root}>
+  <Accordion.Root type="single" className={styles.root}>
     <Faq styled />
   </Accordion.Root>
 )
 
 export const ForceMount = () => (
-  <Accordion.Root type="single" collapsible className={styles.root}>
+  <Accordion.Root type="single" className={styles.root}>
     <Faq mode="force-mount" indicator={<Chevron />} />
   </Accordion.Root>
 )
 
+export const Unmounted = () => (
+  <Accordion.Root type="single" className={styles.root}>
+    <Faq mode="unmount" />
+  </Accordion.Root>
+)
+
 export const HiddenUntilFound = () => (
-  <Accordion.Root type="single" collapsible className={styles.root}>
+  <Accordion.Root type="single" className={styles.root}>
     <Faq items={SHIPPING} mode="until-found" />
   </Accordion.Root>
 )
 
 export const Horizontal = () => (
-  <Accordion.Root type="single" collapsible orientation="horizontal" className={styles.root}>
+  <Accordion.Root type="single" orientation="horizontal" className={styles.root}>
     <Faq />
   </Accordion.Root>
 )
 
 export const HorizontalRtl = () => (
   <DirectionProvider dir="rtl">
-    <Accordion.Root type="single" collapsible orientation="horizontal" className={styles.root}>
+    <Accordion.Root type="single" orientation="horizontal" className={styles.root}>
       <Faq />
     </Accordion.Root>
   </DirectionProvider>
 )
 
 export const Disabled = () => (
-  <Accordion.Root type="single" collapsible defaultValue="item-1" disabled className={styles.root}>
+  <Accordion.Root type="single" defaultValue="item-1" disabled className={styles.root}>
     <Faq />
   </Accordion.Root>
 )
 
 export const DisabledItem = () => (
-  <Accordion.Root type="single" collapsible className={styles.root}>
+  <Accordion.Root type="single" className={styles.root}>
     <Faq items={WITH_DISABLED} />
   </Accordion.Root>
 )
 
 export const NoLoop = () => (
-  <Accordion.Root type="single" collapsible loop={false} className={styles.root}>
+  <Accordion.Root type="single" loop={false} className={styles.root}>
     <Faq />
   </Accordion.Root>
 )
@@ -249,7 +314,7 @@ export const Controlled = () => {
           Close all
         </button>
       </div>
-      <Accordion.Root type="single" collapsible value={value} onValueChange={setValue} className={styles.root}>
+      <Accordion.Root type="single" value={value} onValueChange={setValue} className={styles.root}>
         <Faq />
       </Accordion.Root>
       <output className={styles.log}>value: {value || 'none'}</output>
@@ -284,14 +349,13 @@ export const Events = () => {
     <div className={styles.stack}>
       <Accordion.Root
         type="single"
-        collapsible
         onValueChange={(value) => record(`value ${value || 'none'}`)}
         onFocusChange={(value) => record(`focus ${value ?? 'none'}`)}
         className={styles.root}>
         <Faq onOpenChange={(value, open) => record(`${value} ${open ? 'opened' : 'closed'}`)} />
       </Accordion.Root>
       <button type="button">After the accordion</button>
-      <pre aria-label="Events" className={styles.log}>
+      <pre aria-label="Events" className={styles.log} role="log">
         {log.join('\n')}
       </pre>
     </div>
@@ -299,7 +363,7 @@ export const Events = () => {
 }
 
 export const Nested = () => (
-  <Accordion.Root type="single" collapsible defaultValue="shipping" className={styles.root}>
+  <Accordion.Root type="single" defaultValue="shipping" className={styles.root}>
     <Accordion.Item value="shipping" className={styles.item}>
       <Accordion.Header className={styles.header}>
         <Accordion.Trigger className={styles.trigger}>Shipping</Accordion.Trigger>
@@ -337,7 +401,7 @@ export const Dynamic = () => {
           Remove item-2
         </button>
       </div>
-      <Accordion.Root type="single" collapsible className={styles.root}>
+      <Accordion.Root type="single" className={styles.root}>
         <Faq items={items} />
       </Accordion.Root>
     </div>
@@ -345,7 +409,7 @@ export const Dynamic = () => {
 }
 
 export const AsChild = () => (
-  <Accordion.Root type="single" collapsible asChild className={styles.root}>
+  <Accordion.Root type="single" asChild className={styles.root}>
     <section aria-label="Questions">
       {FAQ.map(({ value, question, answer }) => (
         <Accordion.Item key={value} value={value} asChild className={styles.item}>
@@ -368,6 +432,85 @@ export const AsChild = () => (
     </section>
   </Accordion.Root>
 )
+
+export const TurnAround = () => (
+  <Accordion.Root type="single" className={cx(styles.root, styles.slow)}>
+    <Faq />
+  </Accordion.Root>
+)
+
+export const WithoutValues = () => (
+  <Accordion.Root type="single" className={styles.root}>
+    {FAQ.map(({ question, answer }) => (
+      <Accordion.Item key={question} className={styles.item}>
+        <Accordion.Header className={styles.header}>
+          <Accordion.Trigger className={styles.trigger}>{question}</Accordion.Trigger>
+        </Accordion.Header>
+        <Accordion.Content className={cx(styles.content, styles.animated)}>
+          <div className={styles.answer}>{answer}</div>
+        </Accordion.Content>
+      </Accordion.Item>
+    ))}
+  </Accordion.Root>
+)
+
+export const CustomIds = () => (
+  <div className={styles.stack}>
+    <Accordion.Root type="single" className={styles.root}>
+      {FAQ.map(({ value, question, answer }) => (
+        <Accordion.Item key={value} value={value} className={styles.item}>
+          <Accordion.Header className={styles.header}>
+            <Accordion.Trigger id={`${value}-question`} className={styles.trigger}>
+              {question}
+            </Accordion.Trigger>
+          </Accordion.Header>
+          <Accordion.Content id={`${value}-answer`} className={cx(styles.content, styles.animated)}>
+            <div className={styles.answer}>{answer}</div>
+          </Accordion.Content>
+        </Accordion.Item>
+      ))}
+    </Accordion.Root>
+    <a href="#item-2-answer">Read whether it is styled</a>
+  </div>
+)
+
+export const SetHeight = () => (
+  <Accordion.Root type="single" className={styles.root}>
+    <Accordion.Item value="terms" className={styles.item}>
+      <Accordion.Header className={styles.header}>
+        <Accordion.Trigger className={styles.trigger}>Terms of sale</Accordion.Trigger>
+      </Accordion.Header>
+      <Accordion.Content
+        className={cx(styles.content, styles.animated, styles.capped)}
+        style={{ '--gentleduck-accordion-content-height': '120px' } as React.CSSProperties}
+        tabIndex={0}>
+        <div className={styles.answer}>
+          {TERMS.map((term) => (
+            <p key={term}>{term}</p>
+          ))}
+        </div>
+      </Accordion.Content>
+    </Accordion.Item>
+  </Accordion.Root>
+)
+
+export const Locked = () => {
+  const [value, setValue] = React.useState('')
+  return (
+    <div className={styles.stack}>
+      <Accordion.Root
+        type="single"
+        value={value}
+        onValueChange={(next) => {
+          if (next !== 'members') setValue(next)
+        }}
+        className={styles.root}>
+        <Faq items={WITH_MEMBERS} />
+      </Accordion.Root>
+      <output className={styles.log}>value: {value || 'none'}</output>
+    </div>
+  )
+}
 
 function Combination({ combination }: { combination: ICombination }) {
   const { key, type, orientation, dir, motion, mode } = combination
@@ -396,12 +539,27 @@ function Combination({ combination }: { combination: ICombination }) {
   )
 }
 
+const TYPE_LABELS = { single: 'Single', collapsible: 'Collapsible', multiple: 'Multiple' }
+const MODE_LABELS = { unmount: 'Unmounted', 'force-mount': 'Force mounted', 'until-found': 'Until found' }
+
 export const Combinations = () => (
-  <div className={styles.grid}>
-    {COMBINATIONS.map((combination) => (
-      <section key={combination.key} className={styles.cell}>
-        <p className={styles.caption}>{combination.key}</p>
-        <Combination combination={combination} />
+  <div className={styles.matrix}>
+    {TYPES.map((type) => (
+      <section className={styles.group} key={type}>
+        <h2 className={styles.groupTitle}>{TYPE_LABELS[type]}</h2>
+        <div className={styles.grid}>
+          {COMBINATIONS.filter((combination) => combination.type === type).map((combination) => (
+            <article className={styles.cell} key={combination.key}>
+              <ul className={styles.tags}>
+                <li>{combination.orientation}</li>
+                <li>{combination.dir.toUpperCase()}</li>
+                <li>{combination.motion}</li>
+                <li>{MODE_LABELS[combination.mode]}</li>
+              </ul>
+              <Combination combination={combination} />
+            </article>
+          ))}
+        </div>
       </section>
     ))}
   </div>

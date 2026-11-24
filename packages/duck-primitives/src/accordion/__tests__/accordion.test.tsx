@@ -41,9 +41,11 @@ describe('Accordion', () => {
     expect(container.querySelectorAll('[data-slot="accordion-trigger"]').length).toBe(2)
   })
 
-  it('does not render content when closed by default', () => {
+  it('keeps closed content in the page, hidden until the browser finds it, by default', () => {
     const { container } = renderAccordion()
-    expect(container.querySelector('[data-slot="accordion-content"]')).toBeNull()
+    const contents = [...container.querySelectorAll('[data-slot="accordion-content"]')]
+
+    expect(contents.map((content) => content.getAttribute('hidden'))).toEqual(['until-found', 'until-found'])
   })
 
   it('renders defaultValue content for single accordions', () => {
@@ -57,8 +59,8 @@ describe('Accordion', () => {
     expect(content.getAttribute('role')).toBe('region')
   })
 
-  it('toggles a collapsible single item open and closed on click', () => {
-    const { container } = renderAccordion({ collapsible: true })
+  it('toggles a single item open and closed on click, since it collapses by default', () => {
+    const { container } = renderAccordion()
     const trigger = container.querySelector('[data-slot="accordion-trigger"]')!
 
     fireEvent.click(trigger)
@@ -67,7 +69,7 @@ describe('Accordion', () => {
 
     fireEvent.click(trigger)
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
-    expect(container.querySelector('[data-slot="accordion-content"]')).toBeNull()
+    expect(container.querySelector('[data-slot="accordion-content"]')?.getAttribute('hidden')).toBe('until-found')
   })
 
   it('keeps force-mounted content in the DOM while closed', () => {
@@ -111,7 +113,7 @@ describe('Accordion', () => {
 
 describe('Accordion single without collapsible', () => {
   it('keeps the item open when it is pressed twice in one task, before React renders the first press', () => {
-    renderAccordion({ type: 'single' })
+    renderAccordion({ type: 'single', collapsible: false })
     const [first] = screen.getAllByRole('button')
 
     act(() => {
@@ -119,7 +121,7 @@ describe('Accordion single without collapsible', () => {
       first.click()
     })
 
-    expect(screen.queryByText('Content 1')).not.toBeNull()
+    expect(first.getAttribute('aria-expanded')).toBe('true')
   })
 })
 
@@ -140,14 +142,17 @@ describe('Accordion.Item without a value', () => {
 
     fireEvent.click(screen.getByText('Section 1'))
 
-    expect([screen.queryByText('Content 1') !== null, screen.queryByText('Content 2') !== null]).toEqual([true, false])
+    expect(['Section 1', 'Section 2'].map((name) => screen.getByText(name).getAttribute('aria-expanded'))).toEqual([
+      'true',
+      'false',
+    ])
   })
 })
 
 describe('Accordion.Trigger asChild', () => {
   it('stays closed when a disabled item is pressed through an element the browser does not disable', () => {
     render(
-      <Accordion type="single" collapsible>
+      <Accordion type="single">
         <AccordionItem value="one" disabled>
           <AccordionTrigger asChild>
             <span>Section 1</span>
@@ -159,7 +164,7 @@ describe('Accordion.Trigger asChild', () => {
 
     fireEvent.click(screen.getByText('Section 1'))
 
-    expect(screen.queryByText('Content 1')).toBeNull()
+    expect(screen.getByText('Section 1').getAttribute('aria-expanded')).toBe('false')
   })
 })
 
@@ -169,7 +174,7 @@ describe('Accordion.Content asChild', () => {
       return <div>{children}</div>
     }
     render(
-      <Accordion type="single" collapsible>
+      <Accordion type="single">
         <AccordionItem value="one">
           <AccordionTrigger>Section 1</AccordionTrigger>
           <AccordionContent asChild>
@@ -359,11 +364,11 @@ describe('Accordion find-in-page', () => {
       <Accordion {...props}>
         <AccordionItem value="shipping">
           <AccordionTrigger>Shipping</AccordionTrigger>
-          <AccordionContent hiddenUntilFound>Parcels leave within two days.</AccordionContent>
+          <AccordionContent>Parcels leave within two days.</AccordionContent>
         </AccordionItem>
         <AccordionItem value="returns" disabled>
           <AccordionTrigger>Returns</AccordionTrigger>
-          <AccordionContent hiddenUntilFound>Returns are free for thirty days.</AccordionContent>
+          <AccordionContent>Returns are free for thirty days.</AccordionContent>
         </AccordionItem>
       </Accordion>,
     )
@@ -379,6 +384,27 @@ describe('Accordion find-in-page', () => {
     expect(content('Parcels leave within two days.').getAttribute('aria-hidden')).toBe('true')
   })
 
+  it('keeps closed content out of the tab order while it stays in the page', () => {
+    render(
+      <Accordion>
+        <AccordionItem value="terms">
+          <AccordionTrigger>Terms</AccordionTrigger>
+          <AccordionContent tabIndex={0}>Orders are confirmed by email.</AccordionContent>
+        </AccordionItem>
+      </Accordion>,
+    )
+
+    expect(content('Orders are confirmed by email.').hasAttribute('tabindex')).toBe(false)
+
+    fireEvent.click(trigger('Terms'))
+
+    expect(content('Orders are confirmed by email.').getAttribute('tabindex')).toBe('0')
+
+    fireEvent.click(trigger('Terms'))
+
+    expect(content('Orders are confirmed by email.').hasAttribute('tabindex')).toBe(false)
+  })
+
   it('opens the item when the browser finds a match in its content', () => {
     const onValueChange = vi.fn(() => {})
     renderFindable({ onValueChange })
@@ -391,7 +417,7 @@ describe('Accordion find-in-page', () => {
   })
 
   it('hides the content until found again once the item closes', () => {
-    renderFindable({ collapsible: true })
+    renderFindable()
 
     fireEvent.click(trigger('Shipping'))
     fireEvent.click(trigger('Shipping'))
@@ -414,7 +440,7 @@ describe('Accordion find-in-page', () => {
       <Accordion>
         <AccordionItem value="shipping" disabled={disabled}>
           <AccordionTrigger>Shipping</AccordionTrigger>
-          <AccordionContent hiddenUntilFound>Parcels leave within two days.</AccordionContent>
+          <AccordionContent>Parcels leave within two days.</AccordionContent>
         </AccordionItem>
       </Accordion>
     )
@@ -445,7 +471,7 @@ describe('Accordion.Item onOpenChange', () => {
       <Accordion {...props}>
         <AccordionItem value="one" onOpenChange={one}>
           <AccordionTrigger>Section 1</AccordionTrigger>
-          <AccordionContent hiddenUntilFound>Content 1</AccordionContent>
+          <AccordionContent>Content 1</AccordionContent>
         </AccordionItem>
         <AccordionItem value="two" onOpenChange={two}>
           <AccordionTrigger>Section 2</AccordionTrigger>
@@ -457,7 +483,7 @@ describe('Accordion.Item onOpenChange', () => {
   }
 
   it('tells an item when its trigger opens and closes it', () => {
-    const { one } = renderWithSpies({ type: 'single', collapsible: true })
+    const { one } = renderWithSpies({ type: 'single' })
 
     fireEvent.click(screen.getByText('Section 1'))
     fireEvent.click(screen.getByText('Section 1'))
@@ -475,7 +501,7 @@ describe('Accordion.Item onOpenChange', () => {
   })
 
   it('stays quiet when an open item that cannot collapse is pressed', () => {
-    const { one } = renderWithSpies({ type: 'single', defaultValue: 'one' })
+    const { one } = renderWithSpies({ type: 'single', collapsible: false, defaultValue: 'one' })
 
     fireEvent.click(screen.getByText('Section 1'))
 
@@ -579,7 +605,7 @@ describe('Accordion content animation', () => {
   }
 
   it('exposes the open size as CSS variables for the animation to read', () => {
-    renderAccordion({ type: 'single', collapsible: true })
+    renderAccordion({ type: 'single' })
 
     fireEvent.click(screen.getByText('Section 1'))
 
@@ -587,9 +613,19 @@ describe('Accordion content animation', () => {
     expect(content()?.style.getPropertyValue('--gentleduck-accordion-content-width')).toBe('300px')
   })
 
+  it('measures no content it keeps hidden until found, so a page of closed items lays out once', () => {
+    renderAccordion({ type: 'single' })
+
+    expect(rectSpy).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByText('Section 1'))
+
+    expect(rectSpy.mock.contexts).toEqual([content()])
+  })
+
   it('keeps a size variable its style sets, measuring only the other', () => {
     render(
-      <Accordion type="single" collapsible defaultValue="one">
+      <Accordion type="single" defaultValue="one">
         <AccordionItem value="one">
           <AccordionTrigger>Section 1</AccordionTrigger>
           <AccordionContent style={{ '--gentleduck-accordion-content-height': '40px' } as React.CSSProperties}>
@@ -605,8 +641,8 @@ describe('Accordion content animation', () => {
     ]).toEqual(['40px', '300px'])
   })
 
-  it('keeps closing content mounted until its exit animation ends', async () => {
-    renderAccordion({ type: 'single', collapsible: true, defaultValue: 'one' })
+  it('keeps closing content shown until its exit animation ends, then hides it until found', async () => {
+    renderAccordion({ type: 'single', defaultValue: 'one' })
     await nextFrame()
 
     animate('accordion-up')
@@ -618,11 +654,32 @@ describe('Accordion content animation', () => {
 
     await endAnimation()
 
+    expect(content()?.getAttribute('hidden')).toBe('until-found')
+  })
+
+  it('removes closing content once its exit animation ends, when it is not kept findable', async () => {
+    render(
+      <Accordion type="single" defaultValue="one">
+        <AccordionItem value="one">
+          <AccordionTrigger>Section 1</AccordionTrigger>
+          <AccordionContent hiddenUntilFound={false}>Content 1</AccordionContent>
+        </AccordionItem>
+      </Accordion>,
+    )
+    await nextFrame()
+
+    animate('accordion-up')
+    fireEvent.click(screen.getByText('Section 1'))
+
+    expect(content()?.getAttribute('data-state')).toBe('closed')
+
+    await endAnimation()
+
     expect(content()).toBeNull()
   })
 
   it('skips the open animation of an item open on mount, and plays every one after', async () => {
-    renderAccordion({ type: 'single', collapsible: true, defaultValue: 'one' })
+    renderAccordion({ type: 'single', defaultValue: 'one' })
     expect(content()?.style.animationName).toBe('none')
     await nextFrame()
 
@@ -638,10 +695,10 @@ describe('Accordion content animation', () => {
 
   it('hides findable content until found only once its exit animation ends', async () => {
     render(
-      <Accordion type="single" collapsible defaultValue="one">
+      <Accordion type="single" defaultValue="one">
         <AccordionItem value="one">
           <AccordionTrigger>Section 1</AccordionTrigger>
-          <AccordionContent hiddenUntilFound>Content 1</AccordionContent>
+          <AccordionContent>Content 1</AccordionContent>
         </AccordionItem>
       </Accordion>,
     )
@@ -657,14 +714,14 @@ describe('Accordion content animation', () => {
   })
   it('skips the animation of closed content kept in the page until its item first opens', () => {
     render(
-      <Accordion type="single" collapsible>
+      <Accordion type="single">
         <AccordionItem value="one">
           <AccordionTrigger>Section 1</AccordionTrigger>
           <AccordionContent forceMount>Content 1</AccordionContent>
         </AccordionItem>
         <AccordionItem value="two">
           <AccordionTrigger>Section 2</AccordionTrigger>
-          <AccordionContent hiddenUntilFound>Content 2</AccordionContent>
+          <AccordionContent>Content 2</AccordionContent>
         </AccordionItem>
       </Accordion>,
     )
@@ -679,9 +736,51 @@ describe('Accordion content animation', () => {
     expect(animationNames()).toEqual(['', 'none'])
   })
 
+  it('keeps the animation of content hidden until found off, so the close it finished does not play again', async () => {
+    renderAccordion({ type: 'single', defaultValue: 'one' })
+    await nextFrame()
+    animate('accordion-up')
+    fireEvent.click(screen.getByText('Section 1'))
+    expect(content()?.style.animationName).toBe('')
+
+    await endAnimation()
+
+    expect(content()?.getAttribute('hidden')).toBe('until-found')
+    expect(content()?.style.animationName).toBe('none')
+  })
+
+  it('starts the animation of a change that interrupts another at the size the content had reached', async () => {
+    const timing = { endTime: 1000, activeDuration: 1000 }
+    const running = { currentTime: 0, effect: { getComputedTiming: () => timing }, pending: true, playState: 'running' }
+    const closing = { ...running, animationName: 'accordion-up', finished: new Promise<Animation>(() => {}) }
+    const opening = { ...running, animationName: 'accordion-down', finished: new Promise<Animation>(() => {}) }
+    Object.defineProperty(HTMLElement.prototype, 'getAnimations', {
+      configurable: true,
+      value(this: HTMLElement) {
+        return [this.dataset.state === 'open' ? opening : closing]
+      },
+    })
+    rectSpy.mockImplementation(function (this: HTMLElement) {
+      const opens = this.dataset.state === 'open'
+      const progress = (opens ? opening : closing).currentTime / timing.activeDuration
+      const height = this.style.animationName === 'none' ? 120 : 120 * (opens ? progress : 1 - progress)
+      return new DOMRect(0, 0, 300, height)
+    })
+    renderAccordion({ type: 'single', defaultValue: 'one' })
+    await nextFrame()
+    animationName = 'accordion-up'
+    fireEvent.click(screen.getByText('Section 1'))
+    closing.currentTime = 600
+
+    fireEvent.click(screen.getByText('Section 1'))
+
+    expect(content()?.getAttribute('data-state')).toBe('open')
+    expect(opening.currentTime).toBeCloseTo(400, 0)
+  })
+
   it('drops a size variable once it measures nothing, so the stylesheet falls back to its own', () => {
     render(
-      <Accordion type="single" collapsible>
+      <Accordion type="single">
         <AccordionItem value="one">
           <AccordionTrigger>Section 1</AccordionTrigger>
           <AccordionContent forceMount>Content 1</AccordionContent>
@@ -728,7 +827,7 @@ describe('Accordion single value', () => {
 
     fireEvent.click(screen.getByText('Section 1'))
 
-    expect(screen.queryByText('Content 1')).toBeNull()
+    expect(screen.getByText('Section 1').getAttribute('aria-expanded')).toBe('false')
   })
 
   it('reads an empty value as no item open, even beside an item valued with the empty string', () => {
@@ -963,10 +1062,10 @@ describe('Accordion find-in-page, again', () => {
   it('opens the item once for each find, with a close between', () => {
     const onOpenChange = vi.fn((_open: boolean) => {})
     render(
-      <Accordion type="single" collapsible>
+      <Accordion type="single">
         <AccordionItem value="shipping" onOpenChange={onOpenChange}>
           <AccordionTrigger>Shipping</AccordionTrigger>
-          <AccordionContent hiddenUntilFound>Parcels leave within two days.</AccordionContent>
+          <AccordionContent>Parcels leave within two days.</AccordionContent>
         </AccordionItem>
       </Accordion>,
     )

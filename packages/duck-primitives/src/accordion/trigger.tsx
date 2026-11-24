@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useLayoutEffect } from '../hooks/use-layout-effect'
 import { composeEventHandlers } from '../libs/compose-event-handler'
-import { Primitive } from '../primitive-elements'
+import { primitiveElement } from '../primitive-elements/primitive-element'
 import { isTrigger, ROOT_SELECTOR, useAccordionContext } from './accordion'
 import type { IAccordion } from './accordion.types'
 import { useAccordionItemContext } from './item'
@@ -10,7 +10,7 @@ const TRIGGER_NAME = 'AccordionTrigger'
 
 const AccordionTrigger = React.forwardRef<HTMLButtonElement, IAccordion.ITriggerProps>(
   (props: IAccordion.IScoped<IAccordion.ITriggerProps>, forwardedRef) => {
-    const { __scopeAccordion, disabled: disabledProp, ...triggerProps } = props
+    const { __scopeAccordion, asChild, disabled: disabledProp, ...triggerProps } = props
     const context = useAccordionContext(TRIGGER_NAME, __scopeAccordion)
     const itemContext = useAccordionItemContext(TRIGGER_NAME, __scopeAccordion)
     const disabled = itemContext.disabled || disabledProp || false
@@ -18,12 +18,15 @@ const AccordionTrigger = React.forwardRef<HTMLButtonElement, IAccordion.ITrigger
     const { id } = triggerProps
 
     useLayoutEffect(() => {
+      if (id === undefined) return
       onTriggerIdChange(id)
       return () => onTriggerIdChange(undefined)
     }, [onTriggerIdChange, id])
 
+    const Element = primitiveElement('button', asChild)
+
     return (
-      <Primitive.button
+      <Element
         type="button"
         data-slot="accordion-trigger"
         aria-controls={itemContext.contentId}

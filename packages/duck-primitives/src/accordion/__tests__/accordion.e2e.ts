@@ -25,8 +25,66 @@ const sizeVariable = (locator: Locator, side: 'height' | 'width') =>
 const expectUnseen = (locator: Locator) =>
   expect.poll(() => locator.evaluate((node) => node.checkVisibility({ visibilityProperty: true }))).toBe(false)
 
+// The stories keep a closed section in the page, hidden until the browser's find reaches it, as registry-ui's does.
+const expectPutAway = (locator: Locator) => expect(locator).toHaveAttribute('hidden', 'until-found')
+
 async function expectSettled(locator: Locator) {
   await expect.poll(() => running(locator)).toBe(0)
+}
+
+type Side = 'height' | 'width'
+
+interface IFrame {
+  size: number
+  state: string | null
+}
+
+const sizeOf = (locator: Locator, side: Side) =>
+  locator.evaluate((node, side) => node.getBoundingClientRect()[side], side)
+
+// Presses the trigger once its section is midway through an animation, and returns the section's size and state at
+// each frame from before the press until the animation it starts has played out. The press goes to the trigger's
+// position, so it lands at once rather than after Playwright's checks.
+async function framesTurnedMidway(
+  button: Locator,
+  section: Locator,
+  side: Side,
+  to: 'open' | 'closed',
+  openSize: number,
+) {
+  const box = await button.boundingBox()
+  if (!box) throw new Error('The trigger is not on the page')
+  const recording = await section.evaluateHandle((node, side) => {
+    const recording = { frames: [] as IFrame[], stopped: false }
+    const read = () => {
+      recording.frames.push({ size: node.getBoundingClientRect()[side], state: node.getAttribute('data-state') })
+      if (!recording.stopped) requestAnimationFrame(read)
+    }
+    read()
+    return recording
+  }, side)
+  const size = expect.poll(() => sizeOf(section, side), { intervals: [16] })
+  if (to === 'open') await size.toBeLessThan(openSize * 0.6)
+  else await size.toBeGreaterThan(openSize * 0.4)
+  await button.page().mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await expectSettled(section)
+  return recording.evaluate((recording) => {
+    recording.stopped = true
+    return recording.frames
+  })
+}
+
+// Turned around mid-animation, content moves on from the size it had reached, one way only. Up to a frame of the
+// interrupted animation passes between the last read and the change, so the first step may go back that far.
+function expectTurnedSmoothly(frames: IFrame[], to: 'open' | 'closed', openSize: number) {
+  const turn = frames.findIndex((frame) => frame.state === to)
+  expect(turn).toBeGreaterThan(0)
+  const reached = frames[turn - 1].size / openSize
+  expect(reached).toBeGreaterThan(0.2)
+  expect(reached).toBeLessThan(0.8)
+  const sizes = frames.slice(turn - 1).map((frame) => frame.size * (to === 'open' ? 1 : -1))
+  for (const [index, size] of sizes.slice(1).entries())
+    expect(size - sizes[index]).toBeGreaterThanOrEqual(index === 0 ? -openSize * 0.1 : -0.5)
 }
 
 // A check of a running animation reads it once the click has returned, which a busy run can delay past the story's
@@ -49,8 +107,10 @@ test.describe('Accordion', () => {
       await visitStory(page, 'accordion--single')
     })
 
-    test('starts with every item closed and no content in the page', async ({ page }) => {
-      await expect(page.locator('[data-slot="accordion-content"]')).toHaveCount(0)
+    test('starts with every item closed and its section hidden until found', async ({ page }) => {
+      const sections = page.locator('[data-slot="accordion-content"]')
+      await expect(sections).toHaveCount(3)
+      for (const section of await sections.all()) await expectPutAway(section)
       for (const name of ['Is it accessible?', 'Is it styled?', 'Is it animated?'])
         await expect(trigger(page, name)).toHaveAttribute('aria-expanded', 'false')
     })
@@ -66,6 +126,30 @@ test.describe('Accordion', () => {
       expect(variable).toBeCloseTo(size, 2)
     })
 
+    test('opens an item pressed again while it closes from the height it had reached', async ({ page }) => {
+      const section = content(page, 'item-1')
+      await trigger(page, 'Is it accessible?').click()
+      await expectSettled(section)
+      const openSize = await sizeOf(section, 'height')
+      await trigger(page, 'Is it accessible?').click()
+
+      const frames = await framesTurnedMidway(trigger(page, 'Is it accessible?'), section, 'height', 'open', openSize)
+
+      expectTurnedSmoothly(frames, 'open', openSize)
+      expect(frames.at(-1)?.size).toBeCloseTo(openSize, 0)
+    })
+
+    test('closes an item pressed again while it opens from the height it had reached', async ({ page }) => {
+      const section = content(page, 'item-1')
+      await trigger(page, 'Is it accessible?').click()
+      const { variable: openSize } = await sizeVariable(section, 'height')
+
+      const frames = await framesTurnedMidway(trigger(page, 'Is it accessible?'), section, 'height', 'closed', openSize)
+
+      expectTurnedSmoothly(frames, 'closed', openSize)
+      await expectPutAway(section)
+    })
+
     test('ties each trigger to the region it controls', async ({ page }) => {
       await trigger(page, 'Is it accessible?').click()
       const region = page.getByRole('region', { name: 'Is it accessible?' })
@@ -77,7 +161,7 @@ test.describe('Accordion', () => {
       )
     })
 
-    test('plays the exit animation of the open item before removing it when another opens', async ({ page }) => {
+    test('plays the exit animation of the open item before putting it away when another opens', async ({ page }) => {
       await trigger(page, 'Is it accessible?').click()
       await expectSettled(content(page, 'item-1'))
 
@@ -87,7 +171,7 @@ test.describe('Accordion', () => {
       expect(await running(closing)).toBe(1)
       await expect(closing).toHaveAttribute('data-state', 'closed')
       await expect(closing).toHaveAttribute('aria-hidden', 'true')
-      await expect(closing).toHaveCount(0)
+      await expectPutAway(closing)
       await expect(content(page, 'item-2')).toBeVisible()
     })
 
@@ -99,7 +183,7 @@ test.describe('Accordion', () => {
 
       expect(await running(content(page, 'item-1'))).toBe(1)
       await expect(trigger(page, 'Is it accessible?')).toHaveAttribute('aria-expanded', 'false')
-      await expect(content(page, 'item-1')).toHaveCount(0)
+      await expectPutAway(content(page, 'item-1'))
     })
 
     test('passes over a trigger a stylesheet hides, since it cannot take focus', async ({ page }) => {
@@ -120,7 +204,7 @@ test.describe('Accordion', () => {
       await page.keyboard.press('ArrowDown')
       await page.keyboard.press('Space')
       await expect(content(page, 'item-2')).toBeVisible()
-      await expect(content(page, 'item-1')).toHaveCount(0)
+      await expectPutAway(content(page, 'item-1'))
     })
 
     test('moves focus with the arrow keys, Home and End, and wraps at the ends', async ({ page }) => {
@@ -164,7 +248,7 @@ test.describe('Accordion', () => {
     test('plays every animation after the first frame', async ({ page }) => {
       await trigger(page, 'Is it accessible?').click()
       expect(await running(content(page, 'item-1'))).toBe(1)
-      await expect(content(page, 'item-1')).toHaveCount(0)
+      await expectPutAway(content(page, 'item-1'))
 
       await trigger(page, 'Is it accessible?').click()
       expect(await running(content(page, 'item-1'))).toBe(1)
@@ -188,7 +272,7 @@ test.describe('Accordion', () => {
       await trigger(page, 'Is it styled?').click()
 
       await expect(content(page, 'item-2')).toBeVisible()
-      await expect(content(page, 'item-1')).toHaveCount(0)
+      await expectPutAway(content(page, 'item-1'))
     })
   })
 
@@ -197,10 +281,10 @@ test.describe('Accordion', () => {
       await visitStory(page, 'accordion--not-animated')
     })
 
-    test('removes closed content at once', async ({ page }) => {
+    test('puts closed content away at once', async ({ page }) => {
       await trigger(page, 'Is it accessible?').click()
 
-      expect(await content(page, 'item-1').count()).toBe(0)
+      expect(await content(page, 'item-1').getAttribute('hidden')).toBe('until-found')
     })
 
     test('opens without an animation', async ({ page }) => {
@@ -218,7 +302,7 @@ test.describe('Accordion', () => {
       await visitStory(page, 'accordion--default-open')
 
       await trigger(page, 'Is it accessible?').click()
-      expect(await content(page, 'item-1').count()).toBe(0)
+      expect(await content(page, 'item-1').getAttribute('hidden')).toBe('until-found')
 
       await trigger(page, 'Is it styled?').click()
       await expect(content(page, 'item-2')).toBeVisible()
@@ -279,7 +363,7 @@ test.describe('Accordion', () => {
 
       await trigger(page, 'Is it styled?').click()
 
-      await expect(content(page, 'item-2')).toHaveCount(0)
+      await expectPutAway(content(page, 'item-2'))
       await expect(content(page, 'item-1')).toBeVisible()
     })
 
@@ -354,6 +438,29 @@ test.describe('Accordion', () => {
     })
   })
 
+  test.describe('found by the browser', () => {
+    test('opens the section of the default accordion whose answer the browser finds', async ({ page, browserName }) => {
+      test.skip(browserName === 'firefox', 'Firefox looks for a text fragment once, at load, before the story renders')
+      await page.goto('/iframe.html?id=components-accordion--single&bare#:~:text=It%20adheres%20to%20the')
+
+      await expect(trigger(page, 'Is it accessible?')).toHaveAttribute('aria-expanded', 'true')
+      await expect(content(page, 'item-1')).toBeVisible()
+    })
+  })
+
+  test.describe('unmounted', () => {
+    test('removes a closed section from the page, where the browser cannot find it', async ({ page }) => {
+      await visitStory(page, 'accordion--unmounted')
+      await expect(page.locator('[data-slot="accordion-content"]')).toHaveCount(0)
+
+      await trigger(page, 'Is it accessible?').click()
+      await expect(content(page, 'item-1')).toBeVisible()
+      await trigger(page, 'Is it accessible?').click()
+
+      await expect(content(page, 'item-1')).toHaveCount(0)
+    })
+  })
+
   test.describe('hidden until found', () => {
     test('keeps closed content in the page for find-in-page', async ({ page }) => {
       await visitStory(page, 'accordion--hidden-until-found')
@@ -366,7 +473,7 @@ test.describe('Accordion', () => {
 
     test('opens the item whose content the browser finds', async ({ page, browserName }) => {
       test.skip(browserName === 'firefox', 'Firefox looks for a text fragment once, at load, before the story renders')
-      await page.goto('/iframe.html?id=components-accordion--hidden-until-found#:~:text=Refunds%20reach')
+      await page.goto('/iframe.html?id=components-accordion--hidden-until-found&bare#:~:text=Refunds%20reach')
 
       await expect(trigger(page, 'How do refunds work?')).toHaveAttribute('aria-expanded', 'true')
       await expect(content(page, 'item-2')).not.toHaveAttribute('hidden')
@@ -414,6 +521,20 @@ test.describe('Accordion', () => {
       expect(variable).toBeCloseTo(size, 2)
     })
 
+    test('opens an item pressed again while it closes from the width it had reached', async ({ page }) => {
+      await visitStory(page, 'accordion--horizontal')
+      const section = content(page, 'item-2')
+      await trigger(page, 'Is it styled?').click()
+      await expectSettled(section)
+      const openSize = await sizeOf(section, 'width')
+      await trigger(page, 'Is it styled?').click()
+
+      const frames = await framesTurnedMidway(trigger(page, 'Is it styled?'), section, 'width', 'open', openSize)
+
+      expectTurnedSmoothly(frames, 'open', openSize)
+      expect(frames.at(-1)?.size).toBeCloseTo(openSize, 0)
+    })
+
     test('turns the arrows around right to left', async ({ page }) => {
       await visitStory(page, 'accordion--horizontal-rtl')
       await trigger(page, 'Is it accessible?').focus()
@@ -448,7 +569,8 @@ test.describe('Accordion', () => {
       await expect(trigger(page, 'Is it animated?')).toBeFocused()
       await page.keyboard.press('ArrowUp')
       await expect(trigger(page, 'Is it accessible?')).toBeFocused()
-      await expect(content(page, 'item-2')).toHaveCount(0)
+      // A find that opened a disabled item would open what the page keeps closed, so its section is hidden from find.
+      await expect(content(page, 'item-2')).toHaveAttribute('hidden', '')
     })
   })
 
@@ -478,7 +600,7 @@ test.describe('Accordion', () => {
 
       expect(await running(content(page, 'item-2'))).toBe(1)
       await expect(content(page, 'item-2')).toHaveAttribute('data-state', 'open')
-      await expect(content(page, 'item-1')).toHaveCount(0)
+      await expectPutAway(content(page, 'item-1'))
       await expect(page.locator('output')).toHaveText('value: item-2')
     })
 
@@ -491,13 +613,13 @@ test.describe('Accordion', () => {
       await trigger(page, 'Is it animated?').click()
 
       await expect(page.locator('output')).toHaveText('value: none')
-      await expect(content(page, 'item-3')).toHaveCount(0)
+      await expectPutAway(content(page, 'item-3'))
     })
 
     test('closes everything from outside', async ({ page }) => {
       await page.getByRole('button', { name: 'Close all' }).click()
 
-      await expect(content(page, 'item-1')).toHaveCount(0)
+      await expectPutAway(content(page, 'item-1'))
       await expect(trigger(page, 'Is it accessible?')).toHaveAttribute('aria-expanded', 'false')
     })
 
@@ -513,14 +635,14 @@ test.describe('Accordion', () => {
 
       await page.getByRole('button', { name: 'Close all' }).click()
       await expect(page.locator('output')).toHaveText('value: none')
-      for (const value of ['item-1', 'item-2', 'item-3']) await expect(content(page, value)).toHaveCount(0)
+      for (const value of ['item-1', 'item-2', 'item-3']) await expectPutAway(content(page, value))
     })
   })
 
   test.describe('events', () => {
     test('reports focus, opening and the value in the order they happen', async ({ page }) => {
       await visitStory(page, 'accordion--events')
-      const log = page.locator('pre[aria-label="Events"]')
+      const log = page.getByRole('log', { name: 'Events' })
 
       await trigger(page, 'Is it accessible?').focus()
       await page.keyboard.press('ArrowDown')
@@ -583,9 +705,52 @@ test.describe('Accordion', () => {
       await trigger(page, 'Returns').click()
 
       expect(await running(content(page, 'shipping'))).toBe(1)
-      await expect(content(page, 'shipping')).toHaveCount(0)
+      await expectPutAway(content(page, 'shipping'))
       await expect(trigger(page, 'Is it styled?')).toHaveCount(0)
       await expect(content(page, 'returns')).toBeVisible()
+    })
+
+    test('reopens the outer item from the height it had closed to, with the inner item still open', async ({
+      page,
+    }) => {
+      const outer = content(page, 'shipping')
+      await trigger(page, 'Is it accessible?').click()
+      await expectSettled(content(page, 'item-1'))
+      const openSize = await sizeOf(outer, 'height')
+      await trigger(page, 'Shipping').click()
+
+      const frames = await framesTurnedMidway(trigger(page, 'Shipping'), outer, 'height', 'open', openSize)
+
+      expectTurnedSmoothly(frames, 'open', openSize)
+      expect(frames.at(-1)?.size).toBeCloseTo(openSize, 0)
+      await expect(trigger(page, 'Is it accessible?')).toHaveAttribute('aria-expanded', 'true')
+      await expect(content(page, 'item-1')).toBeVisible()
+    })
+
+    test('keeps the inner item open while the outer item closes and opens again', async ({ page }) => {
+      const outer = content(page, 'shipping')
+      await trigger(page, 'Is it accessible?').click()
+      await expectSettled(content(page, 'item-1'))
+      const openSize = await sizeOf(outer, 'height')
+
+      await trigger(page, 'Shipping').click()
+      await expectPutAway(outer)
+      await trigger(page, 'Shipping').click()
+      await expectSettled(outer)
+
+      expect(await sizeOf(outer, 'height')).toBeCloseTo(openSize, 0)
+      await expect(trigger(page, 'Is it accessible?')).toHaveAttribute('aria-expanded', 'true')
+      await expect(content(page, 'item-1')).toBeVisible()
+      expect(await running(content(page, 'item-1'))).toBe(0)
+    })
+
+    test('plays no animation on the outer section once it is hidden', async ({ page }) => {
+      const outer = content(page, 'shipping')
+
+      await trigger(page, 'Shipping').click()
+      await expectPutAway(outer)
+
+      expect(await running(outer)).toBe(0)
     })
   })
 
@@ -637,6 +802,95 @@ test.describe('Accordion', () => {
       expect(await running(region)).toBe(1)
       await expect(region).toBeVisible()
       expect(await region.evaluate((node) => node.tagName)).toBe('SECTION')
+    })
+  })
+
+  test.describe('turn around', () => {
+    test('turns a section pressed again while it closes back from the height it had reached', async ({ page }) => {
+      await visitStory(page, 'accordion--turn-around')
+      const section = content(page, 'item-2')
+      await trigger(page, 'Is it styled?').click()
+      await expectSettled(section)
+      const openSize = await sizeOf(section, 'height')
+      await trigger(page, 'Is it styled?').click()
+
+      const frames = await framesTurnedMidway(trigger(page, 'Is it styled?'), section, 'height', 'open', openSize)
+
+      expectTurnedSmoothly(frames, 'open', openSize)
+    })
+  })
+
+  test.describe('without values', () => {
+    test('names each item itself and still opens one at a time', async ({ page }) => {
+      await visitStory(page, 'accordion--without-values')
+      const values = await page
+        .locator('[data-slot="accordion-item"]')
+        .evaluateAll((items) => items.map((item) => item.getAttribute('data-value')))
+      expect(new Set(values).size).toBe(3)
+
+      await trigger(page, 'Is it accessible?').click()
+      await trigger(page, 'Is it styled?').click()
+
+      await expect(trigger(page, 'Is it accessible?')).toHaveAttribute('aria-expanded', 'false')
+      await expect(trigger(page, 'Is it styled?')).toHaveAttribute('aria-expanded', 'true')
+    })
+  })
+
+  test.describe('custom ids', () => {
+    test.beforeEach(async ({ page }) => {
+      await visitStory(page, 'accordion--custom-ids')
+    })
+
+    test('points each trigger and section at the ids they were given', async ({ page }) => {
+      await expect(trigger(page, 'Is it accessible?')).toHaveAttribute('id', 'item-1-question')
+      await expect(trigger(page, 'Is it accessible?')).toHaveAttribute('aria-controls', 'item-1-answer')
+      await expect(content(page, 'item-1')).toHaveAttribute('id', 'item-1-answer')
+      await expect(content(page, 'item-1')).toHaveAttribute('aria-labelledby', 'item-1-question')
+    })
+
+    test('opens the section a link to its id names', async ({ page }) => {
+      await page.getByRole('link', { name: 'Read whether it is styled' }).click()
+
+      await expect(trigger(page, 'Is it styled?')).toHaveAttribute('aria-expanded', 'true')
+      await expect(content(page, 'item-2')).toBeVisible()
+    })
+  })
+
+  test.describe('set height', () => {
+    test('opens to the height its style sets and scrolls the rest, measuring only its width', async ({ page }) => {
+      await visitStory(page, 'accordion--set-height')
+      const section = content(page, 'terms')
+
+      await trigger(page, 'Terms of sale').click()
+      await expectSettled(section)
+
+      expect(await sizeOf(section, 'height')).toBeCloseTo(120, 0)
+      const { variable, size } = await sizeVariable(section, 'width')
+      expect(variable).toBeCloseTo(size, 2)
+      expect(
+        await section.evaluate((node) => node.style.getPropertyValue('--gentleduck-accordion-content-height')),
+      ).toBe('120px')
+      expect(await section.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true)
+    })
+  })
+
+  test.describe('locked', () => {
+    test('keeps a section its value refuses shut when it is pressed', async ({ page }) => {
+      await visitStory(page, 'accordion--locked')
+
+      await trigger(page, 'Members only').click()
+
+      await expect(trigger(page, 'Members only')).toHaveAttribute('aria-expanded', 'false')
+      await expectPutAway(content(page, 'members'))
+      await expect(page.getByText('value: none')).toBeVisible()
+    })
+
+    test('hides a section its value refuses again after the browser finds it', async ({ page, browserName }) => {
+      test.skip(browserName === 'firefox', 'Firefox looks for a text fragment once, at load, before the story renders')
+      await page.goto('/iframe.html?id=components-accordion--locked&bare#:~:text=read%20the%20rules%20for%20members')
+
+      await expectPutAway(content(page, 'members'))
+      await expect(trigger(page, 'Members only')).toHaveAttribute('aria-expanded', 'false')
     })
   })
 })

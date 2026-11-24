@@ -93,11 +93,15 @@
 
 .animated {
   &[data-state="open"] {
-    animation: accordion-down 300ms ease-out;
+    animation-name: accordion-down;
+    animation-duration: var(--motion-in);
+    animation-timing-function: var(--motion-ease);
   }
 
   &[data-state="closed"] {
-    animation: accordion-up 300ms ease-in;
+    animation-name: accordion-up;
+    animation-duration: var(--motion-out);
+    animation-timing-function: var(--motion-ease);
   }
 
   &[data-orientation="horizontal"][data-state="open"] {
@@ -123,7 +127,9 @@
     grid-template-rows: auto 1fr;
   }
 
+  /* Restated for a horizontal item, whose own rule above makes it a flex row and would leave the column unsized. */
   &[data-orientation="horizontal"] {
+    display: grid;
     grid-template-rows: none;
     grid-template-columns: auto 0fr;
   }
@@ -142,13 +148,18 @@
   }
 }
 
+/* A transition takes the duration of the state it moves to, so closing reads the closed one. */
 .smooth {
-  transition:
-    grid-template-rows 300ms ease,
-    grid-template-columns 300ms ease;
+  transition-duration: var(--motion-out);
+  transition-property: grid-template-rows, grid-template-columns;
+  transition-timing-function: var(--motion-ease);
+
+  &[data-state="open"] {
+    transition-duration: var(--motion-in);
+  }
 
   & > .content[data-state="closed"] {
-    transition: visibility 0s 300ms;
+    transition: visibility 0s var(--motion-out);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -158,6 +169,19 @@
       transition: none;
     }
   }
+}
+
+/* The story's own motion tokens, which the animated content reads. */
+.slow {
+  --motion-in: 1s;
+  --motion-out: 1s;
+}
+
+/* Opens to the height its style sets and scrolls the rest. Only while open: closed content kept in the page would
+   hold the height too. */
+.capped[data-state="open"] {
+  height: var(--gentleduck-accordion-content-height);
+  overflow-y: auto;
 }
 
 .stack {
@@ -180,22 +204,74 @@
     monospace;
 }
 
-.grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 24px;
+/* Every combination as a card, grouped by type, the cards in even columns. */
+.matrix {
+  display: grid;
+  gap: 32px;
+  width: min(1160px, calc(100vw - 48px));
+  color: #18181b;
   font-family: system-ui, sans-serif;
 }
 
-.cell {
-  min-width: 300px;
+.group {
+  display: grid;
+  gap: 12px;
 }
 
-.caption {
-  margin: 0 0 4px;
-  font:
-    12px ui-monospace,
-    monospace;
+.groupTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.cell {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  overflow-x: auto;
+  border: 1px solid #e4e4e7;
+  border-radius: 10px;
+  background-color: #ffffff;
+
+  & > .root:not([data-orientation="horizontal"]) {
+    width: 100%;
+  }
+
+  /* A horizontal accordion lays its sections in a row, too wide for one column. */
+  &:has(> .root[data-orientation="horizontal"]) {
+    grid-column: span 2;
+
+    @media (max-width: 640px) {
+      grid-column: auto;
+    }
+  }
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  & li {
+    padding: 2px 8px;
+    border-radius: 9999px;
+    background-color: #f4f4f5;
+    color: #52525b;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.6;
+  }
 }
 
 @keyframes accordion-down {

@@ -17,8 +17,9 @@ const FRAMEWORKS = ['React', 'Solid', 'Vue']
 
 function ComponentUnderTest({
   disabledItem,
+  hiddenUntilFound,
   ...props
-}: React.ComponentProps<typeof Accordion> & { disabledItem?: string }) {
+}: React.ComponentProps<typeof Accordion> & { disabledItem?: string; hiddenUntilFound?: boolean }) {
   return (
     <Accordion {...props}>
       {FRAMEWORKS.map((name) => (
@@ -26,7 +27,7 @@ function ComponentUnderTest({
           <AccordionHeader>
             <AccordionTrigger>{name} Trigger</AccordionTrigger>
           </AccordionHeader>
-          <AccordionContent>{name} Content</AccordionContent>
+          <AccordionContent hiddenUntilFound={hiddenUntilFound}>{name} Content</AccordionContent>
         </AccordionItem>
       ))}
     </Accordion>
@@ -68,7 +69,8 @@ describe('Ark UI accordion', () => {
 
   it('keeps the open item open on a click when not collapsible', async () => {
     const user = userEvent.setup()
-    render(<ComponentUnderTest type="single" defaultValue="React" />)
+    // Changed from Ark UI: a single accordion collapses by default here, so this one asks not to.
+    render(<ComponentUnderTest type="single" collapsible={false} defaultValue="React" />)
 
     await user.click(trigger('React'))
 
@@ -152,7 +154,8 @@ describe('Ark UI accordion', () => {
 
   it('mounts the content of an item only while it is open', async () => {
     const user = userEvent.setup()
-    render(<ComponentUnderTest type="single" collapsible />)
+    // Changed from Ark UI: closed content stays in the page here, findable, so this one asks to unmount it.
+    render(<ComponentUnderTest type="single" collapsible hiddenUntilFound={false} />)
     const before = screen.queryByText('React Content')
 
     await user.click(trigger('React'))

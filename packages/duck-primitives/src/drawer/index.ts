@@ -1,0 +1,13 @@
+'use client'
+
+export { DialogClose as Close, DialogClose as DrawerClose } from '../dialog/close'
+export { DialogDescription as Description, DialogDescription as DrawerDescription } from '../dialog/description'
+export { DialogTitle as DrawerTitle, DialogTitle as Title } from '../dialog/title'
+export { DialogTrigger as DrawerTrigger, DialogTrigger as Trigger } from '../dialog/trigger'
+export { DrawerContent as Content, DrawerContent } from './content'
+export { Drawer, Drawer as Root } from './drawer'
+export type { IDrawer } from './drawer.types'
+export { DrawerHandle, DrawerHandle as Handle } from './handle'
+export { DrawerNestedRoot, DrawerNestedRoot as NestedRoot } from './nested-root'
+export { DrawerOverlay, DrawerOverlay as Overlay } from './overlay'
+export { DrawerPortal, DrawerPortal as Portal } from './portal'

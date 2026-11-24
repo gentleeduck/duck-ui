@@ -1,0 +1,570 @@
+/* The look of vaul's own demo: a white page, a zinc drawer with a grab bar, a centred column and a footer strip. */
+
+/* A drawer portals out of the page, so its content needs the palette as much as the page does. */
+.page,
+.wrapper,
+.content {
+  --ink: #18181b;
+  --muted: #52525b;
+  --faint: #a1a1aa;
+  --line: #e4e4e7;
+  --wash: #f4f4f5;
+  --paper: #ffffff;
+  --accent: #18181b;
+  --ring: #0070f3;
+}
+
+.page {
+  display: grid;
+  gap: 24px;
+  justify-items: center;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* The screen a scaled drawer steps back from. It needs its own background, or the scale shows nothing behind. */
+.wrapper {
+  display: grid;
+  place-items: center;
+  width: min(640px, 100%);
+  min-height: 360px;
+  padding: 48px 24px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background-color: #fafafa;
+}
+
+.panel {
+  display: grid;
+  gap: 12px;
+  width: min(360px, 100%);
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background-color: var(--paper);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+.panelTitle {
+  margin: 0;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Buttons in a row keep their own width instead of stretching across a column. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.row output {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.toggle input,
+.option input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.select {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background-color: var(--paper);
+  color: inherit;
+  font: inherit;
+}
+
+.button,
+.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 9999px;
+  background-color: var(--paper);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms;
+  white-space: nowrap;
+}
+
+.button:hover {
+  background-color: var(--wash);
+}
+
+.primary {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  color: var(--paper);
+}
+
+.primary:hover {
+  background-color: #3f3f46;
+}
+
+.button:focus-visible,
+.primary:focus-visible,
+.select:focus-visible,
+.input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background-color: rgb(0 0 0 / 0.4);
+  animation-duration: 500ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.overlay[data-state="open"]:not([data-snap-points]) {
+  animation-name: fade-in;
+}
+
+.overlay[data-state="closed"] {
+  animation-name: fade-out;
+}
+
+.content {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--wash);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.5;
+  outline: none;
+  will-change: transform;
+  animation-duration: 500ms;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+
+  &:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+  }
+}
+
+/* A mouse drag would otherwise select the text it crosses, and selected text keeps the next drag from starting.
+   vaul limits this to fine pointers; the stories run under touch emulation too, so they turn it off outright. */
+.content {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.content .input {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Physical edges, as the drawer reports them in data-direction. */
+.content[data-direction="bottom"] {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  max-height: 80dvh;
+  border-radius: 10px 10px 0 0;
+}
+
+.content[data-direction="top"] {
+  top: 0;
+  right: 0;
+  left: 0;
+  max-height: 80dvh;
+  border-radius: 0 0 10px 10px;
+}
+
+.content[data-direction="left"] {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: min(360px, 90vw);
+  border-radius: 0 10px 10px 0;
+}
+
+.content[data-direction="right"] {
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(360px, 90vw);
+  border-radius: 10px 0 0 10px;
+}
+
+/* Snap points measure from the screen's edge, so a drawer that uses them is as tall as the screen. */
+.content.tall {
+  height: 100dvh;
+  max-height: none;
+}
+
+/* Snap points slide the drawer in themselves, so only a drawer without them takes the enter animation. */
+.content[data-state="open"]:not([data-snap-points])[data-direction="bottom"] {
+  animation-name: from-bottom;
+}
+.content[data-state="open"]:not([data-snap-points])[data-direction="top"] {
+  animation-name: from-top;
+}
+.content[data-state="open"]:not([data-snap-points])[data-direction="left"] {
+  animation-name: from-left;
+}
+.content[data-state="open"]:not([data-snap-points])[data-direction="right"] {
+  animation-name: from-right;
+}
+
+/* Exits have no start frame, so a close after a drag leaves from wherever the drag let go. */
+.content[data-state="closed"][data-direction="bottom"] {
+  animation-name: to-bottom;
+}
+.content[data-state="closed"][data-direction="top"] {
+  animation-name: to-top;
+}
+.content[data-state="closed"][data-direction="left"] {
+  animation-name: to-left;
+}
+.content[data-state="closed"][data-direction="right"] {
+  animation-name: to-right;
+}
+
+/* Fills the gap a drag past the open edge would show. */
+.content:not([data-custom-container])::after {
+  position: absolute;
+  background: var(--paper);
+  content: "";
+}
+.content[data-direction="bottom"]::after {
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: 200%;
+}
+.content[data-direction="top"]::after {
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  height: 200%;
+}
+.content[data-direction="left"]::after {
+  top: 0;
+  right: 100%;
+  bottom: 0;
+  width: 200%;
+}
+.content[data-direction="right"]::after {
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  width: 200%;
+}
+
+/* The white sheet inside the zinc frame, with the footer strip below it. */
+.sheet {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 16px 16px 20px;
+  border-radius: inherit;
+  background-color: var(--paper);
+}
+
+.content:not([data-direction="bottom"]) .sheet {
+  padding-top: 24px;
+}
+
+.grabber {
+  flex-shrink: 0;
+  width: 48px;
+  height: 6px;
+  margin: 0 auto 20px;
+  border-radius: 9999px;
+  background-color: #d4d4d8;
+}
+
+/* The grab bar sits on the edge the drawer is dragged from: the top of a bottom drawer, the bottom of a top one. */
+.content[data-direction="top"] .grabber {
+  order: 1;
+  margin: 20px auto 0;
+}
+
+.content[data-direction="left"] .grabber,
+.content[data-direction="right"] .grabber {
+  display: none;
+}
+
+.column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 28rem;
+  min-height: 0;
+  margin: 0 auto;
+}
+
+/* A title with its description close under it. */
+.header {
+  display: grid;
+  gap: 4px;
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.description {
+  margin: 0;
+  color: var(--muted);
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.input {
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background-color: var(--paper);
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+
+.list {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  min-height: 120px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--wash);
+  cursor: pointer;
+}
+
+.option:last-child {
+  border-bottom: 0;
+}
+
+.footer {
+  flex-shrink: 0;
+  padding: 16px;
+  border-top: 1px solid var(--line);
+  background-color: var(--wash);
+}
+
+.footerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  max-width: 28rem;
+  margin: 0 auto;
+}
+
+.footerNote {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.steps {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--wash);
+}
+
+.step:last-child {
+  border-bottom: 0;
+}
+
+.stepNumber {
+  flex-shrink: 0;
+  width: 20px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.handle {
+  position: relative;
+  flex-shrink: 0;
+  width: 48px;
+  height: 6px;
+  margin: 0 auto 20px;
+  border-radius: 9999px;
+  background-color: #d4d4d8;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.handle:hover {
+  background-color: var(--faint);
+}
+
+.handle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+}
+
+/* A 44px target around the bar. */
+.handle > span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  translate: -50% -50%;
+}
+
+/* A page that looks like an app, so the scale behind a drawer has something to show. */
+.app {
+  display: grid;
+  gap: 16px;
+  width: min(560px, 100%);
+}
+
+.appBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background-color: var(--paper);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.card {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background-color: var(--paper);
+}
+
+.cardValue {
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cardLabel {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes from-bottom {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+@keyframes to-bottom {
+  to {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+@keyframes from-top {
+  from {
+    transform: translate3d(0, -100%, 0);
+  }
+}
+@keyframes to-top {
+  to {
+    transform: translate3d(0, -100%, 0);
+  }
+}
+@keyframes from-left {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+@keyframes to-left {
+  to {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+@keyframes from-right {
+  from {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+@keyframes to-right {
+  to {
+    transform: translate3d(100%, 0, 0);
+  }
+}

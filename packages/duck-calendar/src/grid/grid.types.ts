@@ -25,6 +25,13 @@ export namespace Grid {
     isRangeEnd: boolean
     /** Whether this date is between the start and end of a selected range. */
     isRangeMiddle: boolean
+    /**
+     * Whether this date is new to the range a press on the focused day would close, while one is open. The range flags
+     * then draw that range, and `isSelected` stays the selection's.
+     */
+    isPreview: boolean
+    /** Whether a press on this date is refused though the date can be picked: it would break `minDays` or `maxDays`, or close the open range across an unavailable day. */
+    isOutOfReach: boolean
   }
 
   /** A single row (week) in the calendar grid. */

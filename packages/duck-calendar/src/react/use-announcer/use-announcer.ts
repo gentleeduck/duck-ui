@@ -1,4 +1,4 @@
-import { createElement, useCallback, useEffect, useRef, useState } from 'react'
+import { createElement, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { UseAnnouncer } from './use-announcer.types'
 
 const DEBOUNCE_MS = 150
@@ -15,16 +15,28 @@ const HIDDEN_STYLE: React.CSSProperties = {
   borderWidth: 0,
 }
 
-function LiveRegion({ messageRef }: { messageRef: React.RefObject<string> }) {
-  const [text, setText] = useState('')
+type Channel = ReturnType<typeof createChannel>
 
-  // Sync ref → state on every render (ref.current can't be a dep)
-  useEffect(() => {
-    if (messageRef.current !== text) {
-      setText(messageRef.current)
-    }
-  })
+// The message is kept outside React state, so an announcement renders the live region alone, never the calendar
+// holding it and its every day.
+function createChannel() {
+  let message = ''
+  const listeners = new Set<() => void>()
+  return {
+    read: () => message,
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    write(next: string) {
+      message = next
+      for (const listener of listeners) listener()
+    },
+  }
+}
 
+function LiveRegion({ channel }: { channel: Channel }) {
+  const text = useSyncExternalStore(channel.subscribe, channel.read, channel.read)
   return createElement(
     'div',
     { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true', 'aria-relevant': 'text', style: HIDDEN_STYLE },
@@ -33,8 +45,7 @@ function LiveRegion({ messageRef }: { messageRef: React.RefObject<string> }) {
 }
 
 export function useAnnouncer(): UseAnnouncer.IAnnouncerReturn {
-  const [, forceRender] = useState(0)
-  const messageRef = useRef('')
+  const [channel] = useState(createChannel)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -43,20 +54,21 @@ export function useAnnouncer(): UseAnnouncer.IAnnouncerReturn {
     }
   }, [])
 
-  const announce = useCallback((next: string) => {
-    if (timerRef.current !== null) clearTimeout(timerRef.current)
+  const announce = useCallback(
+    (next: string) => {
+      if (timerRef.current !== null) clearTimeout(timerRef.current)
 
-    messageRef.current = ''
-    forceRender((n) => n + 1)
+      channel.write('')
 
-    timerRef.current = setTimeout(() => {
-      timerRef.current = null
-      messageRef.current = next
-      forceRender((n) => n + 1)
-    }, DEBOUNCE_MS)
-  }, [])
+      timerRef.current = setTimeout(() => {
+        timerRef.current = null
+        channel.write(next)
+      }, DEBOUNCE_MS)
+    },
+    [channel],
+  )
 
-  const AnnouncerPortal: React.FC = useCallback(() => createElement(LiveRegion, { messageRef }), [])
+  const AnnouncerPortal: React.FC = useCallback(() => createElement(LiveRegion, { channel }), [channel])
 
   return { announce, AnnouncerPortal }
 }

@@ -39,6 +39,7 @@ function bench(fn: () => void, warmup = 200, iterations = 2000): number {
 const native = new NativeAdapter()
 const march2026 = new Date(2026, 2, 1)
 const gridConfig = { showOutsideDays: true, fixedWeeks: false }
+const booked = [5, 9, 10, 20, 21, 27].map((day) => new Date(2026, 2, day))
 
 const corePerformance = {
   buildMonth: {
@@ -68,6 +69,35 @@ const corePerformance = {
       bench(() => {
         const raw = buildCalendarMonth(native, march2026, gridConfig)
         applySelection(raw.weeks, native, 'range', { from: new Date(2026, 2, 10), to: new Date(2026, 2, 20) }, {})
+      }) * 1000
+    ).toFixed(1),
+  },
+  applySelectionBooked: {
+    label: 'applySelection (booked)',
+    us: +(
+      bench(() => {
+        const raw = buildCalendarMonth(native, march2026, gridConfig)
+        applySelection(raw.weeks, native, 'range', { from: new Date(2026, 2, 12), to: null }, { unavailable: booked })
+      }) * 1000
+    ).toFixed(1),
+  },
+  applySelectionSized: {
+    label: 'applySelection (length)',
+    us: +(
+      bench(() => {
+        const raw = buildCalendarMonth(native, march2026, gridConfig)
+        const from = new Date(2026, 2, 12)
+        const preview = { from, to: new Date(2026, 2, 16) }
+        applySelection(raw.weeks, native, 'range', { from, to: null }, { minDays: 3, maxDays: 7 }, preview)
+      }) * 1000
+    ).toFixed(1),
+  },
+  applySelectionFar: {
+    label: 'applySelection (open 5y)',
+    us: +(
+      bench(() => {
+        const raw = buildCalendarMonth(native, march2026, gridConfig)
+        applySelection(raw.weeks, native, 'range', { from: new Date(2021, 2, 12), to: null }, { unavailable: booked })
       }) * 1000
     ).toFixed(1),
   },

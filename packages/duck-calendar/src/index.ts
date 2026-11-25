@@ -16,6 +16,7 @@ export {
   buildCalendarYear,
   buildDecadeView,
   buildMultiMonth,
+  getLocaleDirection,
   getLocaleWeekInfo,
   getLocalizedMonthNames,
   getLocalizedWeekdays,
@@ -35,7 +36,15 @@ export { useAnnouncer, useCalendar, useDateTime, useKeyboard, useTimePicker } fr
 
 // Selection
 export type { Selection } from './selection'
-export { applySelection, isDateDisabled, isDateUnavailable, isInRange, selectDay } from './selection'
+export {
+  applySelection,
+  fitsSize,
+  isDateDisabled,
+  isDateUnavailable,
+  isInRange,
+  selectDay,
+  trySelectDay,
+} from './selection'
 
 // Time
 export type { Time } from './time'

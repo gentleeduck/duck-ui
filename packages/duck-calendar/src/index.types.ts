@@ -11,8 +11,13 @@ export namespace Calendar {
     locale?: string | undefined
     /** Which day starts the week, 0 for Sunday. Defaults to the locale's first day, or Sunday with no locale. */
     weekStartDay?: Adapter.WeekStartDay | undefined
-    /** Text direction. */
+    /** Text direction. Defaults to the direction the locale is written in. */
     direction?: 'ltr' | 'rtl' | undefined
+    /**
+     * How the weekday headings are written. Defaults to `'short'`, or `'narrow'` for Arabic, Persian, Hebrew and
+     * Urdu, whose short names are the whole word and overrun a day's column.
+     */
+    weekdayFormat?: 'long' | 'short' | 'narrow' | undefined
   }
 
   /**
@@ -51,8 +56,15 @@ export namespace Calendar {
     fromDate?: TDate | undefined
     /** Latest selectable date. */
     toDate?: TDate | undefined
-    /** Dates that stay focusable but cannot be picked, such as a booked day. A range cannot span one. */
+    /** Dates that stay focusable but cannot be picked, such as a booked day. A range cannot span one, so while one is open the days past the nearest are out of reach. */
     unavailable?: TDate[] | ((date: TDate) => boolean) | undefined
+    /** Fewest days a range may span, ends included. While one is open, the days closing it shorter are out of reach. */
+    minDays?: number | undefined
+    /**
+     * Most days a range may span, ends included, or in `multi`, most days that can be picked. The days a press would
+     * take past it are out of reach.
+     */
+    maxDays?: number | undefined
     /** Lets focus move but keeps any day from being picked. */
     readOnly?: boolean | undefined
     /** Marks the selection invalid. It is also invalid while it holds a day that cannot be picked. */

@@ -86,6 +86,26 @@ describe('useAnnouncer', () => {
     expect(screen.getByRole('status').textContent).toBe('March 2026')
   })
 
+  it('announces through the live region alone, so the calendar holding it does not render again', () => {
+    let renders = 0
+    let announce = (_message: string) => {}
+    function Holder() {
+      renders++
+      const announcer = useAnnouncer()
+      announce = announcer.announce
+      return <announcer.AnnouncerPortal />
+    }
+    render(<Holder />)
+
+    act(() => announce('March 2026'))
+    act(() => {
+      vi.advanceTimersByTime(150)
+    })
+
+    expect(screen.getByRole('status').textContent).toBe('March 2026')
+    expect(renders).toBe(1)
+  })
+
   it('rapid sequential calls are debounced  -  only the last message appears', () => {
     const { result } = renderHook(() => useAnnouncer())
 

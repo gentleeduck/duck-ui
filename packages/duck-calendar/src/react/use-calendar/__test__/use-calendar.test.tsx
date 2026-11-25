@@ -738,6 +738,41 @@ describe('useCalendar', () => {
       expect(screen.queryByLabelText(/June 30,/)).toBeNull()
     })
 
+    it('leaves focus where it went when it leaves the calendar before the frame, as a closing popover sends it', async () => {
+      render(
+        <>
+          <Days config={{}} />
+          <button type="button">Pick a date</button>
+        </>,
+      )
+      const june1 = screen.getByLabelText(/June 1,/)
+      june1.focus()
+
+      fireEvent.keyDown(june1, { key: 'ArrowRight' })
+      screen.getByRole('button', { name: 'Pick a date' }).focus()
+      await nextFrame()
+
+      expect(document.activeElement?.textContent).toBe('Pick a date')
+    })
+
+    it('passes over a day on a page that is leaving, which is inert', async () => {
+      render(
+        <>
+          <div inert>
+            <button data-calendar-day="" data-focused="true" type="button">
+              Leaving
+            </button>
+          </div>
+          <Days config={{}} />
+        </>,
+      )
+
+      fireEvent.keyDown(screen.getByLabelText(/June 1,/), { key: 'ArrowRight' })
+      await nextFrame()
+
+      expect(document.activeElement?.getAttribute('aria-label')).toMatch(/June 2,/)
+    })
+
     it('lands on the last of two keys pressed within one frame', async () => {
       render(<Days config={{}} />)
 
@@ -1419,6 +1454,26 @@ describe('useCalendar', () => {
       )
     })
 
+    const weekdaysOf = (locale: UseCalendar.IUseCalendarConfig<Date, 'single'>['locale']) =>
+      renderHook(() => useCalendar({ adapter, mode: 'single' as const, defaultMonth: june2020, locale })).result.current
+        .state.weekdays
+    const named = (locale: string, weekday: 'long' | 'short' | 'narrow', firstDay: number) =>
+      Array.from({ length: 7 }, (_, index) =>
+        new Intl.DateTimeFormat(locale, { weekday }).format(new Date(2025, 0, 5 + ((firstDay + index) % 7))),
+      )
+
+    it('names the weekdays narrowly where a short name is the whole word, as in Arabic, Persian and Hebrew', () => {
+      expect(weekdaysOf({ locale: 'ar-EG' })).toEqual(named('ar-EG', 'narrow', 6))
+      expect(weekdaysOf({ locale: 'fa-IR' })).toEqual(named('fa-IR', 'narrow', 6))
+      expect(weekdaysOf({ locale: 'he-IL' })).toEqual(named('he-IL', 'narrow', 0))
+      expect(weekdaysOf({ locale: 'en-US' })).toEqual(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
+    })
+
+    it('names the weekdays as weekdayFormat asks, whatever the locale', () => {
+      expect(weekdaysOf({ locale: 'en-US', weekdayFormat: 'long' })[0]).toBe('Sunday')
+      expect(weekdaysOf({ locale: 'ar-EG', weekdayFormat: 'short' })).toEqual(named('ar-EG', 'short', 6))
+    })
+
     it('moves Home to the first day of the locale', async () => {
       render(<Days config={{ locale: { locale: 'de-DE' } }} />)
 
@@ -1634,6 +1689,220 @@ describe('useCalendar', () => {
       act(() => result.current.actions.selectDate(june2020))
 
       expect(result.current.state.value).toEqual([{ from: june10, to: null }])
+    })
+  })
+
+  describe('range length and the multi cap', () => {
+    const june = (date: number) => new Date(2020, 5, date)
+    const days = <M extends Selection.SelectionMode>(calendar: UseCalendar.IUseCalendarReturn<Date, M>) =>
+      calendar.state.weeks.flatMap((week) => week.days).filter((day) => !day.isOutside)
+    const outOfReach = <M extends Selection.SelectionMode>(calendar: UseCalendar.IUseCalendarReturn<Date, M>) =>
+      days(calendar)
+        .filter((day) => day.isOutOfReach)
+        .map((day) => day.date.getDate())
+    const from = (first: number) => Array.from({ length: 31 - first }, (_, at) => first + at)
+
+    it('refuses to close a range shorter than minDays or longer than maxDays, ends included', () => {
+      const { result } = renderHook(() =>
+        useCalendar({ adapter, mode: 'range' as const, defaultMonth: june(1), minDays: 3, maxDays: 5 }),
+      )
+
+      act(() => result.current.actions.selectDate(june(10)))
+      act(() => result.current.actions.selectDate(june(11)))
+      act(() => result.current.actions.selectDate(june(15)))
+      expect(result.current.state.value).toEqual({ from: june(10), to: null })
+
+      act(() => result.current.actions.selectDate(june(14)))
+      expect(result.current.state.value).toEqual({ from: june(10), to: june(14) })
+    })
+
+    it('marks out of reach the days that would close the open range too short or too long, on either side', () => {
+      const { result } = renderHook(() =>
+        useCalendar({ adapter, mode: 'range' as const, defaultMonth: june(1), minDays: 3, maxDays: 5 }),
+      )
+      expect(outOfReach(result.current)).toEqual([])
+
+      act(() => result.current.actions.selectDate(june(10)))
+      const props = result.current.getDayProps(days(result.current)[10])
+
+      expect(outOfReach(result.current)).toEqual([1, 2, 3, 4, 5, 9, 11, ...from(15)])
+      expect([props['aria-disabled'], props['data-out-of-reach']]).toEqual([true, 'true'])
+    })
+
+    it('in multi, refuses a day past maxDays and marks the rest out of reach, while a picked one can still go', () => {
+      const { result } = renderHook(() =>
+        useCalendar({ adapter, mode: 'multi' as const, defaultMonth: june(1), maxDays: 2 }),
+      )
+
+      for (const date of [1, 2, 3]) act(() => result.current.actions.selectDate(june(date)))
+      expect([result.current.state.value, outOfReach(result.current)]).toEqual([[june(1), june(2)], from(3)])
+
+      act(() => result.current.actions.selectDate(june(1)))
+      expect([result.current.state.value, outOfReach(result.current)]).toEqual([[june(2)], []])
+    })
+
+    it('refuses a multi-range press that joins a range past maxDays', () => {
+      const { result } = renderHook(() =>
+        useCalendar({
+          adapter,
+          mode: 'multi-range' as const,
+          defaultMonth: june(1),
+          defaultSelected: [{ from: june(1), to: june(3) }],
+          maxDays: 4,
+        }),
+      )
+
+      act(() => result.current.actions.selectDate(june(4)))
+      act(() => result.current.actions.selectDate(june(5)))
+
+      expect(result.current.state.value).toEqual([{ from: june(1), to: june(4) }])
+    })
+
+    it('marks invalid a selection it is given whose range breaks them', () => {
+      const invalid = (maxDays: number) =>
+        renderHook(() =>
+          useCalendar({
+            adapter,
+            mode: 'range' as const,
+            defaultMonth: june(1),
+            defaultSelected: { from: june(1), to: june(10) },
+            maxDays,
+          }),
+        ).result.current.state.isInvalid
+
+      expect([invalid(5), invalid(10)]).toEqual([true, false])
+    })
+
+    it('marks out of reach, while a range is open, the days past the nearest booked day on either side', () => {
+      const { result } = renderHook(() =>
+        useCalendar({ adapter, mode: 'range' as const, defaultMonth: june(1), unavailable: [june(5), june(14)] }),
+      )
+      expect(outOfReach(result.current)).toEqual([])
+
+      act(() => result.current.actions.selectDate(june(10)))
+      const booked = days(result.current)
+        .filter((day) => day.isUnavailable)
+        .map((day) => day.date.getDate())
+
+      expect([outOfReach(result.current), booked]).toEqual([
+        [1, 2, 3, 4, ...from(15)],
+        [5, 14],
+      ])
+    })
+
+    it('marks out of reach the days past a booked day when the open range starts in another month', () => {
+      const { result } = renderHook(() =>
+        useCalendar({
+          adapter,
+          mode: 'multi-range' as const,
+          defaultMonth: june(1),
+          defaultSelected: [{ from: new Date(2020, 4, 20), to: null }],
+          unavailable: [june(3)],
+        }),
+      )
+
+      expect(outOfReach(result.current)).toEqual(from(4))
+    })
+  })
+
+  describe('range preview', () => {
+    const june = (date: number) => new Date(2020, 5, date)
+    const open = (config: Partial<UseCalendar.IUseCalendarConfig<Date, 'range'>> = {}) => {
+      const hook = renderHook(() => useCalendar({ adapter, mode: 'range' as const, defaultMonth: june(1), ...config }))
+      act(() => hook.result.current.actions.selectDate(june(10)))
+      return hook.result
+    }
+    const shown = (calendar: UseCalendar.IUseCalendarReturn<Date, 'range'>, date: number) => {
+      const day = calendar.state.weeks.flatMap((week) => week.days).find((d) => adapter.isSameDay(d.date, june(date)))!
+      const props = calendar.getDayProps(day)
+      const { isSelected, isRangeStart, isRangeMiddle, isRangeEnd, isPreview } = day
+      return { isSelected, isRangeStart, isRangeMiddle, isRangeEnd, isPreview, ariaSelected: props['aria-selected'] }
+    }
+    const previewed = (calendar: UseCalendar.IUseCalendarReturn<Date, 'range'>) =>
+      calendar.state.weeks
+        .flatMap((week) => week.days)
+        .filter((day) => day.isPreview)
+        .map((day) => day.date.getDate())
+
+    it('draws the range a press on the focused day would close, its new days a preview and not selected', () => {
+      const result = open()
+
+      act(() => result.current.actions.focusDate(june(13)))
+
+      expect([10, 11, 13].map((date) => shown(result.current, date))).toEqual([
+        {
+          isSelected: true,
+          isRangeStart: true,
+          isRangeMiddle: false,
+          isRangeEnd: false,
+          isPreview: false,
+          ariaSelected: true,
+        },
+        {
+          isSelected: false,
+          isRangeStart: false,
+          isRangeMiddle: true,
+          isRangeEnd: false,
+          isPreview: true,
+          ariaSelected: false,
+        },
+        {
+          isSelected: false,
+          isRangeStart: false,
+          isRangeMiddle: false,
+          isRangeEnd: true,
+          isPreview: true,
+          ariaSelected: false,
+        },
+      ])
+      expect(result.current.state.value).toEqual({ from: june(10), to: null })
+    })
+
+    it('draws it back from a focused day before the start', () => {
+      const result = open()
+
+      act(() => result.current.actions.focusDate(june(8)))
+
+      expect([previewed(result.current), shown(result.current, 10).isRangeEnd]).toEqual([[8, 9], true])
+    })
+
+    it('draws none onto a day a press would refuse, nor on the start, nor with no range open', () => {
+      const result = open({ maxDays: 3 })
+      const none = renderHook(() => useCalendar({ adapter, mode: 'range' as const, defaultMonth: june(1) })).result
+
+      act(() => result.current.actions.focusDate(june(20)))
+      act(() => none.current.actions.focusDate(june(20)))
+      const far = previewed(result.current)
+      act(() => result.current.actions.focusDate(june(10)))
+
+      expect([far, previewed(result.current), previewed(none.current)]).toEqual([[], [], []])
+    })
+
+    it('draws none read-only', () => {
+      const result = open({ readOnly: true, defaultSelected: { from: june(10), to: null } })
+
+      act(() => result.current.actions.focusDate(june(13)))
+
+      expect(previewed(result.current)).toEqual([])
+    })
+  })
+
+  describe('direction', () => {
+    it('runs the arrows right to left for a locale written right to left, unless a direction is given', async () => {
+      const arrowLeftFrom1 = async (locale: UseCalendar.IUseCalendarConfig<Date, 'single'>['locale']) => {
+        const { container, unmount } = render(<Days config={{ locale }} />)
+        fireEvent.keyDown(within(container).getByText('1'), { key: 'ArrowLeft' })
+        await nextFrame()
+        const landed = document.activeElement?.textContent
+        unmount()
+        return landed
+      }
+
+      expect([
+        await arrowLeftFrom1({ locale: 'ar-EG' }),
+        await arrowLeftFrom1({ locale: 'ar-EG', direction: 'ltr' }),
+        await arrowLeftFrom1({ locale: 'en-US' }),
+      ]).toEqual(['2', '31', '31'])
     })
   })
 

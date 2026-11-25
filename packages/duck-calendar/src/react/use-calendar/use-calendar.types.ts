@@ -29,10 +29,13 @@ export namespace UseCalendar {
     'data-range-middle': 'true' | undefined
     'data-range-start': 'true' | undefined
     'data-range-end': 'true' | undefined
+    'data-preview': 'true' | undefined
+    'data-out-of-reach': 'true' | undefined
     'data-focused': 'true' | undefined
     'data-weekend': 'true' | undefined
     onClick: (e?: { shiftKey?: boolean }) => void
-    onMouseEnter: () => void
+    onMouseEnter: (() => void) | undefined
+    onMouseDown: ((e: { preventDefault: () => void }) => void) | undefined
     onKeyDown: React.KeyboardEventHandler
   }
 

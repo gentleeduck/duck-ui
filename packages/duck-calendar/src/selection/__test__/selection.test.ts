@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { NativeAdapter } from '../../adapter'
 import { buildCalendarMonth } from '../../grid'
 import type { Selection } from '../selection'
-import { applySelection, selectDay } from '../selection'
+import { applySelection, selectDay, trySelectDay } from '../selection'
 import { isDateDisabled, isInRange } from '../selection.libs'
 
 describe('selection', () => {
@@ -146,6 +146,81 @@ describe('selection', () => {
     })
   })
 
+  describe('trySelectDay', () => {
+    it('names the booked day nearest the start when a press would close a range across two', () => {
+      const day = (date: number) => adapter.create(2026, 2, date)
+      const press = trySelectDay(adapter, 'range', { from: day(20), to: null }, day(10), {
+        unavailable: [day(12), day(15)],
+      })
+
+      expect(press).toEqual({ refusedBy: day(15) })
+    })
+
+    it('names the booked day nearest the start whatever order the list holds them in', () => {
+      const day = (date: number) => adapter.create(2026, 2, date)
+      const booked = [day(25), day(14), day(20), day(5), day(8)]
+
+      expect(trySelectDay(adapter, 'range', { from: day(10), to: null }, day(28), { unavailable: booked })).toEqual({
+        refusedBy: day(14),
+      })
+      expect(trySelectDay(adapter, 'range', { from: day(10), to: null }, day(2), { unavailable: booked })).toEqual({
+        refusedBy: day(8),
+      })
+    })
+
+    it('names the booked day a function finds nearest the start, and closes a range it finds none in', () => {
+      const day = (date: number) => adapter.create(2026, 2, date)
+      const weekend = (date: Date) => date.getDay() === 0 || date.getDay() === 6
+
+      expect(trySelectDay(adapter, 'range', { from: day(10), to: null }, day(20), { unavailable: weekend })).toEqual({
+        refusedBy: day(14),
+      })
+      expect(trySelectDay(adapter, 'range', { from: day(10), to: null }, day(13), { unavailable: weekend })).toEqual({
+        value: { from: day(10), to: day(13) },
+      })
+      expect(trySelectDay(adapter, 'range', { from: day(20), to: null }, day(10), { unavailable: weekend })).toEqual({
+        refusedBy: day(15),
+      })
+    })
+  })
+
+  describe('applySelection while a range is open in another month', () => {
+    const marchDays = () => applyWeeks().flatMap((week) => week.days)
+    const applyWeeks = (constraints?: Selection.ISelectionConstraints<Date>, from = new Date(2025, 0, 10)) =>
+      applySelection(
+        buildCalendarMonth(adapter, march2026, baseConfig).weeks,
+        adapter,
+        'range',
+        { from, to: null },
+        constraints,
+      )
+    const outOfReach = (constraints: Selection.ISelectionConstraints<Date>, from?: Date) =>
+      applyWeeks(constraints, from)
+        .flatMap((week) => week.days)
+        .filter((day) => day.isOutOfReach)
+        .map((day) => adapter.getDate(day.date))
+
+    it('puts every day out of reach past a booked day met on the way, from a list or a function', () => {
+      const booked = new Date(2025, 5, 3)
+      const all = marchDays().map((day) => adapter.getDate(day.date))
+
+      expect(outOfReach({ unavailable: [booked] })).toEqual(all)
+      expect(outOfReach({ unavailable: (date) => adapter.isSameDay(date, booked) })).toEqual(all)
+      expect(outOfReach({ unavailable: [booked] }, new Date(2027, 0, 10))).toEqual([])
+    })
+
+    it('puts the days past the first booked day of the month out of reach when none is met on the way', () => {
+      const booked = [adapter.create(2026, 2, 18), adapter.create(2026, 2, 9)]
+
+      expect(outOfReach({ unavailable: booked })).toEqual([
+        10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 1, 2, 3, 4,
+      ])
+      expect(outOfReach({ unavailable: booked }, new Date(2027, 0, 10))).toEqual([
+        1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17,
+      ])
+    })
+  })
+
   describe('isDateDisabled', () => {
     it('returns false with empty constraints', () => {
       expect(isDateDisabled(adapter, adapter.create(2026, 2, 15), {})).toBe(false)
@@ -284,6 +359,20 @@ describe('selection', () => {
   })
 
   describe('selectDay / multi-range', () => {
+    const march = (day: number) => new Date(2026, 2, day)
+    const press = (value: Selection.DateRange<Date>[], day: number, shiftKey?: boolean) =>
+      selectDay(
+        adapter,
+        'multi-range',
+        value,
+        march(day),
+        shiftKey ? { shiftKey } : undefined,
+      ) as Selection.DateRange<Date>[]
+    const spans = (value: Selection.DateRange<Date>[]) =>
+      value.map((range) => `${range.from.getDate()}-${range.to ? range.to.getDate() : '...'}`)
+    const ranges = (...days: number[]): Selection.DateRange<Date>[] =>
+      days.flatMap((day, at) => (at % 2 === 0 ? [{ from: march(day), to: march(days[at + 1] as number) }] : []))
+
     it('starts a new range on first click', () => {
       const result = selectDay(adapter, 'multi-range', [] as Selection.DateRange<Date>[], new Date(2026, 2, 5))
       expect(result).toHaveLength(1)
@@ -352,41 +441,27 @@ describe('selection', () => {
       expect(result[0]!.to!.getDate()).toBe(9)
     })
 
-    it('shift+click does nothing for ranges <= 5 days', () => {
-      const ranges: Selection.DateRange<Date>[] = [{ from: new Date(2026, 2, 1), to: new Date(2026, 2, 5) }] // exactly 5 days
-      const result = selectDay(adapter, 'multi-range', ranges, new Date(2026, 2, 3), {
-        shiftKey: true,
-      }) as Selection.DateRange<Date>[]
-      expect(result).toHaveLength(1)
-      expect(result[0]!.from.getDate()).toBe(1)
-      expect(result[0]!.to!.getDate()).toBe(5)
+    it('shift+click takes a day out of a range of any length', () => {
+      expect(spans(press(ranges(1, 3), 2, true))).toEqual(['1-1', '3-3'])
     })
 
-    it('shift+click works for ranges of 6 days', () => {
-      const ranges: Selection.DateRange<Date>[] = [{ from: new Date(2026, 2, 1), to: new Date(2026, 2, 6) }] // 6 days
-      const result = selectDay(adapter, 'multi-range', ranges, new Date(2026, 2, 3), {
-        shiftKey: true,
-      }) as Selection.DateRange<Date>[]
-      expect(result).toHaveLength(2)
-    })
-
-    it('merges adjacent ranges (1-5 then 6-9 becomes 1-9)', () => {
+    it('merges adjacent ranges (1-5 then 9-6 becomes 1-9)', () => {
       let ranges: Selection.DateRange<Date>[] = []
       ranges = selectDay(adapter, 'multi-range', ranges, new Date(2026, 2, 1)) as Selection.DateRange<Date>[]
       ranges = selectDay(adapter, 'multi-range', ranges, new Date(2026, 2, 5)) as Selection.DateRange<Date>[]
-      ranges = selectDay(adapter, 'multi-range', ranges, new Date(2026, 2, 6)) as Selection.DateRange<Date>[]
       ranges = selectDay(adapter, 'multi-range', ranges, new Date(2026, 2, 9)) as Selection.DateRange<Date>[]
+      ranges = selectDay(adapter, 'multi-range', ranges, new Date(2026, 2, 6)) as Selection.DateRange<Date>[]
       expect(ranges).toHaveLength(1)
       expect(ranges[0]!.from.getDate()).toBe(1)
       expect(ranges[0]!.to!.getDate()).toBe(9)
     })
 
-    it('merges overlapping ranges (1-7 then 5-12 becomes 1-12)', () => {
+    it('merges overlapping ranges (1-7 then 12-5 becomes 1-12)', () => {
       let ranges: Selection.DateRange<Date>[] = []
       ranges = selectDay(adapter, 'multi-range', ranges, new Date(2026, 2, 1)) as Selection.DateRange<Date>[]
       ranges = selectDay(adapter, 'multi-range', ranges, new Date(2026, 2, 7)) as Selection.DateRange<Date>[]
-      ranges = selectDay(adapter, 'multi-range', ranges, new Date(2026, 2, 5)) as Selection.DateRange<Date>[]
       ranges = selectDay(adapter, 'multi-range', ranges, new Date(2026, 2, 12)) as Selection.DateRange<Date>[]
+      ranges = selectDay(adapter, 'multi-range', ranges, new Date(2026, 2, 5)) as Selection.DateRange<Date>[]
       expect(ranges).toHaveLength(1)
       expect(ranges[0]!.from.getDate()).toBe(1)
       expect(ranges[0]!.to!.getDate()).toBe(12)
@@ -412,6 +487,90 @@ describe('selection', () => {
       expect(ranges[0]!.to!.getDate()).toBe(5)
       expect(ranges[1]!.from.getDate()).toBe(10)
       expect(ranges[1]!.to!.getDate()).toBe(15)
+    })
+
+    it('shift+click clears a one-day range', () => {
+      expect(press(ranges(5, 5), 5, true)).toEqual([])
+    })
+
+    it('shift+click puts an unpicked day in as one day, joined with the ranges either side', () => {
+      expect(spans(press(ranges(1, 3), 10, true))).toEqual(['1-3', '10-10'])
+      expect(spans(press(ranges(1, 4, 6, 10), 5, true))).toEqual(['1-10'])
+    })
+
+    it('shift+click on the day it split out joins the range again', () => {
+      const split = press(ranges(1, 10), 5, true)
+
+      expect(spans(press(split, 5, true))).toEqual(['1-10'])
+    })
+
+    it('shift+click with a range open leaves it open, and last', () => {
+      const open = press(ranges(1, 10), 25)
+
+      expect(spans(press(open, 5, true))).toEqual(['1-4', '6-10', '25-...'])
+      expect(spans(press(press(open, 5, true), 28))).toEqual(['1-4', '6-10', '25-28'])
+    })
+
+    it('shift+click on the day an open range opened on cancels it', () => {
+      expect(spans(press(press(ranges(1, 3), 8), 8, true))).toEqual(['1-3'])
+    })
+
+    it('pressing the day between two ranges fills it, joining them into one', () => {
+      expect(spans(press(ranges(1, 3, 5, 11), 4))).toEqual(['1-11'])
+    })
+
+    it('pressing a day touching one range joins it on, at either end', () => {
+      expect(spans(press(ranges(5, 11), 12))).toEqual(['5-12'])
+      expect(spans(press(ranges(5, 11), 4))).toEqual(['4-11'])
+      expect(spans(press(ranges(5, 11), 13))).toEqual(['5-11', '13-...'])
+    })
+
+    it("pressing a range's end reopens it from its start, so the next press moves the end", () => {
+      const picked = press(ranges(1, 4, 10, 12), 4)
+
+      expect(spans(picked)).toEqual(['10-12', '1-...'])
+      expect(spans(press(picked, 7))).toEqual(['1-7', '10-12'])
+      expect(spans(press(picked, 4))).toEqual(['1-4', '10-12'])
+    })
+
+    it("pressing a range's start reopens it from its end", () => {
+      expect(spans(press(press(ranges(5, 9), 5), 2))).toEqual(['2-9'])
+    })
+
+    it("pressing a range's two ends in turn clears it", () => {
+      expect(spans(press(press(ranges(1, 4, 10, 12), 4), 1))).toEqual(['10-12'])
+      expect(spans(press(press(ranges(1, 4, 10, 12), 10), 12))).toEqual(['1-4'])
+    })
+
+    it('pressing a one-day range twice clears it', () => {
+      expect(press(press(ranges(5, 5), 5), 5)).toEqual([])
+    })
+
+    it('pressing inside a range pulls its nearer end in to the day, the end when both are as near', () => {
+      expect(spans(press(ranges(1, 10), 3))).toEqual(['3-10'])
+      expect(spans(press(ranges(1, 10), 8))).toEqual(['1-8'])
+      expect(spans(press(ranges(1, 9), 5))).toEqual(['1-5'])
+    })
+
+    it('puts a value handed in out of order back in order, keeping only its last open range', () => {
+      const tangled: Selection.DateRange<Date>[] = [
+        { from: march(25), to: null },
+        { from: march(6), to: march(10) },
+        { from: march(1), to: march(4) },
+        { from: march(1), to: march(2) },
+        { from: march(5), to: null },
+      ]
+
+      expect(spans(press(tangled, 18))).toEqual(['1-18'])
+    })
+
+    it('replays the presses that left 24, 25 and 31 open', () => {
+      let value: Selection.DateRange<Date>[] = []
+      for (const [day, shift] of [[1], [10], [25], [5, true], [5, true], [5], [18], [23], [24]] as const) {
+        value = press(value, day, shift)
+      }
+
+      expect(spans(value)).toEqual(['1-18', '23-24'])
     })
   })
 
@@ -724,31 +883,10 @@ describe('selection', () => {
   })
 
   describe('selectDay / multi-range  -  additional edge cases', () => {
-    it('shift+click outside any range does nothing', () => {
-      const ranges: Selection.DateRange<Date>[] = [{ from: new Date(2026, 2, 1), to: new Date(2026, 2, 10) }]
-      const result = selectDay(adapter, 'multi-range', ranges, new Date(2026, 2, 20), {
-        shiftKey: true,
-      }) as Selection.DateRange<Date>[]
-      expect(result).toHaveLength(1)
-      expect(result[0]!.from.getDate()).toBe(1)
-      expect(result[0]!.to!.getDate()).toBe(10)
-    })
-
-    it('shift+click on in-progress range (to=null) does nothing', () => {
-      const ranges: Selection.DateRange<Date>[] = [{ from: new Date(2026, 2, 5), to: null }]
-      const result = selectDay(adapter, 'multi-range', ranges, new Date(2026, 2, 5), {
-        shiftKey: true,
-      }) as Selection.DateRange<Date>[]
-      // In-progress ranges are skipped in shift+click logic
-      expect(result).toHaveLength(1)
-      expect(result[0]!.to).toBeNull()
-    })
-
     it('completing a range that overlaps existing range triggers merge', () => {
       let ranges: Selection.DateRange<Date>[] = [{ from: new Date(2026, 2, 5), to: new Date(2026, 2, 10) }]
-      // Start a new range overlapping
-      ranges = selectDay(adapter, 'multi-range', ranges, new Date(2026, 2, 8)) as Selection.DateRange<Date>[]
       ranges = selectDay(adapter, 'multi-range', ranges, new Date(2026, 2, 15)) as Selection.DateRange<Date>[]
+      ranges = selectDay(adapter, 'multi-range', ranges, new Date(2026, 2, 8)) as Selection.DateRange<Date>[]
       expect(ranges).toHaveLength(1)
       expect(ranges[0]!.from.getDate()).toBe(5)
       expect(ranges[0]!.to!.getDate()).toBe(15)

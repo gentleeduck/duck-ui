@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Grid } from '../../grid'
-import { buildCalendarMonth, buildMultiMonth, getLocaleWeekInfo, getLocalizedWeekdays } from '../../grid'
+import {
+  buildCalendarMonth,
+  buildMultiMonth,
+  defaultWeekdayFormat,
+  getLocaleDirection,
+  getLocaleWeekInfo,
+  getLocalizedWeekdays,
+} from '../../grid'
 import type { Calendar } from '../../index.types'
 import { canNavigate, navigate } from '../../navigation'
 import type { Selection } from '../../selection'
-import {
-  applySelection,
-  findUnavailableDay,
-  isDateDisabled,
-  isDateUnavailable,
-  isSelectionInvalid,
-  selectDay,
-} from '../../selection'
+import { applySelection, isDateDisabled, isSelectionInvalid, openRange, trySelectDay } from '../../selection'
 import {
   buildDateDisabledMessage,
   buildDateSelectedMessage,
@@ -55,6 +55,8 @@ export function useCalendar<TDate, M extends Selection.SelectionMode = 'single'>
     fromDate,
     toDate,
     unavailable,
+    minDays,
+    maxDays,
     readOnly = false,
     invalid = false,
     pageBehavior = 'single',
@@ -88,8 +90,8 @@ export function useCalendar<TDate, M extends Selection.SelectionMode = 'single'>
 
   // Callers MUST stabilize `disabled` — inline predicate/literal forces months memo recompute.
   const constraints: Selection.ISelectionConstraints<TDate> = useMemo(
-    () => ({ disabled, fromDate, toDate, unavailable }),
-    [fromDate, toDate, disabled, unavailable],
+    () => ({ disabled, fromDate, toDate, unavailable, minDays, maxDays }),
+    [fromDate, toDate, disabled, unavailable, minDays, maxDays],
   )
 
   const isDisabledFn = useCallback((date: TDate) => isDateDisabled(adapter, date, constraints), [adapter, constraints])
@@ -97,7 +99,15 @@ export function useCalendar<TDate, M extends Selection.SelectionMode = 'single'>
   // Primitives extracted so memo deps stay stable.
   const localeTag = locale?.locale
   const weekStartDay = locale?.weekStartDay ?? getLocaleWeekInfo(localeTag).firstDay
-  const localeDirection = locale?.direction
+  const localeDirection = locale?.direction ?? getLocaleDirection(localeTag)
+
+  // Pointer and keys alike move focus, so the range a press would close follows either.
+  const preview = useMemo(() => {
+    const open = readOnly || lastFocused === null ? undefined : openRange(mode, value)
+    if (open === undefined || lastFocused === null || adapter.isSameDay(open.from, lastFocused)) return undefined
+    const press = trySelectDay(adapter, mode, value, lastFocused, constraints)
+    return 'value' in press ? press.value : undefined
+  }, [readOnly, lastFocused, mode, value, adapter, constraints])
 
   const months: Grid.ICalendarMonth<TDate>[] = useMemo(() => {
     const gridConfig = {
@@ -112,7 +122,7 @@ export function useCalendar<TDate, M extends Selection.SelectionMode = 'single'>
 
     return rawMonths.map((m) => ({
       ...m,
-      weeks: applySelection(m.weeks, adapter, mode, value, constraints),
+      weeks: applySelection(m.weeks, adapter, mode, value, constraints, preview),
     }))
   }, [
     adapter,
@@ -120,6 +130,7 @@ export function useCalendar<TDate, M extends Selection.SelectionMode = 'single'>
     mode,
     value,
     constraints,
+    preview,
     showOutsideDays,
     fixedWeeks,
     localeTag,
@@ -133,9 +144,10 @@ export function useCalendar<TDate, M extends Selection.SelectionMode = 'single'>
   // First month's weeks for backward compat
   const weeks = months[0].weeks
 
+  const weekdayFormat = locale?.weekdayFormat ?? defaultWeekdayFormat(localeTag)
   const weekdays = useMemo(
-    () => getLocalizedWeekdays(adapter, localeTag, weekStartDay, 'short'),
-    [adapter, localeTag, weekStartDay],
+    () => getLocalizedWeekdays(adapter, localeTag, weekStartDay, weekdayFormat),
+    [adapter, localeTag, weekStartDay, weekdayFormat],
   )
 
   const nextPage = useMemo(
@@ -172,23 +184,11 @@ export function useCalendar<TDate, M extends Selection.SelectionMode = 'single'>
   const selectDate = useCallback(
     (date: TDate, options?: { shiftKey?: boolean }) => {
       if (readOnly) return
-      const refuse = (day: TDate) =>
-        announce(buildDateDisabledMessage(adapter.format(day, { month: 'long', day: 'numeric' }, localeTag)))
-      if (isDisabledFn(date) || isDateUnavailable(adapter, date, constraints)) return refuse(date)
-      const open =
-        mode === 'range'
-          ? (value as Selection.DateRange<TDate> | null)
-          : mode === 'multi-range'
-            ? (value as Selection.DateRange<TDate>[]).at(-1)
-            : undefined
-      // Only a multi-range Shift-click splits a range; in a range one completes it, past any day between.
-      if (open && open.to === null && !(options?.shiftKey && mode === 'multi-range')) {
-        const blocked = findUnavailableDay(adapter, open.from, date, constraints)
-        if (blocked !== null) return refuse(blocked)
-      }
-      setValue(selectDay(adapter, mode, value, date, options))
+      const press = trySelectDay(adapter, mode, value, date, constraints, options)
+      if ('value' in press) return setValue(press.value)
+      announce(buildDateDisabledMessage(adapter.format(press.refusedBy, { month: 'long', day: 'numeric' }, localeTag)))
     },
-    [adapter, mode, value, setValue, isDisabledFn, constraints, readOnly, localeTag, announce],
+    [adapter, mode, value, setValue, constraints, readOnly, localeTag, announce],
   )
 
   const isInvalid = useMemo(
@@ -258,13 +258,18 @@ export function useCalendar<TDate, M extends Selection.SelectionMode = 'single'>
       // Keyboard moves only. Every grid of this calendar carries the same id and a sibling
       // calendar's grids do not; a calendar whose grid lacks the id searches the page.
       if (rafRef.current) cancelAnimationFrame(rafRef.current)
+      const from = document.activeElement
       rafRef.current = requestAnimationFrame(() => {
         rafRef.current = 0
         if (!mountedRef.current) return
+        // Focus sent elsewhere before the frame, as a popover closing on a pick sends it to its trigger, stays there.
+        const now = document.activeElement
+        if (now !== from && now !== document.body) return
+        // A page leaving as the month changes is inert, and may hold the same date, so it is passed over.
+        const live = (selector: string) =>
+          Array.from(document.querySelectorAll<HTMLElement>(selector)).find((node) => !node.closest('[inert]'))
         const day = '[data-calendar-day][data-focused="true"]'
-        const el =
-          document.querySelector<HTMLElement>(`[data-calendar-grid="${gridId}"] ${day}`) ??
-          document.querySelector<HTMLElement>(day)
+        const el = live(`[data-calendar-grid="${gridId}"] ${day}`) ?? live(day)
         el?.focus({ preventScroll: true })
       })
     },
@@ -285,8 +290,18 @@ export function useCalendar<TDate, M extends Selection.SelectionMode = 'single'>
 
   const getDayProps = useCallback(
     (day: Grid.ICalendarDay<TDate>) =>
-      buildDayProps(day, focusedDate, adapter, selectDate, setFocusedDate, keyboard.onKeyDown, localeTag, isInvalid),
-    [focusedDate, adapter, selectDate, keyboard.onKeyDown, localeTag, isInvalid],
+      buildDayProps(
+        day,
+        focusedDate,
+        adapter,
+        selectDate,
+        setFocusedDate,
+        keyboard.onKeyDown,
+        localeTag,
+        isInvalid,
+        readOnly,
+      ),
+    [focusedDate, adapter, selectDate, keyboard.onKeyDown, localeTag, isInvalid, readOnly],
   )
 
   const getGridProps = useCallback(

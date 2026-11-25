@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { NativeAdapter } from '../../adapter'
 import { buildCalendarMonth, buildCalendarYear, buildDecadeView, buildMultiMonth } from '../grid'
-import { getLocaleWeekInfo, getLocalizedMonthNames, getLocalizedWeekdays, getWeekNumber } from '../grid.libs'
+import {
+  getLocaleDirection,
+  getLocaleWeekInfo,
+  getLocalizedMonthNames,
+  getLocalizedWeekdays,
+  getWeekNumber,
+} from '../grid.libs'
 
 describe('grid', () => {
   let adapter: NativeAdapter
@@ -710,5 +716,21 @@ describe('getLocaleWeekInfo copies', () => {
     getLocaleWeekInfo('en-US').weekend.push(5)
 
     expect([getLocaleWeekInfo(undefined).weekend, getLocaleWeekInfo('en-US').weekend]).toEqual([[0, 6], before])
+  })
+})
+
+describe('getLocaleDirection', () => {
+  it('reads right to left off the script a locale is written in, not its language', () => {
+    const locales = ['ar-EG', 'fa-IR', 'he-IL', 'ur', 'ckb', 'ku', 'en-US', 'zh-Hant']
+
+    expect(locales.map(getLocaleDirection)).toEqual(['rtl', 'rtl', 'rtl', 'rtl', 'rtl', 'ltr', 'ltr', 'ltr'])
+  })
+
+  it('gives none with no locale or a tag it cannot read', () => {
+    expect([undefined, '', 'not a tag'].map(getLocaleDirection)).toEqual([undefined, undefined, undefined])
+  })
+
+  it('lays a language written in no known script left to right', () => {
+    expect(getLocaleDirection('zxx')).toBe('ltr')
   })
 })

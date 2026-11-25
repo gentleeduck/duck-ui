@@ -56,6 +56,8 @@ export function buildCalendarMonth<TDate>(
         isRangeStart: false,
         isRangeEnd: false,
         isRangeMiddle: false,
+        isPreview: false,
+        isOutOfReach: false,
       })
 
       cursor = adapter.addDays(cursor, 1)

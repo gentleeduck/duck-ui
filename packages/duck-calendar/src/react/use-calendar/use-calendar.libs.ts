@@ -91,15 +91,17 @@ export function buildDayProps<TDate>(
   onKeyDown: React.KeyboardEventHandler,
   locale?: string,
   isInvalid = false,
+  readOnly = false,
 ): UseCalendar.IDayProps {
   const isFocused = !day.isOutside && adapter.isSameDay(day.date, focusedDate)
-  const invalid = isInvalid && (day.isSelected || day.isRangeMiddle) ? true : undefined
+  const picked = day.isSelected || (day.isRangeMiddle && !day.isPreview)
+  const invalid = isInvalid && picked ? true : undefined
 
   return {
     role: 'gridcell',
     'aria-label': adapter.format(day.date, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }, locale),
-    'aria-selected': day.isSelected || day.isRangeMiddle,
-    'aria-disabled': day.isDisabled || day.isUnavailable,
+    'aria-selected': picked,
+    'aria-disabled': day.isDisabled || day.isUnavailable || day.isOutOfReach,
     'aria-invalid': invalid,
     'aria-current': day.isToday ? 'date' : undefined,
     tabIndex: isFocused ? 0 : -1,
@@ -114,10 +116,14 @@ export function buildDayProps<TDate>(
     'data-range-middle': day.isRangeMiddle ? 'true' : undefined,
     'data-range-start': day.isRangeStart ? 'true' : undefined,
     'data-range-end': day.isRangeEnd ? 'true' : undefined,
+    'data-preview': day.isPreview ? 'true' : undefined,
+    'data-out-of-reach': day.isOutOfReach ? 'true' : undefined,
     'data-focused': isFocused ? 'true' : undefined,
     'data-weekend': day.isWeekend ? 'true' : undefined,
     onClick: (e?: { shiftKey?: boolean }) => selectDate(day.date, e?.shiftKey ? { shiftKey: true } : undefined),
-    onMouseEnter: () => focusDate(day.date),
+    onMouseEnter: readOnly ? undefined : () => focusDate(day.date),
+    // Read-only, a press leaves focus where it was, so it marks no day it could not pick.
+    onMouseDown: readOnly ? (e) => e.preventDefault() : undefined,
     onKeyDown,
   }
 }

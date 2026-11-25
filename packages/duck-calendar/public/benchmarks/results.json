@@ -2,37 +2,49 @@
   "corePerformance": [
     {
       "label": "buildCalendarMonth",
-      "us": 3.7
+      "us": 3.6
     },
     {
       "label": "buildMultiMonth(3)",
-      "us": 10.3
+      "us": 9.8
     },
     {
       "label": "buildMultiMonth(12)",
-      "us": 38.7
+      "us": 36.3
     },
     {
       "label": "applySelection (single)",
-      "us": 5.3
+      "us": 5.2
     },
     {
       "label": "applySelection (range)",
-      "us": 5.9
+      "us": 6
+    },
+    {
+      "label": "applySelection (booked)",
+      "us": 6.8
+    },
+    {
+      "label": "applySelection (length)",
+      "us": 8.4
+    },
+    {
+      "label": "applySelection (open 5y)",
+      "us": 6.2
     }
   ],
   "adapterPerformance": [
     {
       "name": "Native (Gregorian)",
-      "buildMonth": 2.4,
+      "buildMonth": 2.2,
       "getYear": 0.01,
       "create": 0.05,
-      "addMonths": 0.15,
-      "format": 0.7
+      "addMonths": 0.13,
+      "format": 0.6
     },
     {
       "name": "Islamic (Hijri)",
-      "buildMonth": 7.6,
+      "buildMonth": 7.3,
       "getYear": 0.01,
       "create": 0.11,
       "addMonths": 0.12,
@@ -40,17 +52,17 @@
     },
     {
       "name": "Persian (Jalali)",
-      "buildMonth": 9.2,
-      "getYear": 0.02,
+      "buildMonth": 8.7,
+      "getYear": 0.01,
       "create": 0.13,
-      "addMonths": 0.12,
-      "format": 0.8
+      "addMonths": 0.17,
+      "format": 0.7
     },
     {
       "name": "Hebrew",
-      "buildMonth": 12.6,
+      "buildMonth": 12.1,
       "getYear": 0.02,
-      "create": 0.24,
+      "create": 0.23,
       "addMonths": 0.37,
       "format": 0.8
     }
@@ -58,14 +70,14 @@
   "bundleSize": [
     {
       "name": "@gentleduck/calendar (hook)",
-      "sizeKB": 5.9,
+      "sizeKB": 6.8,
       "cssKB": 0,
       "calendars": 4,
       "measured": true
     },
     {
       "name": "@gentleduck/primitives Calendar",
-      "sizeKB": 10,
+      "sizeKB": 12.9,
       "cssKB": 0,
       "calendars": 4,
       "measured": true
@@ -109,15 +121,15 @@
   "totalCost": [
     {
       "name": "@gentleduck/calendar (hook)",
-      "js": 5.9,
+      "js": 6.8,
       "css": 0,
-      "total": 5.9
+      "total": 6.8
     },
     {
       "name": "@gentleduck/primitives Calendar",
-      "js": 10,
+      "js": 12.9,
       "css": 0,
-      "total": 10
+      "total": 12.9
     },
     {
       "name": "React Aria Calendar",
@@ -214,7 +226,7 @@
       "comparison": [
         {
           "metric": "Calendar component",
-          "gentleduck": "10 KB",
+          "gentleduck": "12.9 KB",
           "competitor": "20 KB",
           "winner": "gentleduck"
         },
@@ -285,7 +297,7 @@
       "comparison": [
         {
           "metric": "Calendar component",
-          "gentleduck": "10 KB",
+          "gentleduck": "12.9 KB",
           "competitor": "36.9 KB",
           "winner": "gentleduck"
         },
@@ -344,7 +356,7 @@
       "comparison": [
         {
           "metric": "Calendar component",
-          "gentleduck": "10 KB",
+          "gentleduck": "12.9 KB",
           "competitor": "32 KB",
           "winner": "gentleduck"
         },
@@ -403,7 +415,7 @@
       "comparison": [
         {
           "metric": "Calendar component",
-          "gentleduck": "10 KB",
+          "gentleduck": "12.9 KB",
           "competitor": "15 KB",
           "winner": "gentleduck"
         },
@@ -455,7 +467,7 @@
   "moduleSizes": [
     {
       "name": "react",
-      "sizeKB": 7.4
+      "sizeKB": 8.3
     },
     {
       "name": "adapter",
@@ -467,11 +479,11 @@
     },
     {
       "name": "selection",
-      "sizeKB": 1.3
+      "sizeKB": 1.8
     },
     {
       "name": "grid",
-      "sizeKB": 1.2
+      "sizeKB": 1.4
     },
     {
       "name": "time",
@@ -482,5 +494,5 @@
       "sizeKB": 0.4
     }
   ],
-  "generatedAt": "2026-11-21T21:10:15.609Z"
+  "generatedAt": "2026-11-25T08:42:18.310Z"
 }

@@ -86,13 +86,25 @@ describe('buildDayProps', () => {
 
     props.onClick({ shiftKey: true })
     props.onClick()
-    props.onMouseEnter()
+    props.onMouseEnter?.()
 
     expect(selectDate.mock.calls).toEqual([
       [date, { shiftKey: true }],
       [date, undefined],
     ])
     expect(focusDate.mock.calls).toEqual([[date]])
+    expect(props.onMouseDown).toBeUndefined()
+  })
+
+  it('read-only, leaves focus where it was under the pointer and under a press', () => {
+    const date = new Date(2026, 2, 5)
+    const props = buildDayProps(day(date), date, adapter, vi.fn(), vi.fn(), vi.fn(), undefined, false, true)
+    const press = { preventDefault: vi.fn() }
+
+    props.onMouseDown?.(press)
+
+    expect(props.onMouseEnter).toBeUndefined()
+    expect(press.preventDefault).toHaveBeenCalledOnce()
   })
 })
 

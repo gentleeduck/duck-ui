@@ -41,6 +41,28 @@ export function getLocaleWeekInfo(locale: string | undefined): Grid.IWeekInfo {
  * @param weekStartDay - The day the week starts on (0 = Sunday).
  * @param format       - Intl weekday format. Defaults to `'short'`.
  */
+const WHOLE_WORD_WEEKDAYS = /^(ar|fa|he|ur)(-|$)/i
+
+/** `'narrow'` for a language whose short weekday names are the whole word, `'short'` for the rest. */
+export function defaultWeekdayFormat(locale: string | undefined): 'short' | 'narrow' {
+  return WHOLE_WORD_WEEKDAYS.test(locale ?? '') ? 'narrow' : 'short'
+}
+
+const RTL_SCRIPTS = new Set(['Adlm', 'Arab', 'Hebr', 'Mand', 'Mend', 'Nkoo', 'Rohg', 'Samr', 'Syrc', 'Thaa', 'Yezi'])
+
+/**
+ * The direction `locale` is written in, read off its script, so Sorani Kurdish is right to left and Kurmanji left to
+ * right. `undefined` with no locale or a tag the runtime cannot read.
+ */
+export function getLocaleDirection(locale: string | undefined): 'ltr' | 'rtl' | undefined {
+  if (!locale) return undefined
+  try {
+    return RTL_SCRIPTS.has(new Intl.Locale(locale).maximize().script ?? '') ? 'rtl' : 'ltr'
+  } catch {
+    return undefined
+  }
+}
+
 export function getLocalizedWeekdays<TDate>(
   adapter: Adapter.IDateAdapter<TDate>,
   locale: string | undefined,

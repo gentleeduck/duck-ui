@@ -53,5 +53,9 @@ export namespace Selection {
     toDate?: TDate | undefined
     /** Dates that stay focusable but cannot be picked. */
     unavailable?: TDate[] | ((date: TDate) => boolean) | undefined
+    /** Fewest days a closed range may span, ends included. */
+    minDays?: number | undefined
+    /** Most days a closed range may span, ends included, or in `multi`, most days that can be picked. */
+    maxDays?: number | undefined
   }
 }

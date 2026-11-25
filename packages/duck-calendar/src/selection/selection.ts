@@ -1,10 +1,15 @@
 import type { Adapter } from '../adapter'
 import type { Grid } from '../grid'
-import { isDateDisabled, isDateUnavailable, isInRange } from './selection.libs'
+import {
+  daysBetween,
+  findUnavailableDay,
+  fitsSize,
+  isDateDisabled,
+  isDateUnavailable,
+  isInRange,
+  openRange,
+} from './selection.libs'
 import type { Selection } from './selection.types'
-
-/** Min range length splittable by shift+click; below this it's a no-op to avoid sliver fragmentation. */
-const MIN_SPLIT_RANGE_DAYS = 5
 
 type CompletedRange<TDate> = { from: TDate; to: TDate }
 
@@ -13,6 +18,7 @@ type CompletedRange<TDate> = { from: TDate; to: TDate }
  * - **single**: click selects, click same deselects (returns null)
  * - **range**: 1st click = from, 2nd = to (auto-swap if before from), 3rd = reset
  * - **multi**: toggles the day in/out of the array
+ * - **multi-range**: see `selectMultiRange`
  */
 export function selectDay<TDate, M extends Selection.SelectionMode>(
   adapter: Adapter.IDateAdapter<TDate>,
@@ -88,107 +94,133 @@ function selectMulti<TDate>(adapter: Adapter.IDateAdapter<TDate>, current: TDate
  * clicking again starts a new range. Clicking a range-start of the in-progress
  * range cancels it.
  */
+/**
+ * With no range open, a press outside every range opens one there, or joins the day on when it touches a range, so a
+ * one-day gap fills into one range. A press on a range's end reopens it from its other end so the next press moves that
+ * end, and a press inside a range pulls its nearer end in to the day. With one open, another
+ * day closes it and the day it opened on cancels it, so pressing a range's two ends in turn clears it. Shift takes one
+ * day out of a range, or puts one in joined with its neighbours, and leaves an open range open.
+ */
 function selectMultiRange<TDate>(
   adapter: Adapter.IDateAdapter<TDate>,
   current: Selection.DateRange<TDate>[],
   clicked: TDate,
   shiftKey?: boolean,
 ): Selection.DateRange<TDate>[] {
-  // Shift+Click: split a range to exclude the clicked day (only for ranges > 5 days)
+  const ranges = joinRanges(
+    adapter,
+    current.filter((range): range is CompletedRange<TDate> => range.to !== null),
+  )
+  const open = current.filter((range) => range.to === null).at(-1)
+  const index = ranges.findIndex((range) => isInRange(adapter, clicked, range))
+  const range = ranges[index]
+  const others = ranges.filter((_, at) => at !== index)
+
   if (shiftKey) {
-    const range = current.find(
-      (candidate): candidate is CompletedRange<TDate> =>
-        candidate.to !== null &&
-        (adapter.isSameDay(clicked, candidate.from) || adapter.isAfter(clicked, candidate.from)) &&
-        (adapter.isSameDay(clicked, candidate.to) || adapter.isBefore(clicked, candidate.to)),
+    if (open && adapter.isSameDay(clicked, open.from)) return ranges
+    const next = joinRanges(
+      adapter,
+      range ? [...others, ...withoutDay(adapter, range, clicked)] : [...ranges, { from: clicked, to: clicked }],
     )
-    if (range === undefined) return current
-
-    // Count days in range (O(1) via native Date diff)
-    const fromMs = adapter.toDate(range.from).getTime()
-    const toMs = adapter.toDate(range.to).getTime()
-    const dayCount = Math.round((toMs - fromMs) / 86_400_000) + 1
-    if (dayCount <= MIN_SPLIT_RANGE_DAYS) return current
-
-    const result = current.filter((candidate) => candidate !== range)
-
-    // Clicking on range start: shrink from the left (exclude first day)
-    if (adapter.isSameDay(clicked, range.from)) {
-      result.push({ from: adapter.addDays(range.from, 1), to: range.to })
-      return result
-    }
-
-    // Clicking on range end: shrink from the right (exclude last day)
-    if (adapter.isSameDay(clicked, range.to)) {
-      result.push({ from: range.from, to: adapter.addDays(range.to, -1) })
-      return result
-    }
-
-    // Clicking in middle: split into two ranges excluding the clicked day
-    const leftEnd = adapter.addDays(clicked, -1)
-    const rightStart = adapter.addDays(clicked, 1)
-    result.push({ from: range.from, to: leftEnd })
-    result.push({ from: rightStart, to: range.to })
-    return result
+    return open ? [...next, open] : next
   }
 
-  const last = current.at(-1)
-  if (last === undefined) return [{ from: clicked, to: null }]
-
-  // Still selecting end of last range
-  if (last.to === null) {
-    // Click same start - cancel
-    if (adapter.isSameDay(clicked, last.from)) {
-      return current.slice(0, -1)
-    }
-    // Complete the range
-    const completed = adapter.isBefore(clicked, last.from)
-      ? { from: clicked, to: last.from }
-      : { from: last.from, to: clicked }
-    return mergeRanges(adapter, [...current.slice(0, -1), completed])
+  if (open) {
+    if (adapter.isSameDay(clicked, open.from)) return ranges
+    const closed = adapter.isBefore(clicked, open.from)
+      ? { from: clicked, to: open.from }
+      : { from: open.from, to: clicked }
+    return joinRanges(adapter, [...ranges, closed])
   }
 
-  // All ranges are completed - start a new one
-  return [...current, { from: clicked, to: null }]
+  if (range === undefined) {
+    const touches = ranges.some(
+      (other) =>
+        adapter.isSameDay(adapter.addDays(other.to, 1), clicked) ||
+        adapter.isSameDay(adapter.addDays(clicked, 1), other.from),
+    )
+    return touches
+      ? joinRanges(adapter, [...ranges, { from: clicked, to: clicked }])
+      : [...ranges, { from: clicked, to: null }]
+  }
+  if (adapter.isSameDay(clicked, range.to)) return [...others, { from: range.from, to: null }]
+  if (adapter.isSameDay(clicked, range.from)) return [...others, { from: range.to, to: null }]
+  const pulled =
+    daysBetween(adapter, range.from, clicked) < daysBetween(adapter, clicked, range.to)
+      ? { from: clicked, to: range.to }
+      : { from: range.from, to: clicked }
+  return joinRanges(adapter, [...others, pulled])
 }
 
 /**
- * Merge overlapping or adjacent ranges into single ranges.
- * Two ranges merge if they overlap or one ends the day before the other starts.
+ * What a press on `date` does: the value it makes, or the day that refuses it. A day that cannot be picked refuses
+ * itself, a range closed across an unavailable day is refused by that day, and a press breaking `minDays` or `maxDays`
+ * by the day pressed. A value given already breaking them refuses nothing for its size, so it can be mended.
  */
-function mergeRanges<TDate>(
+export function trySelectDay<TDate, M extends Selection.SelectionMode>(
   adapter: Adapter.IDateAdapter<TDate>,
-  ranges: Selection.DateRange<TDate>[],
-): Selection.DateRange<TDate>[] {
-  const completed = ranges.filter((r): r is CompletedRange<TDate> => r.to !== null)
-  const inProgress = ranges.filter((r) => r.to === null)
+  mode: M,
+  value: Selection.CalendarValue<TDate, M>,
+  date: TDate,
+  constraints: Selection.ISelectionConstraints<TDate>,
+  options?: { shiftKey?: boolean },
+): { value: Selection.CalendarValue<TDate, M> } | { refusedBy: TDate } {
+  if (isDateDisabled(adapter, date, constraints) || isDateUnavailable(adapter, date, constraints)) {
+    return { refusedBy: date }
+  }
+  const open = openRange(mode, value)
+  // A multi-range Shift-click closes nothing, so only a press closing a range is checked for a booked day on the way.
+  if (open && !(options?.shiftKey && mode === 'multi-range')) {
+    const blocked = findUnavailableDay(adapter, open.from, date, constraints)
+    if (blocked !== null) return { refusedBy: blocked }
+  }
+  const next = selectDay(adapter, mode, value, date, options)
+  if (!fitsSize(adapter, mode, next, constraints) && fitsSize(adapter, mode, value, constraints)) {
+    return { refusedBy: date }
+  }
+  return { value: next }
+}
 
-  // Sort by start date
-  completed.sort((a, b) => (adapter.isBefore(a.from, b.from) ? -1 : adapter.isAfter(a.from, b.from) ? 1 : 0))
+/** What is left of a range once one of its days is taken out: the days either side of it, if any. */
+function withoutDay<TDate>(
+  adapter: Adapter.IDateAdapter<TDate>,
+  range: CompletedRange<TDate>,
+  day: TDate,
+): CompletedRange<TDate>[] {
+  return [
+    ...(adapter.isSameDay(day, range.from) ? [] : [{ from: range.from, to: adapter.addDays(day, -1) }]),
+    ...(adapter.isSameDay(day, range.to) ? [] : [{ from: adapter.addDays(day, 1), to: range.to }]),
+  ]
+}
 
-  const merged: CompletedRange<TDate>[] = []
-  for (const curr of completed) {
-    const prev = merged.at(-1)
-    if (prev === undefined) {
-      merged.push(curr)
-      continue
-    }
-    // Overlapping prev, or starting the day after it ends: extend prev to the further end
-    const dayAfter = adapter.addDays(prev.to, 1)
-    if (adapter.isSameDay(curr.from, dayAfter) || adapter.isBefore(curr.from, dayAfter)) {
-      merged[merged.length - 1] = { from: prev.from, to: adapter.isAfter(curr.to, prev.to) ? curr.to : prev.to }
+/** The ranges in order, those that overlap or touch joined into one. */
+function joinRanges<TDate>(
+  adapter: Adapter.IDateAdapter<TDate>,
+  ranges: CompletedRange<TDate>[],
+): CompletedRange<TDate>[] {
+  const sorted = [...ranges].sort((a, b) =>
+    adapter.isBefore(a.from, b.from) ? -1 : adapter.isAfter(a.from, b.from) ? 1 : 0,
+  )
+  const joined: CompletedRange<TDate>[] = []
+  for (const range of sorted) {
+    const previous = joined.at(-1)
+    if (previous && !adapter.isAfter(range.from, adapter.addDays(previous.to, 1))) {
+      joined[joined.length - 1] = {
+        from: previous.from,
+        to: adapter.isAfter(range.to, previous.to) ? range.to : previous.to,
+      }
     } else {
-      merged.push(curr)
+      joined.push(range)
     }
   }
-
-  return [...merged, ...inProgress]
+  return joined
 }
 
 /**
  * Decorate a grid with selection, disabled, and range flags.
  * Takes the raw output of `buildCalendarMonth()` and fills in
- * `isSelected`, `isDisabled`, `isRangeStart`, `isRangeEnd`, `isRangeMiddle`.
+ * `isSelected`, `isDisabled`, `isRangeStart`, `isRangeEnd`, `isRangeMiddle`, `isPreview` and `isOutOfReach`.
+ * With a `preview`, the value a press would make, the range flags draw it instead.
  * Returns a new array  -  never mutates the input.
  */
 export function applySelection<TDate, M extends Selection.SelectionMode>(
@@ -197,15 +229,43 @@ export function applySelection<TDate, M extends Selection.SelectionMode>(
   mode: M,
   selected: Selection.CalendarValue<TDate, M>,
   constraints: Selection.ISelectionConstraints<TDate> = {},
+  preview?: Selection.CalendarValue<TDate, M>,
 ): Grid.ICalendarWeek<TDate>[] {
+  const sized =
+    (constraints.minDays !== undefined || constraints.maxDays !== undefined) &&
+    fitsSize(adapter, mode, selected, constraints)
+  const open = openRange(mode, selected)
+  const first = weeks[0]?.days[0]?.date
+  const last = weeks.at(-1)?.days.at(-1)?.date
+  const [before, after] =
+    open && first !== undefined && last !== undefined
+      ? [
+          adapter.isAfter(open.from, first) ? findUnavailableDay(adapter, open.from, first, constraints) : null,
+          adapter.isBefore(open.from, last) ? findUnavailableDay(adapter, open.from, last, constraints) : null,
+        ]
+      : [null, null]
   return weeks.map((week) => ({
     ...week,
-    days: week.days.map((day) => ({
-      ...day,
-      isDisabled: day.isDisabled || isDateDisabled(adapter, day.date, constraints),
-      isUnavailable: isDateUnavailable(adapter, day.date, constraints),
-      ...resolveSelectionFlags(adapter, mode, selected, day.date),
-    })),
+    days: week.days.map((day) => {
+      const isDisabled = day.isDisabled || isDateDisabled(adapter, day.date, constraints)
+      const isUnavailable = isDateUnavailable(adapter, day.date, constraints)
+      const flags = resolveSelectionFlags(adapter, mode, selected, day.date)
+      const shown = preview === undefined ? flags : resolveSelectionFlags(adapter, mode, preview, day.date)
+      return {
+        ...day,
+        isDisabled,
+        isUnavailable,
+        ...shown,
+        isSelected: flags.isSelected,
+        isPreview: (shown.isSelected || shown.isRangeMiddle) && !flags.isSelected && !flags.isRangeMiddle,
+        isOutOfReach:
+          !isDisabled &&
+          !isUnavailable &&
+          ((before !== null && adapter.isBefore(day.date, before)) ||
+            (after !== null && adapter.isAfter(day.date, after)) ||
+            (sized && !fitsSize(adapter, mode, selectDay(adapter, mode, selected, day.date), constraints))),
+      }
+    }),
   }))
 }
 

@@ -362,4 +362,36 @@ describe('AvatarFallback delay', () => {
 
     expect(container.querySelector('[data-slot="avatar-fallback"]')).toBeNull()
   })
+
+  const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)))
+  const delayed = (src: string) => (
+    <Avatar>
+      <AvatarImage alt="" src={src} />
+      <AvatarFallback delayMs={40}>AL</AvatarFallback>
+    </Avatar>
+  )
+
+  it('waits out its delay again for a new photo, once the last one showed', async () => {
+    const { container, rerender } = render(delayed('/ada.png'))
+    const fallback = () => container.querySelector('[data-slot="avatar-fallback"]')
+    await wait(60)
+    expect(fallback()).not.toBeNull()
+    settle(container.querySelector('img'))
+
+    rerender(delayed('/grace.png'))
+
+    expect(fallback()).toBeNull()
+    await wait(60)
+    expect(fallback()).not.toBeNull()
+  })
+
+  it('keeps showing the fallback when a photo that failed is swapped for another', async () => {
+    const { container, rerender } = render(delayed('/ada.png'))
+    await wait(60)
+    settle(container.querySelector('img'), 0)
+
+    rerender(delayed('/grace.png'))
+
+    expect(container.querySelector('[data-slot="avatar-fallback"]')).not.toBeNull()
+  })
 })

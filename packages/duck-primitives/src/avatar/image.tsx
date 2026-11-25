@@ -2,7 +2,8 @@ import * as React from 'react'
 import { useCallbackRef } from '../hooks/use-callback-ref'
 import { useLayoutEffect } from '../hooks/use-layout-effect'
 import { useComposedRefs } from '../libs/compose-ref'
-import { Primitive } from '../primitive-elements'
+import { primitiveElement } from '../primitive-elements/primitive-element'
+import type { Primitive } from '../primitive-elements/primitive-elements'
 import { useAvatarContext } from './avatar'
 import type { IAvatar } from './avatar.types'
 
@@ -21,7 +22,7 @@ function settle(image: HTMLImageElement | null, source: string, setSettled: (set
 
 const AvatarImage = React.forwardRef<AvatarImageElement, IAvatar.IImageProps>(
   (props: IAvatar.IScoped<IAvatar.IImageProps>, forwardedRef) => {
-    const { __scopeAvatar, src, srcSet, style, onLoad, onError, onLoadingStatusChange, ...imageProps } = props
+    const { __scopeAvatar, asChild, src, srcSet, style, onLoad, onError, onLoadingStatusChange, ...imageProps } = props
     const context = useAvatarContext(IMAGE_NAME, __scopeAvatar)
     const imageRef = React.useRef<AvatarImageElement>(null)
     const composedRefs = useComposedRefs(forwardedRef, imageRef)
@@ -52,9 +53,11 @@ const AvatarImage = React.forwardRef<AvatarImageElement, IAvatar.IImageProps>(
       }
     }, [imageCountRef, onImageLoadingStatusChange])
 
-    return source ? (
-      // biome-ignore lint/performance/noImgElement: avatar primitive needs raw <img> for framework-agnostic usage
-      <Primitive.img
+    if (!source) return null
+    const Element = primitiveElement('img', asChild)
+
+    return (
+      <Element
         // A new element per source: until its next request starts, an img reports its last image as complete.
         key={source}
         data-slot="avatar-image"
@@ -62,11 +65,11 @@ const AvatarImage = React.forwardRef<AvatarImageElement, IAvatar.IImageProps>(
         {...imageProps}
         ref={composedRefs}
         style={status === 'loaded' ? style : { ...style, ...HIDDEN }}
-        onLoad={(event) => {
+        onLoad={(event: React.SyntheticEvent<HTMLImageElement>) => {
           onLoad?.(event)
           settle(event.currentTarget, source, setSettled)
         }}
-        onError={(event) => {
+        onError={(event: React.SyntheticEvent<HTMLImageElement>) => {
           onError?.(event)
           settle(event.currentTarget, source, setSettled)
         }}
@@ -74,7 +77,7 @@ const AvatarImage = React.forwardRef<AvatarImageElement, IAvatar.IImageProps>(
         srcSet={srcSet}
         src={src}
       />
-    ) : null
+    )
   },
 )
 

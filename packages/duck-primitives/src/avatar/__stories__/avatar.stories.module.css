@@ -1,16 +1,261 @@
-.root {
-  display: inline-flex;
+/* duck-ui's avatar in plain CSS, on its light zinc palette: a 40px circle, its photo, and initials on the muted grey. */
+
+.page {
+  display: flex;
+  flex-direction: column;
   align-items: center;
+  gap: 16px;
+  color: #09090b;
+  font-family: system-ui, sans-serif;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
   justify-content: center;
-  width: 48px;
-  height: 48px;
+  gap: 24px;
+}
+
+.avatar {
+  --avatar-size: 40px;
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  width: var(--avatar-size);
+  height: var(--avatar-size);
   overflow: hidden;
-  border-radius: 50%;
-  background-color: #ddd;
+  border-radius: 9999px;
+  /* The muted grey under the photo, so a fallback still waiting out its delay leaves a circle, not a hole. */
+  background-color: #f4f4f5;
+  font-size: calc(var(--avatar-size) * 0.35);
+  user-select: none;
 }
 
 .image {
   width: 100%;
   height: 100%;
+  aspect-ratio: 1;
   object-fit: cover;
+}
+
+.fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background-color: #f4f4f5;
+  color: #3f3f46;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.tinted {
+  background-color: hsl(var(--hue) 70% 92%);
+  color: hsl(var(--hue) 45% 30%);
+}
+
+.icon {
+  width: 55%;
+  height: 55%;
+  color: #a1a1aa;
+}
+
+.square {
+  border-radius: 8px;
+}
+
+.figure {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #71717a;
+  font-size: 12px;
+}
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.who {
+  display: grid;
+  gap: 2px;
+}
+
+.name {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.detail {
+  color: #71717a;
+  font-size: 13px;
+}
+
+/* Each face after the first tucks under the one before by a fifth, ringed in the page's white to keep them apart. */
+.group {
+  display: flex;
+  align-items: center;
+
+  & > * + * {
+    margin-inline-start: -8px;
+  }
+
+  & > .avatar,
+  & > .more {
+    box-shadow: 0 0 0 2px #ffffff;
+  }
+}
+
+.more {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  background-color: #18181b;
+  color: #fafafa;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  /* A count reads +2 on either side, where right to left would draw it 2+. */
+  direction: ltr;
+}
+
+.withPresence {
+  position: relative;
+  display: inline-flex;
+}
+
+.presence {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 0;
+  width: 11px;
+  height: 11px;
+  border-radius: 9999px;
+  box-shadow: 0 0 0 2px #ffffff;
+
+  &[data-presence="online"] {
+    background-color: #16a34a;
+  }
+
+  &[data-presence="away"] {
+    background-color: #d97706;
+  }
+
+  &[data-presence="busy"] {
+    background-color: #dc2626;
+  }
+
+  &[data-presence="offline"] {
+    background-color: #a1a1aa;
+  }
+}
+
+.link {
+  transition: box-shadow 150ms;
+
+  &:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+    box-shadow:
+      0 0 0 2px #ffffff,
+      0 0 0 4px #71717a;
+  }
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid #e4e4e7;
+  border-radius: 6px;
+  background-color: #ffffff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+  color: #09090b;
+  font:
+    500 14px / 1 system-ui,
+    sans-serif;
+  cursor: pointer;
+  transition:
+    background-color 150ms,
+    box-shadow 150ms;
+
+  &:hover {
+    background-color: #f4f4f5;
+  }
+
+  &:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+    box-shadow:
+      0 0 0 2px #ffffff,
+      0 0 0 4px #71717a;
+  }
+}
+
+.status {
+  margin: 0;
+  color: #71717a;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* MotionAvatar's motion: each face scales from 95% out of an 8px blur on a spring of stiffness 500 and damping 28,
+   sampled here for CSS, 80ms after the one before. It settles in 440ms, 8% past its end. */
+.spring {
+  animation-name: avatar-springIn;
+  animation-duration: 440ms;
+  animation-delay: calc(var(--index, 0) * 80ms);
+  animation-timing-function: linear(
+    0,
+    0.071,
+    0.234,
+    0.431,
+    0.623,
+    0.787,
+    0.913,
+    0.999,
+    1.051,
+    1.075,
+    1.08,
+    1.072,
+    1.059,
+    1.043,
+    1.027,
+    1.015,
+    1.005,
+    0.999,
+    0.995,
+    0.994,
+    0.994,
+    0.994,
+    0.996,
+    0.997,
+    1
+  );
+  animation-fill-mode: backwards;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes avatar-springIn {
+  from {
+    opacity: 0;
+    scale: 0.95;
+    filter: blur(8px);
+  }
 }

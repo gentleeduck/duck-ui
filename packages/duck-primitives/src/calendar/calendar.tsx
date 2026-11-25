@@ -1,5 +1,5 @@
 import type { Selection, UseCalendar } from '@gentleduck/calendar'
-import { useCalendar } from '@gentleduck/calendar'
+import { getLocaleDirection, useCalendar } from '@gentleduck/calendar'
 import * as React from 'react'
 import { useDirection } from '../direction'
 import { createContextScope } from '../libs/create-context'
@@ -34,6 +34,8 @@ const Calendar = React.forwardRef<HTMLDivElement, ICalendar.IRootProps>(
       fromDate,
       toDate,
       unavailable,
+      minDays,
+      maxDays,
       readOnly,
       invalid,
       pageBehavior,
@@ -42,11 +44,15 @@ const Calendar = React.forwardRef<HTMLDivElement, ICalendar.IRootProps>(
       ...divProps
     } = props
 
-    const direction = useDirection(dir === 'ltr' || dir === 'rtl' ? dir : locale?.direction)
+    // A locale's own direction wins over the page's, since every name in the calendar is written in it.
+    const direction = useDirection(
+      dir === 'ltr' || dir === 'rtl' ? dir : (locale?.direction ?? getLocaleDirection(locale?.locale)),
+    )
+    const resolvedLocale = { ...locale, direction }
     const config: UseCalendar.IUseCalendarConfig<Date, Selection.SelectionMode> = {
       adapter,
       mode,
-      locale: { ...locale, direction },
+      locale: resolvedLocale,
       month,
       defaultMonth,
       selected,
@@ -61,6 +67,8 @@ const Calendar = React.forwardRef<HTMLDivElement, ICalendar.IRootProps>(
       fromDate,
       toDate,
       unavailable,
+      minDays,
+      maxDays,
       readOnly,
       invalid,
       pageBehavior,
@@ -73,7 +81,8 @@ const Calendar = React.forwardRef<HTMLDivElement, ICalendar.IRootProps>(
         scope={__scopeCalendar}
         {...calendar}
         adapter={adapter}
-        locale={config.locale}
+        locale={resolvedLocale}
+        readOnly={readOnly ?? false}
         showWeekNumber={showWeekNumber}>
         <Primitive.div
           role="application"
@@ -81,6 +90,8 @@ const Calendar = React.forwardRef<HTMLDivElement, ICalendar.IRootProps>(
           data-slot="calendar"
           data-view={calendar.state.viewMode}
           dir={direction}
+          // Its names are in the locale's language, and CSS lowered for older browsers reads the direction off `lang`.
+          lang={locale?.locale}
           {...divProps}
           ref={forwardedRef}>
           {children}

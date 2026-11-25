@@ -1,5 +1,6 @@
 import type { Adapter, Calendar as CalendarTypes, Grid, Selection, UseCalendar } from '@gentleduck/calendar'
 import type * as React from 'react'
+import type { IHighlight } from '../highlight'
 import type { Scope } from '../libs/create-context'
 import type { Primitive } from '../primitive-elements'
 
@@ -8,8 +9,10 @@ export namespace ICalendar {
 
   export type IContext = UseCalendar.IUseCalendarReturn<Date, Selection.SelectionMode> & {
     adapter: Adapter.IDateAdapter<Date>
-    locale?: CalendarTypes.ICalendarLocaleConfig | undefined
+    /** The locale it was given, with the direction it resolved. */
+    locale: CalendarTypes.ICalendarLocaleConfig & { direction: 'ltr' | 'rtl' }
     showWeekNumber: boolean
+    readOnly: boolean
   }
 
   type PrimitiveDivProps = React.ComponentPropsWithoutRef<typeof Primitive.div>
@@ -35,7 +38,11 @@ export namespace ICalendar {
     month?: number | undefined
     /** Content in place of the days, or a function drawing each day. Without either, the grid draws its weekdays and a `Calendar.Day` per day. */
     children?: React.ReactNode | ((day: Grid.ICalendarDay<Date>) => React.ReactNode)
+    /** Draws each weekday heading, handed its name and column. */
+    renderWeekday?: ((weekday: string, index: number) => React.ReactNode) | undefined
   }
+
+  export interface IHighlightProps extends Omit<IHighlight.IProps, 'items' | 'active'> {}
 
   export interface IHeaderProps extends PrimitiveDivProps {
     formatMonth?: (month: Date, adapter: Adapter.IDateAdapter<Date>) => string
@@ -47,6 +54,8 @@ export namespace ICalendar {
   }
 
   export interface INavProps extends PrimitiveDivProps {}
+
+  export interface IViewportProps extends PrimitiveDivProps {}
 
   export interface IPrevButtonProps extends PrimitiveButtonProps {
     __scopeCalendar?: Scope

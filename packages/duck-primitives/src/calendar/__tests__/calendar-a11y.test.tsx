@@ -205,11 +205,11 @@ describe('Calendar a11y  -  structural assertions', () => {
     }
   })
 
-  it('nav wrapper has role="navigation"', () => {
+  it('nav wrapper has role="group"', () => {
     const { container } = render(<FullDaysCalendar />)
     const nav = container.querySelector('[data-slot="calendar-nav"]')
     expect(nav).not.toBeNull()
-    expect(nav?.getAttribute('role')).toBe('navigation')
+    expect(nav?.getAttribute('role')).toBe('group')
   })
 
   it('header has aria-live="polite"', () => {

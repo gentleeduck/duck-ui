@@ -14,7 +14,7 @@ export const CalendarNav = React.forwardRef<HTMLDivElement, ICalendar.INavProps>
 
     return (
       <Primitive.div
-        role="navigation"
+        role="group"
         data-slot="calendar-nav"
         aria-label="Calendar navigation"
         {...navProps}

@@ -1,4 +1,4 @@
-import { NativeAdapter } from '@gentleduck/calendar'
+import { HebrewAdapter, NativeAdapter, PersianAdapter } from '@gentleduck/calendar'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import * as React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,8 +8,10 @@ import { Calendar } from '../calendar'
 import { CalendarDay } from '../day'
 import { CalendarGrid } from '../grid'
 import { CalendarHeader } from '../header'
+import { CalendarHighlight } from '../highlight'
 import { CalendarMonthView } from '../month-view'
 import { CalendarNav, CalendarNextButton, CalendarPrevButton, CalendarViewTrigger } from '../nav'
+import { CalendarViewport } from '../viewport'
 import { CalendarWeekdays } from '../weekdays'
 import { CalendarYearView } from '../year-view'
 
@@ -49,6 +51,13 @@ describe('Calendar (root)', () => {
   it('renders children', () => {
     const { container } = renderCalendar({}, <span data-testid="child">hello</span>)
     expect(container.querySelector('[data-testid="child"]')?.textContent).toBe('hello')
+  })
+
+  it("writes the locale's language on the root, and none when it is given no locale", () => {
+    const lang = (props: Record<string, unknown>) =>
+      renderCalendar(props).container.querySelector('[data-slot="calendar"]')?.getAttribute('lang')
+
+    expect([lang({ locale: { locale: 'ar-EG', direction: 'rtl' } }), lang({})]).toEqual(['ar-EG', null])
   })
 
   it("writes the locale's direction on the root, so the grid lays out the way its arrow keys move", async () => {
@@ -109,6 +118,24 @@ describe('Calendar (root)', () => {
       container.querySelector('[data-slot="calendar"]')?.getAttribute('dir'),
       document.activeElement?.getAttribute('aria-label'),
     ]).toEqual(['rtl', 'Monday, March 2, 2026'])
+  })
+
+  it("takes its direction from the locale's script over the provider, below a direction it is given", () => {
+    const dir = (provider: 'ltr' | 'rtl', locale?: Record<string, unknown>) =>
+      render(
+        <DirectionProvider dir={provider}>
+          <Calendar adapter={adapter} mode="single" defaultMonth={march2026} locale={locale} />
+        </DirectionProvider>,
+      )
+        .container.querySelector('[data-slot="calendar"]')
+        ?.getAttribute('dir')
+
+    expect([
+      dir('ltr', { locale: 'ar-EG' }),
+      dir('rtl', { locale: 'en-US' }),
+      dir('rtl', { locale: 'ar-EG', direction: 'ltr' }),
+      dir('rtl'),
+    ]).toEqual(['rtl', 'ltr', 'ltr', 'rtl'])
   })
 })
 
@@ -225,10 +252,11 @@ describe('CalendarNav', () => {
     expect(header?.textContent).toContain('2026')
   })
 
-  it('is named as the calendar navigation', () => {
+  it('is a group named as the calendar navigation, so a page with several calendars gains no landmark per calendar', () => {
     const { container } = renderCalendar({}, <CalendarNav />)
 
-    expect(within(container).getByRole('navigation').getAttribute('aria-label')).toBe('Calendar navigation')
+    expect(within(container).queryByRole('navigation')).toBeNull()
+    expect(within(container).getByRole('group', { name: 'Calendar navigation' })).toBeDefined()
   })
 })
 
@@ -312,6 +340,74 @@ describe('CalendarViewTrigger', () => {
 })
 
 describe('CalendarGrid', () => {
+  it('hides a week of only hidden days from a screen reader, since it holds no day to reach', () => {
+    renderCalendar({ defaultMonth: new Date(2026, 1, 1), fixedWeeks: true, showOutsideDays: false }, <CalendarGrid />)
+    const weeks = screen.getByRole('grid').querySelectorAll('[data-slot="calendar-week"]')
+
+    expect(Array.from(weeks, (week) => week.getAttribute('aria-hidden'))).toEqual([
+      null,
+      null,
+      null,
+      null,
+      'true',
+      'true',
+    ])
+  })
+
+  it('leaves a week with any day shown to a screen reader', () => {
+    renderCalendar({ showOutsideDays: false }, <CalendarGrid />)
+    const weeks = screen.getByRole('grid').querySelectorAll('[data-slot="calendar-week"]')
+
+    expect(Array.from(weeks, (week) => week.hasAttribute('aria-hidden'))).toEqual([false, false, false, false, false])
+  })
+
+  it('draws no weeks for a month the calendar is not showing', () => {
+    const { container } = renderCalendar({}, <CalendarGrid month={1} />)
+
+    expect(container.querySelectorAll('[data-slot="calendar-week"]')).toHaveLength(0)
+    expect(container.querySelector('[data-slot="calendar-page"]')).toBeNull()
+  })
+
+  it('marks each new page with the side it comes in from, and the first page with none', () => {
+    renderCalendar(
+      {},
+      <>
+        <CalendarPrevButton />
+        <CalendarNextButton />
+        <CalendarGrid />
+      </>,
+    )
+    const page = () => screen.getByRole('grid').querySelector('[data-slot="calendar-page"]:not([inert])')
+
+    expect(page()?.getAttribute('role')).toBe('rowgroup')
+    expect(page()?.hasAttribute('data-motion')).toBe(false)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go to next month' }))
+    expect(page()?.getAttribute('data-motion')).toBe('from-end')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Go to previous month' }))
+    expect(page()?.getAttribute('data-motion')).toBe('from-start')
+  })
+
+  it('draws a month that comes into range without a way in, as when more months are shown', () => {
+    const grid = (months: number) => (
+      <Calendar adapter={adapter} mode="single" defaultMonth={march2026} numberOfMonths={months}>
+        <CalendarGrid month={1} />
+      </Calendar>
+    )
+    const { container, rerender } = render(grid(1))
+
+    rerender(grid(2))
+
+    expect(container.querySelector('[data-slot="calendar-page"]')?.hasAttribute('data-motion')).toBe(false)
+  })
+
+  it("writes week numbers in the locale's digits", () => {
+    const { container } = renderCalendar({ locale: { locale: 'ar-EG' }, showWeekNumber: true }, <CalendarGrid />)
+
+    expect(container.querySelector('[data-slot="calendar-week-number"]')?.textContent).toBe('١٠')
+  })
+
   it('starts each week with its ISO week number when asked', () => {
     const { container } = renderCalendar({ showWeekNumber: true }, <CalendarGrid />)
     const weeks = Array.from(container.querySelectorAll('[data-slot="calendar-week"]'), (row) => {
@@ -394,7 +490,8 @@ describe('CalendarGrid', () => {
     const days = container.querySelectorAll('[data-slot="calendar-day"]')
 
     expect(container.querySelectorAll('[data-slot="calendar-weekday"]').length).toBe(7)
-    expect(container.querySelectorAll('[data-slot="calendar-grid"] > [role="row"]').length).toBe(6)
+    expect(container.querySelectorAll('[data-slot="calendar-grid"] > [role="row"]').length).toBe(1)
+    expect(container.querySelectorAll('[data-slot="calendar-page"] > [role="row"]').length).toBe(5)
     expect(days.length).toBe(35)
     expect(days[0]?.getAttribute('aria-label')).toContain('March 1,')
   })
@@ -448,6 +545,19 @@ describe('CalendarWeekdays', () => {
     expect(weekdays.length).toBe(7)
   })
 
+  it('keeps all seven headings when narrow names repeat, as S and T do in English', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { container } = renderCalendar({ locale: { locale: 'en-US', weekdayFormat: 'narrow' } }, <CalendarWeekdays />)
+    const headings = Array.from(
+      container.querySelectorAll('[data-slot="calendar-weekday"]'),
+      (cell) => cell.textContent,
+    )
+
+    expect(headings).toEqual(['S', 'M', 'T', 'W', 'T', 'F', 'S'])
+    expect(error.mock.calls.filter(([message]) => String(message).includes('same key'))).toEqual([])
+    error.mockRestore()
+  })
+
   it('has data-slot="calendar-weekdays"', () => {
     const { container } = renderCalendar({}, <CalendarWeekdays />)
     expect(container.querySelector('[data-slot="calendar-weekdays"]')).not.toBeNull()
@@ -497,6 +607,44 @@ describe('CalendarWeekdays', () => {
 })
 
 describe('CalendarDay', () => {
+  const firstDayLabel = (calendar: React.ReactElement) => {
+    const { container } = render(calendar)
+    return container.querySelector('[data-slot="calendar-day"]:not([data-outside-month])')?.textContent
+  }
+
+  it("numbers its day in the calendar it is shown in, with that locale's digits", () => {
+    const grid = <CalendarGrid />
+
+    expect(
+      firstDayLabel(
+        <Calendar adapter={adapter} defaultMonth={march2026} locale={{ locale: 'en-US' }} mode="single">
+          {grid}
+        </Calendar>,
+      ),
+    ).toBe('1')
+    expect(
+      firstDayLabel(
+        <Calendar adapter={adapter} defaultMonth={march2026} locale={{ locale: 'ar-EG' }} mode="single">
+          {grid}
+        </Calendar>,
+      ),
+    ).toBe('١')
+    expect(
+      firstDayLabel(
+        <Calendar adapter={new PersianAdapter()} defaultMonth={march2026} locale={{ locale: 'fa-IR' }} mode="single">
+          {grid}
+        </Calendar>,
+      ),
+    ).toBe('۱')
+    expect(
+      firstDayLabel(
+        <Calendar adapter={new HebrewAdapter()} defaultMonth={march2026} locale={{ locale: 'en-US' }} mode="single">
+          {grid}
+        </Calendar>,
+      ),
+    ).toBe('1')
+  })
+
   it('renders as button with data-slot="calendar-day"', () => {
     const day = {
       date: new Date(2026, 2, 15),
@@ -682,6 +830,62 @@ describe('CalendarDay', () => {
     fireEvent.mouseEnter(twentieth)
 
     expect(twentieth.getAttribute('tabindex')).toBe('0')
+  })
+
+  it('draws the range a press on the hovered day would close, its new days a preview and not selected', () => {
+    const { container } = renderCalendar({ mode: 'range' }, <CalendarGrid />)
+    const day = (date: number) => container.querySelector(`[aria-label*="March ${date},"]`) as HTMLButtonElement
+
+    fireEvent.click(day(10))
+    fireEvent.mouseEnter(day(12))
+
+    expect(
+      [10, 11, 12].map((date) =>
+        ['data-preview', 'data-range-end', 'aria-selected'].map((name) => day(date).getAttribute(name)),
+      ),
+    ).toEqual([
+      [null, null, 'true'],
+      ['true', null, 'false'],
+      ['true', 'true', 'false'],
+    ])
+  })
+
+  it('marks out of reach the days a press would close a range too short or too long on', () => {
+    const { container } = renderCalendar({ mode: 'range', minDays: 3, maxDays: 4 }, <CalendarGrid />)
+    const day = (date: number) => container.querySelector(`[aria-label*="March ${date},"]`) as HTMLButtonElement
+
+    fireEvent.click(day(10))
+
+    expect([6, 7, 8, 9, 11, 12, 13, 14].map((date) => day(date).getAttribute('data-out-of-reach'))).toEqual([
+      'true',
+      null,
+      null,
+      'true',
+      'true',
+      null,
+      null,
+      'true',
+    ])
+    expect(['mindays', 'maxdays'].map((name) => day(10).closest('[data-slot="calendar"]')?.hasAttribute(name))).toEqual(
+      [false, false],
+    )
+  })
+
+  it('marks out of reach, while a range is open, the days past the booked day nearest its start', () => {
+    const { container } = renderCalendar(
+      { mode: 'range', unavailable: [new Date(2026, 2, 7), new Date(2026, 2, 14)] },
+      <CalendarGrid />,
+    )
+    const day = (date: number) => container.querySelector(`[aria-label*="March ${date},"]`) as HTMLButtonElement
+
+    fireEvent.click(day(10))
+
+    expect([6, 8, 13, 15].map((date) => day(date).getAttribute('aria-disabled'))).toEqual([
+      'true',
+      'false',
+      'false',
+      'true',
+    ])
   })
 })
 
@@ -1244,5 +1448,53 @@ describe('Calendar integration', () => {
     fireEvent.click(container.querySelector('[data-month="5"]') as HTMLElement)
 
     expect(onSubmit).not.toHaveBeenCalled()
+  })
+})
+
+describe('CalendarViewport', () => {
+  it('writes the size of what it holds onto itself, for a resize in CSS', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private report: ResizeObserverCallback) {}
+        observe() {
+          this.report([], this as never)
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    const { container } = renderCalendar(
+      {},
+      <CalendarViewport>
+        <CalendarGrid />
+      </CalendarViewport>,
+    )
+    const viewport = container.querySelector<HTMLElement>('[data-slot="calendar-viewport"]')
+
+    expect(viewport?.style.getPropertyValue('--gentleduck-calendar-viewport-width')).toBe('0px')
+    expect(viewport?.style.getPropertyValue('--gentleduck-calendar-viewport-height')).toBe('0px')
+    expect(viewport?.firstElementChild?.getAttribute('data-slot')).toBe('calendar-viewport-content')
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('CalendarHighlight', () => {
+  it('lands on a day the pointer is over and passes over one that cannot be picked', async () => {
+    const { container } = renderCalendar(
+      { disabled: [new Date(2026, 2, 17)] },
+      <div>
+        <CalendarHighlight />
+        <CalendarGrid />
+      </div>,
+    )
+    const highlight = container.querySelector('[data-slot="calendar-highlight"]')
+
+    fireEvent.pointerOver(screen.getByRole('gridcell', { name: /March 12, 2026/ }))
+    expect(highlight?.hasAttribute('data-visible')).toBe(true)
+
+    fireEvent.pointerOver(screen.getByRole('gridcell', { name: /March 17, 2026/ }))
+    await act(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+    expect(highlight?.hasAttribute('data-visible')).toBe(false)
   })
 })

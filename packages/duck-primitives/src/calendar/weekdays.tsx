@@ -17,7 +17,8 @@ export const CalendarWeekdays = React.forwardRef<HTMLDivElement, ICalendar.IWeek
           <>
             {context.showWeekNumber && <span aria-hidden="true" data-slot="calendar-week-number-header" />}
             {weekdays.map((day, i) => (
-              <WeekdayCell key={day} day={day} index={i} renderWeekday={renderWeekday} />
+              // biome-ignore lint/suspicious/noArrayIndexKey: a heading's place is its identity, and narrow names repeat
+              <WeekdayCell key={i} day={day} index={i} renderWeekday={renderWeekday} />
             ))}
           </>
         )}

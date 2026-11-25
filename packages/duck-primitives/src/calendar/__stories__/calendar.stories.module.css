@@ -1,81 +1,691 @@
+/* duck-ui's calendar in plain CSS, on its light zinc palette: 32px days on a white card, picked days in near black. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: #09090b;
+  font-family: system-ui, sans-serif;
+}
+
 .calendar {
+  --cell: 32px;
   display: inline-flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 8px;
-  border: 1px solid #888;
+  gap: 16px;
+  padding: 12px;
+  border: 1px solid #e4e4e7;
   border-radius: 8px;
+  background-color: #ffffff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+  color: #09090b;
   font:
-    14px / 1.5 system-ui,
+    400 14px / 1 system-ui,
     sans-serif;
+}
+
+/* The heading between the two page buttons, which sit at its edges. */
+.nav {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--cell);
+}
+
+.caption {
+  font-weight: 500;
+  user-select: none;
+}
+
+.navButton {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--cell);
+  height: var(--cell);
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background-color: transparent;
+  color: #09090b;
+  cursor: pointer;
+  transition: background-color 150ms;
+
+  &[data-direction="prev"] {
+    inset-inline-start: 0;
+  }
+
+  &[data-direction="next"] {
+    inset-inline-end: 0;
+  }
+
+  &:hover:not(:disabled) {
+    background-color: #f4f4f5;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  & svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  /* One chevron drawn pointing left: the next button turns it, and right to left the previous one does instead. */
+  &[data-direction="next"] svg,
+  [dir="rtl"] &[data-direction="prev"] svg {
+    scale: -1 1;
+  }
+
+  [dir="rtl"] &[data-direction="next"] svg {
+    scale: 1;
+  }
+}
+
+/* The width a story is given, which its calendars lay out by. */
+.room {
+  container-type: inline-size;
+  width: 100%;
+}
+
+/* A long weekday name, such as Wednesday, needs a column wider than a day is tall. Seven of them pass a phone's
+   width, so there each name turns to read upward over a day-wide column. */
+.wide {
+  --column: 76px;
+
+  @container (width < 560px) {
+    --column: var(--cell);
+
+    & [data-slot="calendar-weekday"] {
+      justify-content: flex-start;
+      padding-block: 4px;
+      writing-mode: vertical-rl;
+      rotate: 180deg;
+    }
+  }
+}
+
+/* Range: two months, each named over its own grid, side by side or one over the other on a phone. The page buttons
+   lie over the first row of names, at the calendar's edges. */
+.paged {
+  position: relative;
+}
+
+/* Over the months, which come after it and would take its presses. */
+.pager {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 12px;
+  top: 12px;
+  height: var(--cell);
+}
+
+.month {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+
+  & > .caption {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--cell);
+  }
+}
+
+.systems {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 16px;
+}
+
+.system {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #71717a;
+  font-size: 12px;
+}
+
+/* Sized to what it shows, as NavigationMenu.Viewport is, and clipped so a month sliding past its edge stays inside. */
+.viewport {
+  --travel: 13rem;
+  isolation: isolate;
+  width: var(--gentleduck-calendar-viewport-width);
+  height: var(--gentleduck-calendar-viewport-height);
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  transition:
+    width var(--motion-in) var(--motion-ease),
+    height var(--motion-in) var(--motion-ease);
+
+  [dir="rtl"] & {
+    --travel: -13rem;
+  }
+
+  & > [data-slot="calendar-viewport-content"] {
+    position: relative;
+  }
+}
+
+/* One tint that slides to the day the pointer or the keyboard is on, as Select's highlight does. It lies over the
+   days rather than under them, so it shows on a range's band as well as on a bare day. */
+.highlight {
+  z-index: 2;
+  border-radius: 6px;
+  background-color: rgb(9 9 11 / 5%);
+  opacity: 0;
+  transition:
+    opacity 150ms var(--motion-ease),
+    transform 150ms var(--motion-ease),
+    width 150ms var(--motion-ease),
+    height 150ms var(--motion-ease);
+
+  &[data-visible] {
+    opacity: 1;
+  }
+
+  &[data-instant] {
+    transition: opacity 150ms var(--motion-ease);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
 }
 
 .months {
   display: flex;
   gap: 16px;
+
+  @container (width < 496px) {
+    flex-direction: column;
+  }
 }
 
-.calendar [role="row"] {
+.grid {
+  display: grid;
+  gap: 8px;
+
+  & [role="row"] {
+    display: flex;
+  }
+
+  /* The months share one cell, so the one leaving and the one coming overlap; the one leaving takes no height,
+     so the viewport resizes to the new one at once. */
+  & [data-slot="calendar-page"] {
+    display: flex;
+    flex-direction: column;
+    grid-area: 2 / 1;
+    gap: 8px;
+    animation-duration: var(--motion-in);
+    animation-timing-function: var(--motion-ease);
+  }
+
+  & [data-motion^="to-"] {
+    height: 0;
+    animation-fill-mode: forwards;
+  }
+
+  /* As NavigationMenu.Content moves: the new month comes 13rem in from one side as the old one leaves by the other. */
+  & [data-motion="from-end"] {
+    animation-name: calendar-fromEnd;
+  }
+
+  & [data-motion="from-start"] {
+    animation-name: calendar-fromStart;
+  }
+
+  & [data-motion="to-start"] {
+    animation-name: calendar-toStart;
+  }
+
+  & [data-motion="to-end"] {
+    animation-name: calendar-toEnd;
+  }
+
+  & [data-slot="calendar-weekday"],
+  & [data-slot="calendar-week-number"],
+  & [data-slot="calendar-week-number-header"] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--column, var(--cell));
+    color: #71717a;
+    font-size: 12.8px;
+    text-decoration: none;
+    user-select: none;
+  }
+
+  & [data-slot="calendar-week-number"] {
+    height: var(--cell);
+  }
+
+  & [data-slot="calendar-day"] {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--column, var(--cell));
+    height: var(--cell);
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    /* A range joins and splits on the highlight's curve. The number turns at 50ms, when a picked day's fill is
+       halfway in, so it never sits grey on grey. */
+    transition:
+      background-color 150ms var(--motion-ease),
+      color 0s 50ms;
+
+    /* A picked day's fill, over the band, taking the day's shape once it is in, so it grows in, and rounds off and
+       sinks into the band, as the band joins and splits beneath it. */
+    &::before {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: 6px;
+      background-color: #18181b;
+      content: "";
+      opacity: 0;
+      scale: 0.8;
+      transition:
+        opacity 150ms var(--motion-ease),
+        scale 150ms var(--motion-ease),
+        border-radius 150ms var(--motion-ease);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+
+      &::before {
+        transition: none;
+      }
+    }
+
+    &:focus-visible {
+      z-index: 1;
+      outline: 2px solid transparent;
+      outline-offset: -2px;
+      box-shadow:
+        0 0 0 2px #ffffff,
+        0 0 0 4px #71717a;
+    }
+
+    &[data-outside-month] {
+      color: #71717a;
+    }
+
+    /* Read-only, the days it did not pick step back, so the picked ones carry the view. */
+    [data-readonly] &:not([data-selected], [data-range-middle]) {
+      color: #71717a;
+    }
+
+    &[data-today] {
+      background-color: #f4f4f5;
+      font-weight: 600;
+    }
+
+    &[data-selected] {
+      color: #fafafa;
+    }
+
+    &[data-selected]::before {
+      border-radius: inherit;
+      opacity: 1;
+      scale: 1;
+    }
+
+    /* A range reads as one band on the accent grey, ends included: square where it runs on, rounded where it ends. */
+    &[data-range-start],
+    &[data-range-end] {
+      background-color: #f4f4f5;
+    }
+
+    &[data-range-start]:not([data-range-end]) {
+      border-start-end-radius: 0;
+      border-end-end-radius: 0;
+    }
+
+    &[data-range-end]:not([data-range-start]) {
+      border-start-start-radius: 0;
+      border-end-start-radius: 0;
+    }
+
+    /* Picked days side by side join the same way. */
+    &[data-selected] + [data-selected] {
+      border-start-start-radius: 0;
+      border-end-start-radius: 0;
+    }
+
+    &[data-selected]:has(+ [data-selected]) {
+      border-start-end-radius: 0;
+      border-end-end-radius: 0;
+    }
+
+    &[data-range-middle] {
+      border-radius: 0;
+      background-color: #f4f4f5;
+      color: #09090b;
+    }
+
+    &[data-range-middle]:first-of-type {
+      border-start-start-radius: 6px;
+      border-end-start-radius: 6px;
+    }
+
+    &[data-range-middle]:last-of-type {
+      border-start-end-radius: 6px;
+      border-end-end-radius: 6px;
+    }
+
+    &[data-unavailable] {
+      color: #71717a;
+      text-decoration: line-through;
+    }
+
+    &[aria-disabled="true"] {
+      color: #71717a;
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+
+    /* A preview's band runs through a day too near its start, so only the number of a day out of reach fades. */
+    &[data-out-of-reach] {
+      color: rgb(113 113 122 / 50%);
+      opacity: 1;
+    }
+
+    &[data-hidden] {
+      visibility: hidden;
+    }
+
+    &[data-invalid][data-selected] {
+      color: #ffffff;
+    }
+
+    &[data-invalid][data-selected]::before {
+      background-color: #dc2626;
+    }
+
+    &[data-invalid][data-range-middle] {
+      background-color: rgb(220 38 38 / 0.12);
+      color: #b91c1c;
+    }
+
+    /* A day with something on: a dot under its number, white on a picked day. */
+    &[data-event]::after {
+      position: absolute;
+      bottom: 4px;
+      left: 50%;
+      width: 4px;
+      height: 4px;
+      border-radius: 9999px;
+      background-color: #2563eb;
+      content: "";
+      translate: -50% 0;
+    }
+
+    &[data-event][data-selected]::after {
+      background-color: #fafafa;
+    }
+  }
+
+  &[data-readonly] [data-slot="calendar-day"] {
+    cursor: default;
+  }
+}
+
+/* Every view takes the days' width, so the calendar keeps its size from one to the next; a 36px day gives a month
+   name such as September room in a third of it. */
+.views {
+  --cell: 36px;
+}
+
+.switcher {
   display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background-color: #f4f4f5;
 }
 
-.calendar [data-slot="calendar-day"],
-.calendar [data-slot="calendar-weekday"],
-.calendar [data-slot="calendar-week-number"],
-.calendar [data-slot="calendar-week-number-header"] {
-  width: 32px;
-  height: 32px;
-  text-align: center;
-}
-
-.calendar [data-slot="calendar-day"] {
+.segment {
+  flex: 1 1 0;
+  height: 28px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 4px;
-  background: none;
-  font: inherit;
+  border-radius: 6px;
+  background-color: transparent;
+  color: #71717a;
+  font:
+    500 13px / 1 system-ui,
+    sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 150ms,
+    color 150ms,
+    box-shadow 150ms;
+
+  &[data-state="active"] {
+    background-color: #ffffff;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.1);
+    color: #09090b;
+  }
+
+  &:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+    box-shadow:
+      0 0 0 2px #ffffff,
+      0 0 0 4px #71717a;
+  }
 }
 
-.calendar [data-outside-month] {
-  color: #999;
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: calc(7 * var(--cell));
+
+  & [role="row"] {
+    display: flex;
+    gap: 6px;
+  }
+
+  & [role="gridcell"] {
+    position: relative;
+    flex: 1 1 0;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &:focus-visible {
+      z-index: 1;
+      outline: 2px solid transparent;
+      outline-offset: -2px;
+      box-shadow:
+        0 0 0 2px #ffffff,
+        0 0 0 4px #71717a;
+    }
+
+    &[data-current] {
+      font-weight: 600;
+    }
+
+    &[aria-selected="true"] {
+      background-color: #18181b;
+      color: #fafafa;
+    }
+  }
 }
 
-.calendar [data-selected],
-.calendar [data-range-middle] {
-  background: #2563eb;
-  color: white;
-}
-
-.calendar [aria-disabled="true"] {
-  opacity: 0.4;
-  text-decoration: line-through;
-}
-
-.calendar [data-slot="calendar-week-number"] {
-  color: #666;
-  font-size: 12px;
-}
-
-.calendar [data-slot="calendar-month"],
-.calendar [data-slot="calendar-year"] {
-  padding: 4px 8px;
-}
-
-.calendar [aria-selected="true"][data-slot="calendar-month"],
-.calendar [aria-selected="true"][data-slot="calendar-year"] {
-  background: #2563eb;
-  color: white;
-}
-
-.calendar [data-hidden] {
-  visibility: hidden;
-}
-
-.calendar [data-invalid] {
-  outline: 2px solid crimson;
-}
-
+/* Only the view the heading picked shows. */
 .calendar:not([data-view="years"]) [data-slot="calendar-year-view"],
 .calendar:not([data-view="months"]) [data-slot="calendar-month-view"],
 .calendar:not([data-view="days"]) [data-slot="calendar-grid"] {
   display: none;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+.button,
+.dateButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid #e4e4e7;
+  border-radius: 6px;
+  background-color: #ffffff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+  color: #09090b;
+  font:
+    500 14px / 1 system-ui,
+    sans-serif;
+  cursor: pointer;
+  transition:
+    background-color 150ms,
+    box-shadow 150ms;
+
+  &:hover {
+    background-color: #f4f4f5;
+  }
+
+  &:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+    box-shadow:
+      0 0 0 2px #ffffff,
+      0 0 0 4px #71717a;
+  }
+}
+
+.dateButton {
+  justify-content: flex-start;
+  width: 240px;
+  padding: 0 12px;
+  font-weight: 400;
+
+  & svg {
+    width: 16px;
+    height: 16px;
+    color: #71717a;
+  }
+}
+
+.placeholder {
+  color: #71717a;
+}
+
+.popover {
+  outline: none;
+
+  & .calendar {
+    box-shadow:
+      0 10px 15px -3px rgb(0 0 0 / 0.1),
+      0 4px 6px -4px rgb(0 0 0 / 0.1);
+  }
+
+  &[data-state="open"] {
+    animation-name: calendar-popIn;
+    animation-duration: var(--motion-in);
+    animation-timing-function: var(--motion-ease);
+  }
+
+  &[data-state="closed"] {
+    animation-name: calendar-popOut;
+    animation-duration: var(--motion-out);
+    animation-timing-function: var(--motion-ease);
+    animation-fill-mode: forwards;
+  }
+
+  &:focus-visible {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+  }
+}
+
+.status {
+  margin: 0;
+  color: #71717a;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.error {
+  margin: 0;
+  color: #dc2626;
+  font-size: 13px;
+}
+
+/* Invalid: the frame drawn in the error's colour, as an invalid field is. */
+.calendar:has([data-slot="calendar-grid"][data-invalid]) {
+  border-color: #dc2626;
+}
+
+@keyframes calendar-fromEnd {
+  from {
+    opacity: 0;
+    translate: var(--travel) 0;
+  }
+}
+
+@keyframes calendar-fromStart {
+  from {
+    opacity: 0;
+    translate: calc(-1 * var(--travel)) 0;
+  }
+}
+
+@keyframes calendar-toStart {
+  to {
+    opacity: 0;
+    translate: calc(-1 * var(--travel)) 0;
+  }
+}
+
+@keyframes calendar-toEnd {
+  to {
+    opacity: 0;
+    translate: var(--travel) 0;
+  }
+}
+
+@keyframes calendar-popIn {
+  from {
+    opacity: 0;
+    scale: 0.95;
+  }
+}
+
+@keyframes calendar-popOut {
+  to {
+    opacity: 0;
+    scale: 0.95;
+  }
 }

@@ -4,9 +4,11 @@ import { cva } from '@gentleduck/variants'
 /** Checkbox/radio/switch input styling: indicator masks, checked state, LTR/RTL toggle positioning. */
 export const checkersStylePattern = cva(
   `peer appearance-none relative p-2 size-[1em] flex items-center m-0
-  border bg-border border-border checked:bg-primary checked:border-primary text-primary-foreground
+  border border-muted-foreground/70 checked:bg-primary checked:border-primary text-primary-foreground
   ring-offset-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2
-  disabled:cursor-not-allowed disabled:opacity-50
+  cursor-pointer disabled:cursor-not-allowed disabled:opacity-50
+  forced-colors:checked:forced-color-adjust-none forced-colors:checked:bg-[Highlight] forced-colors:checked:text-[HighlightText] forced-colors:checked:border-[Highlight]
+  aria-invalid:border-destructive aria-invalid:ring-destructive dark:aria-invalid:border-destructive/50
   after:absolute after:drop-shadow after:bg-current after:size-[1em] after:rounded-[inherit] after:block after:mask-type-alpha after:mask-contain
   after:opacity-0 checked:after:opacity-100 `,
   {
@@ -34,7 +36,8 @@ export const checkersStylePattern = cva(
           after:scale-0 checked:after:scale-100
           `,
         switch: `
-          justify-end rounded-full px-4.5 py-2.5
+          justify-end rounded-full bg-border border-border px-4.5 py-2.5
+          forced-colors:forced-color-adjust-none forced-colors:bg-[Canvas] forced-colors:border-[CanvasText] forced-colors:text-[CanvasText]
           ltr:after:translate-x-0 ltr:checked:after:translate-x-full
           rtl:after:translate-x-full rtl:checked:after:translate-x-0
           after:opacity-100

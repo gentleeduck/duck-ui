@@ -78,5 +78,8 @@ export const tweenExpand: MotionTransitionConfig = { duration: 0.25, ease: duckM
 /** Tween for error shake feedback. Use for disabled buttons, invalid inputs. */
 export const tweenShake: MotionTransitionConfig = { duration: 0.4 }
 
+/** No movement: what a transition becomes under Reduce motion. */
+export const tweenInstant: MotionTransitionConfig = { duration: 0 }
+
 /** Horizontal shake keyframes for error feedback. */
 export const shakeKeyframes = [0, -4, 4, -3, 3, -1, 1, 0]

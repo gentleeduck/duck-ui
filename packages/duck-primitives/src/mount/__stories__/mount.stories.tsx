@@ -4,6 +4,11 @@ import styles from './mount.stories.module.css'
 
 export default {
   title: 'Utilities/Mount',
+  description: 'Keeps an element mounted until its exit animation ends.',
+  stories: {
+    FixedDuration: 'Waits a fixed 300ms before unmounting.',
+    Minimal: "Waits for the element's own transition, with switches for each option.",
+  },
 }
 
 export const FixedDuration = () => {

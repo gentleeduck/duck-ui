@@ -17,7 +17,7 @@ export async function visitStory(page: Page, storyName: string): Promise<void> {
  * `utilities-popper--...`).
  */
 export async function visitStoryById(page: Page, storyId: string): Promise<void> {
-  await page.goto(`/iframe.html?id=${storyId}`)
+  await page.goto(`/iframe.html?id=${storyId}&bare`)
   await page.locator('body[data-story-mounted]').waitFor({ state: 'attached' })
 }
 
@@ -211,4 +211,14 @@ export async function touchSwipe(
   } finally {
     await client.detach()
   }
+}
+
+const roundedBox = async (locator: Locator) => {
+  const box = await locator.boundingBox()
+  return box && [Math.round(box.x), Math.round(box.y), Math.round(box.width), Math.round(box.height)]
+}
+
+/** Waits for a sliding highlight to come to rest exactly over an item. */
+export async function expectHighlightOn(highlight: Locator, item: Locator): Promise<void> {
+  await expect.poll(() => roundedBox(highlight)).toEqual(await roundedBox(item))
 }

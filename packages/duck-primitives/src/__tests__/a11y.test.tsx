@@ -392,7 +392,7 @@ describe('Command a11y - axe automated checks', () => {
 
   it('command with input, list, and items has no axe violations', async () => {
     const { container } = render(
-      <Command aria-label="Command palette">
+      <Command aria-label="Command Palette">
         <CommandInput aria-label="Search commands" placeholder="Search..." />
         <CommandList aria-label="Commands">
           <CommandGroup heading="Actions">
@@ -409,7 +409,7 @@ describe('Command a11y - axe automated checks', () => {
 
   it('command with disabled items has no axe violations', async () => {
     const { container } = render(
-      <Command aria-label="Command palette">
+      <Command aria-label="Command Palette">
         <CommandInput aria-label="Search commands" placeholder="Search..." />
         <CommandList aria-label="Commands">
           <CommandItem value="save">Save</CommandItem>

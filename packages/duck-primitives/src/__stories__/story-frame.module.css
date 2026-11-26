@@ -1,0 +1,108 @@
+.frame {
+  --frame-ink: #18181b;
+  --frame-muted: #71717a;
+  --frame-line: #e4e4e7;
+  --frame-paper: #ffffff;
+  --frame-canvas: #fafafa;
+  --frame-dot: #e4e4e7;
+
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  color: var(--frame-ink);
+}
+
+.header {
+  display: grid;
+  gap: 6px;
+  padding: 20px max(24px, calc((100% - 960px) / 2)) 24px;
+  border-bottom: 1px solid var(--frame-line);
+  background-color: var(--frame-paper);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+
+.back,
+.pager a {
+  color: var(--frame-muted);
+  text-decoration: none;
+}
+
+.back:hover,
+.pager a:hover {
+  color: var(--frame-ink);
+}
+
+.back:focus-visible,
+.pager a:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid #0070f3;
+  outline-offset: 2px;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pager [aria-disabled="true"] {
+  color: var(--frame-line);
+}
+
+.count {
+  color: var(--frame-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.path {
+  margin: 0;
+  color: var(--frame-muted);
+  font-size: 13px;
+}
+
+.title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.description {
+  max-width: 65ch;
+  margin: 0;
+  color: var(--frame-muted);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+/* `safe` keeps a story wider or taller than the canvas reachable from its start instead of cut off on both sides. */
+.stage {
+  display: grid;
+  flex: 1;
+  align-items: safe center;
+  justify-items: safe center;
+  overflow: auto;
+  padding: 48px 24px;
+  background-color: var(--frame-canvas);
+  background-image: radial-gradient(var(--frame-dot) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+/* A story returning siblings, a component and what it reports, reads top to bottom. */
+.canvas {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+}

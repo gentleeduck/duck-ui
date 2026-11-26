@@ -21,10 +21,32 @@
   --color-black: #111;
   --color-red: crimson;
   --color-green: green;
+
+  /* registry-ui's motion, which duck-motion defines: in over 200ms, out over 150ms, on one ease. A sheet takes longer.
+     Read them in longhands: a var() in the `animation` shorthand keeps Bun's CSS modules from renaming the keyframes. */
+  --motion-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --motion-in: 200ms;
+  --motion-out: 150ms;
+  --motion-sheet-in: 300ms;
+  --motion-sheet-out: 200ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-in: 1ms;
+    --motion-out: 1ms;
+    --motion-sheet-in: 1ms;
+    --motion-sheet-out: 1ms;
+  }
 }
 
 body {
   font-family:
     -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif, "Apple Color Emoji",
     "Segoe UI Emoji", "Segoe UI Symbol";
+}
+
+body[data-frame] {
+  margin: 0;
+  background-color: #fafafa;
 }

@@ -4,6 +4,11 @@ import styles from './visibility-hidden.stories.module.css'
 
 export default {
   title: 'Utilities/VisuallyHidden',
+  description: 'Hides content on screen while keeping it for screen readers.',
+  stories: {
+    IconButton: 'An icon button named by hidden text.',
+    HiddenTitle: 'A dialog whose title is hidden on screen but still names it.',
+  },
 }
 
 export const IconButton = () => (

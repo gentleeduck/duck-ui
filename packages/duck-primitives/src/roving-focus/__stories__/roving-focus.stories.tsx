@@ -3,7 +3,14 @@ import { Frame, ShadowRoot } from '../../__stories__/hosts'
 import { RovingFocusGroup, RovingFocusGroupItem } from '..'
 import styles from './roving-focus.stories.module.css'
 
-export default { title: 'Components/RovingFocusGroup' }
+export default {
+  title: 'Components/RovingFocusGroup',
+  description: 'One tab stop for a group, with the arrow keys moving between its items.',
+  stories: {
+    Basic: 'Switches for direction, orientation and looping.',
+    Hosts: 'Groups inside an iframe and a shadow root.',
+  },
+}
 
 const TOOLS = ['Bold', 'Italic', 'Underline', 'Strike', 'Code']
 

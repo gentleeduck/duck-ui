@@ -4,6 +4,14 @@ import styles from './portal.stories.module.css'
 
 export default {
   title: 'Utilities/Portal',
+  description: 'Renders its children into another part of the page.',
+  stories: {
+    ClippingBox: 'Content that escapes a box that clips it.',
+    IntoRef: 'Renders into a container given by a ref, mounted after it.',
+    IntoForm: 'Renders into a form, so its fields submit with it.',
+    IntoShadowRoot: 'Renders into a shadow root.',
+    AsChild: 'Your own element as the portal.',
+  },
 }
 
 export const ClippingBox = () => {
@@ -16,7 +24,7 @@ export const ClippingBox = () => {
       <div className={styles.clip} data-clip="">
         {shown && (
           <Portal data-portaled="">
-            <p style={{ position: 'absolute', top: 120, left: 24, margin: 0 }}>Out of the box</p>
+            <p style={{ position: 'fixed', bottom: 24, left: 24, margin: 0 }}>Out of the box</p>
           </Portal>
         )}
       </div>

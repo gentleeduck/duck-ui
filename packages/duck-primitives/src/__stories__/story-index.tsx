@@ -28,11 +28,14 @@ export function StoryIndex() {
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([title, entries]) => (
           <section className={styles.group} key={title}>
-            <h2>{title}</h2>
+            <h2>{title.split('/').join(' / ')}</h2>
+            <p className={styles.about}>{entries[0]?.[1].component}</p>
             <ul>
               {entries.map(([id, entry]) => (
                 <li key={id}>
-                  <a href={`?id=${id}`}>{entry.name}</a>
+                  <a href={`?id=${id}`} title={entry.description}>
+                    {entry.name}
+                  </a>
                 </li>
               ))}
             </ul>

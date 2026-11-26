@@ -4,6 +4,17 @@ import styles from './slot.stories.module.css'
 
 export default {
   title: 'Utilities/Slot',
+  description: 'Merges its props onto its child, so a component can render as any element.',
+  stories: {
+    AsChild: 'A button rendered as a link, with both handlers called and both refs set.',
+    Icons: 'An icon added around the child.',
+    RenderProp: 'A child given as a function of the slotted content.',
+    Lazy: 'A lazy child that loads inside Suspense.',
+    Unslottable: 'Children a slot cannot merge onto, such as text or several elements, picked one at a time.',
+    RefThatRenders:
+      'A callback ref that sets state, called once as the element attaches however often the story renders.',
+    RawHtml: 'A child that holds raw HTML.',
+  },
 }
 
 const Button = React.forwardRef<HTMLButtonElement, React.ComponentProps<'button'> & { asChild?: boolean }>(

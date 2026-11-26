@@ -3,7 +3,15 @@ import * as Popover from '../../popover'
 import * as Direction from '..'
 import styles from './direction.stories.module.css'
 
-export default { title: 'Components/Direction' }
+export default {
+  title: 'Components/Direction',
+  description: 'Tells every primitive inside whether the text runs left to right or right to left.',
+  stories: {
+    Basic: 'Where the direction comes from: the document, a provider, a nested provider or a prop.',
+    Layout: 'A layout that mirrors when the direction flips.',
+    Portalled: 'A floating element in a portal that keeps the direction of the page it came from.',
+  },
+}
 
 type Choice = Direction.IDirection.Kind | ''
 

@@ -3,6 +3,11 @@ import styles from './arrow.stories.module.css'
 
 export default {
   title: 'Utilities/Arrow',
+  description: 'An SVG arrow for a floating element, sized and shaped to point at its anchor.',
+  stories: {
+    Sizes: 'The default arrow beside resized ones.',
+    CustomShape: 'Your own SVG drawn in place of the arrow.',
+  },
 }
 
 export const Sizes = () => (

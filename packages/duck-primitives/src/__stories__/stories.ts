@@ -10,8 +10,11 @@ import * as contextMenu from '../context-menu/__stories__/context-menu.stories'
 import * as dialog from '../dialog/__stories__/dialog.stories'
 import * as direction from '../direction/__stories__/direction.stories'
 import * as dismissableLayer from '../dismissable-layer/__stories__/dismissable-layer.stories'
+import * as drawer from '../drawer/__stories__/drawer.stories'
+import * as drawerVaul from '../drawer/__stories__/drawer.vaul.stories'
 import * as dropdownMenu from '../dropdown-menu/__stories__/dropdown-menu.stories'
 import * as focusScope from '../focus-scope/__stories__/focus-scope.stories'
+import * as highlight from '../highlight/__stories__/highlight.stories'
 import * as hooks from '../hooks/__stories__/hooks.stories'
 import * as hoverCard from '../hover-card/__stories__/hover-card.stories'
 import * as inputOtp from '../input-otp/__stories__/input-otp.stories'
@@ -37,7 +40,9 @@ import * as toggleGroup from '../toggle-group/__stories__/toggle-group.stories'
 import * as tooltip from '../tooltip/__stories__/tooltip.stories'
 import * as visuallyHidden from '../visibility-hidden/__stories__/visibility-hidden.stories'
 
-type StoryModule = { default: { title: string } } & Record<string, unknown>
+type StoryModule = {
+  default: { title: string; description: string; stories: Record<string, string> }
+} & Record<string, unknown>
 
 // Storybook's id: the title, and the export name split into words, each lowercased and kebab-joined.
 const kebab = (value: string) =>
@@ -49,6 +54,10 @@ const kebab = (value: string) =>
 export interface IStoryEntry {
   title: string
   name: string
+  /** What this story shows. */
+  description: string
+  /** What the component it belongs to is. */
+  component: string
   Story: React.ComponentType
 }
 
@@ -66,8 +75,11 @@ for (const module of [
   dialog,
   direction,
   dismissableLayer,
+  drawer,
+  drawerVaul,
   dropdownMenu,
   focusScope,
+  highlight,
   hooks,
   hoverCard,
   inputOtp,
@@ -97,9 +109,11 @@ for (const module of [
     if (name === 'default' || typeof story !== 'function') continue
     const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     stories.set(`${kebab(module.default.title)}--${kebab(words)}`, {
-      title: module.default.title,
+      component: module.default.description,
+      description: module.default.stories[name] ?? '',
       name: words,
       Story: story as React.ComponentType,
+      title: module.default.title,
     })
   }
 }

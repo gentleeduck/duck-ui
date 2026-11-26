@@ -14,9 +14,9 @@ A button that stays pressed until it is pressed again.
 <!-- benchmarks -->
 Smaller than all 4. Faster in all 12 timed comparisons.
 
-| | gentleduck | Radix | Base UI | React Aria | Ark UI |
+| Measure | gentleduck | Radix | Base UI | React Aria | Ark UI |
 |---|--:|--:|--:|--:|--:|
-| Size, gzipped bytes | 1,795 | 3,020 (0.59x) | 4,427 (0.41x) | 12,225 (0.15x) | 6,159 (0.29x) |
+| Size, gzipped bytes | 1,796 | 3,020 (0.59x) | 4,427 (0.41x) | 12,225 (0.15x) | 6,159 (0.29x) |
 | Mount x100, ms | 1.24 | 1.49 (0.83x) | 1.89 (0.66x) | 5.07 (0.25x) | 2.42 (0.51x) |
 | Update x100, ms | 0.501 | 0.664 (0.75x) | 0.838 (0.60x) | 4.19 (0.12x) | 1.32 (0.38x) |
 | Unmount x100, ms | 0.373 | 0.388 (0.96x) | 0.436 (0.86x) | 0.825 (0.45x) | 0.529 (0.71x) |

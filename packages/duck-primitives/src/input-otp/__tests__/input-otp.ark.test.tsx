@@ -71,7 +71,8 @@ describe('Ark UI pin input', () => {
     render(<ComponentUnderTest onComplete={onComplete} />)
     await user.click(slots()[0] as HTMLInputElement)
     await user.keyboard('123')
-    act(() => slots()[2]?.focus())
+    // Ark types a key after a full code over its last character. Here that key is dropped, so the slot is moved to first.
+    await user.keyboard('{ArrowLeft}{ArrowRight}')
 
     await user.keyboard('4')
 

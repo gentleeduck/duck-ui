@@ -2,7 +2,16 @@ import * as React from 'react'
 import * as Slider from '..'
 import styles from './slider.stories.module.css'
 
-export default { title: 'Components/Slider' }
+export default {
+  title: 'Components/Slider',
+  description: 'Picks a value or a range by dragging a thumb along a track.',
+  stories: {
+    Basic: 'Switches for direction, orientation and inverted, showing the value and the committed value.',
+    Range: 'Two thumbs for a range, which can be made to keep their order.',
+    InForm: 'Submits its value with a form, and a reset puts it back.',
+    Composed: 'A slider of your own build.',
+  },
+}
 
 function Toggles({ toggles }: { toggles: readonly (readonly [string, boolean, (checked: boolean) => void])[] }) {
   return toggles.map(([label, checked, set]) => (

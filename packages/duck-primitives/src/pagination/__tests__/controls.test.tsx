@@ -88,43 +88,43 @@ describe('Pagination triggers', () => {
   it('steps forward and back', () => {
     render(<Pager pageCount={5} defaultPage={3} />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next Page' }))
     expect(current()).toBe('4')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Previous page' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Previous page' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Previous Page' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Previous Page' }))
     expect(current()).toBe('2')
   })
 
   it('jumps to either end', () => {
     render(<Pager pageCount={5} defaultPage={3} />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Last page' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Last Page' }))
     expect(current()).toBe('5')
 
-    fireEvent.click(screen.getByRole('button', { name: 'First page' }))
+    fireEvent.click(screen.getByRole('button', { name: 'First Page' }))
     expect(current()).toBe('1')
   })
 
   it('disables the triggers that would leave the range', () => {
     render(<Pager pageCount={5} />)
 
-    const first = screen.getByRole('button', { name: 'First page' })
+    const first = screen.getByRole('button', { name: 'First Page' })
     expect(first.hasAttribute('disabled')).toBe(true)
     expect(first.hasAttribute('data-disabled')).toBe(true)
-    expect(screen.getByRole('button', { name: 'Previous page' }).hasAttribute('disabled')).toBe(true)
-    expect(screen.getByRole('button', { name: 'Next page' }).hasAttribute('disabled')).toBe(false)
+    expect(screen.getByRole('button', { name: 'Previous Page' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Next Page' }).hasAttribute('disabled')).toBe(false)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Last page' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Last Page' }))
 
-    expect(screen.getByRole('button', { name: 'Next page' }).hasAttribute('disabled')).toBe(true)
-    expect(screen.getByRole('button', { name: 'Last page' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Next Page' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Last Page' }).hasAttribute('disabled')).toBe(true)
   })
 
   it('stays inert until it knows how many pages there are', () => {
     render(<Pager />)
 
-    expect(screen.getByRole('button', { name: 'Next page' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Next Page' }).hasAttribute('disabled')).toBe(true)
     expect(current()).toBe('1')
   })
 
@@ -132,7 +132,7 @@ describe('Pagination triggers', () => {
     const { container } = render(<Pager pageCount={0} />)
 
     expect(container.querySelectorAll('[data-slot="pagination-page"]')).toHaveLength(0)
-    for (const name of ['First page', 'Previous page', 'Next page', 'Last page']) {
+    for (const name of ['First Page', 'Previous Page', 'Next Page', 'Last Page']) {
       expect(screen.getByRole('button', { name }).hasAttribute('disabled')).toBe(true)
     }
   })
@@ -141,7 +141,7 @@ describe('Pagination triggers', () => {
     const onPageChange = vi.fn()
     render(<Pager pageCount={Number.NaN} onPageChange={onPageChange} />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next Page' }))
 
     expect(onPageChange).not.toHaveBeenCalled()
   })
@@ -152,7 +152,7 @@ describe('Pagination triggers', () => {
     const slot = (name: string) => screen.getByRole('button', { name }).getAttribute('data-slot')
     expect(container.querySelector('ul')?.getAttribute('data-slot')).toBe('pagination-content')
     expect(container.querySelector('li')?.getAttribute('data-slot')).toBe('pagination-item')
-    expect(['First page', 'Previous page', 'Next page', 'Last page'].map(slot)).toEqual([
+    expect(['First Page', 'Previous Page', 'Next Page', 'Last Page'].map(slot)).toEqual([
       'pagination-first',
       'pagination-previous',
       'pagination-next',
@@ -188,7 +188,7 @@ describe('Pagination triggers', () => {
       page.current?.textContent,
       next.current?.getAttribute('aria-label'),
       ellipsis.current?.tagName,
-    ]).toEqual(['UL', 'LI', '2', 'Next page', 'SPAN'])
+    ]).toEqual(['UL', 'LI', '2', 'Next Page', 'SPAN'])
   })
 
   it('does not submit the form it sits in', () => {
@@ -199,7 +199,7 @@ describe('Pagination triggers', () => {
       </form>,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next Page' }))
 
     expect(current()).toBe('2')
     expect(onSubmit).not.toHaveBeenCalled()
@@ -223,7 +223,7 @@ describe('Pagination triggers', () => {
       </Pagination.Root>,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next Page' }))
 
     expect(onPageChange).not.toHaveBeenCalled()
   })
@@ -266,7 +266,7 @@ describe('Pagination controlled', () => {
     const onPageChange = vi.fn()
     render(<Pager pageCount={5} page={2} onPageChange={onPageChange} />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next Page' }))
 
     expect(onPageChange).toHaveBeenCalledWith(3)
     expect(current()).toBe('2')
@@ -284,14 +284,14 @@ describe('Pagination controlled', () => {
     render(<Pager pageCount={5} page={0} />)
 
     expect(current()).toBe('1')
-    expect(screen.getByRole('button', { name: 'Previous page' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Previous Page' }).hasAttribute('disabled')).toBe(true)
   })
 
   it('shows the last page when the count shrinks below the page', () => {
     render(<Pager pageCount={3} page={7} />)
 
     expect(current()).toBe('3')
-    expect(screen.getByRole('button', { name: 'Next page' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Next Page' }).hasAttribute('disabled')).toBe(true)
   })
 })
 
@@ -302,15 +302,15 @@ describe('Pagination links', () => {
     render(<Pager pageCount={5} defaultPage={3} getPageHref={href} />)
 
     expect(screen.getByRole('link', { name: '4' }).getAttribute('href')).toBe('/posts?page=4')
-    expect(screen.getByRole('link', { name: 'Next page' }).getAttribute('href')).toBe('/posts?page=4')
-    expect(screen.getByRole('link', { name: 'First page' }).getAttribute('href')).toBe('/posts?page=1')
+    expect(screen.getByRole('link', { name: 'Next Page' }).getAttribute('href')).toBe('/posts?page=4')
+    expect(screen.getByRole('link', { name: 'First Page' }).getAttribute('href')).toBe('/posts?page=1')
     expect(screen.queryByRole('button')).toBeNull()
   })
 
   it('keeps a link that would leave the range a link, with no address and no effect', () => {
     render(<Pager pageCount={5} getPageHref={href} />)
 
-    const previous = screen.getByRole('link', { name: 'Previous page' })
+    const previous = screen.getByRole('link', { name: 'Previous Page' })
     expect(previous.hasAttribute('href')).toBe(false)
     expect(previous.getAttribute('aria-disabled')).toBe('true')
     expect(previous.hasAttribute('data-disabled')).toBe(true)
@@ -333,7 +333,7 @@ describe('Pagination links', () => {
       </Pagination.Root>,
     )
 
-    fireEvent.click(screen.getByRole('link', { name: 'Previous page' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Previous Page' }))
 
     expect(onClick).not.toHaveBeenCalled()
   })
@@ -350,7 +350,7 @@ describe('Pagination links', () => {
       </Pagination.Root>,
     )
 
-    expect(fireEvent.click(screen.getByRole('link', { name: 'Previous page' }))).toBe(false)
+    expect(fireEvent.click(screen.getByRole('link', { name: 'Previous Page' }))).toBe(false)
     expect(onClick).not.toHaveBeenCalled()
   })
 
@@ -414,7 +414,7 @@ describe('Pagination scope', () => {
     const pages = Array.from(container.querySelectorAll('[data-slot="pagination-page"]'), (page) => page.textContent)
     expect(pages).toEqual(['1', '2', '3', '4', '5'])
     expect(current()).toBe('2')
-    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Next Page' }))
     expect(current()).toBe('3')
     expect(container.innerHTML).not.toContain('scope')
   })

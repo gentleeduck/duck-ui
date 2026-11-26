@@ -4,6 +4,10 @@ import styles from './progress.stories.module.css'
 
 export default {
   title: 'Components/Progress',
+  description: 'A bar for how far a task has got.',
+  stories: {
+    Basic: 'Sets the value, the scale and the direction, or leaves the value unknown.',
+  },
 }
 
 const SCALES = {

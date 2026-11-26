@@ -6,7 +6,7 @@ const current = '[aria-current="page"]'
 test.describe('Pagination', () => {
   test('keeps Next under the pointer while it pages through', async ({ page }) => {
     await visitStory(page, 'pagination--buttons')
-    const box = await page.getByRole('button', { name: 'Next page' }).boundingBox()
+    const box = await page.getByRole('button', { name: 'Next Page' }).boundingBox()
     if (!box) throw new Error('Next page has no box')
 
     for (let expected = 2; expected <= 14; expected++) {
@@ -54,7 +54,7 @@ test.describe('Pagination empty', () => {
     await visitStory(page, 'pagination--empty')
 
     await expect(page.locator('[data-slot="pagination-page"]')).toHaveCount(0)
-    for (const name of ['First page', 'Previous page', 'Next page', 'Last page']) {
+    for (const name of ['First Page', 'Previous Page', 'Next Page', 'Last Page']) {
       await expect(page.getByRole('button', { name })).toBeDisabled()
     }
   })
@@ -64,11 +64,11 @@ test.describe('Pagination compact', () => {
   test('steps through the pages with only Previous and Next', async ({ page }) => {
     await visitStory(page, 'pagination--compact')
 
-    await page.getByRole('button', { name: 'Next page' }).click()
-    await page.getByRole('button', { name: 'Next page' }).click()
+    await page.getByRole('button', { name: 'Next Page' }).click()
+    await page.getByRole('button', { name: 'Next Page' }).click()
 
     await expect(page.getByRole('status')).toHaveText('Page 3 of 12')
-    await page.getByRole('button', { name: 'Previous page' }).click()
+    await page.getByRole('button', { name: 'Previous Page' }).click()
     await expect(page.getByRole('status')).toHaveText('Page 2 of 12')
   })
 })
@@ -82,7 +82,7 @@ test.describe('Pagination controlled', () => {
     await page.getByRole('button', { name: 'Go to 10' }).click()
 
     await expect(page.locator(current)).toHaveText('10')
-    await expect(page.getByRole('button', { name: 'Next page' })).toBeEnabled()
+    await expect(page.getByRole('button', { name: 'Next Page' })).toBeEnabled()
   })
 
   test('shows the last page when the count drops below the current one, with the triggers past it disabled', async ({
@@ -94,8 +94,8 @@ test.describe('Pagination controlled', () => {
 
     await expect(page.locator(current)).toHaveText('4')
     await expect(page.locator('[data-slot="pagination-page"]')).toHaveText(['1', '2', '3', '4'])
-    await expect(page.getByRole('button', { name: 'Next page' })).toBeDisabled()
-    await expect(page.getByRole('button', { name: 'Last page' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Next Page' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Last Page' })).toBeDisabled()
   })
 
   test('widens the window around the page and drops the end pages', async ({ page }) => {
@@ -111,8 +111,8 @@ test.describe('Pagination controlled', () => {
     await visitStory(page, 'pagination--controlled')
 
     await page.getByRole('checkbox', { name: 'Right-to-left' }).check()
-    const next = await page.getByRole('button', { name: 'Next page' }).boundingBox()
-    const previous = await page.getByRole('button', { name: 'Previous page' }).boundingBox()
+    const next = await page.getByRole('button', { name: 'Next Page' }).boundingBox()
+    const previous = await page.getByRole('button', { name: 'Previous Page' }).boundingBox()
 
     expect(next && previous && next.x < previous.x).toBe(true)
   })
@@ -139,6 +139,6 @@ test.describe('Pagination custom range', () => {
     await page.getByRole('button', { name: 'Newer results' }).click()
 
     await expect(page.locator(current)).toHaveText('p7')
-    await expect(page.getByRole('button', { name: 'Next page' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Next Page' })).toBeDisabled()
   })
 })

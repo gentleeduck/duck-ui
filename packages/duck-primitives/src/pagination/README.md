@@ -14,9 +14,9 @@ Page state and the controls that move it.
 <!-- benchmarks -->
 Smaller than Ark UI. Faster in 1 of 3 timed comparisons.
 
-| | gentleduck | Ark UI |
+| Measure | gentleduck | Ark UI |
 |---|--:|--:|
-| Size, gzipped bytes | 3,503 | 8,317 (0.42x) |
+| Size, gzipped bytes | 3,510 | 8,317 (0.42x) |
 | Mount x100, ms | 13.6 | **11.6 (1.18x)** |
 | Update x100, ms | 8.51 | 9.56 (0.89x) |
 | Unmount x100, ms | 1.98 | **1.50 (1.32x)** |

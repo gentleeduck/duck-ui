@@ -14,9 +14,9 @@ A bar showing how far a task has come, or that it is under way when the amount i
 <!-- benchmarks -->
 Smaller than all 4. Faster in 10 of 12 timed comparisons.
 
-| | gentleduck | Radix | Base UI | React Aria | Ark UI |
+| Measure | gentleduck | Radix | Base UI | React Aria | Ark UI |
 |---|--:|--:|--:|--:|--:|
-| Size, gzipped bytes | 2,483 | 2,847 (0.87x) | 2,928 (0.85x) | 4,641 (0.54x) | 8,297 (0.30x) |
+| Size, gzipped bytes | 2,491 | 2,847 (0.87x) | 2,928 (0.85x) | 4,641 (0.54x) | 8,297 (0.30x) |
 | Mount x100, ms | 1.17 | **1.02 (1.15x)** | 1.47 (0.80x) | 1.99 (0.59x) | 3.58 (0.33x) |
 | Update x100, ms | 0.618 | 0.621 (1.00x) | 1.04 (0.60x) | 1.54 (0.40x) | 3.30 (0.19x) |
 | Unmount x100, ms | 0.373 | **0.312 (1.20x)** | 0.405 (0.92x) | 0.645 (0.58x) | 0.630 (0.59x) |

@@ -50,7 +50,7 @@ const Pagination = React.forwardRef<HTMLElement, IPagination.IProps>(
           data-slot="pagination"
           dir={direction}
           {...paginationProps}
-          aria-label={paginationProps['aria-label'] ?? 'pagination'}
+          aria-label={paginationProps['aria-label'] ?? 'Pagination'}
           ref={forwardedRef}
         />
       </PaginationProvider>

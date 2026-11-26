@@ -6,6 +6,13 @@ import styles from './toggle-group.stories.module.css'
 
 export default {
   title: 'Components/ToggleGroup',
+  description: 'A group of toggle buttons where one or several can be on.',
+  stories: {
+    Cypress: "A toggle group inside a dialog, ported from Radix's tests.",
+    Single: 'One on at a time, with switches for direction, orientation and looping.',
+    Multiple: 'Several on at once.',
+    Controlled: 'The value held in state, which a switch can lock.',
+  },
 }
 
 export const Cypress = () => (

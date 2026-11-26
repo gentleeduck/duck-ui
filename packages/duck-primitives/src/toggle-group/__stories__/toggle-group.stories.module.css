@@ -18,7 +18,8 @@
   color: var(--color-black);
 
   &:focus {
-    outline: none;
+    outline: 2px solid transparent;
+    outline-offset: -2px;
     box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5);
   }
 

@@ -2,7 +2,15 @@ import * as React from 'react'
 import * as Toggle from '..'
 import styles from './toggle.stories.module.css'
 
-export default { title: 'Components/Toggle' }
+export default {
+  title: 'Components/Toggle',
+  description: 'A button that is on or off.',
+  stories: {
+    Basic: 'Logs each change, with a switch that disables it.',
+    Controlled: 'Pressed state held outside, which a switch can lock.',
+    Composed: 'A Pin toggle that keeps its own click handler and ref, and refuses to unpin until allowed.',
+  },
+}
 
 export const Basic = () => {
   const [changes, setChanges] = React.useState<boolean[]>([])

@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { composeEventHandlers } from '../libs/compose-event-handler'
-import { type Primitive, primitiveElement } from '../primitive-elements/primitive-elements'
+import { primitiveElement } from '../primitive-elements/primitive-element'
+import type { Primitive } from '../primitive-elements/primitive-elements'
 import { useRovingFocusItem } from '../roving-focus'
 import { useRovingFocusGroupScope, useToggleGroupContext } from './toggle-group'
 import type { IToggleGroup } from './toggle-group.types'

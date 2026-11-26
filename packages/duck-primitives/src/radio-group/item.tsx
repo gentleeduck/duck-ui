@@ -1,7 +1,8 @@
 import * as React from 'react'
 import { composeEventHandlers } from '../libs/compose-event-handler'
 import type { Scope } from '../libs/create-context'
-import { type Primitive, primitiveElement } from '../primitive-elements/primitive-elements'
+import { primitiveElement } from '../primitive-elements/primitive-element'
+import type { Primitive } from '../primitive-elements/primitive-elements'
 import { useRovingFocusItem } from '../roving-focus'
 import { RadioGroupItemBubbleInput } from './item-bubble-input'
 import {

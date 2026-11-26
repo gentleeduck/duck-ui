@@ -16,9 +16,9 @@ Its Radix rival is the one-time-password-field preview, whose tests it passes.
 <!-- benchmarks -->
 Smaller than all 3. Faster in all 9 timed comparisons.
 
-| | gentleduck | Radix | Ark UI | input-otp |
+| Measure | gentleduck | Radix | Ark UI | input-otp |
 |---|--:|--:|--:|--:|
-| Size, gzipped bytes | 4,026 | 11,051 (0.36x) | 11,375 (0.35x) | 4,101 (0.98x) |
+| Size, gzipped bytes | 4,032 | 11,051 (0.36x) | 11,375 (0.35x) | 4,101 (0.98x) |
 | Mount x100, ms | 6.34 | 29.1 (0.22x) | 16.6 (0.38x) | 18.1 (0.35x) |
 | Update x100, ms | 4.46 | 14.1 (0.32x) | 13.4 (0.33x) | 20.2 (0.22x) |
 | Unmount x100, ms | 0.841 | 2.30 (0.37x) | 1.41 (0.60x) | 0.948 (0.89x) |
@@ -94,6 +94,8 @@ and not every case in them was proven that way.
   - keeps a controlled value the owner does not change
   - puts a key typed past the code into the first empty slot
   - replaces the character in a filled slot
+  - drops a key typed after the last character of a full code
+  - types over the last character of a full code once its slot is moved to
   - selects the character of a slot that takes focus
 - InputOTP deleting
   - Backspace in an empty slot removes the character before it and moves there
@@ -108,6 +110,7 @@ and not every case in them was proven that way.
   - renders through asChild to a component that drops its ref
 - InputOTP pasting and autofill
   - pastes only the characters the pattern accepts, as far as the slots go, in place of the browser
+  - replaces the code with a pasted whole code, wherever focus is
   - pastes from the slot that has focus
   - spreads a code autofilled into one slot across all of them
   - keeps only the character an on-screen keyboard types beside the one a slot holds
@@ -192,7 +195,7 @@ and not every case in them was proven that way.
   - refuses a letter the digits pattern does not take
   - takes Backspace in an empty slot back over the digit before it
   - moves between slots on the arrow keys, and replaces the digit of a filled slot
-  - keeps the code its length when typing goes on in the last slot, the last digit taking the new one
+  - drops what is typed after the last slot is filled
   - removes the digit in the slot on Delete, closing the gap
   - removes the digit in the slot on the key that deletes a word
   - fills every slot from a pasted code, keeping only its digits

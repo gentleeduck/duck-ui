@@ -130,10 +130,16 @@ const InputOTP = React.forwardRef<InputOTPElement, IInputOTP.IProps>(
         .filter((char) => pattern.test(char))
         .join('')
       if (!chars) return
-      const at = Math.min(index, value.length)
+      // A whole code, pasted or autofilled, replaces the code wherever focus is.
+      const at = chars.length >= slots.length ? 0 : Math.min(index, value.length)
       commit(slots, (value.slice(0, at) + chars + value.slice(at + chars.length)).slice(0, slots.length))
       slots[Math.min(at + chars.length, slots.length - 1)]?.focus()
     }
+
+    // A key typed after a full code's last character is dropped, not typed over it. Moving to that slot selects the
+    // character, which a key then types over.
+    const isLastOfFull = (slots: HTMLInputElement[], index: number) =>
+      value.length === slots.length && index === slots.length - 1
 
     const remove = (slots: HTMLInputElement[], index: number) => {
       commit(slots, value.slice(0, index) + value.slice(index + 1))
@@ -165,7 +171,7 @@ const InputOTP = React.forwardRef<InputOTPElement, IInputOTP.IProps>(
       if (slots[index]?.readOnly) return
       if (key === 'Backspace') remove(slots, Math.min(index, value.length - 1))
       else if (key === 'Delete') remove(slots, index)
-      else fill(slots, index, key)
+      else if (!(isLastOfFull(slots, index) && slots[index]?.selectionStart === 1)) fill(slots, index, key)
     }
 
     // An on-screen keyboard or an autofilled code arrives here without a key the handler above can read. A slot has no
@@ -179,6 +185,7 @@ const InputOTP = React.forwardRef<InputOTPElement, IInputOTP.IProps>(
       const text = slot.value
       slot.value = held
       const typed = held && text.length === 2 && text.includes(held) ? text.replace(held, '') : text
+      if (held && text === held + typed && isLastOfFull(slots, index)) return
       if (typed) fill(slots, index, typed)
       else remove(slots, index)
     }

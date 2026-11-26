@@ -28,14 +28,14 @@ function createTrigger(name: string, slot: string, label: string, step: (page: n
   return Trigger
 }
 
-const PaginationFirst = createTrigger('PaginationFirst', 'pagination-first', 'First page', () => 1)
+const PaginationFirst = createTrigger('PaginationFirst', 'pagination-first', 'First Page', () => 1)
 const PaginationPrevious = createTrigger(
   'PaginationPrevious',
   'pagination-previous',
-  'Previous page',
+  'Previous Page',
   (page) => page - 1,
 )
-const PaginationNext = createTrigger('PaginationNext', 'pagination-next', 'Next page', (page) => page + 1)
-const PaginationLast = createTrigger('PaginationLast', 'pagination-last', 'Last page', (_, pageCount) => pageCount)
+const PaginationNext = createTrigger('PaginationNext', 'pagination-next', 'Next Page', (page) => page + 1)
+const PaginationLast = createTrigger('PaginationLast', 'pagination-last', 'Last Page', (_, pageCount) => pageCount)
 
 export { PaginationFirst, PaginationLast, PaginationNext, PaginationPrevious }

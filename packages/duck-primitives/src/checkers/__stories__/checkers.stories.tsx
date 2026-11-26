@@ -4,6 +4,15 @@ import styles from './checkers.stories.module.css'
 
 export default {
   title: 'Components/Checkers',
+  description: 'Native checkboxes and switches with an SVG indicator, kept in sync with React state.',
+  stories: {
+    Checkbox: 'A checkbox drawn by an SVG indicator.',
+    Switch: 'A switch drawn by an SVG indicator.',
+    ChangingIndicator: 'Swaps the checked indicator while the box is checked.',
+    HeldByItsOwner: 'Checked state held in React, and a form reset puts it back.',
+    LeftToItself: 'The input holds its own state while React only counts the clicks.',
+    HeldWithoutForm: 'Checked state held in React with no form around it.',
+  },
 }
 
 export const Checkbox = () => {

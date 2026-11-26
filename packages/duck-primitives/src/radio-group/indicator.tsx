@@ -1,7 +1,8 @@
 import * as React from 'react'
 import { useComposedRefs } from '../libs/compose-ref'
 import { usePresence } from '../presence/presence.libs'
-import { type Primitive, primitiveElement } from '../primitive-elements/primitive-elements'
+import { primitiveElement } from '../primitive-elements/primitive-element'
+import type { Primitive } from '../primitive-elements/primitive-elements'
 import { useRadioGroupItemContext } from './radio-group'
 import type { IRadioGroup } from './radio-group.types'
 

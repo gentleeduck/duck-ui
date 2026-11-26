@@ -16,7 +16,7 @@ describe('Pagination', () => {
 
   it('has default aria-label="pagination"', () => {
     const { container } = render(<Pagination />)
-    expect(container.querySelector('nav')?.getAttribute('aria-label')).toBe('pagination')
+    expect(container.querySelector('nav')?.getAttribute('aria-label')).toBe('Pagination')
   })
 
   it('accepts custom aria-label', () => {

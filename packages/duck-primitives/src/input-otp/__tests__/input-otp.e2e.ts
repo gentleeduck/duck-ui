@@ -63,13 +63,11 @@ test.describe('InputOTP code', () => {
     await expect(page.getByLabel('Value')).toHaveText('193')
   })
 
-  test('keeps the code its length when typing goes on in the last slot, the last digit taking the new one', async ({
-    page,
-  }) => {
+  test('drops what is typed after the last slot is filled', async ({ page }) => {
     await digit(page, 1).focus()
     await page.keyboard.type('1234567')
 
-    await expect(page.getByLabel('Value')).toHaveText('123457')
+    await expect(page.getByLabel('Value')).toHaveText('123456')
     await expect(digit(page, 6)).toBeFocused()
   })
 

@@ -14,9 +14,9 @@ A set of toggles where one or several are on, with roving focus.
 <!-- benchmarks -->
 Smaller than all 4. Faster in all 12 timed comparisons.
 
-| | gentleduck | Radix | Base UI | React Aria | Ark UI |
+| Measure | gentleduck | Radix | Base UI | React Aria | Ark UI |
 |---|--:|--:|--:|--:|--:|
-| Size, gzipped bytes | 5,051 | 8,396 (0.60x) | 8,574 (0.59x) | 15,699 (0.32x) | 9,066 (0.56x) |
+| Size, gzipped bytes | 5,058 | 8,396 (0.60x) | 8,574 (0.59x) | 15,699 (0.32x) | 9,066 (0.56x) |
 | Mount x100, ms | 5.98 | 15.0 (0.40x) | 10.5 (0.57x) | 20.2 (0.30x) | 8.86 (0.67x) |
 | Update x100, ms | 2.94 | 9.64 (0.31x) | 3.98 (0.74x) | 16.7 (0.18x) | 6.53 (0.45x) |
 | Unmount x100, ms | 1.09 | 2.03 (0.54x) | 1.56 (0.70x) | 2.08 (0.53x) | 1.10 (0.99x) |

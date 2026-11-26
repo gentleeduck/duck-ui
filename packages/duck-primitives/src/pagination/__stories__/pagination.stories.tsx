@@ -4,6 +4,16 @@ import styles from './pagination.stories.module.css'
 
 export default {
   title: 'Components/Pagination',
+  description: 'Links or buttons to move between the pages of a list.',
+  stories: {
+    Buttons: 'Twenty pages, moved through with buttons.',
+    Links: 'Twenty pages, each a link the browser follows.',
+    ClientRouting: 'Links handled by the page instead of a full load.',
+    Empty: 'No pages at all.',
+    Compact: 'Only Previous and Next.',
+    Controlled: 'The page and the page count held in state, with switches for width and direction.',
+    CustomRange: 'Newer and Older in place of Previous and Next, over thirty pages starting at page eight.',
+  },
 }
 
 function Controls() {
@@ -32,11 +42,18 @@ export const Buttons = () => (
   </Pagination.Root>
 )
 
+// The story's own address with only the page changed, so it keeps the story and anything else the address carries.
+function pageHref(page: number) {
+  const params = new URLSearchParams(window.location.search)
+  params.set('page', String(page))
+  return `?${params}`
+}
+
 export const Links = () => (
   <Pagination.Root
     pageCount={20}
     defaultPage={Number(new URLSearchParams(window.location.search).get('page') ?? 1)}
-    getPageHref={(page) => `?id=components-pagination--links&page=${page}`}>
+    getPageHref={pageHref}>
     <Controls />
   </Pagination.Root>
 )
@@ -48,7 +65,7 @@ export const ClientRouting = () => {
   }
 
   return (
-    <Pagination.Root pageCount={20} getPageHref={(page) => `?id=components-pagination--client-routing&page=${page}`}>
+    <Pagination.Root pageCount={20} getPageHref={pageHref}>
       <Pagination.Content className={styles.content}>
         <Pagination.Item>
           <Pagination.Previous onClick={navigate} />
@@ -107,7 +124,7 @@ export const Controlled = () => {
   const [rtl, setRtl] = React.useState(false)
 
   return (
-    <div>
+    <div className={styles.stack}>
       <Pagination.Root
         boundaryCount={wide ? 0 : 1}
         dir={rtl ? 'rtl' : 'ltr'}
@@ -117,21 +134,23 @@ export const Controlled = () => {
         siblingCount={wide ? 2 : 1}>
         <Controls />
       </Pagination.Root>
-      <output aria-label="Page">{page}</output>
-      <button type="button" onClick={() => setPage(10)}>
-        Go to 10
-      </button>
-      <button type="button" onClick={() => setPageCount((count) => (count === 20 ? 4 : 20))}>
-        Toggle page count
-      </button>
-      <label>
-        <input type="checkbox" checked={wide} onChange={(event) => setWide(event.target.checked)} />
-        Wide window
-      </label>
-      <label>
-        <input type="checkbox" checked={rtl} onChange={(event) => setRtl(event.target.checked)} />
-        Right-to-left
-      </label>
+      <div className={styles.controls}>
+        <output aria-label="Page">{page}</output>
+        <button type="button" onClick={() => setPage(10)}>
+          Go to 10
+        </button>
+        <button type="button" onClick={() => setPageCount((count) => (count === 20 ? 4 : 20))}>
+          Toggle page count
+        </button>
+        <label>
+          <input type="checkbox" checked={wide} onChange={(event) => setWide(event.target.checked)} />
+          Wide window
+        </label>
+        <label>
+          <input type="checkbox" checked={rtl} onChange={(event) => setRtl(event.target.checked)} />
+          Right-to-left
+        </label>
+      </div>
     </div>
   )
 }

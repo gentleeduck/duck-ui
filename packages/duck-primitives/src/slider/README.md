@@ -14,9 +14,9 @@ One or more thumbs on a track, with keyboard stepping and a hidden input per thu
 <!-- benchmarks -->
 Smaller than all 4. Faster in 10 of 12 timed comparisons.
 
-| | gentleduck | Radix | Base UI | React Aria | Ark UI |
+| Measure | gentleduck | Radix | Base UI | React Aria | Ark UI |
 |---|--:|--:|--:|--:|--:|
-| Size, gzipped bytes | 6,797 | 9,743 (0.70x) | 12,453 (0.55x) | 14,321 (0.47x) | 14,993 (0.45x) |
+| Size, gzipped bytes | 6,807 | 9,743 (0.70x) | 12,453 (0.55x) | 14,321 (0.48x) | 14,993 (0.45x) |
 | Mount x100, ms | 7.83 | 10.3 (0.76x) | 13.8 (0.57x) | 12.9 (0.61x) | 14.3 (0.55x) |
 | Update x100, ms | 3.63 | 3.68 (0.99x) | 5.39 (0.67x) | 7.56 (0.48x) | 7.69 (0.47x) |
 | Unmount x100, ms | 1.14 | **1.05 (1.09x)** | 1.28 (0.89x) | 1.51 (0.76x) | **1.08 (1.05x)** |

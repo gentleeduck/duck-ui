@@ -4,6 +4,11 @@ import styles from './radio-group.stories.module.css'
 
 export default {
   title: 'Components/RadioGroup',
+  description: 'A group of radio buttons where one can be picked.',
+  stories: {
+    Basic: 'Switches for direction, orientation, looping and disabled, inside a form.',
+    Composed: 'Radios of your own build that submit with a form.',
+  },
 }
 
 const FRUITS = ['Apple', 'Banana', 'Cherry', 'Durian', 'Elderberry']

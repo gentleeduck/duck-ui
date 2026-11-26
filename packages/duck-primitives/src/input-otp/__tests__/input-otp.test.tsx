@@ -310,6 +310,27 @@ describe('InputOTP value', () => {
     expect(document.activeElement).toBe(slots[2] as HTMLInputElement)
   })
 
+  it('drops a key typed after the last character of a full code', () => {
+    const { container } = render(<Code defaultValue="123" />)
+    const last = slotsOf(container)[3] as HTMLInputElement
+
+    fireEvent.keyDown(last, { key: '4' })
+    fireEvent.keyDown(last, { key: '9' })
+
+    expect(valuesOf(container)).toEqual(['1', '2', '3', '4'])
+  })
+
+  it('types over the last character of a full code once its slot is moved to', () => {
+    const { container } = render(<Code defaultValue="1234" />)
+    const slots = slotsOf(container)
+    act(() => slots[2]?.focus())
+
+    fireEvent.keyDown(slots[2] as HTMLInputElement, { key: 'ArrowRight' })
+    fireEvent.keyDown(slots[3] as HTMLInputElement, { key: '9' })
+
+    expect(valuesOf(container)).toEqual(['1', '2', '3', '9'])
+  })
+
   it('selects the character of a slot that takes focus', () => {
     const { container } = render(<Code defaultValue="12" />)
     const first = slotsOf(container)[0] as HTMLInputElement
@@ -442,6 +463,14 @@ describe('InputOTP pasting and autofill', () => {
     expect(document.activeElement).toBe(slots[3] as HTMLInputElement)
   })
 
+  it('replaces the code with a pasted whole code, wherever focus is', () => {
+    const { container } = render(<Code defaultValue="12" />)
+
+    fireEvent.paste(slotsOf(container)[2] as HTMLInputElement, { clipboardData: { getData: () => '5678' } })
+
+    expect(valuesOf(container)).toEqual(['5', '6', '7', '8'])
+  })
+
   it('pastes from the slot that has focus', () => {
     const { container } = render(<Code defaultValue="12" />)
 
@@ -469,6 +498,15 @@ describe('InputOTP pasting and autofill', () => {
     fireEvent.input(second as HTMLInputElement, { target: { value: '72' } })
 
     expect(valuesOf(container)).toEqual(['9', '7', '', ''])
+  })
+
+  it('drops a character an on-screen keyboard types after the last one of a full code', () => {
+    const onValueChange = vi.fn()
+    const { container } = render(<Code defaultValue="1234" onValueChange={onValueChange} />)
+
+    fireEvent.input(slotsOf(container)[3] as HTMLInputElement, { target: { value: '49' } })
+
+    expect([valuesOf(container), onValueChange.mock.calls]).toEqual([['1', '2', '3', '4'], []])
   })
 
   it('takes a character an on-screen keyboard types without a key event', () => {

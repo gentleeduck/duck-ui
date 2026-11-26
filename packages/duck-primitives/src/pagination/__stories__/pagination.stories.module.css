@@ -15,3 +15,17 @@
   min-width: 40px;
   height: 32px;
 }
+
+.stack {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+}

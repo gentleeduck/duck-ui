@@ -3,6 +3,12 @@ import * as InputOTP from '..'
 
 export default {
   title: 'Components/InputOTP',
+  description: 'A field for a one-time code, drawn as a box per character.',
+  stories: {
+    Code: 'A six-digit code that reports when it is complete.',
+    FormAndStates: 'Switches for disabled, read-only and hidden, inside a form with reset.',
+    RightToLeft: 'A code field laid out right to left.',
+  },
 }
 
 const slotStyle: React.CSSProperties = { height: 40, textAlign: 'center', width: 32 }

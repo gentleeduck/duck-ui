@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { cpus, platform, release, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from '@playwright/test'
-import { benchFiles, DIST_DIR, OUT_DIR } from './bench.libs'
+import { benchFiles, DIST_DIR, DOCS_DIR, OUT_DIR } from './bench.libs'
 import type { IBench } from './bench.types'
 import type { IBenchApi } from './harness'
 import { render } from './render'
@@ -210,21 +210,21 @@ const kept: IBench.IRuntimeResult[] = (previous?.results ?? []).filter(
 )
 const results = [...kept, ...measured].sort((a, b) => a.name.localeCompare(b.name))
 
+const json = `${JSON.stringify(
+  {
+    environment,
+    methodology:
+      'Production React in headless Chromium. Each library renders the same controlled tree, from the bench file in the module\'s __benches__ folder; a value is the median ms across rounds, with the libraries interleaved and their order alternated per round, and a garbage collection forced before each timed phase. "x100" is a hundred copies rendered at once; overlays mount and unmount closed, and "unmount open" tears down a hundred once every one shows. Each value is the main thread\'s work, read from a Chromium trace, from the step until two frames after its result shows, less the harness\'s own work for each of those frames, measured over frames with nothing to do: an effect that mounts the content, a later task that positions it, a frame-late unmount, and the style, layout and paint of the frame showing it all count, and idle time between them does not. After mounting and after an update the page settles, until two frames pass with nothing changed, so the next step does not pay for work the last one left behind. "open" and "close" are one overlay. "type" sets every copy\'s input and dispatches its input event, as typing does, and runs until every copy shows the change. A duckVs ratio under 1 means gentleduck is faster than that library.',
+    results,
+    generatedAt: new Date().toISOString(),
+  },
+  null,
+  2,
+)}\n`
 mkdirSync(OUT_DIR, { recursive: true })
-writeFileSync(
-  OUT_FILE,
-  `${JSON.stringify(
-    {
-      environment,
-      methodology:
-        'Production React in headless Chromium. Each library renders the same controlled tree, from the bench file in the module\'s __benches__ folder; a value is the median ms across rounds, with the libraries interleaved and their order alternated per round, and a garbage collection forced before each timed phase. "x100" is a hundred copies rendered at once; overlays mount and unmount closed, and "unmount open" tears down a hundred once every one shows. Each value is the main thread\'s work, read from a Chromium trace, from the step until two frames after its result shows, less the harness\'s own work for each of those frames, measured over frames with nothing to do: an effect that mounts the content, a later task that positions it, a frame-late unmount, and the style, layout and paint of the frame showing it all count, and idle time between them does not. After mounting and after an update the page settles, until two frames pass with nothing changed, so the next step does not pay for work the last one left behind. "open" and "close" are one overlay. "type" sets every copy\'s input and dispatches its input event, as typing does, and runs until every copy shows the change. A duckVs ratio under 1 means gentleduck is faster than that library.',
-      results,
-      generatedAt: new Date().toISOString(),
-    },
-    null,
-    2,
-  )}\n`,
-)
+mkdirSync(DOCS_DIR, { recursive: true })
+writeFileSync(OUT_FILE, json)
+writeFileSync(join(DOCS_DIR, 'primitives-runtime.json'), json)
 
 console.log(`${environment.browser}, React ${environment.react}, ${environment.cpu}`)
 for (const { name, metrics } of measured) {
@@ -235,5 +235,5 @@ for (const { name, metrics } of measured) {
     )
   }
 }
-console.log(`\n${OUT_FILE}`)
+console.log(`\n${OUT_FILE}\n${join(DOCS_DIR, 'primitives-runtime.json')}`)
 render()

@@ -18,51 +18,51 @@
         {
           "metric": "mount x100",
           "ms": {
-            "duck": 11.227,
-            "radix": 22.989,
-            "baseui": 25.484,
-            "react-aria": 34.51,
-            "ark": 19.204
+            "duck": 15.374,
+            "radix": 23.731,
+            "baseui": 26.107,
+            "react-aria": 33.824,
+            "ark": 18.032
           },
           "duckVs": {
-            "radix": 0.49,
-            "baseui": 0.44,
-            "react-aria": 0.33,
-            "ark": 0.58
+            "radix": 0.65,
+            "baseui": 0.59,
+            "react-aria": 0.45,
+            "ark": 0.85
           },
           "samples": 12
         },
         {
           "metric": "update x100",
           "ms": {
-            "duck": 11.145,
-            "radix": 17.843,
-            "baseui": 15.771,
-            "react-aria": 35.802,
-            "ark": 40.017
+            "duck": 12.184,
+            "radix": 17.161,
+            "baseui": 16.354,
+            "react-aria": 32.026,
+            "ark": 39.088
           },
           "duckVs": {
-            "radix": 0.62,
-            "baseui": 0.71,
-            "react-aria": 0.31,
-            "ark": 0.28
+            "radix": 0.71,
+            "baseui": 0.75,
+            "react-aria": 0.38,
+            "ark": 0.31
           },
           "samples": 12
         },
         {
           "metric": "unmount x100",
           "ms": {
-            "duck": 2.172,
-            "radix": 2.985,
-            "baseui": 2.916,
-            "react-aria": 4.858,
-            "ark": 2.631
+            "duck": 2.138,
+            "radix": 2.845,
+            "baseui": 2.71,
+            "react-aria": 4.144,
+            "ark": 2.446
           },
           "duckVs": {
-            "radix": 0.73,
-            "baseui": 0.74,
-            "react-aria": 0.45,
-            "ark": 0.83
+            "radix": 0.75,
+            "baseui": 0.79,
+            "react-aria": 0.52,
+            "ark": 0.87
           },
           "samples": 12
         }
@@ -76,55 +76,55 @@
         {
           "metric": "mount x100",
           "ms": {
-            "duck": 2.153,
-            "radix": 2.264,
-            "baseui": 6.091,
-            "react-aria": 5.498,
-            "ark": 4.732,
-            "headless": 3.743
+            "duck": 2.385,
+            "radix": 2.514,
+            "baseui": 6.251,
+            "react-aria": 5.524,
+            "ark": 5.559,
+            "headless": 3.462
           },
           "duckVs": {
             "radix": 0.95,
-            "baseui": 0.35,
-            "react-aria": 0.39,
-            "ark": 0.45,
-            "headless": 0.58
+            "baseui": 0.38,
+            "react-aria": 0.43,
+            "ark": 0.43,
+            "headless": 0.69
           },
           "samples": 12
         },
         {
           "metric": "unmount x100",
           "ms": {
-            "duck": 0.448,
-            "radix": 0.491,
-            "baseui": 1.105,
-            "react-aria": 0.954,
-            "ark": 0.94,
-            "headless": 0.513
+            "duck": 0.406,
+            "radix": 0.475,
+            "baseui": 0.936,
+            "react-aria": 0.863,
+            "ark": 0.837,
+            "headless": 0.42
           },
           "duckVs": {
-            "radix": 0.91,
-            "baseui": 0.41,
+            "radix": 0.85,
+            "baseui": 0.43,
             "react-aria": 0.47,
-            "ark": 0.48,
-            "headless": 0.87
+            "ark": 0.49,
+            "headless": 0.97
           },
           "samples": 12
         },
         {
           "metric": "unmount open x100",
           "ms": {
-            "duck": 3.626,
-            "radix": 6.137,
-            "baseui": 4.135,
-            "react-aria": 4.49,
-            "ark": 1219.14,
-            "headless": 20.416
+            "duck": 3.216,
+            "radix": 5.532,
+            "baseui": 3.583,
+            "react-aria": 4.048,
+            "ark": 1142.016,
+            "headless": 17.809
           },
           "duckVs": {
-            "radix": 0.59,
-            "baseui": 0.88,
-            "react-aria": 0.81,
+            "radix": 0.58,
+            "baseui": 0.9,
+            "react-aria": 0.79,
             "ark": 0,
             "headless": 0.18
           },
@@ -133,38 +133,38 @@
         {
           "metric": "open",
           "ms": {
-            "duck": 1.237,
-            "radix": 1.325,
-            "baseui": 2.06,
-            "react-aria": 1.768,
-            "ark": 1.877,
-            "headless": 1.562
+            "duck": 1.68,
+            "radix": 1.829,
+            "baseui": 2.408,
+            "react-aria": 2.277,
+            "ark": 2.26,
+            "headless": 1.992
           },
           "duckVs": {
-            "radix": 0.93,
-            "baseui": 0.6,
-            "react-aria": 0.7,
-            "ark": 0.66,
-            "headless": 0.79
+            "radix": 0.92,
+            "baseui": 0.7,
+            "react-aria": 0.74,
+            "ark": 0.74,
+            "headless": 0.84
           },
           "samples": 240
         },
         {
           "metric": "close",
           "ms": {
-            "duck": 0.903,
-            "radix": 0.96,
-            "baseui": 1.484,
-            "react-aria": 1.033,
-            "ark": 1.494,
-            "headless": 1.067
+            "duck": 1.191,
+            "radix": 1.228,
+            "baseui": 2.121,
+            "react-aria": 1.355,
+            "ark": 1.761,
+            "headless": 1.245
           },
           "duckVs": {
-            "radix": 0.94,
-            "baseui": 0.61,
-            "react-aria": 0.87,
-            "ark": 0.6,
-            "headless": 0.85
+            "radix": 0.97,
+            "baseui": 0.56,
+            "react-aria": 0.88,
+            "ark": 0.68,
+            "headless": 0.96
           },
           "samples": 240
         }
@@ -178,45 +178,45 @@
         {
           "metric": "mount x100",
           "ms": {
-            "duck": 1.135,
-            "radix": 1.141,
-            "baseui": 1.045,
-            "ark": 2.736
+            "duck": 1.517,
+            "radix": 2.111,
+            "baseui": 2.283,
+            "ark": 3.911
           },
           "duckVs": {
-            "radix": 0.99,
-            "baseui": 1.09,
-            "ark": 0.41
+            "radix": 0.72,
+            "baseui": 0.66,
+            "ark": 0.39
           },
           "samples": 12
         },
         {
           "metric": "update x100",
           "ms": {
-            "duck": 0.873,
-            "radix": 0.824,
-            "baseui": 0.783,
-            "ark": 1.762
+            "duck": 1.609,
+            "radix": 2.395,
+            "baseui": 2.045,
+            "ark": 3.173
           },
           "duckVs": {
-            "radix": 1.06,
-            "baseui": 1.11,
-            "ark": 0.5
+            "radix": 0.67,
+            "baseui": 0.79,
+            "ark": 0.51
           },
           "samples": 12
         },
         {
           "metric": "unmount x100",
           "ms": {
-            "duck": 0.36,
-            "radix": 0.35,
-            "baseui": 0.413,
-            "ark": 0.76
+            "duck": 1.12,
+            "radix": 1.255,
+            "baseui": 1.246,
+            "ark": 1.929
           },
           "duckVs": {
-            "radix": 1.03,
-            "baseui": 0.87,
-            "ark": 0.47
+            "radix": 0.89,
+            "baseui": 0.9,
+            "ark": 0.58
           },
           "samples": 12
         }
@@ -230,45 +230,45 @@
         {
           "metric": "mount x100",
           "ms": {
-            "duck": 58.168,
-            "react-aria": 237.363,
-            "ark": 95.48,
-            "react-day-picker": 97.093
+            "duck": 44.145,
+            "react-aria": 229.07,
+            "ark": 87.08,
+            "react-day-picker": 89.075
           },
           "duckVs": {
-            "react-aria": 0.25,
-            "ark": 0.61,
-            "react-day-picker": 0.6
+            "react-aria": 0.19,
+            "ark": 0.51,
+            "react-day-picker": 0.5
           },
           "samples": 12
         },
         {
           "metric": "update x100",
           "ms": {
-            "duck": 42.748,
-            "react-aria": 112.578,
-            "ark": 74.725,
-            "react-day-picker": 29.079
+            "duck": 22.173,
+            "react-aria": 99.273,
+            "ark": 66.132,
+            "react-day-picker": 24.653
           },
           "duckVs": {
-            "react-aria": 0.38,
-            "ark": 0.57,
-            "react-day-picker": 1.47
+            "react-aria": 0.22,
+            "ark": 0.34,
+            "react-day-picker": 0.9
           },
           "samples": 12
         },
         {
           "metric": "unmount x100",
           "ms": {
-            "duck": 3.538,
-            "react-aria": 16.825,
-            "ark": 6.882,
-            "react-day-picker": 4.554
+            "duck": 3.655,
+            "react-aria": 16.34,
+            "ark": 6.427,
+            "react-day-picker": 5.178
           },
           "duckVs": {
-            "react-aria": 0.21,
-            "ark": 0.51,
-            "react-day-picker": 0.78
+            "react-aria": 0.22,
+            "ark": 0.57,
+            "react-day-picker": 0.71
           },
           "samples": 12
         }
@@ -1577,5 +1577,5 @@
       ]
     }
   ],
-  "generatedAt": "2026-11-21T21:09:57.987Z"
+  "generatedAt": "2026-11-25T09:31:44.646Z"
 }

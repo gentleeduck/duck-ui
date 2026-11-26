@@ -125,7 +125,10 @@ function readmeBlock(size: IBench.ISizeResult, runtime: IBench.IRuntimeResult | 
         : ` Faster in ${faster} of ${timed} timed comparisons${level ? `, level in ${level}` : ''}.`
       : ''
     out.push(`${sizeLine}${timeLine}`, '')
-    out.push(`| | ${libs.map((lib) => LIBRARIES[lib]).join(' | ')} |`, `|---|${libs.map(() => '--:').join('|')}|`)
+    out.push(
+      `| Measure | ${libs.map((lib) => LIBRARIES[lib]).join(' | ')} |`,
+      `|---|${libs.map(() => '--:').join('|')}|`,
+    )
     for (const row of rows) {
       const show = row.unit === 'bytes' ? bytes : ms
       const duck = row.values.duck
@@ -202,7 +205,7 @@ function docsTable(rows: Pick<IRow, 'name' | 'values'>[], show: (n: number) => s
   const columns = MAIN.filter(has)
   const others = ORDER.filter((lib) => !MAIN.includes(lib) && has(lib))
   const out = [
-    `| | ${columns.map((lib) => LIBRARIES[lib]).join(' | ')}${others.length ? ' | Other' : ''} |`,
+    `| Component | ${columns.map((lib) => LIBRARIES[lib]).join(' | ')}${others.length ? ' | Other' : ''} |`,
     `|---|${columns.map(() => '--:').join('|')}${others.length ? '|---' : ''}|`,
   ]
   for (const row of rows) {

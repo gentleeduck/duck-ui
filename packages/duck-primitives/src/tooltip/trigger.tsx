@@ -31,8 +31,8 @@ export const TooltipTrigger = React.forwardRef<TooltipTriggerElement, ITooltip.I
         {...(disableCloseOnClick
           ? { 'data-tooltip-state': context.stateAttribute }
           : { 'data-slot': 'tooltip-trigger', 'data-state': context.stateAttribute })}
-        // We purposefully avoid adding `type=button` here because tooltip triggers are also
-        // commonly anchors and the anchor `type` attribute signifies MIME type.
+        // Only its own button: a trigger given through asChild is often an anchor, where `type` names a MIME type.
+        {...(triggerProps.asChild ? {} : { type: 'button' as const })}
         aria-describedby={context.open ? joinIds(ariaDescribedby, context.contentId) : ariaDescribedby}
         {...triggerProps}
         ref={composedRefs}

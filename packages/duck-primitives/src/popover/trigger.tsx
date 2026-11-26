@@ -22,6 +22,7 @@ export const PopoverTrigger = React.forwardRef<
   const trigger = (
     <Primitive.button
       data-slot="popover-trigger"
+      id={context.triggerId}
       type="button"
       aria-haspopup="dialog"
       aria-expanded={context.open}

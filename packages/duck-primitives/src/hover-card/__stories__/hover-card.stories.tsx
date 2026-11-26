@@ -5,6 +5,19 @@ import styles from './hover-card.stories.module.css'
 
 export default {
   title: 'Components/HoverCard',
+  description: 'A card that opens while the pointer rests on a link, for a preview of what is behind it.',
+  stories: {
+    Delays: 'Two cards with different open and close delays.',
+    ControlledAndDisabled: 'Open state held outside, with a switch that disables the card.',
+    List: 'A list of links, each with its own card.',
+    Selection: 'Text in the card can be selected without the card closing.',
+    LateContent: 'Content that loads after the card opens, and the card grows to fit it.',
+    Animated: 'Opens and closes with the animation registry-ui gives it, and can stay mounted while closed.',
+    AsChild: 'A trigger of your own, here an avatar link.',
+    Placement: 'Picks the side the card opens on, with right to left.',
+    InIframe: 'A card inside an iframe.',
+    InShadowRoot: 'A card inside a shadow root.',
+  },
 }
 
 const contentStyle: React.CSSProperties = {

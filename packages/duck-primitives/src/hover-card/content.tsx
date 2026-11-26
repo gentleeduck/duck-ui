@@ -5,6 +5,7 @@ import { composeEventHandlers } from '../libs/compose-event-handler'
 import { useComposedRefs } from '../libs/compose-ref'
 import * as PopperPrimitive from '../popper'
 import { Presence } from '../presence'
+import { useHeldOpen } from '../presence/presence.libs'
 import { useHoverCardContext, usePopperScope } from './hover-card'
 import type { IHoverCard } from './hover-card.types'
 import { usePortalContext } from './portal'
@@ -54,6 +55,7 @@ const HoverCardContentImpl = React.forwardRef<HoverCardContentImplElement, IHove
       ...contentProps
     } = props
     const context = useHoverCardContext(CONTENT_NAME, __scopeHoverCard)
+    const held = useHeldOpen(context.open)
     const popperScope = usePopperScope(__scopeHoverCard)
     const ref = React.useRef<HoverCardContentImplElement>(null)
     const composedRefs = useComposedRefs(forwardedRef, ref)
@@ -118,6 +120,7 @@ const HoverCardContentImpl = React.forwardRef<HoverCardContentImplElement, IHove
 
     return (
       <DismissableLayer
+        active={held}
         asChild
         disableOutsidePointerEvents={false}
         onInteractOutside={onInteractOutside}

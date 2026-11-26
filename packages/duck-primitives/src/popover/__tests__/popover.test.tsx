@@ -395,6 +395,45 @@ describe('Popover non-modal outside interaction', () => {
     expect(isOpen()).toBe(false)
   })
 
+  async function openInBox() {
+    render(
+      <div data-testid="box" tabIndex={-1}>
+        <Popover>
+          <PopoverTrigger>Open</PopoverTrigger>
+          <PopoverContent>Content</PopoverContent>
+        </Popover>
+      </div>,
+    )
+    const trigger = screen.getByText('Open')
+    fireEvent.click(trigger)
+    await wait(0)
+    return { trigger, box: screen.getByTestId('box') }
+  }
+
+  it('closes from a press on its trigger when Safari then focuses the box around the trigger', async () => {
+    const { trigger, box } = await openInBox()
+
+    fireEvent.pointerDown(trigger, { button: 0 })
+    fireEvent.mouseDown(trigger)
+    act(() => box.focus())
+    fireEvent.mouseUp(trigger)
+    fireEvent.click(trigger)
+    await act(async () => {})
+    await wait(0)
+
+    expect(isOpen()).toBe(false)
+  })
+
+  it('stays open through a right press on its trigger and the focus Safari then gives the box around it', async () => {
+    const { trigger, box } = await openInBox()
+
+    fireEvent.pointerDown(trigger, { button: 2 })
+    act(() => box.focus())
+    await wait(0)
+
+    expect(isOpen()).toBe(true)
+  })
+
   it('stays open when focus moves back to its trigger', async () => {
     const { trigger } = await openPopover({ modal: false })
 
@@ -474,7 +513,6 @@ describe('Popover non-modal outside interaction', () => {
     const events = onInteractOutside.mock.calls.map(([event]) => event as CustomEvent<{ originalEvent: Event }>)
     expect(events.map((event) => [event.detail.originalEvent.type, event.defaultPrevented])).toEqual([
       ['pointerdown', false],
-      ['focusin', true],
     ])
   })
 })
@@ -682,7 +720,7 @@ describe('Popover title and description', () => {
     expect(screen.getByRole('dialog').getAttribute('aria-describedby')).toBe('pond-description')
   })
 
-  it('stops pointing at a title or description once it unmounts', () => {
+  it('falls back to its trigger once the title unmounts, and drops the description', () => {
     const { rerender } = renderTitled(
       <>
         <PopoverTitle>Pond rules</PopoverTitle>
@@ -697,8 +735,19 @@ describe('Popover title and description', () => {
       </Popover>,
     )
 
-    expect(screen.getByRole('dialog').hasAttribute('aria-labelledby')).toBe(false)
+    expect(screen.getByRole('dialog').getAttribute('aria-labelledby')).toBe(screen.getByText('Open').id)
     expect(screen.getByRole('dialog').hasAttribute('aria-describedby')).toBe(false)
+  })
+
+  it('takes no name from a trigger it does not have, opened beside an anchor', () => {
+    render(
+      <Popover defaultOpen>
+        <PopoverAnchor />
+        <PopoverContent aria-label="Colour">Swatches</PopoverContent>
+      </Popover>,
+    )
+
+    expect(screen.getByRole('dialog', { name: 'Colour' }).hasAttribute('aria-labelledby')).toBe(false)
   })
 })
 
@@ -913,12 +962,29 @@ describe('Popover focus targets', () => {
       return screen.queryByLabelText<HTMLInputElement>('Search')
     },
   }
+  const missingField = {
+    get current() {
+      return screen.queryByLabelText<HTMLInputElement>('Not rendered')
+    },
+  }
 
   it('focuses the element initialFocus names on open rather than the first one', async () => {
     for (const modal of [true, false]) {
       await open({ modal, initialFocus: nameField })
 
       expect(document.activeElement).toBe(screen.getByLabelText('Name'))
+      cleanup()
+    }
+  })
+
+  it('falls back to the first element on open and the trigger on close when the elements named are gone', async () => {
+    for (const modal of [true, false]) {
+      await open({ modal, initialFocus: missingField, finalFocus: missingField })
+      expect(document.activeElement).toBe(screen.getByText('First'))
+
+      await close()
+
+      expect(document.activeElement).toBe(screen.getByText('Open'))
       cleanup()
     }
   })

@@ -86,8 +86,37 @@ describe('Title and Description', () => {
   it('should not reference a title or description when none are rendered', () => {
     const rendered = render(<PopoverTest />)
     const content = openContent(rendered)
-    expect(content).not.toHaveAttribute('aria-labelledby')
+    // Changed from Radix: with no title, the popover is named by its trigger.
+    expect(content).toHaveAttribute('aria-labelledby', rendered.getByText(TRIGGER_TEXT).id)
     expect(content).not.toHaveAttribute('aria-describedby')
+  })
+
+  it('keeps the name its own aria-label gives it', () => {
+    const rendered = render(
+      <Popover.Root defaultOpen>
+        <Popover.Trigger>{TRIGGER_TEXT}</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content aria-label="Own panel">{CONTENT_TEXT}</Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    )
+
+    expect(rendered.getByRole('dialog', { name: 'Own panel' })).not.toHaveAttribute('aria-labelledby')
+  })
+
+  it('keeps the name the child it renders as gives it', () => {
+    const rendered = render(
+      <Popover.Root defaultOpen>
+        <Popover.Trigger>{TRIGGER_TEXT}</Popover.Trigger>
+        <Popover.Portal>
+          <Popover.Content asChild>
+            <section aria-label="Child panel">{CONTENT_TEXT}</section>
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>,
+    )
+
+    expect(rendered.getByRole('dialog', { name: 'Child panel' })).not.toHaveAttribute('aria-labelledby')
   })
 
   it('should label the content via aria-labelledby when a Title is rendered', () => {
@@ -125,7 +154,8 @@ describe('Title and Description', () => {
     const description = rendered.getByText(DESCRIPTION_TEXT)
     expect(description.id).toBeTruthy()
     expect(content).toHaveAttribute('aria-describedby', description.id)
-    expect(content).not.toHaveAttribute('aria-labelledby')
+    // Changed from Radix: with no title, the popover is named by its trigger.
+    expect(content).toHaveAttribute('aria-labelledby', rendered.getByText(TRIGGER_TEXT).id)
   })
 
   it('should reference both Title and Description when rendered together', () => {

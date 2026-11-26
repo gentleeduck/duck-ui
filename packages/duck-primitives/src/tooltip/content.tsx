@@ -8,6 +8,7 @@ import { useComposedRefs } from '../libs/compose-ref'
 import type { Scope } from '../libs/create-context'
 import * as PopperPrimitive from '../popper'
 import { Presence } from '../presence'
+import { useHeldOpen } from '../presence/presence.libs'
 import { createSlottable } from '../slot'
 import * as VisuallyHiddenPrimitive from '../visibility-hidden'
 import { usePortalContext } from './portal'
@@ -128,6 +129,7 @@ const TooltipContentImpl = React.forwardRef<TooltipContentImplElement, ITooltip.
       ...contentProps
     } = props
     const context = useTooltipContext(CONTENT_NAME, __scopeTooltip)
+    const held = useHeldOpen(context.open)
     const popperScope = usePopperScope(__scopeTooltip)
     const direction = useDirection(context.dir)
     const { onClose, setContentId, contentId, trigger } = context
@@ -151,6 +153,7 @@ const TooltipContentImpl = React.forwardRef<TooltipContentImplElement, ITooltip.
 
     const layer = useDismissableLayer<TooltipContentImplElement>(
       {
+        active: held,
         onEscapeKeyDown,
         onPointerDownOutside: (event) => {
           onPointerDownOutside?.(event)

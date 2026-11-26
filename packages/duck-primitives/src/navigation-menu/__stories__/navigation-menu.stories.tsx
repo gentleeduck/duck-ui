@@ -4,6 +4,15 @@ import styles from './navigation-menu.stories.module.css'
 
 export default {
   title: 'Components/NavigationMenu',
+  description: 'Site navigation with panels that open from the top-level links.',
+  stories: {
+    Basic: 'Switches for vertical, right to left, manual opening and the viewport.',
+    Timing: 'Sets the open, skip and close delays.',
+    ViewportChildren: 'Children inside the viewport the panels are drawn in.',
+    Submenu: 'A panel with a submenu of its own.',
+    Animated:
+      'Opens with the animation registry-ui gives it: the viewport zooms in, and a panel slides in from the side of the trigger it came from.',
+  },
 }
 
 const toggle = (label: string, checked: boolean, onChange: (checked: boolean) => void) => (
@@ -245,3 +254,16 @@ export const Submenu = () => {
     </div>
   )
 }
+
+export const Animated = () => (
+  <div className={styles.page}>
+    <NavigationMenu.Root className={styles.root}>
+      <NavigationMenu.List className={styles.list}>
+        <Items contentClass={`${inViewport} ${styles.animatedContent}`} />
+      </NavigationMenu.List>
+      <div className={styles.viewportPosition}>
+        <NavigationMenu.Viewport className={`${styles.viewport} ${styles.animatedViewport}`} />
+      </div>
+    </NavigationMenu.Root>
+  </div>
+)

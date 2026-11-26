@@ -14,9 +14,9 @@ A hover and focus label for a trigger.
 <!-- benchmarks -->
 Smaller than all 4. Faster in 19 of 20 timed comparisons.
 
-| | gentleduck | Radix | Base UI | React Aria | Ark UI |
+| Measure | gentleduck | Radix | Base UI | React Aria | Ark UI |
 |---|--:|--:|--:|--:|--:|
-| Size, gzipped bytes | 19,291 | 19,402 (0.99x) | 33,094 (0.58x) | 19,867 (0.97x) | 23,181 (0.83x) |
+| Size, gzipped bytes | 19,344 | 19,402 (1.00x) | 33,094 (0.58x) | 19,867 (0.97x) | 23,181 (0.83x) |
 | Mount x100, ms | 3.10 | 4.02 (0.77x) | 6.61 (0.47x) | 5.72 (0.54x) | 4.63 (0.67x) |
 | Unmount x100, ms | 0.642 | 0.814 (0.79x) | 1.29 (0.50x) | 0.924 (0.69x) | 0.928 (0.69x) |
 | Unmount open x100, ms | 1.56 | 4.75 (0.33x) | 3.57 (0.44x) | **1.38 (1.13x)** | 1.69 (0.92x) |

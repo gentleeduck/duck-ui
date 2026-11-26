@@ -14,9 +14,9 @@ Anchored content opened from a trigger, modal or not.
 <!-- benchmarks -->
 Smaller than Base UI, React Aria, Ark UI and Headless UI; larger than Radix. Faster in all 22 timed comparisons.
 
-| | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI |
+| Measure | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI |
 |---|--:|--:|--:|--:|--:|--:|
-| Size, gzipped bytes | 24,701 | **24,345 (1.01x)** | 41,743 (0.59x) | 32,305 (0.76x) | 32,424 (0.76x) | 30,888 (0.80x) |
+| Size, gzipped bytes | 24,801 | **24,345 (1.02x)** | 41,743 (0.59x) | 32,305 (0.77x) | 32,424 (0.76x) | 30,888 (0.80x) |
 | Mount x100, ms | 2.48 | 2.86 (0.87x) | 7.10 (0.35x) | 5.39 (0.46x) | 7.14 (0.35x) | 18.2 (0.14x) |
 | Unmount x100, ms | 0.488 | 0.656 (0.74x) | 1.18 (0.41x) | 0.933 (0.52x) | 0.827 (0.59x) | 2.74 (0.18x) |
 | Unmount open x100, ms | 2.09 | 4.30 (0.49x) | 6.75 (0.31x) | 4.79 (0.44x) | 823 (0.00x) | - |
@@ -25,7 +25,7 @@ Smaller than Base UI, React Aria, Ark UI and Headless UI; larger than Radix. Fas
 
 Where gentleduck is behind:
 
-- Size against Radix: 1.01x, 356 bytes more.
+- Size against Radix: 1.02x, 456 bytes more.
 
 Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. The hundred copies mount and unmount closed, Unmount open tears them down once every one shows, and Open and Close time a single copy. Versions: Radix 1.1.23, Base UI 1.0.0-rc.0, React Aria 1.22.1, Ark UI 5.40.0 and Headless UI 2.2.10.
 
@@ -48,14 +48,14 @@ and every case left out, and not every case in them was proven that way.
 <!-- tests -->
 | Suite | Tests | Files |
 |---|--:|---|
-| Unit | 117 | `popover.ark.test.tsx` 5, `popover.base-ui.test.tsx` 4, `popover.headless.test.tsx` 17, `popover.radix.test.tsx` 28, `popover.test.tsx` 63 |
+| Unit | 123 | `popover.ark.test.tsx` 5, `popover.base-ui.test.tsx` 4, `popover.headless.test.tsx` 17, `popover.radix.test.tsx` 30, `popover.test.tsx` 67 |
 | End to end | 28 | `popover.e2e.ts` 25, `popover.radix.e2e.ts` 3 |
 | registry-ui | 8 | `popover-force-mount.test.tsx` 1, `popover.test.tsx` 7 |
 <!-- /tests -->
 
 <!-- behaviour -->
 <details>
-<summary>145 behaviours, one per test</summary>
+<summary>151 behaviours, one per test</summary>
 
 **Unit, `popover.ark.test.tsx`**
 
@@ -110,6 +110,8 @@ and every case left out, and not every case in them was proven that way.
   - should stop referencing the content once it closes
 - Title and Description
   - should not reference a title or description when none are rendered
+  - keeps the name its own aria-label gives it
+  - keeps the name the child it renders as gives it
   - should label the content via aria-labelledby when a Title is rendered
   - should describe the content via aria-describedby when a Description is rendered
   - should reference both Title and Description when rendered together
@@ -178,6 +180,8 @@ and every case left out, and not every case in them was proven that way.
 - Popover non-modal outside interaction
   - stays open when other code stops the click that follows a press outside
   - closes from a press on its trigger rather than closing and opening again
+  - closes from a press on its trigger when Safari then focuses the box around the trigger
+  - stays open through a right press on its trigger and the focus Safari then gives the box around it
   - stays open when focus moves back to its trigger
   - returns focus to the trigger when it closes with no press outside
   - returns focus to the trigger on Escape after a press outside that was kept from closing it
@@ -204,7 +208,8 @@ and every case left out, and not every case in them was proven that way.
 - Popover title and description
   - lets an aria-labelledby or aria-describedby on the content win over the parts
   - points at the id a title or description was given
-  - stops pointing at a title or description once it unmounts
+  - falls back to its trigger once the title unmounts, and drops the description
+  - takes no name from a trigger it does not have, opened beside an anchor
 - Popover modal content ref
   - attaches a ref callback once across renders
 - Popover non-modal content props
@@ -221,6 +226,7 @@ and every case left out, and not every case in them was proven that way.
   - removes a modal content before it gives the page back its pointer events
 - Popover focus targets
   - focuses the element initialFocus names on open rather than the first one
+  - falls back to the first element on open and the trigger on close when the elements named are gone
   - leaves focus on the trigger when initialFocus is false
   - focuses the element finalFocus names on close rather than the trigger
   - moves focus nowhere on close when finalFocus is false

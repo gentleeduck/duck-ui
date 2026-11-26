@@ -14,9 +14,9 @@ A site navigation bar whose items open panels of links.
 <!-- benchmarks -->
 Smaller than all 3. Faster in all 9 timed comparisons.
 
-| | gentleduck | Radix | Base UI | Ark UI |
+| Measure | gentleduck | Radix | Base UI | Ark UI |
 |---|--:|--:|--:|--:|
-| Size, gzipped bytes | 10,048 | 12,837 (0.78x) | 39,429 (0.25x) | 19,523 (0.51x) |
+| Size, gzipped bytes | 10,128 | 12,837 (0.79x) | 39,429 (0.26x) | 19,523 (0.52x) |
 | Mount x100, ms | 23.3 | 48.7 (0.48x) | 188 (0.12x) | 45.1 (0.52x) |
 | Update x100, ms | 15.9 | 42.2 (0.38x) | 108 (0.15x) | 86.6 (0.18x) |
 | Unmount x100, ms | 3.07 | 7.41 (0.41x) | 9.86 (0.31x) | 4.40 (0.70x) |

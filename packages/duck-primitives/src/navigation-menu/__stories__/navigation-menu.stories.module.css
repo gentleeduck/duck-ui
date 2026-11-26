@@ -138,3 +138,83 @@
   height: 3px;
   background: var(--color-black);
 }
+
+/* registry-ui's motion: a panel slides 13rem in from the side its trigger is on, and the viewport fades and zooms.
+   A closing part stays shown here until its animation ends, where a force-mounted one above is hidden at once. */
+.animatedContent {
+  animation-duration: var(--motion-in);
+  animation-timing-function: var(--motion-ease);
+
+  &[data-state="closed"] {
+    display: grid;
+  }
+  &[data-motion="from-start"] {
+    animation-name: navigationMenu-fromStart;
+  }
+  &[data-motion="from-end"] {
+    animation-name: navigationMenu-fromEnd;
+  }
+  &[data-motion="to-start"] {
+    animation-name: navigationMenu-toStart;
+  }
+  &[data-motion="to-end"] {
+    animation-name: navigationMenu-toEnd;
+  }
+}
+
+.animatedViewport {
+  transform-origin: top center;
+  animation-timing-function: var(--motion-ease);
+
+  &[data-state="closed"] {
+    display: block;
+    animation-name: navigationMenu-viewportOut;
+    animation-duration: var(--motion-out);
+  }
+  &[data-state="open"] {
+    animation-name: navigationMenu-viewportIn;
+    animation-duration: var(--motion-in);
+  }
+}
+
+@keyframes navigationMenu-fromStart {
+  from {
+    opacity: 0;
+    transform: translateX(-13rem);
+  }
+}
+
+@keyframes navigationMenu-fromEnd {
+  from {
+    opacity: 0;
+    transform: translateX(13rem);
+  }
+}
+
+@keyframes navigationMenu-toStart {
+  to {
+    opacity: 0;
+    transform: translateX(-13rem);
+  }
+}
+
+@keyframes navigationMenu-toEnd {
+  to {
+    opacity: 0;
+    transform: translateX(13rem);
+  }
+}
+
+@keyframes navigationMenu-viewportIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
+@keyframes navigationMenu-viewportOut {
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}

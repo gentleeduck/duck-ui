@@ -7,6 +7,7 @@ import { useDirection } from '../direction'
 import { DismissableLayer } from '../dismissable-layer'
 import { FocusScope, FocusScopeBranchProvider, useFocusScopeBranch, useFocusScopeBranchRegistry } from '../focus-scope'
 import { useFocusGuards } from '../hooks/use-focus-guard'
+import { useLayoutEffect } from '../hooks/use-layout-effect'
 import { composeEventHandlers } from '../libs/compose-event-handler'
 import { useComposedRefs } from '../libs/compose-ref'
 import { focusOn } from '../libs/focus-on'
@@ -177,6 +178,7 @@ const PopoverContentImpl = React.forwardRef<PopoverContentElement, IPopover.ICon
     } = props
 
     const context = usePopoverContext(CONTENT_NAME, __scopePopover)
+    const held = useHeldOpen(context.open)
     // Inside a modal dialog but portalled out of it, the content registers so the dialog lets focus and scroll in.
     const [content, setContent] = React.useState<PopoverContentElement | null>(null)
     const composedRefs = useComposedRefs(forwardedRef, setContent)
@@ -184,11 +186,18 @@ const PopoverContentImpl = React.forwardRef<PopoverContentElement, IPopover.ICon
     const popperScope = usePopperScope(__scopePopover)
     const direction = useDirection(context.dir)
     const [titleId, setTitleId] = React.useState<string>()
+    // An untitled, unlabelled popover is named by its trigger. Both are read from the elements, since `asChild` can put
+    // the label on the child and an own `id` replaces ours.
+    const [triggerId, setTriggerId] = React.useState<string>()
+    useLayoutEffect(
+      () => setTriggerId(content?.hasAttribute('aria-label') ? undefined : context.triggerRef.current?.id || undefined),
+      [content, context.triggerRef],
+    )
     const [descriptionId, setDescriptionId] = React.useState<string>()
 
     // when portalled to end of document, browser tab would escape the trap;
     // sentinel focus guards re-enter the FocusScope on Tab/Shift+Tab at edges
-    useFocusGuards()
+    useFocusGuards(context.open)
 
     return (
       <PopoverContentProvider
@@ -200,10 +209,12 @@ const PopoverContentImpl = React.forwardRef<PopoverContentElement, IPopover.ICon
             asChild
             loop
             trapped={trapFocus}
+            active={context.open}
             branches={branches}
             onMountAutoFocus={onOpenAutoFocus}
             onUnmountAutoFocus={onCloseAutoFocus}>
             <DismissableLayer
+              active={held}
               asChild
               disableOutsidePointerEvents={disableOutsidePointerEvents}
               onInteractOutside={onInteractOutside}
@@ -217,7 +228,7 @@ const PopoverContentImpl = React.forwardRef<PopoverContentElement, IPopover.ICon
                 data-state={getState(context.open)}
                 role="dialog"
                 id={context.contentId}
-                aria-labelledby={titleId}
+                aria-labelledby={titleId ?? triggerId}
                 aria-describedby={descriptionId}
                 dir={direction}
                 {...popperScope}

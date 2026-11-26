@@ -16,6 +16,45 @@
   background: #222;
   color: white;
   font-size: 13px;
+  transform-origin: var(--gentleduck-tooltip-content-transform-origin);
+  &[data-side="bottom"] {
+    --slide-y: -0.5rem;
+  }
+  &[data-side="top"] {
+    --slide-y: 0.5rem;
+  }
+  &[data-side="left"] {
+    --slide-x: 0.5rem;
+  }
+  &[data-side="right"] {
+    --slide-x: -0.5rem;
+  }
+  &[data-state="delayed-open"],
+  &[data-state="instant-open"] {
+    animation-name: tooltip-animateIn;
+    animation-duration: var(--motion-in);
+    animation-timing-function: var(--motion-ease);
+  }
+  &[data-state="closed"] {
+    animation-name: tooltip-animateOut;
+    animation-duration: var(--motion-out);
+    animation-timing-function: var(--motion-ease);
+  }
+}
+
+/* registry-ui's motion: a fade and a zoom from 95%, sliding 0.5rem in from the side it opens toward. */
+@keyframes tooltip-animateIn {
+  from {
+    opacity: 0;
+    transform: translate(var(--slide-x, 0), var(--slide-y, 0)) scale(0.95);
+  }
+}
+
+@keyframes tooltip-animateOut {
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+  }
 }
 
 .arrow {

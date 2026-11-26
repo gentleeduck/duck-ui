@@ -52,24 +52,46 @@
   border-radius: 6px;
 }
 
-.animated[data-state="open"] {
-  animation: fade-in 150ms ease-out;
-}
-
-.animated[data-state="closed"] {
-  animation: fade-out 400ms ease-in forwards;
-  pointer-events: none;
-}
-
-@keyframes fade-in {
-  from {
-    opacity: 0;
+.animated {
+  transform-origin: var(--gentleduck-popover-content-transform-origin);
+  &[data-side="bottom"] {
+    --slide-y: -0.5rem;
+  }
+  &[data-side="top"] {
+    --slide-y: 0.5rem;
+  }
+  &[data-side="left"] {
+    --slide-x: 0.5rem;
+  }
+  &[data-side="right"] {
+    --slide-x: -0.5rem;
+  }
+  &[data-state="open"] {
+    animation-name: popover-animateIn;
+    animation-duration: var(--motion-in);
+    animation-timing-function: var(--motion-ease);
+  }
+  &[data-state="closed"] {
+    animation-name: popover-animateOut;
+    animation-duration: var(--motion-out);
+    animation-timing-function: var(--motion-ease);
+    animation-fill-mode: forwards;
+    pointer-events: none;
   }
 }
 
-@keyframes fade-out {
+/* registry-ui's motion: a fade and a zoom from 95%, sliding 0.5rem in from the side it opens toward. */
+@keyframes popover-animateIn {
+  from {
+    opacity: 0;
+    transform: translate(var(--slide-x, 0), var(--slide-y, 0)) scale(0.95);
+  }
+}
+
+@keyframes popover-animateOut {
   to {
     opacity: 0;
+    transform: scale(0.95);
     visibility: hidden;
   }
 }

@@ -1,9 +1,10 @@
 import * as React from 'react'
 import * as ReactDOM from 'react-dom'
+import { useResizeObserver } from '../hooks/use-resize-observer'
 import { Presence } from '../presence'
 import { Primitive } from '../primitive-elements'
 import { useNavigationMenuContext } from './navigation-menu'
-import { useResizeObserver } from './navigation-menu.libs'
+
 import type { INavigationMenu } from './navigation-menu.types'
 
 const INDICATOR_NAME = 'NavigationMenuIndicator'

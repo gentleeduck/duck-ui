@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { activeElement, type FocusableElement, getTabbableCandidates } from '../focus-scope/focus-scope.libs'
-import { useCallbackRef } from '../hooks/use-callback-ref'
 import { useLayoutEffect } from '../hooks/use-layout-effect'
 import { composeEventHandlers } from '../libs/compose-event-handler'
 import { useComposedRefs } from '../libs/compose-ref'
@@ -49,31 +48,6 @@ function removeFromTabOrder(candidates: FocusableElement[]) {
       else candidate.setAttribute('tabindex', tabIndex)
     })
   }
-}
-
-function useResizeObserver(element: HTMLElement | null, onResize: (element: HTMLElement) => void) {
-  const handleResize = useCallbackRef(onResize)
-  useLayoutEffect(() => {
-    if (!element) return
-    let rAF = 0
-    let reported = false
-    // The first report arrives before the first paint, so it is acted on at once and nothing is painted unmeasured.
-    // Later ones are coalesced into a frame to dodge "ResizeObserver loop completed with undelivered
-    // notifications". https://github.com/WICG/resize-observer/issues/38
-    const resizeObserver = new ResizeObserver(() => {
-      cancelAnimationFrame(rAF)
-      if (reported) rAF = window.requestAnimationFrame(() => handleResize(element))
-      else {
-        reported = true
-        handleResize(element)
-      }
-    })
-    resizeObserver.observe(element)
-    return () => {
-      window.cancelAnimationFrame(rAF)
-      resizeObserver.unobserve(element)
-    }
-  }, [element, handleResize])
 }
 
 const FOCUS_GROUP_ITEM_NAME = 'FocusGroupItem'
@@ -143,6 +117,5 @@ export {
   removeFromTabOrder,
   useFocusGroup,
   useFocusGroupItem,
-  useResizeObserver,
   whenMouse,
 }

@@ -21,6 +21,7 @@ export function Popover(props: IPopover.IScoped<IPopover.IProps>) {
   const triggerRef = React.useRef<HTMLButtonElement>(null)
   const [hasCustomAnchor, setHasCustomAnchor] = React.useState(false)
   const contentId = useId()
+  const triggerId = useId()
 
   const [open, setOpen] = useControllableState({
     prop: openProp,
@@ -38,6 +39,7 @@ export function Popover(props: IPopover.IScoped<IPopover.IProps>) {
         scope={__scopePopover}
         contentId={contentId}
         triggerRef={triggerRef}
+        triggerId={triggerId}
         open={open}
         onOpenChange={setOpen}
         onOpenToggle={onOpenToggle}

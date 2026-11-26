@@ -7,6 +7,18 @@ import styles from './popover.stories.module.css'
 
 export default {
   title: 'Components/Popover',
+  description: 'A floating panel anchored to a trigger, for content that needs more room than a tooltip.',
+  stories: {
+    WithExtensionOverlay: "A browser extension's overlay on the page, which a press on does not close the popover.",
+    DismissesOnlyPopoverInsideDialog:
+      'A popover inside a dialog: Escape closes the popover and leaves the dialog open.',
+    Basic: 'Switches for modal, right to left, a separate anchor and the side.',
+    Animated: 'Opens and closes with the animation registry-ui gives it, and can stay mounted while closed.',
+    Placement: 'Picks the side and alignment, with right to left.',
+    Nested: 'A popover opened from inside another.',
+    AsChild: 'A trigger and content of your own.',
+    InScrollBox: 'A popover anchored inside a box that scrolls.',
+  },
 }
 
 export const WithExtensionOverlay = () => {

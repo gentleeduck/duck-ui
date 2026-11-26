@@ -54,6 +54,7 @@ const NavigationMenuTrigger = React.forwardRef<INavigationMenu.TriggerElement, I
           data-state={getOpenState(open)}
           aria-expanded={open}
           aria-controls={open ? contentId : undefined}
+          {...(triggerProps.asChild ? {} : { type: 'button' as const })}
           {...triggerProps}
           {...focusGroupItem}
           onPointerEnter={composeEventHandlers(props.onPointerEnter, () => {

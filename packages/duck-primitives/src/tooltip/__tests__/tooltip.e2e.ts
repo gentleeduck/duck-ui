@@ -78,8 +78,10 @@ test.describe('Tooltip', () => {
     await hoverOpen(page)
     await glideTo(page, 'Italic')
 
-    await expect(tip(page)).toHaveText('Slants the text')
-    await expect(tip(page)).toHaveAttribute('data-state', 'instant-open')
+    // The tooltip it left plays its exit while the next one is already open.
+    const next = tip(page).filter({ hasText: 'Slants the text' })
+    await expect(next).toHaveAttribute('data-state', 'instant-open')
+    await expect(tip(page)).toHaveCount(1)
   })
 
   test('a pointer that jumps off the trigger closes it, or opens the next trigger it lands on, in that one move', async ({
@@ -96,8 +98,10 @@ test.describe('Tooltip', () => {
     if (!box) throw new Error('no Italic')
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
 
-    await expect(tip(page)).toHaveText('Slants the text')
-    await expect(tip(page)).toHaveAttribute('data-state', 'instant-open')
+    // The tooltip it left plays its exit while the next one is already open.
+    const next = tip(page).filter({ hasText: 'Slants the text' })
+    await expect(next).toHaveAttribute('data-state', 'instant-open')
+    await expect(tip(page)).toHaveCount(1)
   })
 
   test('the pointer can cross onto the content and stay, unless the content is not hoverable', async ({ page }) => {

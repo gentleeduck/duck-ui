@@ -4,7 +4,16 @@ import * as Toggle from '../../toggle'
 import * as Tooltip from '..'
 import styles from './tooltip.stories.module.css'
 
-export default { title: 'Components/Tooltip' }
+export default {
+  title: 'Components/Tooltip',
+  description: 'A short label that shows while a control has the pointer or focus.',
+  stories: {
+    Basic: 'Switches for disabled, hoverable content and a lingering close.',
+    Controlled: 'Open state held outside, which a switch can lock.',
+    ToggleTrigger: 'A tooltip on a toggle that stays open while the toggle is pressed.',
+    OnDialogTrigger: 'A tooltip on the button that opens a dialog.',
+  },
+}
 
 function Toggles({ toggles }: { toggles: readonly (readonly [string, boolean, (checked: boolean) => void])[] }) {
   return toggles.map(([label, checked, set]) => (

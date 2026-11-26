@@ -12,6 +12,7 @@ export namespace IPopover {
 
   export interface IContext {
     triggerRef: React.RefObject<HTMLButtonElement | null>
+    triggerId: string
     contentId: string
     open: boolean
     onOpenChange(open: boolean): void

@@ -3,7 +3,9 @@ import { DismissableLayer } from '../dismissable-layer'
 import { useLayoutEffect } from '../hooks/use-layout-effect'
 import { composeEventHandlers } from '../libs/compose-event-handler'
 import { useComposedRefs } from '../libs/compose-ref'
+import { enteringFrom, leavingTo, type MotionAttribute } from '../libs/motion-attribute'
 import { Presence } from '../presence'
+import { useHeldOpen } from '../presence/presence.libs'
 import { useNavigationMenuContext, useNavigationMenuItemContext } from './navigation-menu'
 import {
   activeElement,
@@ -86,8 +88,6 @@ const ViewportContentMounter = React.forwardRef<
 
 ViewportContentMounter.displayName = 'ViewportContentMounter'
 
-type MotionAttribute = 'to-start' | 'to-end' | 'from-start' | 'from-end'
-
 const NavigationMenuContentImpl = React.forwardRef<
   INavigationMenu.ContentImplElement,
   INavigationMenu.IContentImplProps
@@ -103,6 +103,7 @@ const NavigationMenuContentImpl = React.forwardRef<
     ...contentProps
   } = props
   const context = useNavigationMenuContext(CONTENT_NAME, __scopeNavigationMenu)
+  const held = useHeldOpen(value === context.value)
   const ref = React.useRef<INavigationMenu.ContentImplElement>(null)
   const composedRefs = useComposedRefs(ref, forwardedRef)
   const triggerId = makeTriggerId(context.baseId, value)
@@ -142,8 +143,8 @@ const NavigationMenuContentImpl = React.forwardRef<
     const attribute = (() => {
       // no direction on initial open or full close (leaving the list entirely)
       if (index !== prevIndex) {
-        if (isSelected && prevIndex !== -1) return index > prevIndex ? 'from-end' : 'from-start'
-        if (wasSelected && index !== -1) return index > prevIndex ? 'to-start' : 'to-end'
+        if (isSelected && prevIndex !== -1) return enteringFrom(index > prevIndex)
+        if (wasSelected && index !== -1) return leavingTo(index > prevIndex)
       }
       return null
     })()
@@ -155,6 +156,7 @@ const NavigationMenuContentImpl = React.forwardRef<
   return (
     <FocusGroupContext.Provider value={focusGroup}>
       <DismissableLayer
+        active={held}
         dir={context.dir}
         data-slot="navigation-menu-content"
         id={contentId}

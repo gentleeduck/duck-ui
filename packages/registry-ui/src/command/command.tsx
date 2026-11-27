@@ -17,7 +17,7 @@ const Command = React.forwardRef<
   <CommandPrimitive.Root
     ref={ref}
     className={cn(
-      'flex size-full max-w-162.5 flex-col overflow-hidden rounded-md bg-popover p-2 text-popover-foreground shadow-sm',
+      'flex size-full max-w-162.5 flex-col overflow-hidden rounded-xl bg-popover p-1 text-popover-foreground',
       className,
     )}
     {...props}
@@ -31,15 +31,24 @@ const CommandInput = React.forwardRef<
     wrapperClassName?: string
     children?: React.ReactNode
   }
->(({ className, wrapperClassName, placeholder = 'Search...', autoFocus = false, children, ...props }, ref) => (
-  <div className={cn('mb-2 flex items-center gap-2 border-b px-1', wrapperClassName)} data-slot="command-input-wrapper">
-    <Search aria-hidden="true" className="size-5 shrink-0 opacity-50" />
+>(({ className, wrapperClassName, placeholder = 'Search…', autoFocus = false, children, ...props }, ref) => (
+  <div
+    className={cn(
+      'mb-1 flex h-8 items-center gap-2 rounded-lg border border-input/30 bg-input/30 px-2',
+      wrapperClassName,
+    )}
+    data-slot="command-input-wrapper">
+    <Search aria-hidden="true" className="size-4 shrink-0 opacity-50" />
     <CommandPrimitive.Input
       ref={ref}
+      // A placeholder is not an accessible name; the ellipsis is a typing hint, so the name drops it.
+      aria-label={placeholder?.replace(/…$/, '')}
+      autoComplete="off"
       autoFocus={autoFocus}
+      spellCheck={false}
       placeholder={placeholder}
       className={cn(
-        'flex h-10 w-full rounded-md bg-transparent py-3 text-sm outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50',
+        'flex h-full w-full bg-transparent text-base outline-hidden placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 md:text-sm',
         className,
       )}
       {...props}
@@ -54,21 +63,36 @@ const stopScrollPropagation = (event: React.SyntheticEvent) => {
   event.stopPropagation()
 }
 
+// Off, the list draws no highlight, so its items draw their own.
+const CommandHighlightContext = React.createContext(true)
+
+// One highlight slides to the item the keys or the pointer highlight, so an item changes only its text.
+const COMMAND_HIGHLIGHT_CLASSNAME =
+  'rounded-lg bg-accent opacity-0 transition-[opacity,transform,width,height] duration-150 ease-(--gentleduck-motion-ease) data-visible:opacity-100 data-instant:transition-opacity motion-reduce:transition-none'
+
 const CommandList = React.forwardRef<
   React.ComponentRef<typeof CommandPrimitive.List>,
   React.ComponentPropsWithoutRef<typeof CommandPrimitive.List> & {
     scrollRef?: React.Ref<HTMLDivElement>
+    /** A highlight that slides to the item the pointer or the keys are on. Off, each item draws its own. */
+    highlight?: boolean
   }
->(({ className, scrollRef, ...props }, ref) => (
+>(({ className, scrollRef, children, highlight = true, ...props }, ref) => (
   // The cap is on the viewport, the box that scrolls; on the list its items spill past it.
-  <ScrollArea
-    className="overflow-x-hidden"
-    onTouchMove={stopScrollPropagation}
-    onWheel={stopScrollPropagation}
-    viewportClassName={cn('max-h-75 overflow-x-hidden', className)}
-    viewportRef={scrollRef}>
-    <CommandPrimitive.List ref={ref} className="focus:outline-hidden" {...props} />
-  </ScrollArea>
+  <CommandHighlightContext.Provider value={highlight}>
+    <ScrollArea
+      className="overflow-x-hidden"
+      onTouchMove={stopScrollPropagation}
+      onWheel={stopScrollPropagation}
+      focusable={false}
+      viewportClassName={cn('max-h-72 scroll-py-1 overflow-x-hidden overscroll-contain', className)}
+      viewportRef={scrollRef}>
+      <CommandPrimitive.List ref={ref} className="relative focus:outline-hidden" {...props}>
+        {highlight && <CommandPrimitive.Highlight className={COMMAND_HIGHLIGHT_CLASSNAME} />}
+        {children}
+      </CommandPrimitive.List>
+    </ScrollArea>
+  </CommandHighlightContext.Provider>
 ))
 CommandList.displayName = CommandPrimitive.List.displayName
 
@@ -108,7 +132,7 @@ const CommandGroup = React.forwardRef<
   <CommandPrimitive.Group
     ref={ref}
     className={cn(
-      'overflow-hidden text-foreground *:data-[slot="command-group-heading"]:px-2 *:data-[slot="command-group-heading"]:py-1.5 *:data-[slot="command-group-heading"]:font-medium *:data-[slot="command-group-heading"]:text-muted-foreground *:data-[slot="command-group-heading"]:text-sm',
+      'overflow-hidden text-foreground *:data-[slot="command-group-heading"]:px-2 *:data-[slot="command-group-heading"]:py-1.5 *:data-[slot="command-group-heading"]:font-medium *:data-[slot="command-group-heading"]:text-muted-foreground *:data-[slot="command-group-heading"]:text-xs',
       className,
     )}
     {...props}
@@ -117,21 +141,31 @@ const CommandGroup = React.forwardRef<
 CommandGroup.displayName = CommandPrimitive.Group.displayName
 
 export const COMMAND_ITEM_CLASSNAME =
-  'relative flex cursor-pointer select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden transition-colors hover:bg-muted hover:text-accent-foreground data-disabled:cursor-not-allowed data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-50 [&_svg:not([class*=size-])]:size-4'
+  'group/command-item relative flex cursor-pointer select-none items-center gap-2 rounded-lg px-2 py-1.5 text-sm outline-hidden transition-colors data-disabled:cursor-not-allowed data-highlighted:text-accent-foreground data-disabled:opacity-50 [&_svg:not([class*=size-])]:size-4'
+
+// With the highlight off, each item draws its own background where it is highlighted.
+export const COMMAND_ITEM_FOCUS_CLASSNAME = 'data-highlighted:bg-accent'
 
 const CommandItem = React.forwardRef<
   React.ComponentRef<typeof CommandPrimitive.Item>,
   React.ComponentPropsWithoutRef<typeof CommandPrimitive.Item>
->(({ className, ...props }, ref) => (
-  <CommandPrimitive.Item ref={ref} className={cn(COMMAND_ITEM_CLASSNAME, className)} {...props} />
-))
+>(({ className, ...props }, ref) => {
+  const highlight = React.useContext(CommandHighlightContext)
+  return (
+    <CommandPrimitive.Item
+      ref={ref}
+      className={cn(COMMAND_ITEM_CLASSNAME, !highlight && COMMAND_ITEM_FOCUS_CLASSNAME, className)}
+      {...props}
+    />
+  )
+})
 CommandItem.displayName = CommandPrimitive.Item.displayName
 
 const CommandSeparator = React.forwardRef<
   React.ComponentRef<typeof CommandPrimitive.Separator>,
   React.ComponentPropsWithoutRef<typeof CommandPrimitive.Separator>
 >(({ className, ...props }, ref) => (
-  <CommandPrimitive.Separator ref={ref} className={cn('-mx-1 my-2 h-px bg-secondary', className)} {...props} />
+  <CommandPrimitive.Separator ref={ref} className={cn('-mx-1 my-1 h-px bg-border', className)} {...props} />
 ))
 CommandSeparator.displayName = CommandPrimitive.Separator.displayName
 
@@ -141,11 +175,14 @@ const CommandShortcut = React.forwardRef<HTMLElement, ICommandBadgeProps>(
     return (
       <kbd
         className={cn(
-          'pointer-events-none ms-auto inline-flex select-none items-center gap-0.5 rounded-sm px-2 py-[.12rem] font-sans text-secondary-foreground text-sm tracking-widest [&_svg:not([class*=size-])]:size-3',
-          variant === 'secondary' && 'bg-secondary',
+          'pointer-events-none ms-auto inline-flex h-5 select-none items-center gap-0.5 rounded-sm font-[family-name:system-ui,sans-serif] font-normal text-xs not-italic tracking-widest [&_svg:not([class*=size-])]:size-3',
+          variant === 'secondary'
+            ? 'bg-secondary px-2 text-secondary-foreground'
+            : 'text-muted-foreground group-data-highlighted/command-item:text-foreground',
           className,
         )}
         data-slot="command-badge"
+        translate="no"
         ref={ref}
         {...props}>
         {children ?? label}
@@ -168,13 +205,18 @@ function CommandDialog({
   defaultValue,
   onValueChange,
   contentClassName,
-  title = 'Command palette',
+  title = 'Command Palette',
   description = 'Search for commands and navigation items',
   ...props
 }: React.ComponentPropsWithoutRef<typeof Dialog> & ICommandDialogProps) {
   return (
     <Dialog {...props}>
-      <DialogContent className={cn('h-125 max-w-full p-0 lg:w-175', contentClassName)} hideClose>
+      <DialogContent
+        className={cn(
+          'top-[max(1rem,calc(50%-15.625rem))] max-h-[calc(100dvh-1rem-max(1rem,calc(50%-15.625rem)))] max-w-full translate-y-0 overflow-hidden rounded-xl p-0 lg:w-175',
+          contentClassName,
+        )}
+        hideClose>
         <DialogTitle className="sr-only">{title}</DialogTitle>
         <DialogDescription className="sr-only">{description}</DialogDescription>
         <Command
@@ -201,6 +243,7 @@ export {
   CommandDialog,
   CommandEmpty,
   CommandGroup,
+  CommandHighlightContext,
   CommandInput,
   CommandItem,
   CommandList,

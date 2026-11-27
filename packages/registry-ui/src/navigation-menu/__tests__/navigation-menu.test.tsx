@@ -1,5 +1,5 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { MotionNavigationMenu } from '../motion-navigation-menu'
 import {
   NavigationMenu,
@@ -52,6 +52,46 @@ const classes = (element: Element) => element.className.split(' ')
 const variables = (element: Element) => [...element.className.matchAll(/\((--[a-z-]+)\)/g)].map((match) => match[1])
 
 describe('registry-ui navigation menu', () => {
+  test('a disabled trigger takes no hover fill', () => {
+    render(
+      <NavigationMenu>
+        <NavigationMenuList>
+          <NavigationMenuItem value="learn">
+            <NavigationMenuTrigger disabled>Learn</NavigationMenuTrigger>
+          </NavigationMenuItem>
+        </NavigationMenuList>
+      </NavigationMenu>,
+    )
+
+    expect(classes(screen.getByRole('button', { name: 'Learn' })).filter((name) => /^hover:/.test(name))).toEqual([])
+  })
+
+  test.each([
+    ['NavigationMenu', NavigationMenu],
+    ['MotionNavigationMenu', MotionNavigationMenu],
+  ] as const)('%s slides a highlight over its list and over its open content, unless `highlight` is off', (_, Root) => {
+    const seen = (highlight?: boolean) => {
+      menu(Root, { highlight })
+      const own = [screen.getByRole('button', { name: 'Learn' }), screen.getByText('Docs')].flatMap((item) =>
+        classes(item).filter((name) => /(^|:)bg-/.test(name) && !name.startsWith('data-active:')),
+      )
+      const out = [
+        slot('navigation-menu').getAttribute('data-highlight'),
+        [...document.querySelectorAll('[data-slot="navigation-menu-highlight"]')].map(
+          (element) => `${element.tagName} in ${element.parentElement?.getAttribute('data-slot')}`,
+        ),
+        own.length > 0 && own.every((name) => name.startsWith('group-data-[highlight=false]/navigation-menu:')),
+      ]
+      cleanup()
+      return out
+    }
+
+    expect([seen(), seen(false)]).toEqual([
+      ['true', ['LI in navigation-menu-list', 'DIV in navigation-menu-content'], true],
+      ['false', [], true],
+    ])
+  })
+
   test('an active link is styled by the attribute the primitive sets', () => {
     menu(NavigationMenu)
     const link = screen.getByText('Docs')
@@ -101,18 +141,23 @@ describe('registry-ui navigation menu', () => {
       </MotionNavigationMenu>
     )
     const { rerender } = render(tree('learn'))
+    // On the wall clock, a stalled run lets the 320ms unmount fire before a 250ms wait has been read.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      rerender(tree(''))
 
-    rerender(tree(''))
+      expect(slot('navigation-menu-viewport').getAttribute('data-state')).toBe('closed')
+      expect(screen.getByText('Docs')).toBeTruthy()
 
-    expect(slot('navigation-menu-viewport').getAttribute('data-state')).toBe('closed')
-    expect(screen.getByText('Docs')).toBeTruthy()
+      // The viewport waits out its 320ms exit spring.
+      act(() => vi.advanceTimersByTime(250))
+      const midExit = slot('navigation-menu-viewport') !== null
+      act(() => vi.advanceTimersByTime(120))
 
-    // The viewport waits out its 320ms exit spring.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 250)))
-    const midExit = slot('navigation-menu-viewport') !== null
-    await act(() => new Promise((resolve) => setTimeout(resolve, 120)))
-
-    expect([midExit, slot('navigation-menu-viewport')]).toEqual([true, null])
+      expect([midExit, slot('navigation-menu-viewport')]).toEqual([true, null])
+    } finally {
+      vi.useRealTimers()
+    }
 
     rerender(tree('learn'))
 
@@ -129,6 +174,29 @@ describe('registry-ui navigation menu layout', () => {
     expect(indicator.matches('.group\\/indicator[data-orientation="horizontal"]')).toBe(true)
     expect(classes(indicator)).toContain('top-full')
     expect(classes(indicator.firstElementChild as Element)).toContain('rounded-tl-sm')
+  })
+
+  test('a kept indicator holds its faded-out end once its menu closes, rather than coming back when the fade ends', () => {
+    const kept = (value: string) => (
+      <NavigationMenu value={value}>
+        <NavigationMenuList>
+          <NavigationMenuItem value="learn">
+            <NavigationMenuTrigger>Learn</NavigationMenuTrigger>
+            <NavigationMenuContent>Docs</NavigationMenuContent>
+          </NavigationMenuItem>
+          <NavigationMenuIndicator forceMount />
+        </NavigationMenuList>
+      </NavigationMenu>
+    )
+    const { rerender } = render(kept('learn'))
+
+    rerender(kept(''))
+    const indicator = slot('navigation-menu-indicator')
+
+    expect([indicator.getAttribute('data-state'), classes(indicator)]).toEqual([
+      'hidden',
+      expect.arrayContaining(['data-[state=hidden]:fade-out', 'data-[state=hidden]:fill-mode-forwards']),
+    ])
   })
 
   test('without the viewport, draws the open content in its item', () => {

@@ -68,6 +68,7 @@ const items = (
 
 // The open content places itself in a promise, so its first frame is awaited before anything is read.
 const placed = () => act(async () => {})
+const frame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
 
 // Strict mode runs each effect twice, which a listener left behind would answer twice.
 async function renderOpen(
@@ -110,10 +111,26 @@ describe('registry-ui Select highlight', () => {
     expect(highlight()?.style.transform).toBe('translate(4px, 68px)')
   })
 
+  test('slides on to the next item a pointer reaches, through the list the select focuses between the two', async () => {
+    await renderOpen()
+
+    act(() => {
+      option('Apple').focus()
+      screen.getByRole('listbox').focus()
+      option('Banana').focus()
+    })
+    await frame()
+
+    expect(highlight()?.hasAttribute('data-visible')).toBe(true)
+    expect(highlight()?.hasAttribute('data-instant')).toBe(false)
+    expect(highlight()?.style.transform).toBe('translate(4px, 36px)')
+  })
+
   test('hides once focus leaves the items for nothing, and ignores focus on something in the list that is no item', async () => {
     await renderOpen()
 
     act(() => option('Apple').blur())
+    await frame()
     expect(highlight()?.hasAttribute('data-visible')).toBe(false)
 
     fireEvent.focusIn(highlight() as HTMLElement)
@@ -125,6 +142,7 @@ describe('registry-ui Select highlight', () => {
 
     act(() => option('Apple').focus())
     act(() => screen.getByRole('listbox').focus())
+    await frame()
 
     expect(highlight()?.hasAttribute('data-visible')).toBe(false)
 
@@ -153,6 +171,66 @@ describe('registry-ui Select highlight', () => {
   })
 })
 
+describe('registry-ui Select highlight switch', () => {
+  const ownFocus = (name: string) =>
+    option(name)
+      .className.split(' ')
+      .filter((name) => name.startsWith('focus:bg-'))
+
+  test.each([
+    ['Select', Select, SelectContent],
+    ['MotionSelect', MotionSelect, MotionSelectContent],
+  ] as const)(
+    "%s keeps the highlight on by default, with no focus of an item's own, and with `highlight` off draws none, and each item its own",
+    async (_, Root, Content) => {
+      await renderOpen(
+        <Root defaultOpen>
+          {trigger}
+          <Content>{items}</Content>
+        </Root>,
+      )
+      const on = [document.querySelectorAll('[data-slot="select-highlight"]').length, ownFocus('Apple')]
+      cleanup()
+      await renderOpen(
+        <Root defaultOpen>
+          {trigger}
+          <Content highlight={false}>{items}</Content>
+        </Root>,
+      )
+
+      expect([
+        on,
+        [document.querySelectorAll('[data-slot="select-highlight"]').length, ownFocus('Apple'), ownFocus('Banana')],
+      ]).toEqual([
+        [1, []],
+        [0, ['focus:bg-accent'], ['focus:bg-accent']],
+      ])
+    },
+  )
+})
+
+describe('registry-ui MotionSelect closed', () => {
+  test('shows what is picked while the list is closed, as Select does', async () => {
+    render(
+      <MotionSelect defaultValue={['blueberry']} multiple>
+        <MotionSelectTrigger aria-label="Fruits">
+          <SelectValue placeholder="Pick some fruits" />
+        </MotionSelectTrigger>
+        <MotionSelectContent>
+          <SelectItem value="apple">Apple</SelectItem>
+          <SelectItem value="blueberry">Blueberry</SelectItem>
+        </MotionSelectContent>
+      </MotionSelect>,
+    )
+    await act(async () => {})
+
+    expect([screen.getByRole('combobox', { name: 'Fruits' }).textContent, screen.queryByRole('listbox')]).toEqual([
+      'Blueberry',
+      null,
+    ])
+  })
+})
+
 const wait = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)))
 
 const parts: [string, typeof Select, typeof SelectTrigger, typeof SelectContent][] = [
@@ -161,6 +239,22 @@ const parts: [string, typeof Select, typeof SelectTrigger, typeof SelectContent]
 ]
 
 describe.each(parts)('registry-ui %s', (_, Root, Trigger, Content) => {
+  test('adds one Tab stop, the trigger itself', () => {
+    const { container } = render(
+      <Root>
+        <Trigger aria-label="Fruit">
+          <SelectValue placeholder="Pick a fruit" />
+        </Trigger>
+        <Content>{items}</Content>
+      </Root>,
+    )
+
+    const combobox = screen.getByRole('combobox', { name: 'Fruit' })
+
+    expect(combobox.tagName).toBe('BUTTON')
+    expect([...container.querySelectorAll('[tabindex="0"]')].filter((node) => node !== combobox)).toHaveLength(0)
+  })
+
   test('a click opens it, and a click on an item picks it and closes it', async () => {
     render(
       <Root>

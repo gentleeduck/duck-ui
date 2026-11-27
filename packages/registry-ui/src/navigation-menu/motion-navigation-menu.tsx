@@ -10,7 +10,7 @@ import { useControllableState } from '@gentleduck/primitives/hooks/use-controlla
 import * as NavigationMenuPrimitive from '@gentleduck/primitives/navigation-menu'
 import { LazyMotion, m } from 'motion/react'
 import * as React from 'react'
-import type { NavigationMenu } from './navigation-menu'
+import { type NavigationMenu, NavigationMenuHighlightContext } from './navigation-menu'
 import {
   navigationMenuStyle,
   navigationMenuViewportPositionStyle,
@@ -43,27 +43,35 @@ function MotionNavigationMenuViewport({ open }: { open: boolean }) {
 const MotionNavigationMenu = React.forwardRef<
   React.ComponentRef<typeof NavigationMenuPrimitive.Root>,
   React.ComponentPropsWithoutRef<typeof NavigationMenu>
->(({ className, children, viewport = true, value: valueProp, defaultValue, onValueChange, ...props }, ref) => {
-  const [value, setValue] = useControllableState({
-    caller: 'MotionNavigationMenu',
-    defaultProp: defaultValue ?? '',
-    onChange: onValueChange,
-    prop: valueProp,
-  })
+>(
+  (
+    { className, children, viewport = true, highlight = true, value: valueProp, defaultValue, onValueChange, ...props },
+    ref,
+  ) => {
+    const [value, setValue] = useControllableState({
+      caller: 'MotionNavigationMenu',
+      defaultProp: defaultValue ?? '',
+      onChange: onValueChange,
+      prop: valueProp,
+    })
 
-  return (
-    <NavigationMenuPrimitive.Root
-      className={cn(navigationMenuStyle, className)}
-      data-viewport={viewport}
-      onValueChange={setValue}
-      ref={ref}
-      value={value}
-      {...props}>
-      {children}
-      {viewport && <MotionNavigationMenuViewport open={value !== ''} />}
-    </NavigationMenuPrimitive.Root>
-  )
-})
+    return (
+      <NavigationMenuHighlightContext.Provider value={highlight}>
+        <NavigationMenuPrimitive.Root
+          className={cn(navigationMenuStyle, className)}
+          data-highlight={highlight}
+          data-viewport={viewport}
+          onValueChange={setValue}
+          ref={ref}
+          value={value}
+          {...props}>
+          {children}
+          {viewport && <MotionNavigationMenuViewport open={value !== ''} />}
+        </NavigationMenuPrimitive.Root>
+      </NavigationMenuHighlightContext.Provider>
+    )
+  },
+)
 MotionNavigationMenu.displayName = 'MotionNavigationMenu'
 
 export { MotionNavigationMenu }

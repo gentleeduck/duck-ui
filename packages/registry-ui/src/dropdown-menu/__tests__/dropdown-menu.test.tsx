@@ -52,7 +52,7 @@ describe('registry-ui DropdownMenu content', () => {
   )
 
   test.each(CONTENTS)(
-    '%s falls back to the border colour for its arrow, and scrolls inside itself so the arrow is never clipped',
+    '%s outlines its arrow in the ring colour, and scrolls inside itself so the arrow is never clipped',
     (_, Root, Content) => {
       render(
         <Root defaultOpen>
@@ -62,7 +62,7 @@ describe('registry-ui DropdownMenu content', () => {
 
       const content = screen.getByRole('menu')
       const classes = content.className.split(' ')
-      expect(classes).toContain('[--dropdown-menu-border-color:var(--border)]')
+      expect(classes).toContain('[--dropdown-menu-border-color:color-mix(in_oklab,var(--foreground)_10%,transparent)]')
       expect(classes).toContain('bg-popover')
       expect(classes.filter((name) => name.startsWith('overflow-'))).toEqual([])
       const scroller = screen.getByText('Ducks only')
@@ -103,6 +103,12 @@ describe('registry-ui DropdownMenu content', () => {
   })
 })
 
+const ownFocus = (name: string) =>
+  screen
+    .getByText(name)
+    .className.split(' ')
+    .filter((name) => name.startsWith('focus:bg-'))
+
 const SUBMENUS = [
   ['DropdownMenu', DropdownMenu, DropdownMenuContent, DropdownMenuSub, DropdownMenuSubContent],
   [
@@ -115,6 +121,28 @@ const SUBMENUS = [
 ] as const
 
 describe('registry-ui DropdownMenu sub content', () => {
+  test.each(SUBMENUS)('%s dims a disabled sub trigger as a disabled item', (_, Root, Content, Sub, SubContent) => {
+    render(
+      <Root defaultOpen>
+        <Content>
+          <Sub>
+            <DropdownMenuSubTrigger disabled>More</DropdownMenuSubTrigger>
+            <SubContent />
+          </Sub>
+        </Content>
+      </Root>,
+    )
+
+    const trigger = screen.getByText('More')
+    const names = trigger.className.split(' ')
+
+    expect([
+      trigger.hasAttribute('data-disabled'),
+      names.includes('data-disabled:opacity-50'),
+      names.filter((name) => /^hover:/.test(name)),
+    ]).toEqual([true, true, []])
+  })
+
   test.each(SUBMENUS)('%s scrolls a submenu taller than the viewport', async (_, Root, Content, Sub, SubContent) => {
     render(
       <Root defaultOpen>
@@ -131,9 +159,146 @@ describe('registry-ui DropdownMenu sub content', () => {
     fireEvent.keyDown(screen.getByText('More'), { key: 'ArrowRight' })
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
-    const classes = screen.getByTestId('sub-content').className.split(' ')
+    const subContent = screen.getByTestId('sub-content')
+    const classes = subContent.className.split(' ')
     expect(classes).toContain('max-h-(--gentleduck-dropdown-menu-content-available-height)')
-    expect(classes.filter((name) => name.startsWith('overflow-'))).toEqual(['overflow-y-auto', 'overflow-x-hidden'])
+    expect(classes.filter((name) => name.startsWith('overflow-'))).toEqual([])
+    const scroller = screen.getByText('Grape').parentElement
+    expect([
+      scroller?.parentElement === subContent,
+      scroller?.className.split(' ').filter((name) => name.startsWith('overflow-')),
+      scroller?.querySelectorAll(':scope > [data-slot="menu-highlight"]').length,
+    ]).toEqual([true, ['overflow-y-auto', 'overflow-x-hidden'], 1])
+  })
+
+  test.each(SUBMENUS)(
+    '%s draws a submenu outside its menu, so the menu zooming shut cannot move it',
+    async (_, Root, Content, Sub, SubContent) => {
+      render(
+        <Root defaultOpen>
+          <Content data-testid="content">
+            <Sub>
+              <DropdownMenuSubTrigger>More</DropdownMenuSubTrigger>
+              <SubContent data-testid="sub-content">
+                <DropdownMenuItem>Grape</DropdownMenuItem>
+              </SubContent>
+            </Sub>
+          </Content>
+        </Root>,
+      )
+      fireEvent.keyDown(screen.getByText('More'), { key: 'ArrowRight' })
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+      expect(screen.getByTestId('content').contains(screen.getByTestId('sub-content'))).toBe(false)
+    },
+  )
+
+  test.each(SUBMENUS)('%s slides a highlight under the items, in the box that scrolls them', (_, Root, Content) => {
+    render(
+      <Root defaultOpen>
+        <Content>
+          <DropdownMenuItem>Grape</DropdownMenuItem>
+        </Content>
+      </Root>,
+    )
+    const scroller = screen.getByText('Grape').parentElement as HTMLElement
+
+    expect([
+      scroller.className.split(' ').includes('relative'),
+      scroller.querySelectorAll(':scope > [data-slot="menu-highlight"]').length,
+    ]).toEqual([true, 1])
+  })
+
+  test.each(SUBMENUS)(
+    '%s with `highlight` off draws no sliding highlight, and each item its own focus, red under a destructive one, in its submenus too',
+    async (_, Root, Content, Sub, SubContent) => {
+      render(
+        <Root defaultOpen>
+          <Content highlight={false}>
+            <DropdownMenuItem>Rename</DropdownMenuItem>
+            <DropdownMenuItem variant="destructive">Delete</DropdownMenuItem>
+            <DropdownMenuCheckboxItem checked>Status</DropdownMenuCheckboxItem>
+            <DropdownMenuRadioGroup value="name">
+              <DropdownMenuRadioItem value="name">Name</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+            <Sub>
+              <DropdownMenuSubTrigger>More</DropdownMenuSubTrigger>
+              <SubContent>
+                <DropdownMenuItem>Link</DropdownMenuItem>
+              </SubContent>
+            </Sub>
+          </Content>
+        </Root>,
+      )
+      fireEvent.keyDown(screen.getByText('More'), { key: 'ArrowRight' })
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+      expect([
+        document.querySelectorAll('[data-slot="menu-highlight"]').length,
+        ['Rename', 'Delete', 'Status', 'Name', 'More', 'Link'].map(ownFocus),
+      ]).toEqual([
+        0,
+        [
+          ['focus:bg-accent'],
+          ['focus:bg-destructive/10'],
+          ['focus:bg-accent'],
+          ['focus:bg-accent'],
+          ['focus:bg-accent'],
+          ['focus:bg-accent'],
+        ],
+      ])
+    },
+  )
+
+  test.each(SUBMENUS)(
+    "%s keeps the highlight on by default, and a submenu given its own `highlight` takes it over its menu's",
+    async (_, Root, Content, Sub, SubContent) => {
+      render(
+        <Root defaultOpen>
+          <Content data-testid="content">
+            <DropdownMenuItem>Rename</DropdownMenuItem>
+            <Sub>
+              <DropdownMenuSubTrigger>More</DropdownMenuSubTrigger>
+              <SubContent data-testid="sub-content" highlight={false}>
+                <DropdownMenuItem>Link</DropdownMenuItem>
+              </SubContent>
+            </Sub>
+          </Content>
+        </Root>,
+      )
+      fireEvent.keyDown(screen.getByText('More'), { key: 'ArrowRight' })
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+      expect([
+        screen.getByTestId('content').querySelectorAll('[data-slot="menu-highlight"]').length,
+        screen.getByTestId('sub-content').querySelectorAll('[data-slot="menu-highlight"]').length,
+        ['Rename', 'More', 'Link'].map(ownFocus),
+      ]).toEqual([1, 0, [[], [], ['focus:bg-accent']]])
+    },
+  )
+
+  test('keeps an element given through asChild as a submenu itself, with no highlight put in it', async () => {
+    render(
+      <DropdownMenu defaultOpen>
+        <DropdownMenuContent asChild>
+          <section>
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>More</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent asChild>
+                <aside>
+                  <DropdownMenuItem>Grape</DropdownMenuItem>
+                </aside>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          </section>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    )
+    fireEvent.keyDown(screen.getByText('More'), { key: 'ArrowRight' })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+    expect(screen.getAllByRole('menu').map((menu) => menu.tagName)).toEqual(['SECTION', 'ASIDE'])
+    expect(document.querySelector('[data-slot="menu-highlight"]')).toBeNull()
   })
 })
 
@@ -201,6 +366,58 @@ describe('registry-ui DropdownMenu items', () => {
     Reflect.deleteProperty(globalThis, 'ResizeObserver')
   })
 
+  test('draws an arrow inside an element given through asChild where it stands, having no slot to go to', () => {
+    render(
+      <DropdownMenu defaultOpen>
+        <DropdownMenuContent asChild>
+          <section>
+            <DropdownMenuItem>Apple</DropdownMenuItem>
+            <DropdownMenuArrow />
+          </section>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    )
+
+    expect(screen.getByRole('menu').querySelector('[data-slot="popper-arrow"]')?.getAttribute('data-slot')).toBe(
+      'popper-arrow',
+    )
+  })
+
+  test('turns the sliding highlight red under a destructive item and grey under another, with no red box of its own', async () => {
+    render(<View onShow={vi.fn()} onSort={vi.fn()} />)
+    await open()
+    const highlight = document.querySelector<HTMLElement>('[data-slot="menu-highlight"]')
+    const remove = screen.getByRole('menuitem', { name: 'Delete view' })
+    const seen = []
+
+    fireEvent.pointerOver(remove)
+    seen.push(highlight?.getAttribute('data-variant'))
+    fireEvent.pointerOver(screen.getByRole('menuitemcheckbox', { name: 'Status' }))
+    seen.push(highlight?.getAttribute('data-variant'))
+
+    expect([
+      seen,
+      highlight?.className.split(' ').includes('data-[variant=destructive]:bg-destructive/10'),
+      remove.className.split(' ').filter((name) => name.includes('bg-')),
+    ]).toEqual([['destructive', null], true, []])
+  })
+
+  test('gives a plain item, given no variant, the default one, whose icons take the accent colour on focus', () => {
+    render(
+      <DropdownMenu defaultOpen>
+        <DropdownMenuContent>
+          <DropdownMenuItem>Rename</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    )
+    const rename = screen.getByText('Rename')
+
+    expect([
+      rename.className.split(' ').includes('focus:**:text-accent-foreground'),
+      rename.getAttribute('data-variant'),
+    ]).toEqual([true, 'default'])
+  })
+
   test('marks the checked item and radio, insets a label and an item, and reports each choice', async () => {
     const onShow = vi.fn()
     const onSort = vi.fn()
@@ -211,9 +428,13 @@ describe('registry-ui DropdownMenu items', () => {
     expect(status.getAttribute('aria-checked')).toBe('true')
     expect(status.querySelectorAll('svg').length).toBe(1)
     expect(screen.getByRole('menuitemradio', { name: 'Name' }).getAttribute('aria-checked')).toBe('true')
+    expect(status.querySelector('svg')?.getAttribute('class')).toContain('lucide-check')
+    expect(screen.getByRole('menuitemradio', { name: 'Name' }).querySelector('svg')?.getAttribute('class')).toContain(
+      'lucide-circle',
+    )
     expect(screen.getByRole('menuitemradio', { name: 'Date' }).querySelectorAll('svg').length).toBe(0)
     expect(screen.getByText('Columns').className.split(' ')).toContain('ps-8')
-    expect(screen.getByTestId('separator').className.split(' ')).toContain('bg-muted')
+    expect(screen.getByTestId('separator').className.split(' ')).toContain('bg-border')
     const remove = screen.getByRole('menuitem', { name: 'Delete view' }).className.split(' ')
     expect(remove).toContain('ps-8')
     expect(remove).toContain('text-destructive')

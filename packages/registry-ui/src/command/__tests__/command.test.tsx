@@ -176,8 +176,51 @@ describe('registry-ui CommandList', () => {
     fireEvent.touchMove(screen.getByRole('listbox'))
 
     expect([onWheel.mock.calls.length, onTouchMove.mock.calls.length]).toEqual([0, 0])
-    expect(container.querySelector('[data-slot="command-separator"]')?.className).toContain('bg-secondary')
+    expect(container.querySelector('[data-slot="command-separator"]')?.className).toContain('bg-border')
   })
+
+  test('slides one highlight under the items, an li in the list, which is positioned for it', async () => {
+    render(
+      <Command>
+        <CommandList>
+          <CommandItem value="home">Home</CommandItem>
+        </CommandList>
+      </Command>,
+    )
+    await act(async () => {})
+    const list = screen.getByRole('listbox')
+    const highlight = list.querySelector(':scope > [data-slot="command-highlight"]')
+
+    expect([
+      list.className.split(' ').includes('relative'),
+      highlight?.tagName,
+      highlight?.hasAttribute('data-visible'),
+    ]).toEqual([true, 'LI', true])
+  })
+
+  test.each([
+    ['CommandItem', CommandItem],
+    ['MotionCommandItem', MotionCommandItem],
+  ] as const)(
+    'with `highlight` off draws no sliding highlight, and a %s its own background where it is highlighted',
+    async (_, Item) => {
+      render(
+        <Command>
+          <CommandList highlight={false}>
+            <Item value="home">Home</Item>
+          </CommandList>
+        </Command>,
+      )
+      await act(async () => {})
+      const home = screen.getByRole('option', { name: 'Home' })
+
+      expect([
+        document.querySelectorAll('[data-slot="command-highlight"]').length,
+        home.hasAttribute('data-highlighted'),
+        home.className.split(' ').filter((name) => name.includes('bg-')),
+      ]).toEqual([0, true, ['data-highlighted:bg-accent']])
+    },
+  )
 })
 
 describe('registry-ui CommandShortcut', () => {

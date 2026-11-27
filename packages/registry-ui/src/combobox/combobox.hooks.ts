@@ -14,10 +14,11 @@ export const ComboboxContext = React.createContext<IComboboxContext | null>(null
 const toList = (value: string | readonly string[] | undefined): readonly string[] =>
   value === undefined || value === '' ? [] : typeof value === 'string' ? [value] : value
 
-/** What `Combobox` and `MotionCombobox` both keep: the items picked, whether the popover is open, and its direction. */
+/** What `Combobox` and `MotionCombobox` both keep: the items picked, whether the popover is open, its direction, and the trigger's id. */
 export function useCombobox(props: IComboboxProps) {
   const { dir, open: openProp, defaultOpen = false, onOpenChange } = props.popover ?? {}
   const direction = useDirection(toDirection(dir))
+  const triggerId = React.useId()
   const multiple = props.type === 'multiple'
   const [open, setOpen] = useControllableState({
     caller: 'Combobox',
@@ -53,6 +54,7 @@ export function useCombobox(props: IComboboxProps) {
     multiple,
     open,
     setOpen,
+    triggerId: props.popoverTrigger?.id ?? triggerId,
   }
 }
 

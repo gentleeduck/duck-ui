@@ -1,14 +1,14 @@
 'use client'
 
 import { cn } from '@gentleduck/libs/cn'
+import { Check, ChevronsUpDown, Minus } from 'lucide-react'
 import React from 'react'
 import { Badge } from '../badge'
 import { Button } from '../button'
-import { Checkbox } from '../checkbox'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '../command'
 import { Popover, PopoverContent, PopoverTrigger } from '../popover'
 import { Separator } from '../separator'
-import { COMBOBOX_MAX_SELECTION_BADGES } from './combobox.constants'
+import { COMBOBOX_BADGE_CLASSNAME, COMBOBOX_MAX_SELECTION_BADGES } from './combobox.constants'
 import { ComboboxContext, useCombobox, useComboboxItem } from './combobox.hooks'
 import type { IComboboxItemProps, IComboboxItemType, IComboboxProps } from './combobox.types'
 
@@ -18,35 +18,43 @@ const Combobox = React.forwardRef<HTMLButtonElement, IComboboxProps>((props, ref
     command,
     commandInput,
     commandEmpty = 'Nothing found.',
-    commandTriggerPlaceholder = 'Select item...',
+    commandTriggerPlaceholder = 'Select item…',
     popoverTrigger,
     popoverContent,
     withSearch = true,
     showSelected = true,
+    selectedText = (count: number) => `+${count} Selected`,
     children,
   } = props
-  const { context, direction, labels, multiple, open, setOpen } = useCombobox(props)
+  const { context, direction, labels, multiple, open, setOpen, triggerId } = useCombobox(props)
+  const showsValue = !popoverTrigger?.children
 
   return (
     <ComboboxContext.Provider value={context}>
       <Popover {...props.popover} dir={direction} onOpenChange={setOpen} open={open}>
         <PopoverTrigger asChild>
-          <Button ref={ref} {...popoverTrigger} variant={popoverTrigger?.variant ?? 'dashed'}>
+          <Button
+            ref={ref}
+            role="combobox"
+            {...popoverTrigger}
+            className={cn(showsValue && 'min-w-36', popoverTrigger?.className)}
+            id={triggerId}
+            variant={popoverTrigger?.variant ?? (showsValue ? 'outline' : 'dashed')}>
             {popoverTrigger?.children}
             {showSelected &&
               (labels.length === 0 ? (
-                commandTriggerPlaceholder
+                <span className="truncate">{commandTriggerPlaceholder}</span>
               ) : multiple ? (
                 <>
-                  <Separator orientation="vertical" />
+                  {!showsValue && <Separator orientation="vertical" />}
                   <div className="flex gap-1">
                     {labels.length > COMBOBOX_MAX_SELECTION_BADGES ? (
-                      <Badge className="rounded-sm px-2 py-0.75 font-normal" variant={'secondary'}>
-                        +{labels.length} Selected
+                      <Badge className={COMBOBOX_BADGE_CLASSNAME} variant="secondary">
+                        {selectedText(labels.length)}
                       </Badge>
                     ) : (
                       labels.map((label) => (
-                        <Badge className="rounded-[3px] px-2 py-0.5" key={label} variant={'secondary'}>
+                        <Badge className={COMBOBOX_BADGE_CLASSNAME} key={label} variant="secondary">
                           {label}
                         </Badge>
                       ))
@@ -54,22 +62,18 @@ const Combobox = React.forwardRef<HTMLButtonElement, IComboboxProps>((props, ref
                   </div>
                 </>
               ) : (
-                labels[0]
+                <span className="truncate">{labels[0]}</span>
               ))}
+            {showsValue && <ChevronsUpDown aria-hidden="true" className="ms-auto opacity-50" />}
           </Button>
         </PopoverTrigger>
         <PopoverContent
           {...popoverContent}
           dir={direction}
-          className={cn('w-(--gentleduck-popover-trigger-width) p-0', popoverContent?.className)}>
+          className={cn('w-(--gentleduck-popover-trigger-width) min-w-36 rounded-xl p-0', popoverContent?.className)}>
           <Command {...command}>
-            {withSearch && (
-              <CommandInput
-                {...commandInput}
-                className={cn('h-8 px-2 [&_svg:not([class*=size-])]:size-4.5', commandInput?.className)}
-              />
-            )}
-            <CommandList>
+            {withSearch && <CommandInput {...commandInput} />}
+            <CommandList aria-labelledby={withSearch ? undefined : (popoverContent?.['aria-labelledby'] ?? triggerId)}>
               {commandEmpty && <CommandEmpty>{commandEmpty}</CommandEmpty>}
               {children(items)}
             </CommandList>
@@ -96,14 +100,16 @@ const ComboboxItem = React.forwardRef<React.ComponentRef<typeof CommandItem>, IC
         value={item.value}
         aria-checked={state.checked === 'indeterminate' ? 'mixed' : state.checked}
         {...props}
+        className={cn('pe-8', props.className)}
         onSelect={state.select}>
-        <Checkbox
-          aria-hidden="true"
-          checked={state.checked}
-          className="pointer-events-none border-foreground/50"
-          tabIndex={-1}
-        />
         {item.label}
+        <span className="pointer-events-none absolute end-2 flex size-4 items-center justify-center">
+          {state.checked === 'indeterminate' ? (
+            <Minus aria-hidden="true" />
+          ) : state.checked ? (
+            <Check aria-hidden="true" />
+          ) : null}
+        </span>
       </CommandItem>
     )
   },

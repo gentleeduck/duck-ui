@@ -1,4 +1,4 @@
-export type { IMenubarContentProps } from './menubar'
+export type { IMenubarContentProps, IMenubarProps } from './menubar'
 export {
   Menubar,
   MenubarCheckboxItem,

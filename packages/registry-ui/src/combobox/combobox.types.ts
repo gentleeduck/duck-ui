@@ -14,11 +14,13 @@ interface IComboboxBaseProps {
   items: readonly IComboboxItemType[]
   /** Whether to show a search input inside the popover. */
   withSearch?: boolean
-  /** Whether to display the labels of the picked items in the trigger button. */
+  /** Whether the trigger shows the picked items' labels, or the placeholder while none is picked. Off, it shows only its own children. */
   showSelected?: boolean
+  /** The badge shown once more items are picked than fit, from their count. */
+  selectedText?: (count: number) => React.ReactNode
   /** Props forwarded to the Popover root, its `open`, `defaultOpen` and `onOpenChange` included. */
   popover?: React.ComponentPropsWithoutRef<typeof Popover>
-  /** Props forwarded to the trigger Button. */
+  /** Props forwarded to the trigger Button, a `combobox`, which takes its name from an `aria-label` or a `Label`, never its text. */
   popoverTrigger?: React.ComponentPropsWithoutRef<typeof Button>
   /** Props forwarded to PopoverContent. */
   popoverContent?: React.ComponentPropsWithoutRef<typeof PopoverContent>

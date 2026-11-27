@@ -10,7 +10,14 @@ import * as DropdownMenuPrimitive from '@gentleduck/primitives/dropdown-menu'
 import { LazyMotion, m } from 'motion/react'
 import * as React from 'react'
 import {
+  DropdownMenuArrowSlotContext,
+  DropdownMenuHighlightContext,
+  type IDropdownMenuContentProps,
+  type IDropdownMenuSubContentProps,
+} from './dropdown-menu'
+import {
   dropdownMenuContentStyle,
+  dropdownMenuHighlightStyle,
   dropdownMenuScrollStyle,
   dropdownMenuSubContentStyle,
 } from './dropdown-menu.constants'
@@ -35,28 +42,43 @@ MotionDropdownMenu.displayName = 'MotionDropdownMenu'
 
 const MotionDropdownMenuContent = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Content>
->(({ className, sideOffset = 4, children, ...props }, ref) => {
+  IDropdownMenuContentProps
+>(({ className, sideOffset = 4, children, collisionPadding = 10, highlight = true, ...props }, ref) => {
   const { isOpen } = useMotionContent()
   const content = useMotionPreset(scaleIn, { transition: springBouncy })
   const shouldRender = useMotionMount(isOpen)
+  const [arrowSlot, setArrowSlot] = React.useState<HTMLSpanElement | null>(null)
 
   if (!shouldRender) return null
 
   return (
-    <LazyMotion features={loadDomAnimation}>
-      <DropdownMenuPrimitive.Portal forceMount>
-        <DropdownMenuPrimitive.Content ref={ref} sideOffset={sideOffset} forceMount asChild {...props}>
-          <m.div
-            className={cn(dropdownMenuContentStyle, className)}
-            initial={content.initial}
-            animate={isOpen ? content.animate : { ...content.exit, pointerEvents: 'none' }}
-            transition={content.transition}>
-            <div className={dropdownMenuScrollStyle}>{children}</div>
-          </m.div>
-        </DropdownMenuPrimitive.Content>
-      </DropdownMenuPrimitive.Portal>
-    </LazyMotion>
+    <DropdownMenuHighlightContext.Provider value={highlight}>
+      <LazyMotion features={loadDomAnimation}>
+        <DropdownMenuPrimitive.Portal forceMount>
+          <DropdownMenuPrimitive.Content
+            ref={ref}
+            collisionPadding={collisionPadding}
+            sideOffset={sideOffset}
+            forceMount
+            asChild
+            {...props}>
+            <m.div
+              className={cn(dropdownMenuContentStyle, className)}
+              initial={content.initial}
+              animate={isOpen ? content.animate : { ...content.exit, pointerEvents: 'none' }}
+              transition={content.transition}>
+              <DropdownMenuArrowSlotContext.Provider value={arrowSlot}>
+                <div className={dropdownMenuScrollStyle}>
+                  {highlight && <DropdownMenuPrimitive.Highlight className={dropdownMenuHighlightStyle} />}
+                  {children}
+                </div>
+                <span className="contents" ref={setArrowSlot} />
+              </DropdownMenuArrowSlotContext.Provider>
+            </m.div>
+          </DropdownMenuPrimitive.Content>
+        </DropdownMenuPrimitive.Portal>
+      </LazyMotion>
+    </DropdownMenuHighlightContext.Provider>
   )
 })
 MotionDropdownMenuContent.displayName = 'MotionDropdownMenuContent'
@@ -81,28 +103,48 @@ MotionDropdownMenuSub.displayName = 'MotionDropdownMenuSub'
 
 const MotionDropdownMenuSubContent = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.SubContent>,
-  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubContent>
->(({ className, children, ...props }, ref) => {
+  IDropdownMenuSubContentProps
+>(({ className, children, collisionPadding = 10, sideOffset = 9, alignOffset = -4, highlight: own, ...props }, ref) => {
+  const menu = React.useContext(DropdownMenuHighlightContext)
+  const highlight = own ?? menu
   const { isOpen } = useMotionContent()
   const content = useMotionPreset(scaleIn, { transition: springBouncy })
   const shouldRender = useMotionMount(isOpen)
+  const [arrowSlot, setArrowSlot] = React.useState<HTMLSpanElement | null>(null)
 
   if (!shouldRender) return null
 
   return (
-    <LazyMotion features={loadDomAnimation}>
-      <DropdownMenuPrimitive.Portal forceMount>
-        <DropdownMenuPrimitive.SubContent ref={ref} forceMount asChild {...props}>
-          <m.div
-            className={cn(dropdownMenuSubContentStyle, className)}
-            initial={content.initial}
-            animate={isOpen ? content.animate : { ...content.exit, pointerEvents: 'none' }}
-            transition={content.transition}>
-            {children}
-          </m.div>
-        </DropdownMenuPrimitive.SubContent>
-      </DropdownMenuPrimitive.Portal>
-    </LazyMotion>
+    <DropdownMenuHighlightContext.Provider value={highlight}>
+      <DropdownMenuArrowSlotContext.Provider value={undefined}>
+        <LazyMotion features={loadDomAnimation}>
+          <DropdownMenuPrimitive.Portal forceMount>
+            <DropdownMenuPrimitive.SubContent
+              ref={ref}
+              sideOffset={sideOffset}
+              alignOffset={alignOffset}
+              collisionPadding={collisionPadding}
+              forceMount
+              asChild
+              {...props}>
+              <m.div
+                className={cn(dropdownMenuSubContentStyle, className)}
+                initial={content.initial}
+                animate={isOpen ? content.animate : { ...content.exit, pointerEvents: 'none' }}
+                transition={content.transition}>
+                <DropdownMenuArrowSlotContext.Provider value={arrowSlot}>
+                  <div className={dropdownMenuScrollStyle}>
+                    {highlight && <DropdownMenuPrimitive.Highlight className={dropdownMenuHighlightStyle} />}
+                    {children}
+                  </div>
+                  <span className="contents" ref={setArrowSlot} />
+                </DropdownMenuArrowSlotContext.Provider>
+              </m.div>
+            </DropdownMenuPrimitive.SubContent>
+          </DropdownMenuPrimitive.Portal>
+        </LazyMotion>
+      </DropdownMenuArrowSlotContext.Provider>
+    </DropdownMenuHighlightContext.Provider>
   )
 })
 MotionDropdownMenuSubContent.displayName = 'MotionDropdownMenuSubContent'

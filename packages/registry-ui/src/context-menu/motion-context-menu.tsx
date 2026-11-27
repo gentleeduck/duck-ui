@@ -9,8 +9,17 @@ import { MotionRootContext, useMotionContent, useMotionMount, useMotionRoot } fr
 import * as ContextMenuPrimitive from '@gentleduck/primitives/context-menu'
 import { LazyMotion, m } from 'motion/react'
 import * as React from 'react'
-import type { IContextMenuContentProps } from './context-menu'
-import { contextMenuContentStyle, contextMenuSubContentStyle } from './context-menu.constants'
+import {
+  ContextMenuContainerContext,
+  ContextMenuHighlightContext,
+  type IContextMenuContentProps,
+  type IContextMenuSubContentProps,
+} from './context-menu'
+import {
+  contextMenuContentStyle,
+  contextMenuHighlightStyle,
+  contextMenuSubContentStyle,
+} from './context-menu.constants'
 
 function MotionContextMenu({
   children,
@@ -32,39 +41,32 @@ MotionContextMenu.displayName = 'MotionContextMenu'
 const MotionContextMenuContent = React.forwardRef<
   React.ComponentRef<typeof ContextMenuPrimitive.Content>,
   IContextMenuContentProps
->(({ className, children, container, ...props }, ref) => {
+>(({ className, children, container, collisionPadding = 10, highlight = true, ...props }, ref) => {
   const { isOpen } = useMotionContent()
   const content = useMotionPreset(scaleIn, { transition: springBouncy })
-  const isOpenRef = React.useRef(isOpen)
-  isOpenRef.current = isOpen
   const shouldRender = useMotionMount(isOpen)
 
   if (!shouldRender) return null
 
   return (
-    <LazyMotion features={loadDomAnimation}>
-      <ContextMenuPrimitive.Portal container={container} forceMount>
-        <ContextMenuPrimitive.Content
-          ref={ref}
-          forceMount
-          asChild
-          onPointerDownOutside={(e) => {
-            if (!isOpenRef.current) e.preventDefault()
-          }}
-          onFocusOutside={(e) => {
-            if (!isOpenRef.current) e.preventDefault()
-          }}
-          {...props}>
-          <m.div
-            className={cn(contextMenuContentStyle, className)}
-            initial={content.initial}
-            animate={isOpen ? content.animate : { ...content.exit, pointerEvents: 'none' }}
-            transition={content.transition}>
-            {children}
-          </m.div>
-        </ContextMenuPrimitive.Content>
-      </ContextMenuPrimitive.Portal>
-    </LazyMotion>
+    <ContextMenuContainerContext.Provider value={container}>
+      <ContextMenuHighlightContext.Provider value={highlight}>
+        <LazyMotion features={loadDomAnimation}>
+          <ContextMenuPrimitive.Portal container={container} forceMount>
+            <ContextMenuPrimitive.Content ref={ref} collisionPadding={collisionPadding} forceMount asChild {...props}>
+              <m.div
+                className={cn(contextMenuContentStyle, className)}
+                initial={content.initial}
+                animate={isOpen ? content.animate : { ...content.exit, pointerEvents: 'none' }}
+                transition={content.transition}>
+                {highlight && <ContextMenuPrimitive.Highlight className={contextMenuHighlightStyle} />}
+                {children}
+              </m.div>
+            </ContextMenuPrimitive.Content>
+          </ContextMenuPrimitive.Portal>
+        </LazyMotion>
+      </ContextMenuHighlightContext.Provider>
+    </ContextMenuContainerContext.Provider>
   )
 })
 MotionContextMenuContent.displayName = 'MotionContextMenuContent'
@@ -89,28 +91,41 @@ MotionContextMenuSub.displayName = 'MotionContextMenuSub'
 
 const MotionContextMenuSubContent = React.forwardRef<
   React.ComponentRef<typeof ContextMenuPrimitive.SubContent>,
-  React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.SubContent>
->(({ className, children, ...props }, ref) => {
+  IContextMenuSubContentProps
+>(({ className, children, collisionPadding = 10, sideOffset = 8, alignOffset = -5, highlight: own, ...props }, ref) => {
+  const menu = React.useContext(ContextMenuHighlightContext)
+  const highlight = own ?? menu
   const { isOpen } = useMotionContent()
   const content = useMotionPreset(scaleIn, { transition: springBouncy })
   const shouldRender = useMotionMount(isOpen)
+  const container = React.useContext(ContextMenuContainerContext)
 
   if (!shouldRender) return null
 
   return (
-    <LazyMotion features={loadDomAnimation}>
-      <ContextMenuPrimitive.Portal forceMount>
-        <ContextMenuPrimitive.SubContent ref={ref} forceMount asChild {...props}>
-          <m.div
-            className={cn(contextMenuSubContentStyle, className)}
-            initial={content.initial}
-            animate={isOpen ? content.animate : { ...content.exit, pointerEvents: 'none' }}
-            transition={content.transition}>
-            {children}
-          </m.div>
-        </ContextMenuPrimitive.SubContent>
-      </ContextMenuPrimitive.Portal>
-    </LazyMotion>
+    <ContextMenuHighlightContext.Provider value={highlight}>
+      <LazyMotion features={loadDomAnimation}>
+        <ContextMenuPrimitive.Portal container={container} forceMount>
+          <ContextMenuPrimitive.SubContent
+            ref={ref}
+            sideOffset={sideOffset}
+            alignOffset={alignOffset}
+            collisionPadding={collisionPadding}
+            forceMount
+            asChild
+            {...props}>
+            <m.div
+              className={cn(contextMenuSubContentStyle, className)}
+              initial={content.initial}
+              animate={isOpen ? content.animate : { ...content.exit, pointerEvents: 'none' }}
+              transition={content.transition}>
+              {highlight && <ContextMenuPrimitive.Highlight className={contextMenuHighlightStyle} />}
+              {children}
+            </m.div>
+          </ContextMenuPrimitive.SubContent>
+        </ContextMenuPrimitive.Portal>
+      </LazyMotion>
+    </ContextMenuHighlightContext.Provider>
   )
 })
 MotionContextMenuSubContent.displayName = 'MotionContextMenuSubContent'

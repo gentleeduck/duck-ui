@@ -1,5 +1,5 @@
 import { DirectionProvider } from '@gentleduck/primitives/direction'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import * as React from 'react'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { Combobox, ComboboxGroup, ComboboxItem } from '../combobox'
@@ -41,8 +41,7 @@ async function pick(label: string) {
 }
 
 function checked(label: string) {
-  return (screen.getByRole('option', { name: label }).querySelector('input[type="checkbox"]') as HTMLInputElement)
-    .checked
+  return screen.getByRole('option', { name: label }).querySelector('.lucide-check') !== null
 }
 
 describe.each([
@@ -71,6 +70,56 @@ describe.each([
     await pick('Marsh')
     expect(onValueChange).toHaveBeenLastCalledWith('')
     expect(trigger().textContent).toBe('Pick a pond')
+  })
+
+  test('is a combobox named by its aria-label, showing its pick', () => {
+    render(
+      <Root defaultValue="lake" items={ponds} popoverTrigger={{ 'aria-label': 'Pond' }}>
+        {(items) => items.map((pond) => <Item item={pond} key={pond.value} />)}
+      </Root>,
+    )
+
+    expect(screen.getByRole('combobox', { name: 'Pond' }).textContent).toBe('Lake')
+  })
+
+  test('draws a trigger showing its value as a select, and one with text of its own as a filter button', () => {
+    const looks = (popoverTrigger?: { children: string }) => {
+      const { unmount } = render(
+        <Root items={ponds} popoverTrigger={popoverTrigger}>
+          {(items) => items.map((pond) => <Item item={pond} key={pond.value} />)}
+        </Root>,
+      )
+      const classes = trigger().className.split(' ')
+      const look = [
+        classes.includes('border-dashed'),
+        classes.includes('min-w-36'),
+        trigger().querySelector('.lucide-chevrons-up-down') !== null,
+      ]
+      unmount()
+      return look
+    }
+
+    expect([looks(), looks({ children: 'Ponds' })]).toEqual([
+      [false, true, true],
+      [true, false, false],
+    ])
+  })
+
+  test('puts a separator before its picks only when the trigger has content of its own', () => {
+    const { unmount } = render(
+      <Root defaultValue={['lake']} items={ponds} type="multiple">
+        {(items) => items.map((pond) => <Item item={pond} key={pond.value} />)}
+      </Root>,
+    )
+    expect(trigger().querySelector('[data-slot="separator"]')).toBeNull()
+    unmount()
+
+    render(
+      <Root defaultValue={['lake']} items={ponds} popoverTrigger={{ children: 'Ponds' }} type="multiple">
+        {(items) => items.map((pond) => <Item item={pond} key={pond.value} />)}
+      </Root>,
+    )
+    expect(trigger().querySelector('[data-slot="separator"]')).not.toBeNull()
   })
 
   test('tells assistive technology which ponds are picked, apart from the highlight', async () => {
@@ -132,7 +181,7 @@ describe.each([
         {(items) => items.map((pond) => <Item item={pond} key={pond.value} />)}
       </Root>,
     )
-    expect(trigger().textContent).toBe('Select item...')
+    expect(trigger().textContent).toBe('Select item…')
     unmount()
 
     render(
@@ -167,7 +216,6 @@ describe.each([
       </DirectionProvider>,
     )
 
-    expect(trigger().className.split(' ')).toContain('border-dashed')
     await open()
     const search = screen.getByPlaceholderText('Search ponds')
     expect(search.className.split(' ')).toContain('tall')
@@ -205,8 +253,55 @@ describe.each([
     )
 
     await open()
-    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(within(screen.getByRole('dialog')).queryByRole('combobox')).toBeNull()
     expect(screen.getAllByRole('option')).toHaveLength(3)
+  })
+
+  test('names its list after the trigger when there is no search to name it, by the trigger id it was given', async () => {
+    render(
+      <>
+        <Root items={ponds} popoverTrigger={{ 'aria-label': 'Pond' }} withSearch={false}>
+          {(items) => items.map((pond) => <Item item={pond} key={pond.value} />)}
+        </Root>
+        <Root items={ponds} popoverTrigger={{ 'aria-label': 'Water', id: 'water' }} withSearch={false}>
+          {(items) => items.map((pond) => <Item item={pond} key={pond.value} />)}
+        </Root>
+      </>,
+    )
+    const [pond, water] = document.querySelectorAll<HTMLButtonElement>('[data-slot="popover-trigger"]')
+
+    await act(async () => {
+      fireEvent.click(pond as HTMLButtonElement)
+    })
+    expect(screen.getByRole('listbox', { name: 'Pond' })).toBeTruthy()
+
+    await act(async () => {
+      fireEvent.click(water as HTMLButtonElement)
+    })
+    expect(water?.id).toBe('water')
+    expect(screen.getByRole('listbox', { name: 'Water' }).getAttribute('aria-labelledby')).toBe('water')
+  })
+
+  test('names its search-less list as its popover is named, for a trigger named by a label', async () => {
+    render(
+      <>
+        <label htmlFor="pond" id="pond-label">
+          Pond
+        </label>
+        <Root
+          items={ponds}
+          popoverContent={{ 'aria-labelledby': 'pond-label' }}
+          popoverTrigger={{ id: 'pond' }}
+          withSearch={false}>
+          {(items) => items.map((pond) => <Item item={pond} key={pond.value} />)}
+        </Root>
+      </>,
+    )
+
+    await open()
+
+    expect(screen.getByRole('dialog', { name: 'Pond' })).toBeTruthy()
+    expect(screen.getByRole('listbox').getAttribute('aria-labelledby')).toBe('pond-label')
   })
 
   test('works as a plain item outside a combobox, from its own checked and onSelect', async () => {
@@ -238,7 +333,7 @@ describe.each([
     expect(trigger().textContent).toBe('pond-9')
   })
 
-  test('tells assistive technology an item partly picked is mixed', async () => {
+  test('marks an item partly picked with a dash, and tells assistive technology it is mixed', async () => {
     const { Command, CommandList } = await import('../../command')
     render(
       <Command>
@@ -248,6 +343,9 @@ describe.each([
       </Command>,
     )
 
-    expect(screen.getByRole('option', { name: 'Mill pond' }).getAttribute('aria-checked')).toBe('mixed')
+    const option = screen.getByRole('option', { name: 'Mill pond' })
+    expect(option.getAttribute('aria-checked')).toBe('mixed')
+    expect(option.querySelector('.lucide-minus')).not.toBeNull()
+    expect(option.querySelector('.lucide-check')).toBeNull()
   })
 })

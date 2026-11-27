@@ -1,14 +1,12 @@
 import type { ICommand } from '@gentleduck/primitives/command'
 
-/**
- * Props for the CommandBadge component (also used as CommandShortcut).
- * This component displays a badge that indicates the keyboard shortcut for a command.
- */
+/** Props for `CommandShortcut`, a `kbd` that writes `keys` out for the platform unless it is given children. */
 export interface ICommandBadgeProps extends React.HTMLProps<HTMLElement> {
+  /** `secondary` draws the keys on a filled chip. */
   variant?: 'default' | 'secondary'
-  /** The keyboard shortcut keys (e.g., "mod+k", which is Cmd on Mac and Ctrl elsewhere). */
+  /** A binding such as `mod+k`, shown as Cmd+K on a Mac and Ctrl+K elsewhere. */
   keys?: string
-  /** Callback function that is invoked when the shortcut keys are pressed. */
+  /** Runs when `keys` is pressed anywhere on the page, for as long as the shortcut is mounted. */
   onKeysPressed?: () => void
 }
 

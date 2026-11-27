@@ -63,6 +63,54 @@ const MENUS = [
 ] as const
 
 describe('registry-ui ContextMenu content', () => {
+  test.each(MENUS)('%s dims a disabled sub trigger as a disabled item', (_, Root, Content, Sub, SubContent) => {
+    render(
+      <Root>
+        <ContextMenuTrigger>Canvas</ContextMenuTrigger>
+        <Content>
+          <Sub>
+            <ContextMenuSubTrigger disabled>Share</ContextMenuSubTrigger>
+            <SubContent />
+          </Sub>
+        </Content>
+      </Root>,
+    )
+    fireEvent.contextMenu(screen.getByText('Canvas'))
+
+    const trigger = screen.getByText('Share')
+    const names = trigger.className.split(' ')
+
+    expect([
+      trigger.hasAttribute('data-disabled'),
+      names.includes('data-disabled:opacity-50'),
+      names.filter((name) => /^hover:/.test(name)),
+    ]).toEqual([true, true, []])
+  })
+
+  test.each(MENUS)(
+    '%s draws a submenu outside its menu, so the menu zooming shut cannot move it',
+    async (_, Root, Content, Sub, SubContent) => {
+      render(
+        <Root>
+          <ContextMenuTrigger>Canvas</ContextMenuTrigger>
+          <Content data-testid="content">
+            <Sub>
+              <ContextMenuSubTrigger>Share</ContextMenuSubTrigger>
+              <SubContent data-testid="sub-content">
+                <ContextMenuItem>Mail</ContextMenuItem>
+              </SubContent>
+            </Sub>
+          </Content>
+        </Root>,
+      )
+      fireEvent.contextMenu(screen.getByText('Canvas'))
+      fireEvent.keyDown(screen.getByText('Share'), { key: 'ArrowRight' })
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+      expect(screen.getByTestId('content').contains(screen.getByTestId('sub-content'))).toBe(false)
+    },
+  )
+
   test.each(MENUS)(
     '%s grows each menu from where the popper placed it and scrolls one taller than the viewport',
     async (_, Root, Content, Sub, SubContent) => {
@@ -92,7 +140,117 @@ describe('registry-ui ContextMenu content', () => {
           'overflow-y-auto',
           'overflow-x-hidden',
         ])
+        expect([
+          classes.includes('relative'),
+          screen.getByTestId(testId).querySelectorAll(':scope > [data-slot="menu-highlight"]').length,
+        ]).toEqual([true, 1])
       }
+    },
+  )
+
+  test('keeps an element given through asChild as the menu itself, with no highlight put in it', async () => {
+    render(
+      <ContextMenu>
+        <ContextMenuTrigger>Canvas</ContextMenuTrigger>
+        <ContextMenuContent asChild>
+          <section>
+            <ContextMenuSub>
+              <ContextMenuSubTrigger>Share</ContextMenuSubTrigger>
+              <ContextMenuSubContent asChild>
+                <aside>
+                  <ContextMenuItem>Mail</ContextMenuItem>
+                </aside>
+              </ContextMenuSubContent>
+            </ContextMenuSub>
+          </section>
+        </ContextMenuContent>
+      </ContextMenu>,
+    )
+    fireEvent.contextMenu(screen.getByText('Canvas'))
+    fireEvent.keyDown(screen.getByText('Share'), { key: 'ArrowRight' })
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+    expect(screen.getAllByRole('menu').map((menu) => menu.tagName)).toEqual(['SECTION', 'ASIDE'])
+    expect(document.querySelector('[data-slot="menu-highlight"]')).toBeNull()
+  })
+})
+
+describe('registry-ui ContextMenu highlight', () => {
+  const ownFocus = (name: string) =>
+    screen
+      .getByText(name)
+      .className.split(' ')
+      .filter((name) => name.startsWith('focus:bg-'))
+
+  test.each(MENUS)(
+    '%s with `highlight` off draws no sliding highlight, and each item its own focus, red under a destructive one, in its submenus too',
+    async (_, Root, Content, Sub, SubContent) => {
+      render(
+        <Root>
+          <ContextMenuTrigger>Canvas</ContextMenuTrigger>
+          <Content highlight={false}>
+            <ContextMenuItem>Rename</ContextMenuItem>
+            <ContextMenuItem variant="destructive">Delete</ContextMenuItem>
+            <ContextMenuCheckboxItem checked>Ruler</ContextMenuCheckboxItem>
+            <ContextMenuRadioGroup value="fit">
+              <ContextMenuRadioItem value="fit">Fit</ContextMenuRadioItem>
+            </ContextMenuRadioGroup>
+            <Sub>
+              <ContextMenuSubTrigger>Share</ContextMenuSubTrigger>
+              <SubContent>
+                <ContextMenuItem>Mail</ContextMenuItem>
+              </SubContent>
+            </Sub>
+          </Content>
+        </Root>,
+      )
+      fireEvent.contextMenu(screen.getByText('Canvas'))
+      fireEvent.keyDown(screen.getByText('Share'), { key: 'ArrowRight' })
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+      expect([
+        document.querySelectorAll('[data-slot="menu-highlight"]').length,
+        ['Rename', 'Delete', 'Ruler', 'Fit', 'Share', 'Mail'].map(ownFocus),
+      ]).toEqual([
+        0,
+        [
+          ['focus:bg-accent'],
+          ['focus:bg-destructive/10'],
+          ['focus:bg-accent'],
+          ['focus:bg-accent'],
+          ['focus:bg-accent'],
+          ['focus:bg-accent'],
+        ],
+      ])
+    },
+  )
+
+  test.each(MENUS)(
+    "%s keeps the highlight on by default, and a submenu given its own `highlight` takes it over its menu's",
+    async (_, Root, Content, Sub, SubContent) => {
+      render(
+        <Root>
+          <ContextMenuTrigger>Canvas</ContextMenuTrigger>
+          <Content data-testid="content">
+            <ContextMenuItem>Rename</ContextMenuItem>
+            <Sub>
+              <ContextMenuSubTrigger>Share</ContextMenuSubTrigger>
+              <SubContent data-testid="sub-content" highlight={false}>
+                <ContextMenuItem>Mail</ContextMenuItem>
+              </SubContent>
+            </Sub>
+          </Content>
+        </Root>,
+      )
+      fireEvent.contextMenu(screen.getByText('Canvas'))
+      fireEvent.keyDown(screen.getByText('Share'), { key: 'ArrowRight' })
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+      expect([
+        screen.getByTestId('content').querySelectorAll('[data-slot="menu-highlight"]').length,
+        screen.getByTestId('sub-content').querySelectorAll('[data-slot="menu-highlight"]').length,
+        ['Rename', 'Share', 'Mail'].map(ownFocus),
+      ]).toEqual([1, 0, [[], [], ['focus:bg-accent']]])
     },
   )
 })
@@ -136,6 +294,24 @@ describe('registry-ui ContextMenu items', () => {
     )
   }
 
+  test('gives a plain item, given no variant, the default one, whose icons take the accent colour on focus', () => {
+    render(
+      <ContextMenu>
+        <ContextMenuTrigger>Canvas</ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem>Paste</ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>,
+    )
+    fireEvent.contextMenu(screen.getByText('Canvas'))
+    const paste = screen.getByText('Paste')
+
+    expect([
+      paste.className.split(' ').includes('focus:*:[svg]:text-accent-foreground'),
+      paste.getAttribute('data-variant'),
+    ]).toEqual([true, 'default'])
+  })
+
   test('marks the checked item and the chosen radio, and hands each change to its owner', async () => {
     const onShow = vi.fn()
     const onZoom = vi.fn()
@@ -148,6 +324,10 @@ describe('registry-ui ContextMenu items', () => {
     expect(screen.getByRole('menuitem', { name: 'Export' }).className.split(' ')).toContain('ps-8')
     expect([ruler.getAttribute('aria-checked'), ruler.querySelector('svg') !== null]).toEqual(['true', true])
     expect([actual.getAttribute('aria-checked'), actual.querySelector('svg')]).toEqual(['false', null])
+    expect(ruler.querySelector('svg')?.getAttribute('class')).toContain('lucide-check')
+    expect(screen.getByRole('menuitemradio', { name: 'Fit' }).querySelector('svg')?.getAttribute('class')).toContain(
+      'lucide-circle',
+    )
     expect(screen.getByText('View').className).toContain('ps-8')
     expect(screen.getByTestId('separator').className).toContain('bg-border')
 
@@ -158,6 +338,72 @@ describe('registry-ui ContextMenu items', () => {
     await act(async () => {})
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Actual size' }))
     expect(onZoom).toHaveBeenCalledWith('actual')
+  })
+
+  test('turns the sliding highlight red under a destructive item, as the dropdown menu does, with no red box of its own', async () => {
+    render(
+      <ContextMenu>
+        <ContextMenuTrigger>Canvas</ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem>Rename</ContextMenuItem>
+          <ContextMenuItem variant="destructive">Delete</ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>,
+    )
+    fireEvent.contextMenu(screen.getByText('Canvas'))
+    await act(async () => {})
+    const highlight = document.querySelector<HTMLElement>('[data-slot="menu-highlight"]')
+    const remove = screen.getByRole('menuitem', { name: 'Delete' })
+    const seen = []
+
+    fireEvent.pointerOver(remove)
+    seen.push(highlight?.getAttribute('data-variant'))
+    fireEvent.pointerOver(screen.getByRole('menuitem', { name: 'Rename' }))
+    seen.push(highlight?.getAttribute('data-variant'))
+
+    expect([
+      seen,
+      highlight?.className.split(' ').includes('data-[variant=destructive]:bg-destructive/10'),
+      remove.className.split(' ').filter((name) => name.includes('bg-')),
+    ]).toEqual([['destructive', 'default'], true, []])
+  })
+
+  test('draws a destructive item in its colour, and sizes an icon a gap from the text of an item or a submenu trigger', async () => {
+    render(
+      <ContextMenu>
+        <ContextMenuTrigger>Canvas</ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem variant="destructive">
+            <svg aria-hidden="true" />
+            Delete
+          </ContextMenuItem>
+          <ContextMenuSub>
+            <ContextMenuSubTrigger>
+              <svg aria-hidden="true" />
+              Share
+            </ContextMenuSubTrigger>
+            <ContextMenuSubContent>
+              <ContextMenuItem>Link</ContextMenuItem>
+            </ContextMenuSubContent>
+          </ContextMenuSub>
+        </ContextMenuContent>
+      </ContextMenu>,
+    )
+    fireEvent.contextMenu(screen.getByText('Canvas'))
+    await act(async () => {})
+    const remove = screen.getByRole('menuitem', { name: 'Delete' })
+    const classes = [remove, screen.getByRole('menuitem', { name: 'Share' })].map((row) => row.className.split(' '))
+
+    expect([
+      remove.hasAttribute('variant'),
+      ...classes.map((names) =>
+        ['text-destructive', 'gap-2', '[&_svg:not([class*=size-])]:size-4'].filter((name) => names.includes(name)),
+      ),
+    ]).toEqual([
+      false,
+      ['text-destructive', 'gap-2', '[&_svg:not([class*=size-])]:size-4'],
+      ['gap-2', '[&_svg:not([class*=size-])]:size-4'],
+    ])
   })
 })
 
@@ -329,4 +575,32 @@ describe('registry-ui ContextMenu container', () => {
     expect(element.contains(screen.getByRole('menuitem', { name: 'Paste' }))).toBe(true)
     element.remove()
   })
+
+  test.each(MENUS)(
+    '%s opens a submenu in the element its menu portals into',
+    async (_, Root, Content, Sub, SubContent) => {
+      const element = document.createElement('section')
+      document.body.append(element)
+      render(
+        <Root>
+          <ContextMenuTrigger>Canvas</ContextMenuTrigger>
+          <Content container={element}>
+            <Sub>
+              <ContextMenuSubTrigger>Share</ContextMenuSubTrigger>
+              <SubContent>
+                <ContextMenuItem>Mail</ContextMenuItem>
+              </SubContent>
+            </Sub>
+          </Content>
+        </Root>,
+      )
+
+      fireEvent.contextMenu(screen.getByText('Canvas'))
+      fireEvent.keyDown(screen.getByText('Share'), { key: 'ArrowRight' })
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+      expect(element.contains(screen.getByText('Mail'))).toBe(true)
+      element.remove()
+    },
+  )
 })

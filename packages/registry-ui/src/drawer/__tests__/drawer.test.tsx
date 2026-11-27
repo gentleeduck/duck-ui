@@ -2,7 +2,15 @@ import { cleanup, render, screen } from '@testing-library/react'
 import * as React from 'react'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { DirectionProvider } from '../../direction'
-import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerTitle } from '../drawer'
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerNestedRoot,
+  DrawerTitle,
+  DrawerTrigger,
+} from '../drawer'
 
 const { matchMedia } = window
 
@@ -37,7 +45,7 @@ function Sheet({ side }: { side?: Side }) {
   )
 }
 
-const opensFrom = () => screen.getByRole('dialog').getAttribute('data-vaul-drawer-direction')
+const opensFrom = () => screen.getByRole('dialog').getAttribute('data-direction')
 
 describe('registry-ui Drawer', () => {
   test('opens from the bottom by default, with the overlay it is handed', () => {
@@ -67,9 +75,81 @@ describe('registry-ui Drawer', () => {
     },
   )
 
+  test('draws the footer as a muted strip that meets the edge of a bottom drawer, past the home-indicator padding', () => {
+    render(<Sheet />)
+
+    expect(screen.getByText('Apply').className.split(' ')).toEqual(
+      expect.arrayContaining([
+        'mt-auto',
+        'border-t',
+        'bg-muted/50',
+        'group-data-[direction=bottom]/drawer-content:last:-mb-[env(safe-area-inset-bottom)]',
+        'group-data-[direction=bottom]/drawer-content:last:pb-[calc(1rem+env(safe-area-inset-bottom))]',
+      ]),
+    )
+  })
+
   test('keeps a left drawer on the left in a left-to-right page', () => {
     render(<Sheet side="left" />)
 
     expect(opensFrom()).toBe('left')
+  })
+
+  test('opens a nested drawer from its content, flipping its side in a right-to-left page like the root', () => {
+    render(
+      <DirectionProvider dir="rtl">
+        <Drawer defaultOpen>
+          <DrawerContent>
+            <DrawerTitle>Order</DrawerTitle>
+            <DrawerDescription>Two items.</DrawerDescription>
+            <DrawerNestedRoot defaultOpen direction="left">
+              <DrawerTrigger>Change</DrawerTrigger>
+              <DrawerContent>
+                <DrawerTitle>Delivery</DrawerTitle>
+                <DrawerDescription>Pick a slot.</DrawerDescription>
+              </DrawerContent>
+            </DrawerNestedRoot>
+          </DrawerContent>
+        </Drawer>
+      </DirectionProvider>,
+    )
+
+    expect(screen.getByRole('dialog', { name: 'Delivery' }).getAttribute('data-direction')).toBe('right')
+  })
+
+  test('draws its own overlay when a nested drawer opens', () => {
+    render(
+      <Drawer defaultOpen>
+        <DrawerContent>
+          <DrawerTitle>Order</DrawerTitle>
+          <DrawerDescription>Two items.</DrawerDescription>
+          <DrawerNestedRoot defaultOpen>
+            <DrawerContent>
+              <DrawerTitle>Delivery</DrawerTitle>
+              <DrawerDescription>Pick a slot.</DrawerDescription>
+            </DrawerContent>
+          </DrawerNestedRoot>
+        </DrawerContent>
+      </Drawer>,
+    )
+
+    const overlays = Array.from(document.querySelectorAll('[data-slot="drawer-overlay"]'))
+    expect(overlays.map((overlay) => overlay.hasAttribute('data-nested'))).toEqual([false, true])
+    expect(overlays[1]?.className).not.toContain('bg-transparent')
+  })
+
+  test('lays its overlay over the page as high as its content, so a page header with its own layer dims too', () => {
+    render(
+      <Drawer defaultOpen>
+        <DrawerContent>
+          <DrawerTitle>Order</DrawerTitle>
+          <DrawerDescription>Two items.</DrawerDescription>
+        </DrawerContent>
+      </Drawer>,
+    )
+
+    const overlay = document.querySelector('[data-slot="drawer-overlay"]')
+    expect(overlay?.classList.contains('z-50')).toBe(true)
+    expect(screen.getByRole('dialog', { name: 'Order' }).classList.contains('z-50')).toBe(true)
   })
 })

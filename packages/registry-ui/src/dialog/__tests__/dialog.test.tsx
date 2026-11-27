@@ -4,7 +4,6 @@ import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, test } from 'vitest'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../dialog'
-import { dialogStackStyle } from '../dialog.constants'
 import { MotionDialog, MotionDialogContent } from '../motion-dialog'
 
 afterEach(cleanup)
@@ -26,15 +25,21 @@ describe('registry-ui Dialog', () => {
       </DialogHeader>,
     )
 
-    expect(html).toContain('<div class="flex flex-col space-y-1.5 text-center sm:text-start">')
-    expect(html).toMatch(/<h2 [^>]*class="font-semibold text-lg leading-none tracking-tight italic">Pond rules<\/h2>/)
-    expect(html).toMatch(/<p [^>]*class="text-muted-foreground text-sm">No diving<\/p>/)
+    expect(html).toContain('<div class="flex flex-col gap-2 text-center sm:text-start">')
+    expect(html).toMatch(
+      /<h2 [^>]*class="text-balance font-semibold text-lg leading-tight tracking-tight italic">Pond rules<\/h2>/,
+    )
+    expect(html).toMatch(
+      /<p [^>]*class="text-muted-foreground text-sm \*:\[a\]:underline \*:\[a\]:underline-offset-3 \*:\[a\]:hover:text-foreground">No diving<\/p>/,
+    )
   })
 
-  test('stacks the footer actions apart on small screens and rows them from sm up', () => {
-    const html = renderOpen(<DialogFooter className="pt-2" />)
+  test('stacks the footer actions on a muted strip on small screens and rows them from sm up', () => {
+    const html = renderOpen(<DialogFooter className="mt-2" />)
 
-    expect(html).toContain('<div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end pt-2"></div>')
+    expect(html).toContain(
+      '<div class="-mx-6 -mb-6 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 px-6 py-4 sm:flex-row sm:justify-end mt-2"></div>',
+    )
   })
 })
 
@@ -42,23 +47,26 @@ describe('registry-ui Dialog opened from another', () => {
   test.each([
     ['Dialog', Dialog, DialogContent],
     ['MotionDialog', MotionDialog, MotionDialogContent],
-  ] as const)('%s clears the nested overlay and steps the one under it back', (_, Root, Content) => {
-    render(
-      <Root defaultOpen>
-        <Content aria-label="Outer" aria-describedby={undefined}>
-          <Root defaultOpen>
-            <Content aria-label="Inner" aria-describedby={undefined} />
-          </Root>
-        </Content>
-      </Root>,
-    )
+  ] as const)(
+    '%s draws the nested overlay like the first and leaves the one under it as it was',
+    (_, Root, Content) => {
+      render(
+        <Root defaultOpen>
+          <Content aria-label="Outer" aria-describedby={undefined}>
+            <Root defaultOpen>
+              <Content aria-label="Inner" aria-describedby={undefined} />
+            </Root>
+          </Content>
+        </Root>,
+      )
 
-    const nestedOverlay = document.querySelector('[data-slot="dialog-overlay"][data-nested]')
-    const holding = document.querySelector('[data-nested-dialog-open]')
-    expect(nestedOverlay?.classList.contains('data-[nested]:bg-transparent')).toBe(true)
-    expect(holding?.getAttribute('aria-label')).toBe('Outer')
-    expect(dialogStackStyle.split(' ').every((name) => holding?.classList.contains(name))).toBe(true)
-  })
+      const nestedOverlay = document.querySelector('[data-slot="dialog-overlay"][data-nested]')
+      const holding = document.querySelector('[data-nested-dialog-open]')
+      expect(nestedOverlay?.className).not.toContain('bg-transparent')
+      expect(holding?.getAttribute('aria-label')).toBe('Outer')
+      expect(holding?.className).not.toContain('nested-dialog-open')
+    },
+  )
 
   test('keeps a closed dialog in the page with forceMount, as its overlay too', () => {
     render(
@@ -122,4 +130,30 @@ describe('registry-ui Dialog container', () => {
     expect(element.contains(screen.getByText('Pond'))).toBe(true)
     element.remove()
   })
+})
+
+describe('registry-ui Dialog overlay', () => {
+  test.each([
+    ['DialogContent', Dialog, DialogContent],
+    ['MotionDialogContent', MotionDialog, MotionDialogContent],
+  ] as const)(
+    '%s restyles its overlay through overlayClassName and keeps the class off the panel',
+    (_, Root, Content) => {
+      render(
+        <Root defaultOpen>
+          <Content aria-describedby={undefined} overlayClassName="bg-background/40">
+            <DialogTitle>Pond</DialogTitle>
+          </Content>
+        </Root>,
+      )
+
+      const overlay = document.querySelector('[data-slot$="overlay"]')
+
+      expect([
+        overlay?.classList.contains('bg-background/40'),
+        overlay?.className.includes('--overlay'),
+        screen.getByRole('dialog').hasAttribute('overlayclassname'),
+      ]).toEqual([true, false, false])
+    },
+  )
 })

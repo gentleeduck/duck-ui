@@ -46,10 +46,12 @@ describe('registry-ui Sheet', () => {
       </>,
     )
 
-    expect(html).toContain('<div class="flex flex-col space-y-2 text-center sm:text-start">')
-    expect(html).toMatch(/<h2 [^>]*class="font-semibold text-foreground text-lg">Pond rules<\/h2>/)
+    expect(html).toContain('<div class="flex flex-col gap-1.5 text-center sm:text-start">')
+    expect(html).toMatch(/<h2 [^>]*class="text-balance font-semibold text-foreground text-lg">Pond rules<\/h2>/)
     expect(html).toMatch(/<p [^>]*class="text-muted-foreground text-sm">No diving<\/p>/)
-    expect(html).toContain('<div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end mt-auto"></div>')
+    expect(html).toContain(
+      '<div class="-mx-6 -mb-6 flex flex-col-reverse gap-2 border-t bg-muted/50 px-6 py-4 sm:flex-row sm:justify-end mt-auto"></div>',
+    )
   })
 
   test('slides in from the logical start or end, mirrored in RTL', () => {
@@ -144,7 +146,7 @@ describe('registry-ui Sheet', () => {
     },
   )
 
-  test('a sheet opened from a sheet leaves the dimming to the first overlay', () => {
+  test('a sheet opened from a sheet draws its own overlay', () => {
     render(
       <Sheet defaultOpen>
         <SheetContent>
@@ -161,7 +163,7 @@ describe('registry-ui Sheet', () => {
     const overlays = Array.from(document.querySelectorAll('[data-slot="dialog-overlay"]'))
 
     expect(overlays.map((overlay) => overlay.hasAttribute('data-nested'))).toEqual([false, true])
-    expect(overlays[1]?.className).toContain('data-[nested]:bg-transparent')
+    expect(overlays[1]?.className).not.toContain('bg-transparent')
   })
 })
 
@@ -278,7 +280,7 @@ describe('registry-ui MotionSheet', () => {
     expect(screen.getByRole('dialog').style.transform).toBe('none')
   })
 
-  test('a motion sheet opened from a sheet leaves the dimming to the first overlay', async () => {
+  test('a motion sheet opened from a sheet draws its own overlay', async () => {
     render(
       <Sheet defaultOpen>
         <SheetContent>
@@ -296,7 +298,7 @@ describe('registry-ui MotionSheet', () => {
     const overlays = Array.from(document.querySelectorAll('[data-slot="dialog-overlay"]'))
 
     expect(overlays.map((overlay) => overlay.hasAttribute('data-nested'))).toEqual([false, true])
-    expect(overlays[1]?.className).toContain('data-[nested]:bg-transparent')
+    expect(overlays[1]?.className).not.toContain('bg-transparent')
   })
 
   test('hideClose drops its close button', async () => {
@@ -378,4 +380,52 @@ describe('registry-ui Sheet container', () => {
     expect(element.contains(screen.getByText('Pond'))).toBe(true)
     element.remove()
   })
+})
+
+describe('registry-ui Sheet holding a sheet', () => {
+  test.each([
+    ['Sheet', Sheet, SheetContent],
+    ['MotionSheet', MotionSheet, MotionSheetContent],
+  ] as const)('%s stays as it was while a sheet opened from it is open', async (_, Root, Content) => {
+    render(
+      <Root defaultOpen>
+        <Content aria-describedby={undefined} aria-label="Order">
+          <Sheet defaultOpen>
+            <SheetContent aria-describedby={undefined} aria-label="Customer" />
+          </Sheet>
+        </Content>
+      </Root>,
+    )
+    await act(async () => {})
+
+    const holding = document.querySelector('[data-nested-dialog-open]')
+    expect(holding?.getAttribute('aria-label')).toBe('Order')
+    expect(holding?.className).not.toContain('nested-dialog-open')
+  })
+})
+
+describe('registry-ui Sheet overlay', () => {
+  test.each([
+    ['SheetContent', Sheet, SheetContent],
+    ['MotionSheetContent', MotionSheet, MotionSheetContent],
+  ] as const)(
+    '%s restyles its overlay through overlayClassName and keeps the class off the panel',
+    (_, Root, Content) => {
+      render(
+        <Root defaultOpen>
+          <Content aria-describedby={undefined} overlayClassName="bg-background/40">
+            <SheetTitle>Pond</SheetTitle>
+          </Content>
+        </Root>,
+      )
+
+      const overlay = document.querySelector('[data-slot$="overlay"]')
+
+      expect([
+        overlay?.classList.contains('bg-background/40'),
+        overlay?.className.includes('--overlay'),
+        screen.getByRole('dialog').hasAttribute('overlayclassname'),
+      ]).toEqual([true, false, false])
+    },
+  )
 })

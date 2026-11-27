@@ -21,7 +21,7 @@ const MOTION_OPTIONS = { transition: tweenSlow } as const
 
 const POSITION_CLASSES: Record<DirectionalSide, string> = {
   top: 'inset-x-0 top-0 max-h-dvh border-b',
-  bottom: 'inset-x-0 bottom-0 max-h-dvh border-t',
+  bottom: 'inset-x-0 bottom-0 max-h-dvh border-t pb-[calc(1.5rem+env(safe-area-inset-bottom))]',
   left: 'inset-y-0 left-0 h-full w-3/4 border-r sm:max-w-sm',
   right: 'inset-y-0 right-0 h-full w-3/4 border-l sm:max-w-sm',
 }
@@ -57,7 +57,19 @@ function MotionSheet({
 MotionSheet.displayName = 'MotionSheet'
 
 const MotionSheetContent = React.forwardRef<React.ComponentRef<typeof SheetPrimitive.Content>, ISheetContentProps>(
-  ({ side = 'right', className, children, closeText = 'Close', hideClose = false, container, ...props }, ref) => {
+  (
+    {
+      side = 'right',
+      className,
+      children,
+      closeText = 'Close',
+      hideClose = false,
+      container,
+      overlayClassName,
+      ...props
+    },
+    ref,
+  ) => {
     const { isOpen } = useMotionContent()
     const overlay = useMotionPreset(fadeIn, MOTION_OPTIONS)
     const rootDir = React.useContext(MotionSheetDirContext)
@@ -74,9 +86,12 @@ const MotionSheetContent = React.forwardRef<React.ComponentRef<typeof SheetPrimi
     return (
       <LazyMotion features={loadDomAnimation}>
         <SheetPortal container={container} forceMount>
-          <SheetPrimitive.Overlay forceMount asChild>
+          <SheetPrimitive.Overlay forceMount asChild lockScroll>
             <m.div
-              className="fixed inset-0 z-50 bg-black/80 data-[nested]:bg-transparent"
+              className={cn(
+                'fixed inset-0 z-50 bg-[var(--overlay,rgb(0_0_0/0.3))] supports-backdrop-filter:backdrop-blur-xs',
+                overlayClassName,
+              )}
               initial={overlay.initial}
               animate={isOpen ? overlay.animate : { ...overlay.exit, pointerEvents: 'none' }}
               transition={overlay.transition}
@@ -85,7 +100,7 @@ const MotionSheetContent = React.forwardRef<React.ComponentRef<typeof SheetPrimi
           <SheetPrimitive.Content ref={ref} forceMount asChild {...props}>
             <m.div
               className={cn(
-                'fixed z-50 flex flex-col gap-4 bg-background p-6 shadow-lg',
+                'fixed z-50 flex flex-col gap-4 overflow-y-auto overscroll-contain bg-popover p-6 text-popover-foreground text-sm shadow-lg',
                 POSITION_CLASSES[resolvedSide],
                 className,
               )}
@@ -94,7 +109,7 @@ const MotionSheetContent = React.forwardRef<React.ComponentRef<typeof SheetPrimi
               transition={slide.transition}>
               {children}
               {!hideClose && (
-                <SheetPrimitive.Close className="absolute end-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+                <SheetPrimitive.Close className="absolute end-4 top-4 inline-flex size-7 items-center justify-center rounded-md transition-colors hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-muted/50">
                   <X aria-hidden="true" className="size-4" />
                   <span className="sr-only">{closeText}</span>
                 </SheetPrimitive.Close>

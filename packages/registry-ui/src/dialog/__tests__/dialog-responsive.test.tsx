@@ -85,6 +85,8 @@ describe('registry-ui DialogResponsive', () => {
     expect(drawer.getAttribute('aria-describedby')).toBe(screen.getByText('Anyone with the link can visit.').id)
     expect(slots()).toEqual([
       'drawer-content',
+      'drawer-handle',
+      'drawer-handle-hitarea',
       'drawer-header',
       'drawer-title',
       'drawer-description',

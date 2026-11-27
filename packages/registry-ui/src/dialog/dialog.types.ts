@@ -7,4 +7,5 @@ export interface IDialogContentProps extends React.ComponentPropsWithoutRef<type
   hideClose?: boolean
   /** Where the content portals to, in place of `document.body`: an element, or a ref to one. */
   container?: IPortal.IProps['container']
+  overlayClassName?: string
 }

@@ -38,14 +38,16 @@ describe('registry-ui MotionAlertDialog', () => {
     expect(dialog.getAttribute('aria-describedby')).toBe(screen.getByText('The ducks will notice.').id)
   })
 
-  test('stays mounted while it animates out, and is gone after', async () => {
+  test('stays mounted and keeps the page from scrolling while it animates out, and is gone after', async () => {
     render(<Drain defaultOpen />)
     const dialogs = () => document.querySelectorAll('[role="alertdialog"]')
+    const locked = () => document.body.hasAttribute('data-scroll-locked')
+    await waitFor(() => expect(locked()).toBe(true))
 
     fireEvent.click(screen.getByRole('button', { name: 'Keep it' }))
 
-    expect(dialogs()[0]?.getAttribute('data-state')).toBe('closed')
-    await waitFor(() => expect(dialogs().length).toBe(0))
+    expect([dialogs()[0]?.getAttribute('data-state'), locked()]).toEqual(['closed', true])
+    await waitFor(() => expect([dialogs().length, locked()]).toEqual([0, false]))
   })
 })
 
@@ -67,4 +69,30 @@ describe('registry-ui AlertDialog container', () => {
     expect(element.contains(screen.getByText('Drain the pond?'))).toBe(true)
     element.remove()
   })
+})
+
+describe('registry-ui AlertDialog overlay', () => {
+  test.each([
+    ['AlertDialogContent', AlertDialog, AlertDialogContent],
+    ['MotionAlertDialogContent', MotionAlertDialog, MotionAlertDialogContent],
+  ] as const)(
+    '%s restyles its overlay through overlayClassName and keeps the class off the panel',
+    (_, Root, Content) => {
+      render(
+        <Root defaultOpen>
+          <Content aria-describedby={undefined} overlayClassName="bg-background/40">
+            <AlertDialogTitle>Pond</AlertDialogTitle>
+          </Content>
+        </Root>,
+      )
+
+      const overlay = document.querySelector('[data-slot$="overlay"]')
+
+      expect([
+        overlay?.classList.contains('bg-background/40'),
+        overlay?.className.includes('--overlay'),
+        screen.getByRole('alertdialog').hasAttribute('overlayclassname'),
+      ]).toEqual([true, false, false])
+    },
+  )
 })

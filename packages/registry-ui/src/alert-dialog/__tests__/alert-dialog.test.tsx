@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, test } from 'vitest'
+import { Dialog, DialogContent } from '../../dialog'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,6 +15,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '../alert-dialog'
+import { MotionAlertDialog, MotionAlertDialogContent } from '../motion-alert-dialog'
 
 afterEach(cleanup)
 
@@ -49,20 +51,26 @@ describe('registry-ui AlertDialog', () => {
     )
 
     expect(html).toMatch(/role="alertdialog"/)
-    expect(html).toMatch(/<h2 [^>]*class="font-semibold text-lg">Drain the pond\?<\/h2>/)
-    expect(html).toMatch(/<p [^>]*class="text-muted-foreground text-sm">The ducks will notice\.<\/p>/)
+    expect(html).toMatch(/<h2 [^>]*class="text-balance font-semibold text-lg">Drain the pond\?<\/h2>/)
+    expect(html).toMatch(
+      /<p [^>]*class="text-balance text-muted-foreground text-sm md:text-pretty \*:\[a\]:underline \*:\[a\]:underline-offset-3 \*:\[a\]:hover:text-foreground">The ducks will notice\.<\/p>/,
+    )
   })
 
   test('stacks the header centred on small screens and starts it at the reading edge from sm up', () => {
     const html = renderOpen(<AlertDialogHeader className="pb-2" />)
 
-    expect(html).toContain('<div class="flex flex-col space-y-2 text-center sm:text-start pb-2"></div>')
+    expect(html).toContain(
+      '<div class="grid place-items-center gap-1.5 text-center sm:place-items-start sm:text-start pb-2"></div>',
+    )
   })
 
-  test('stacks the footer actions apart on small screens and rows them from sm up', () => {
-    const html = renderOpen(<AlertDialogFooter className="pt-2" />)
+  test('stacks the footer actions on a muted strip on small screens and rows them from sm up', () => {
+    const html = renderOpen(<AlertDialogFooter className="mt-2" />)
 
-    expect(html).toContain('<div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end pt-2"></div>')
+    expect(html).toContain(
+      '<div class="-mx-6 -mb-6 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 px-6 py-4 sm:flex-row sm:justify-end mt-2"></div>',
+    )
   })
 
   test('focuses the element initialFocus names on open in place of the cancel button', async () => {
@@ -101,5 +109,27 @@ describe('registry-ui AlertDialog', () => {
     )
 
     expect(document.querySelector('[role="alertdialog"]')?.getAttribute('data-state')).toBe('closed')
+  })
+})
+
+describe('registry-ui AlertDialog holding a dialog', () => {
+  test.each([
+    ['AlertDialog', AlertDialog, AlertDialogContent],
+    ['MotionAlertDialog', MotionAlertDialog, MotionAlertDialogContent],
+  ] as const)('%s stays as it was behind a dialog opened from it', async (_, Root, Content) => {
+    render(
+      <Root defaultOpen>
+        <Content aria-describedby={undefined} aria-label="Delete the pond?">
+          <Dialog defaultOpen>
+            <DialogContent aria-describedby={undefined} aria-label="Why" />
+          </Dialog>
+        </Content>
+      </Root>,
+    )
+    await act(async () => {})
+
+    const holding = document.querySelector('[data-nested-dialog-open]')
+    expect(holding?.getAttribute('aria-label')).toBe('Delete the pond?')
+    expect(holding?.className).not.toContain('nested-dialog-open')
   })
 })

@@ -1,247 +1,139 @@
 'use client'
 
-import { NativeAdapter, useCalendar } from '@gentleduck/calendar'
+import { NativeAdapter } from '@gentleduck/calendar'
 import { cn } from '@gentleduck/libs/cn'
-import { useDirection } from '@gentleduck/primitives/direction'
-import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
+import * as CalendarPrimitive from '@gentleduck/primitives/calendar'
 import * as React from 'react'
-import { buttonVariants } from '../button'
-import { callCalendarSelectHandler, getCachedNumberFormat } from './calendar.libs'
-import type { ICalendarProps } from './calendar.types'
-import { CalendarDayCell } from './calendar-day'
-import { CalendarHeader } from './calendar-header'
+import { callCalendarSelectHandler, shortenedWeekdays, shortenWeekday } from './calendar.libs'
+import type { ICalendarFooterProps, ICalendarFrameProps, ICalendarProps } from './calendar.types'
+import { CalendarDay } from './calendar-day'
+import { CalendarCaption, CalendarHeader } from './calendar-header'
 
 const DEFAULT_ADAPTER = new NativeAdapter()
 
-const Calendar = React.forwardRef<HTMLDivElement, ICalendarProps>(
+/** Sized to the month it shows, as NavigationMenu's viewport is, and clipped so a month sliding past its edge stays in. */
+const VIEWPORT =
+  'relative mx-auto h-(--gentleduck-calendar-viewport-height) w-(--gentleduck-calendar-viewport-width) isolate overflow-clip transition-[width,height] duration-200 ease-(--gentleduck-motion-ease) [overflow-clip-margin:4px] motion-reduce:transition-none [&>[data-slot=calendar-viewport-content]]:relative'
+
+/** A tint of the text colour laid over the day, so it shows on a range's band as well as on a bare day. */
+const HIGHLIGHT =
+  'z-20 rounded-md bg-foreground/6 opacity-0 transition-[opacity,transform,width,height] duration-150 ease-(--gentleduck-motion-ease) data-visible:opacity-100 data-instant:transition-opacity motion-reduce:transition-none'
+
+/**
+ * The weekday row over the weeks, which share one cell so the month leaving and the one coming overlap. The one
+ * leaving takes no height, and each moves as NavigationMenu's content does: 13rem in from one side, out by the other.
+ */
+const GRID = cn(
+  'grid gap-2 [&_[role=row]]:flex',
+  '[&_[data-slot=calendar-weekday]]:flex-1 [&_[data-slot=calendar-weekday]]:select-none [&_[data-slot=calendar-weekday]]:text-center [&_[data-slot=calendar-weekday]]:font-normal [&_[data-slot=calendar-weekday]]:text-[0.8rem] [&_[data-slot=calendar-weekday]]:text-muted-foreground [&_[data-slot=calendar-weekday]]:no-underline',
+  '[&_[data-slot^=calendar-week-number]]:flex [&_[data-slot^=calendar-week-number]]:w-(--gentleduck-calendar-cell) [&_[data-slot^=calendar-week-number]]:shrink-0 [&_[data-slot^=calendar-week-number]]:select-none [&_[data-slot^=calendar-week-number]]:items-center [&_[data-slot^=calendar-week-number]]:justify-center [&_[data-slot^=calendar-week-number]]:text-[0.8rem] [&_[data-slot^=calendar-week-number]]:text-muted-foreground',
+  '[&_[data-slot=calendar-page]]:animation-duration-200 [&_[data-slot=calendar-page]]:flex [&_[data-slot=calendar-page]]:flex-col [&_[data-slot=calendar-page]]:gap-2 [&_[data-slot=calendar-page]]:ease-(--gentleduck-motion-ease) [&_[data-slot=calendar-page]]:[grid-area:2/1] [&_[data-slot=calendar-page]]:motion-reduce:animate-none',
+  '[&_[data-motion^=from-]]:fade-in [&_[data-motion^=to-]]:fade-out [&_[data-motion^=from-]]:animate-in [&_[data-motion^=to-]]:h-0 [&_[data-motion^=to-]]:animate-out',
+  '[&_[data-motion=from-end]]:slide-in-from-end-52 [&_[data-motion=from-start]]:slide-in-from-start-52 [&_[data-motion=to-end]]:slide-out-to-end-52 [&_[data-motion=to-start]]:slide-out-to-start-52',
+)
+
+/** What Calendar and MotionCalendar share; MotionCalendar hands it a tap-scaled `button` and wraps it in its entrance. */
+const CalendarFrame = React.forwardRef<HTMLDivElement, ICalendarFrameProps>(
   (
     {
       className,
       adapter = DEFAULT_ADAPTER,
       buttonVariant = 'ghost',
       mode = 'single',
-      selected,
       onSelect,
-      disabled,
-      defaultMonth,
-      month: controlledMonth,
-      onMonthChange,
-      showOutsideDays = true,
-      fixedWeeks = false,
-      numberOfMonths = 1,
       locale,
-      dir,
-      fromDate,
-      toDate,
-      onDismiss,
       weekStartDay,
-      showWeekNumber = false,
-      pageBehavior,
-      unavailable,
-      readOnly,
-      invalid,
+      weekdayFormat,
+      highlight = true,
+      numberOfMonths = 1,
       showDropdowns = true,
       yearRange,
       renderDay,
       renderHeader,
       renderWeekday,
       renderFooter,
+      button,
+      ...config
     },
     ref,
   ) => {
-    const direction = useDirection(dir)
     const currentYear = new Date().getFullYear()
-    const resolvedYearRange = yearRange ?? { from: currentYear - 100, to: currentYear + 10 }
-    // Arabic uses Eastern Arabic numerals via `-u-nu-arab` extension
-    const formatLocale = locale?.startsWith('ar') ? `${locale}-u-nu-arab` : locale
-
-    const calendar = useCalendar({
-      adapter,
-      mode,
-      locale: { locale, weekStartDay, direction },
-      month: controlledMonth,
-      defaultMonth,
-      selected,
-      onSelect: onSelect ? (value) => callCalendarSelectHandler(mode, onSelect, value) : undefined,
-      onMonthChange,
-      showOutsideDays,
-      fixedWeeks,
-      numberOfMonths,
-      disabled,
-      fromDate,
-      toDate,
-      onDismiss,
-      pageBehavior,
-      unavailable,
-      readOnly,
-      invalid,
-    })
-
-    const { state, getDayProps, getGridProps, getNavProps, getHeaderProps, announcer } = calendar
-
-    // Only show focus ring during keyboard navigation, not on mouse clicks
-    const [keyboardActive, setKeyboardActive] = React.useState(false)
-
-    const prevNavProps = getNavProps('prev')
-    const nextNavProps = getNavProps('next')
 
     return (
-      // biome-ignore lint/a11y/noStaticElementInteractions: keyboard/pointer tracking for focus ring management
-      <div
-        ref={ref}
-        data-slot="calendar"
-        dir={direction}
-        onKeyDown={() => {
-          if (!keyboardActive) setKeyboardActive(true)
-        }}
-        onPointerDown={() => {
-          if (keyboardActive) setKeyboardActive(false)
-        }}
+      <CalendarPrimitive.Root
+        {...config}
+        adapter={adapter}
         className={cn(
-          'group/calendar w-fit bg-background p-3 [--gentleduck-calendar-cell:--spacing(8)]',
-          'rounded-md in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent',
+          'group/calendar w-fit rounded-md bg-background in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent p-3 [--gentleduck-calendar-cell:--spacing(8)]',
+          'has-[[data-slot=calendar-grid][data-invalid]]:border-destructive dark:has-[[data-slot=calendar-grid][data-invalid]]:border-destructive/50',
           className,
-        )}>
+        )}
+        locale={{ locale, weekStartDay, weekdayFormat: weekdayFormat ?? shortenedWeekdays(locale) }}
+        mode={mode}
+        numberOfMonths={numberOfMonths}
+        onSelect={onSelect ? (value) => callCalendarSelectHandler(mode, onSelect, value) : undefined}
+        ref={ref}>
         <div className="relative flex flex-col gap-4">
-          {renderHeader ? (
-            renderHeader({
-              month: state.month,
-              title: adapter.format(state.month, { month: 'long', year: 'numeric' }, formatLocale),
-              direction,
-              goToPrevMonth: prevNavProps.onClick,
-              goToNextMonth: nextNavProps.onClick,
-              isPrevDisabled: prevNavProps.disabled,
-              isNextDisabled: nextNavProps.disabled,
-            })
-          ) : numberOfMonths <= 1 ? (
-            <CalendarHeader
-              adapter={adapter}
-              month={state.month}
-              title={adapter.format(state.month, { month: 'long', year: 'numeric' }, formatLocale)}
-              direction={direction}
-              locale={locale}
-              buttonVariant={buttonVariant}
-              showDropdowns={showDropdowns}
-              yearRange={resolvedYearRange}
-              getNavProps={getNavProps}
-              getHeaderProps={getHeaderProps}
-              onMonthSelect={calendar.actions.setMonth}
-            />
-          ) : (
-            <div className="relative flex w-full items-center">
-              <button
-                type="button"
-                {...prevNavProps}
-                className={cn(
-                  buttonVariants({ variant: buttonVariant as 'ghost' }),
-                  'absolute start-0 z-10 size-(--gentleduck-calendar-cell) select-none p-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
-                )}>
-                <ChevronLeftIcon className={cn('size-4', direction === 'rtl' && 'rotate-180')} />
-              </button>
-              {state.months.map((m) => (
-                <span key={m.month.getTime()} className="flex-1 select-none text-center font-medium text-sm">
-                  {adapter.format(m.month, { month: 'long', year: 'numeric' }, formatLocale)}
-                </span>
-              ))}
-              <button
-                type="button"
-                {...nextNavProps}
-                className={cn(
-                  buttonVariants({ variant: buttonVariant as 'ghost' }),
-                  'absolute end-0 z-10 size-(--gentleduck-calendar-cell) select-none p-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
-                )}>
-                <ChevronRightIcon className={cn('size-4', direction === 'rtl' && 'rotate-180')} />
-              </button>
-            </div>
-          )}
-
-          <div className="flex flex-col gap-4 md:flex-row">
-            {state.months.map((monthGrid) => {
-              const gridProps = getGridProps()
-              return (
-                <div key={monthGrid.month.getTime()} className="flex w-full flex-col gap-4">
-                  <div {...gridProps}>
-                    {/* biome-ignore lint/a11y/useSemanticElements: role="row" on div per WAI-ARIA grid pattern */}
-                    {/* biome-ignore lint/a11y/useFocusableInteractive: weekday header row is not interactive */}
-                    <div role="row" className="flex">
-                      {showWeekNumber && <div aria-hidden="true" className="w-(--gentleduck-calendar-cell) shrink-0" />}
-                      {state.weekdays.map((day, index) => (
-                        // biome-ignore lint/a11y/useSemanticElements: columnheader on div per WAI-ARIA grid pattern
-                        // biome-ignore lint/a11y/useFocusableInteractive: weekday headers are not interactive
-                        <div
-                          key={day}
-                          role="columnheader"
-                          className="flex-1 select-none rounded-md text-center font-normal text-[0.8rem] text-muted-foreground">
-                          {renderWeekday
-                            ? renderWeekday(day, index)
-                            : locale?.startsWith('ar')
-                              ? day.replace(/^ال/, '')
-                              : locale?.startsWith('fa')
-                                ? day.slice(0, 2)
-                                : locale?.startsWith('he')
-                                  ? day.replace(/^יום\s*/, '')
-                                  : day}
-                        </div>
-                      ))}
-                    </div>
-                    {monthGrid.weeks.map((week) => (
-                      // biome-ignore lint/a11y/useSemanticElements: role="row" on div per WAI-ARIA grid pattern
-                      // biome-ignore lint/a11y/useFocusableInteractive: grid rows are not interactive
-                      <div key={week.weekNumber} role="row" className="mt-2 flex w-full">
-                        {showWeekNumber && (
-                          // biome-ignore lint/a11y/useSemanticElements: rowheader on div per WAI-ARIA grid pattern
-                          // biome-ignore lint/a11y/useFocusableInteractive: a week number is read, never focused
-                          <div
-                            role="rowheader"
-                            aria-label={`Week ${week.weekNumber}`}
-                            className="flex w-(--gentleduck-calendar-cell) shrink-0 select-none items-center justify-center text-[0.8rem] text-muted-foreground">
-                            {formatLocale
-                              ? getCachedNumberFormat(formatLocale).format(week.weekNumber)
-                              : week.weekNumber}
-                          </div>
-                        )}
-                        {week.days.map((day, dayIdx) => {
-                          const {
-                            onMouseEnter: _,
-                            role: _role,
-                            'aria-selected': _ariaSel,
-                            ...dayProps
-                          } = getDayProps(day)
-                          const isSelectedSingle =
-                            day.isSelected && !day.isRangeStart && !day.isRangeEnd && !day.isRangeMiddle
-                          const isFocused = keyboardActive && dayProps['data-focused'] === 'true'
-                          return (
-                            <CalendarDayCell
-                              key={day.date.getTime()}
-                              day={day}
-                              dayProps={dayProps}
-                              isFocused={isFocused}
-                              isSelectedSingle={isSelectedSingle}
-                              isFirstInRow={dayIdx === 0}
-                              isLastInRow={dayIdx === 6}
-                              locale={locale}
-                              onFocusDate={(date) => {
-                                setKeyboardActive(false)
-                                calendar.actions.focusDate(date)
-                              }}
-                              renderDay={renderDay}
-                            />
-                          )
-                        })}
-                      </div>
-                    ))}
+          <CalendarHeader
+            adapter={adapter}
+            button={button}
+            buttonVariant={buttonVariant}
+            highlight={highlight}
+            locale={locale}
+            renderHeader={renderHeader}
+            showDropdowns={showDropdowns}
+            yearRange={yearRange ?? { from: currentYear - 100, to: currentYear + 10 }}
+          />
+          <CalendarPrimitive.Viewport className={VIEWPORT}>
+            {highlight && <CalendarPrimitive.Highlight className={HIGHLIGHT} />}
+            {/* By the room it is given where something above it is a container, as a docs preview is, else by the window. */}
+            <div className="flex @min-[31rem]:flex-row @max-[31rem]:flex-col flex-col gap-4 md:flex-row">
+              {Array.from({ length: numberOfMonths }, (_, month) => {
+                const grid = (
+                  <CalendarPrimitive.Grid
+                    className={GRID}
+                    month={month}
+                    renderWeekday={renderWeekday ?? (weekdayFormat ? undefined : shortenWeekday(locale))}>
+                    {(day) => (
+                      <CalendarDay
+                        adapter={adapter}
+                        button={config.readOnly ? undefined : button}
+                        day={day}
+                        hover={!highlight && !config.readOnly}
+                        locale={locale}
+                        renderDay={renderDay}
+                      />
+                    )}
+                  </CalendarPrimitive.Grid>
+                )
+                return numberOfMonths > 1 && !renderHeader ? (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: each grid is the month at its place
+                  <div className="flex flex-col gap-4" key={month}>
+                    <CalendarCaption adapter={adapter} locale={locale} month={month} />
+                    {grid}
                   </div>
-                </div>
-              )
-            })}
-          </div>
-          {renderFooter?.(state.months)}
+                ) : (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: each grid is the month at its place
+                  <React.Fragment key={month}>{grid}</React.Fragment>
+                )
+              })}
+            </div>
+          </CalendarPrimitive.Viewport>
+          {renderFooter && <CalendarFooter render={renderFooter} />}
         </div>
-        <announcer.AnnouncerPortal />
-      </div>
+      </CalendarPrimitive.Root>
     )
   },
 )
+CalendarFrame.displayName = 'CalendarFrame'
+
+function CalendarFooter({ render }: ICalendarFooterProps) {
+  return render(CalendarPrimitive.useCalendarContext('CalendarFooter', undefined).state.months)
+}
+
+const Calendar = React.forwardRef<HTMLDivElement, ICalendarProps>((props, ref) => (
+  <CalendarFrame {...props} ref={ref} />
+))
 Calendar.displayName = 'Calendar'
 
-export { Calendar }
+export { Calendar, CalendarFrame }

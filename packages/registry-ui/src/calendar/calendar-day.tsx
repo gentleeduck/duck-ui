@@ -1,86 +1,49 @@
 'use client'
 
 import { cn } from '@gentleduck/libs/cn'
-import * as React from 'react'
-import { buttonVariants } from '../button'
-import { formatDayNumber } from './calendar.libs'
+import * as CalendarPrimitive from '@gentleduck/primitives/calendar'
+import { formatDayNumber, toISODate } from './calendar.libs'
 import type { ICalendarDayCellProps } from './calendar.types'
 
-export const CalendarDayCell = React.memo(function CalendarDayCell({
-  day,
-  dayProps,
-  isFocused,
-  isSelectedSingle,
-  isFirstInRow,
-  isLastInRow,
-  locale,
-  onFocusDate,
-  renderDay,
-}: ICalendarDayCellProps) {
-  const isInRange = day.isRangeStart || day.isRangeEnd || day.isRangeMiddle
-  const dayNum = formatDayNumber(day.date.getDate(), locale)
+/**
+ * A range reads as one band on the accent, ends included: square where it runs on, rounded where it ends or a row
+ * breaks it. A picked day is a fill over the band, drawn by `::before`, taking the day's shape once it is in, so as a
+ * band joins or splits beneath, its ends grow in, or round off and sink into it, on the highlight's curve. Picked days
+ * side by side join the same way. The number turns at 50ms, when the fill is halfway in, so it never sits grey on grey.
+ * A day out of reach inside a band fades only its number, so a preview's band runs on through a day too near its start.
+ */
+const DAY = cn(
+  'relative isolate flex size-(--gentleduck-calendar-cell) select-none items-center justify-center rounded-md p-0 font-normal text-sm tabular-nums leading-none outline-hidden',
+  'transition-[background-color,color] delay-[0s,50ms] duration-[150ms,0s] ease-(--gentleduck-motion-ease) motion-reduce:transition-none',
+  'before:absolute before:inset-0 before:-z-10 before:scale-80 before:rounded-md before:bg-primary before:opacity-0 before:transition-[opacity,scale,border-radius] before:duration-150 before:ease-(--gentleduck-motion-ease) motion-reduce:before:transition-none',
+  'focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring',
+  'data-today:font-semibold data-outside-month:text-muted-foreground',
+  'in-data-readonly:not-data-selected:not-data-range-middle:text-muted-foreground',
+  'data-selected:text-primary-foreground data-selected:before:scale-100 data-selected:before:rounded-[inherit] data-selected:before:opacity-100',
+  'data-range-end:not-data-range-start:rounded-s-none data-range-start:not-data-range-end:rounded-e-none',
+  'data-selected:[&:has(+[data-selected])]:rounded-e-none data-selected:[[data-selected]+&]:rounded-s-none',
+  'data-range-end:bg-accent data-range-start:bg-accent',
+  'data-range-middle:rounded-none data-range-middle:bg-accent data-range-middle:text-accent-foreground',
+  '[&[data-range-middle]:first-of-type]:rounded-s-md [&[data-range-middle]:last-of-type]:rounded-e-md',
+  'data-unavailable:text-muted-foreground data-unavailable:line-through',
+  'aria-disabled:cursor-not-allowed aria-disabled:text-muted-foreground aria-disabled:opacity-50 data-hidden:invisible',
+  'data-out-of-reach:data-range-middle:text-muted-foreground/50 data-out-of-reach:data-range-middle:opacity-100',
+  'data-invalid:data-range-middle:bg-destructive/15 data-invalid:data-range-middle:text-destructive data-invalid:data-selected:before:bg-destructive',
+  'forced-colors:data-selected:text-[HighlightText] forced-colors:data-selected:before:bg-[Highlight]',
+)
 
-  const btnCls = cn(
-    buttonVariants({ variant: 'ghost', size: 'icon' }),
-    'flex aspect-square size-auto w-full min-w-(--gentleduck-calendar-cell) flex-col gap-1 font-normal leading-none focus-visible:ring-0 focus-visible:ring-offset-0',
-    'data-[selected-single=true]:rounded-md data-[selected-single=true]:bg-primary data-[selected-single=true]:text-primary-foreground',
-    'data-[range-start=true]:rounded-s-md data-[range-start=true]:bg-primary data-[range-start=true]:text-primary-foreground',
-    'data-[range-end=true]:rounded-e-md data-[range-end=true]:bg-primary data-[range-end=true]:text-primary-foreground',
-    'data-[range-middle=true]:rounded-none data-[range-middle=true]:bg-accent data-[range-middle=true]:text-accent-foreground',
-    day.isOutside && 'text-muted-foreground/50',
-    'data-[today=true]:font-semibold',
-    'data-[unavailable=true]:text-muted-foreground data-[unavailable=true]:line-through',
-    dayProps['data-invalid'] &&
-      'data-[range-end=true]:bg-destructive data-[range-middle=true]:bg-destructive/15 data-[range-start=true]:bg-destructive data-[selected-single=true]:bg-destructive data-[range-middle=true]:text-destructive',
-    'group-data-[focused=true]/day:relative group-data-[focused=true]/day:z-10 group-data-[focused=true]/day:rounded-md group-data-[focused=true]/day:border group-data-[focused=true]/day:border-ring group-data-[focused=true]/day:ring-1 group-data-[focused=true]/day:ring-ring/50',
-    '[&>span]:text-xs [&>span]:opacity-70',
+export function CalendarDay({ day, adapter, locale, hover, button: Button, renderDay }: ICalendarDayCellProps) {
+  const number = formatDayNumber(adapter.getDate(day.date), locale)
+  const content = renderDay ? renderDay(day, number) : number
+  const className = cn(DAY, hover && 'not-aria-disabled:hover:bg-accent not-aria-disabled:hover:text-accent-foreground')
+
+  return Button ? (
+    <CalendarPrimitive.Day asChild className={className} data-day={toISODate(day.date)} day={day}>
+      <Button>{content}</Button>
+    </CalendarPrimitive.Day>
+  ) : (
+    <CalendarPrimitive.Day className={className} data-day={toISODate(day.date)} day={day}>
+      {content}
+    </CalendarPrimitive.Day>
   )
-  const btnProps = {
-    ...dayProps,
-    disabled: day.isDisabled,
-    tabIndex: day.isDisabled ? -1 : dayProps.tabIndex,
-    onClick: (e: React.MouseEvent) => {
-      dayProps.onClick({ shiftKey: e.shiftKey })
-      onFocusDate(day.date)
-      ;(e.currentTarget as HTMLElement).blur()
-    },
-    'data-day': day.date.toLocaleDateString(),
-    'data-range-end': day.isRangeEnd || undefined,
-    'data-range-middle': day.isRangeMiddle || undefined,
-    'data-range-start': day.isRangeStart || undefined,
-    'data-selected-single': isSelectedSingle || undefined,
-    'data-today': day.isToday || undefined,
-    'data-focused': isFocused || undefined,
-    className: btnCls,
-  }
-  const content = renderDay ? renderDay(day, dayNum) : dayNum
-
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: gridcell on div per WAI-ARIA grid pattern
-    // biome-ignore lint/a11y/useFocusableInteractive: gridcell focus is on the child button
-    <div
-      role="gridcell"
-      aria-selected={day.isSelected}
-      data-selected={day.isSelected ? 'true' : undefined}
-      data-focused={isFocused ? 'true' : undefined}
-      className={cn(
-        'group/day relative aspect-square size-full select-none p-0 text-center',
-        day.isHidden && 'invisible',
-        isInRange && 'overflow-hidden',
-        day.isRangeStart && 'rounded-s-md bg-accent',
-        day.isRangeEnd && 'rounded-e-md bg-accent',
-        day.isRangeMiddle && 'bg-accent',
-        isInRange && dayProps['data-invalid'] && 'bg-destructive/15',
-        isInRange && isFirstInRow && !day.isRangeStart && 'rounded-s-md',
-        isInRange && isLastInRow && !day.isRangeEnd && 'rounded-e-md',
-        day.isOutside && !day.isHidden && 'text-muted-foreground',
-        day.isDisabled && !day.isHidden && 'cursor-not-allowed text-muted-foreground opacity-50',
-      )}>
-      <button type="button" {...btnProps}>
-        {content}
-      </button>
-    </div>
-  )
-})
-
-CalendarDayCell.displayName = 'CalendarDayCell'
+}

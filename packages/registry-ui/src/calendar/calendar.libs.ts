@@ -67,3 +67,25 @@ export function formatDayNumber(day: number, locale?: string): React.ReactNode {
   if (locale.startsWith('he')) return toHebrewNumeral(day)
   return getCachedNumberFormat(locale).format(day)
 }
+
+/** The day as `YYYY-MM-DD` from its local parts, the same string on any server and in any locale. */
+export function toISODate(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+/**
+ * The weekday names the calendar asks for when none are given: short ones, which it shortens itself for Persian and
+ * Hebrew, and narrow ones for Arabic, whose short names stay too wide even without their article.
+ */
+export function shortenedWeekdays(locale: string | undefined): 'short' | 'narrow' {
+  return locale?.startsWith('ar') ? 'narrow' : 'short'
+}
+
+/** Persian's and Hebrew's short weekday names shortened further, as duck-ui writes them, or none to keep them. */
+export function shortenWeekday(locale: string | undefined): ((weekday: string) => string) | undefined {
+  if (locale?.startsWith('fa')) return (weekday) => weekday.slice(0, 2)
+  if (locale?.startsWith('he')) return (weekday) => weekday.replace(/^יום\s*/, '')
+  return undefined
+}

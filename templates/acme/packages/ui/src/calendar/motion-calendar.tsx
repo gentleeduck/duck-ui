@@ -10,6 +10,7 @@ import { scaleIn } from '@gentleduck/motion/presets/scale-in'
 import { blurLight } from '@gentleduck/motion/transitions/blur'
 import { springBouncy } from '@gentleduck/motion/transitions/springs'
 import { tweenExpand } from '@gentleduck/motion/transitions/tweens'
+import { useMotionContent } from '@gentleduck/motion/use-motion-root'
 import { useDirection } from '@gentleduck/primitives/direction'
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import { AnimatePresence, LazyMotion, m } from 'motion/react'
@@ -100,10 +101,16 @@ const MotionCalendar = React.forwardRef<HTMLDivElement, ICalendarProps>(
     }
 
     const calContent = useMotionPreset(scaleIn, { transition: springBouncy })
+    // Springing in again inside a motion popover or dialog, it fades in twice, and its overshoot past full size
+    // overflows the popover's scrolling box for a few frames: a scrollbar flashes, and a popover above its button jumps.
+    const { showContent: inOverlay } = useMotionContent()
 
     return (
       <LazyMotion features={loadDomAnimation}>
-        <m.div initial={calContent.initial} animate={calContent.animate} transition={calContent.transition}>
+        <m.div
+          initial={inOverlay ? false : calContent.initial}
+          animate={calContent.animate}
+          transition={calContent.transition}>
           {/* biome-ignore lint/a11y/noStaticElementInteractions: keyboard/pointer tracking for focus ring management */}
           <div
             ref={ref}

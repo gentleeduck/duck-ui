@@ -1,19 +1,22 @@
 import type { IChartConfig } from './chart.types'
 
-/**
- * Allowed structured CSS color/value forms for chart `--color-*` custom
- * properties: hex literals, `rgb(...)`/`hsl(...)` (+ a-variants), and
- * `var(--name)` references. Named-keyword colors are checked separately
- * against `CSS_NAMED_COLORS` so we never accept an arbitrary bare ident
- * like `revert-layer` or whatever the next CSS spec ships.
- */
-const SAFE_CSS_COLOR_STRUCTURED = /^(?:#[0-9a-fA-F]{3,8}|(?:rgb|rgba|hsl|hsla)\([\d.,%\s/]+\)|var\(--[a-zA-Z0-9_-]+\))$/
+const COLOR_FUNCTIONS = new Set([
+  'calc',
+  'color',
+  'color-mix',
+  'hsl',
+  'hsla',
+  'hwb',
+  'lab',
+  'lch',
+  'light-dark',
+  'oklab',
+  'oklch',
+  'rgb',
+  'rgba',
+  'var',
+])
 
-/**
- * Finite allowlist of CSS named colors permitted as bare identifiers. Sourced
- * from CSS Color Module Level 4 (incl. `currentColor` / `transparent`). New
- * named colors require an explicit addition — no `[a-zA-Z]+` catch-all.
- */
 const CSS_NAMED_COLORS = new Set<string>([
   'aliceblue',
   'antiquewhite',
@@ -173,24 +176,23 @@ const CSS_NAMED_COLORS = new Set<string>([
 /** Allowed CSS identifier form for chart config keys and the chart `id`. */
 const SAFE_CSS_IDENT = /^[a-zA-Z0-9_-]+$/
 
-/**
- * Returns `true` when `value` is a CSS color that cannot break out of a
- * declaration inside a `<style>` block (no `;`, `}`, `{`, `(`-injection, etc).
- *
- * Accepts:
- *   - hex literals (#fff / #ffffff / #ffffffff)
- *   - rgb/rgba/hsl/hsla() with digits + commas/spaces/percent/slash
- *   - var(--foo)
- *   - finite allowlist of CSS named colors (see `CSS_NAMED_COLORS`)
- *
- * Bare unknown identifiers are rejected — this is intentionally stricter than
- * the previous `[a-zA-Z]+` catch-all so future CSS-wide keywords cannot ship
- * an injection path.
- */
+// A colour is written raw into a <style> block, so it is taken only in a form that cannot leave its declaration: a hex
+// literal, a named colour, or one colour function whose arguments call only colour functions, var() and calc().
 export function isSafeCssColor(value: string): boolean {
   if (typeof value !== 'string') return false
-  if (SAFE_CSS_COLOR_STRUCTURED.test(value)) return true
-  return CSS_NAMED_COLORS.has(value.toLowerCase())
+  if (/^#[0-9a-f]{3,8}$/i.test(value) || CSS_NAMED_COLORS.has(value.toLowerCase())) return true
+  if (!/^[a-z-]+\([\w\s#%.,/*+()-]*\)$/i.test(value)) return false
+  let depth = 0
+  for (const [index, char] of Array.from(value).entries()) {
+    depth += char === '(' ? 1 : char === ')' ? -1 : 0
+    if (depth === 0 && index < value.length - 1 && char === ')') return false
+  }
+  return (
+    depth === 0 &&
+    Array.from(value.matchAll(/([a-z-]*)\(/gi), ([, name]) => name.toLowerCase()).every((name) =>
+      COLOR_FUNCTIONS.has(name),
+    )
+  )
 }
 
 /**

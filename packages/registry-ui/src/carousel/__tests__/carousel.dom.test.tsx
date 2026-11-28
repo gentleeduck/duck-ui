@@ -68,13 +68,13 @@ function Ponds({ setApi, orientation }: { setApi?: (api: CarouselApi) => void; o
 
 function buttons() {
   return {
-    previous: screen.getByRole('button', { name: 'Previous slide' }) as HTMLButtonElement,
-    next: screen.getByRole('button', { name: 'Next slide' }) as HTMLButtonElement,
+    previous: screen.getByRole('button', { name: 'Previous Slide' }) as HTMLButtonElement,
+    next: screen.getByRole('button', { name: 'Next Slide' }) as HTMLButtonElement,
   }
 }
 
 describe('registry-ui Carousel in a DOM', () => {
-  test('hands its api out, and lets each arrow go only where a slide lies', async () => {
+  test('hands its api out, and marks an arrow unavailable where no slide lies, still in reach of the keyboard', async () => {
     let api: CarouselApi
     render(
       <Ponds
@@ -87,19 +87,96 @@ describe('registry-ui Carousel in a DOM', () => {
 
     const { previous, next } = buttons()
     expect(api?.scrollSnapList()).toHaveLength(3)
-    expect(previous.disabled).toBe(true)
-    expect(next.disabled).toBe(false)
+    expect(previous.getAttribute('aria-disabled')).toBe('true')
+    expect(next.hasAttribute('aria-disabled')).toBe(false)
 
     fireEvent.click(next)
     expect(api?.selectedScrollSnap()).toBe(1)
-    expect(previous.disabled).toBe(false)
+    expect(previous.hasAttribute('aria-disabled')).toBe(false)
 
     fireEvent.click(next)
     expect(api?.selectedScrollSnap()).toBe(2)
-    expect(next.disabled).toBe(true)
+    expect(next.getAttribute('aria-disabled')).toBe('true')
+    expect([previous.disabled, next.disabled]).toEqual([false, false])
 
+    fireEvent.click(next)
+    expect(api?.selectedScrollSnap()).toBe(2)
     fireEvent.click(previous)
     expect(api?.selectedScrollSnap()).toBe(1)
+  })
+
+  test('runs a click handler given to an arrow, and pages after it unless it prevents the default', async () => {
+    let api: CarouselApi
+    const clicks: string[] = []
+    let held = false
+    render(
+      <Carousel
+        aria-label="Ponds"
+        setApi={(next) => {
+          api = next
+        }}>
+        <CarouselContent>
+          <CarouselItem>Mill</CarouselItem>
+          <CarouselItem>Lake</CarouselItem>
+          <CarouselItem>Marsh</CarouselItem>
+        </CarouselContent>
+        <CarouselPrevious onClick={(event) => (clicks.push('previous'), event.preventDefault())} />
+        <CarouselNext
+          onClick={(event) => {
+            clicks.push('next')
+            if (held) event.preventDefault()
+          }}
+        />
+      </Carousel>,
+    )
+    await act(async () => {})
+
+    fireEvent.click(buttons().next)
+    fireEvent.click(buttons().previous)
+    held = true
+    fireEvent.click(buttons().next)
+
+    expect(clicks).toEqual(['next', 'previous', 'next'])
+    expect(api?.selectedScrollSnap()).toBe(1)
+  })
+
+  test('draws its arrows at the size asked for, and small without one', async () => {
+    render(
+      <Carousel aria-label="Ponds">
+        <CarouselContent>
+          <CarouselItem>Mill</CarouselItem>
+        </CarouselContent>
+        <CarouselPrevious />
+        <CarouselNext size="icon-lg" />
+      </Carousel>,
+    )
+    await act(async () => {})
+
+    const { previous, next } = buttons()
+    expect(previous.className.split(' ')).toContain('size-8')
+    expect(next.className.split(' ')).toContain('size-10')
+    expect(next.className.split(' ')).not.toContain('size-8')
+  })
+
+  test('takes off every listener it put on the api when it lets the api go', async () => {
+    const added: unknown[][] = []
+    const removed: unknown[][] = []
+    const { unmount } = render(
+      <Ponds
+        setApi={(api) => {
+          if (!api) return
+          const { on, off } = api
+          api.on = (...args) => (added.push(args), on(...args))
+          api.off = (...args) => (removed.push(args), off(...args))
+        }}
+      />,
+    )
+    await act(async () => {})
+
+    unmount()
+
+    expect(added.length).toBeGreaterThan(0)
+    expect(removed).toEqual(added)
   })
 
   test('takes new options while inactive, when embla hands its listeners no api', async () => {
@@ -141,6 +218,83 @@ describe('registry-ui Carousel in a DOM', () => {
     expect(api?.selectedScrollSnap()).toBe(0)
     fireEvent.keyDown(carousel, { key: 'Enter' })
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Elsewhere' }), { key: 'ArrowRight' })
+    expect(api?.selectedScrollSnap()).toBe(0)
+  })
+
+  test('leaves the arrow keys to a field inside a slide, and to a widget that takes them', async () => {
+    let api: CarouselApi
+    render(
+      <Carousel
+        aria-label="Ponds"
+        setApi={(next) => {
+          api = next
+        }}>
+        <CarouselContent>
+          <CarouselItem>
+            <input aria-label="Name the pond" />
+            {/* biome-ignore lint/a11y/noStaticElementInteractions: stands in for a widget that handles its own keys */}
+            <div data-testid="widget" onKeyDown={(event) => event.preventDefault()} tabIndex={-1} />
+          </CarouselItem>
+          <CarouselItem>Lake</CarouselItem>
+        </CarouselContent>
+      </Carousel>,
+    )
+    await act(async () => {})
+
+    const field = screen.getByRole('textbox', { name: 'Name the pond' })
+    expect(fireEvent.keyDown(field, { key: 'ArrowRight' })).toBe(true)
+    fireEvent.keyDown(screen.getByTestId('widget'), { key: 'ArrowRight' })
+    expect(api?.selectedScrollSnap()).toBe(0)
+  })
+
+  test('runs a key handler given to the carousel first, and pages after it unless it prevents the default', async () => {
+    let api: CarouselApi
+    const keys: string[] = []
+    render(
+      <Carousel
+        aria-label="Ponds"
+        onKeyDown={(event) => {
+          keys.push(event.key)
+          if (keys.length === 1) event.preventDefault()
+        }}
+        setApi={(next) => {
+          api = next
+        }}>
+        <CarouselContent>
+          <CarouselItem>Mill</CarouselItem>
+          <CarouselItem>Lake</CarouselItem>
+        </CarouselContent>
+      </Carousel>,
+    )
+    await act(async () => {})
+
+    const carousel = screen.getByRole('region', { name: 'Ponds' })
+    fireEvent.keyDown(carousel, { key: 'ArrowRight' })
+    expect(api?.selectedScrollSnap()).toBe(0)
+    fireEvent.keyDown(carousel, { key: 'ArrowRight' })
+
+    expect(keys).toEqual(['ArrowRight', 'ArrowRight'])
+    expect(api?.selectedScrollSnap()).toBe(1)
+  })
+
+  test('pages a vertical carousel with the up and down keys', async () => {
+    let api: CarouselApi
+    render(
+      <Ponds
+        orientation="vertical"
+        setApi={(next) => {
+          api = next
+        }}
+      />,
+    )
+    await act(async () => {})
+
+    const carousel = screen.getByRole('region', { name: 'Ponds' })
+    fireEvent.keyDown(carousel, { key: 'ArrowDown' })
+    expect(api?.selectedScrollSnap()).toBe(1)
+    fireEvent.keyDown(carousel, { key: 'ArrowRight' })
+    expect(api?.selectedScrollSnap()).toBe(1)
+    fireEvent.keyDown(carousel, { key: 'ArrowUp' })
     expect(api?.selectedScrollSnap()).toBe(0)
   })
 

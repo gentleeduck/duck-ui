@@ -21,7 +21,7 @@ describe('registry-ui chart', () => {
         <ChartContainer
           config={{
             value: {
-              color: 'hsl(var(--chart-1))',
+              color: 'var(--chart-1)',
               label: 'Value',
             },
           }}>
@@ -39,20 +39,16 @@ describe('registry-ui chart', () => {
     }
   })
 
-  test('ChartStyle neutralises CSS-injection payloads in config and id (SEC-001/SEC-003)', () => {
+  test('ChartStyle writes no key, colour or id that could leave its declaration or its selector', () => {
     const html = renderToStaticMarkup(
       <ChartContainer
         // biome-ignore lint/suspicious/noExplicitAny: adversarial id override for the test
         id={'x] body {display:none} [data-chart=y' as any}
         config={
           {
-            // unsafe key — must be dropped
             'foo}': { color: 'red' },
-            // unsafe color — declaration break-out — must be dropped
             evil: { color: 'red;}body{display:none' },
-            // unsafe color — url() exfiltration — must be dropped
             leak: { color: 'url(//evil.example/?leak)' },
-            // safe entry — must survive
             value: { color: '#aabbcc' },
             // biome-ignore lint/suspicious/noExplicitAny: adversarial config shape for the test
           } as any
@@ -64,20 +60,18 @@ describe('registry-ui chart', () => {
       </ChartContainer>,
     )
 
-    // None of the injection payloads survive into the rendered <style> text.
     expect(html).not.toContain('body{display:none')
     expect(html).not.toContain('body {display:none}')
     expect(html).not.toContain('url(//evil.example')
     expect(html).not.toContain('--color-foo}')
     expect(html).not.toContain('[data-chart=x]')
-    // The safe entry is still emitted.
     expect(html).toContain('--color-value: #aabbcc;')
   })
 
   test('ChartContainer follows the surrounding direction and keeps SVG labels anchored in RTL', () => {
     const html = renderToStaticMarkup(
       <DirectionProvider dir="rtl">
-        <ChartContainer config={{ value: { color: 'hsl(var(--chart-1))', label: 'Value' } }}>
+        <ChartContainer config={{ value: { color: 'var(--chart-1)', label: 'Value' } }}>
           <BarChart data={data}>
             <Bar dataKey="value" />
           </BarChart>

@@ -6,51 +6,79 @@ import { scaleIn } from '@gentleduck/motion/presets/scale-in'
 import { springBouncy } from '@gentleduck/motion/transitions/springs'
 import { LazyMotion, m } from 'motion/react'
 import * as React from 'react'
+import type { MotionConflictKeys } from '../_internal/motion-shell'
 import { Card, CardContent, CardFooter, CardHeader } from './card'
 
-const MotionCard = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<typeof Card>>((props, ref) => {
+type IPartProps = Omit<React.HTMLAttributes<HTMLDivElement>, MotionConflictKeys>
+
+// Each part animates itself rather than a wrapper around it, so the classes it is given size it in its parent.
+const AnimatedCard = m.create(Card)
+const AnimatedCardHeader = m.create(CardHeader)
+const AnimatedCardContent = m.create(CardContent)
+const AnimatedCardFooter = m.create(CardFooter)
+
+const MotionCard = React.forwardRef<
+  HTMLDivElement,
+  Omit<React.ComponentPropsWithoutRef<typeof Card>, MotionConflictKeys>
+>((props, ref) => {
   const content = useMotionPreset(scaleIn, { transition: springBouncy })
   return (
     <LazyMotion features={loadDomAnimation}>
-      <m.div initial={content.initial} animate={content.animate} transition={content.transition}>
-        <Card ref={ref} {...props} />
-      </m.div>
+      <AnimatedCard
+        ref={ref}
+        initial={content.initial}
+        animate={content.animate}
+        transition={content.transition}
+        {...props}
+      />
     </LazyMotion>
   )
 })
 MotionCard.displayName = 'MotionCard'
 
-const MotionCardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>((props, ref) => {
+const MotionCardHeader = React.forwardRef<HTMLDivElement, IPartProps>((props, ref) => {
   const content = useMotionPreset(scaleIn, { transition: springBouncy, delay: 0.05 })
   return (
     <LazyMotion features={loadDomAnimation}>
-      <m.div initial={content.initial} animate={content.animate} transition={content.transition}>
-        <CardHeader ref={ref} {...props} />
-      </m.div>
+      <AnimatedCardHeader
+        ref={ref}
+        initial={content.initial}
+        animate={content.animate}
+        transition={content.transition}
+        {...props}
+      />
     </LazyMotion>
   )
 })
 MotionCardHeader.displayName = 'MotionCardHeader'
 
-const MotionCardContent = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>((props, ref) => {
+const MotionCardContent = React.forwardRef<HTMLDivElement, IPartProps>((props, ref) => {
   const content = useMotionPreset(scaleIn, { transition: springBouncy, delay: 0.1 })
   return (
     <LazyMotion features={loadDomAnimation}>
-      <m.div initial={content.initial} animate={content.animate} transition={content.transition}>
-        <CardContent ref={ref} {...props} />
-      </m.div>
+      <AnimatedCardContent
+        ref={ref}
+        initial={content.initial}
+        animate={content.animate}
+        transition={content.transition}
+        {...props}
+      />
     </LazyMotion>
   )
 })
 MotionCardContent.displayName = 'MotionCardContent'
 
-const MotionCardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>((props, ref) => {
+const MotionCardFooter = React.forwardRef<HTMLDivElement, IPartProps>((props, ref) => {
   const content = useMotionPreset(scaleIn, { transition: springBouncy, delay: 0.15 })
   return (
     <LazyMotion features={loadDomAnimation}>
-      <m.div initial={content.initial} animate={content.animate} transition={content.transition}>
-        <CardFooter ref={ref} {...props} />
-      </m.div>
+      <AnimatedCardFooter
+        ref={ref}
+        initial={content.initial}
+        animate={content.animate}
+        transition={content.transition}
+        {...props}
+      />
     </LazyMotion>
   )
 })

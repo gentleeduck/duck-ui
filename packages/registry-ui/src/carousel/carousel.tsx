@@ -22,7 +22,7 @@ function useCarousel() {
 }
 
 const Carousel = React.forwardRef<HTMLElement, React.HTMLAttributes<HTMLDivElement> & ICarouselProps>(
-  ({ orientation = 'horizontal', opts, setApi, plugins, className, children, dir, ...props }, ref) => {
+  ({ orientation = 'horizontal', opts, setApi, plugins, className, children, dir, onKeyDown, ...props }, ref) => {
     const direction = useDirection(toDirection(dir))
     const [carouselRef, api] = useEmblaCarousel(
       {
@@ -51,20 +51,29 @@ const Carousel = React.forwardRef<HTMLElement, React.HTMLAttributes<HTMLDivEleme
       api?.scrollNext()
     }, [api])
 
+    // Taken on the way up, so a field or a widget in a slide that uses the arrow keys keeps them.
     const handleKeyDown = React.useCallback(
       (event: React.KeyboardEvent<HTMLDivElement>) => {
-        if ((event.key === 'ArrowLeft' && direction === 'ltr') || (event.key === 'ArrowRight' && direction === 'rtl')) {
+        onKeyDown?.(event)
+        const target = event.target as HTMLElement
+        if (event.defaultPrevented || target.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) {
+          return
+        }
+        const [back, forward] =
+          orientation === 'vertical'
+            ? ['ArrowUp', 'ArrowDown']
+            : direction === 'rtl'
+              ? ['ArrowRight', 'ArrowLeft']
+              : ['ArrowLeft', 'ArrowRight']
+        if (event.key === back) {
           event.preventDefault()
           scrollPrev()
-        } else if (
-          (event.key === 'ArrowRight' && direction === 'ltr') ||
-          (event.key === 'ArrowLeft' && direction === 'rtl')
-        ) {
+        } else if (event.key === forward) {
           event.preventDefault()
           scrollNext()
         }
       },
-      [scrollPrev, scrollNext, direction],
+      [onKeyDown, orientation, direction, scrollPrev, scrollNext],
     )
 
     React.useEffect(() => {
@@ -85,7 +94,8 @@ const Carousel = React.forwardRef<HTMLElement, React.HTMLAttributes<HTMLDivEleme
       api.on('select', onSelect)
 
       return () => {
-        api?.off('select', onSelect)
+        api.off('reInit', onSelect)
+        api.off('select', onSelect)
       }
     }, [api, onSelect])
 
@@ -101,13 +111,13 @@ const Carousel = React.forwardRef<HTMLElement, React.HTMLAttributes<HTMLDivEleme
           scrollNext,
           scrollPrev,
         }}>
-        {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: carousel is a custom widget needing roledescription */}
         <section
+          aria-label="Carousel"
           aria-roledescription="carousel"
           className={cn('relative', className)}
           data-slot="carousel"
           dir={direction}
-          onKeyDownCapture={handleKeyDown}
+          onKeyDown={handleKeyDown}
           ref={ref}
           {...props}>
           {children}
@@ -155,21 +165,24 @@ CarouselItem.displayName = 'CarouselItem'
 const CarouselPrevious = React.forwardRef<
   React.ComponentRef<typeof Button>,
   React.ComponentPropsWithoutRef<typeof Button> & { text?: string }
->(({ className, icon, variant = 'outline', size = 'icon', text = 'Previous slide', ...props }, ref) => {
+>(({ className, icon, variant = 'outline', size = 'icon-sm', text = 'Previous Slide', onClick, ...props }, ref) => {
   const { orientation, scrollPrev, canScrollPrev } = useCarousel()
 
   return (
     <Button
+      aria-disabled={canScrollPrev ? undefined : true}
       className={cn(
-        'absolute size-8 rounded-full',
+        'absolute rounded-full',
         orientation === 'horizontal'
-          ? '-start-12 top-1/2 -translate-y-1/2'
-          : '-top-12 left-1/2 -translate-x-1/2 rotate-90',
+          ? 'start-2 top-1/2 -translate-y-1/2 sm:-start-12'
+          : 'top-2 left-1/2 -translate-x-1/2 rotate-90 sm:-top-12',
         className,
       )}
       data-slot="carousel-previous"
-      disabled={!canScrollPrev}
-      onClick={scrollPrev}
+      onClick={(event) => {
+        onClick?.(event)
+        if (!event.defaultPrevented) scrollPrev()
+      }}
       ref={ref}
       size={size}
       variant={variant}
@@ -190,21 +203,24 @@ CarouselPrevious.displayName = 'CarouselPrevious'
 const CarouselNext = React.forwardRef<
   React.ComponentRef<typeof Button>,
   React.ComponentPropsWithoutRef<typeof Button> & { text?: string }
->(({ className, icon, variant = 'outline', size = 'icon', text = 'Next slide', ...props }, ref) => {
+>(({ className, icon, variant = 'outline', size = 'icon-sm', text = 'Next Slide', onClick, ...props }, ref) => {
   const { orientation, scrollNext, canScrollNext } = useCarousel()
 
   return (
     <Button
+      aria-disabled={canScrollNext ? undefined : true}
       className={cn(
-        'absolute size-8 rounded-full',
+        'absolute rounded-full',
         orientation === 'horizontal'
-          ? '-end-12 top-1/2 -translate-y-1/2'
-          : '-bottom-12 left-1/2 -translate-x-1/2 rotate-90',
+          ? 'end-2 top-1/2 -translate-y-1/2 sm:-end-12'
+          : 'bottom-2 left-1/2 -translate-x-1/2 rotate-90 sm:-bottom-12',
         className,
       )}
       data-slot="carousel-next"
-      disabled={!canScrollNext}
-      onClick={scrollNext}
+      onClick={(event) => {
+        onClick?.(event)
+        if (!event.defaultPrevented) scrollNext()
+      }}
       ref={ref}
       size={size}
       variant={variant}

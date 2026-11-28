@@ -53,9 +53,9 @@ describe('registry-ui Card', () => {
     expect(screen.getByTestId('own').getAttribute('dir')).toBe('ltr')
   })
 
-  test('MotionCard scales the card and each of its parts in, one after the other', () => {
-    render(
-      <MotionCard data-testid="card">
+  test('MotionCard scales the card and each of its parts in themselves, with nothing wrapped around them', () => {
+    const { container } = render(
+      <MotionCard className="w-[350px]" data-testid="card">
         <MotionCardHeader>
           <CardTitle>Mill pond</CardTitle>
         </MotionCardHeader>
@@ -65,10 +65,15 @@ describe('registry-ui Card', () => {
     )
 
     const card = screen.getByTestId('card')
-    const header = screen.getByText('Mill pond').parentElement as HTMLElement
-    expect(header.getAttribute('data-slot')).toBe('card-header')
-    for (const part of [card, header, screen.getByText('Open all year.'), screen.getByText('Visit')]) {
-      expect((part.parentElement as HTMLElement).style.transform).toContain('scale(')
+    expect(container.firstElementChild).toBe(card)
+    expect(card.className.split(' ')).toContain('w-[350px]')
+    expect(Array.from(card.children, (part) => part.getAttribute('data-slot'))).toEqual([
+      'card-header',
+      'card-content',
+      'card-footer',
+    ])
+    for (const part of [card, ...Array.from(card.children)]) {
+      expect((part as HTMLElement).style.transform).toContain('scale(')
     }
   })
 })

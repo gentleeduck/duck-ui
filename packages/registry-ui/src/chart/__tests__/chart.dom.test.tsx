@@ -1,6 +1,6 @@
-import { cleanup, render, screen } from '@testing-library/react'
-import type * as React from 'react'
-import type { LegendPayload, TooltipPayloadEntry } from 'recharts'
+import { act, cleanup, render, screen } from '@testing-library/react'
+import * as React from 'react'
+import { Bar, BarChart, type LegendPayload, type TooltipPayloadEntry } from 'recharts'
 import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { ChartContainer, ChartLegendContent, ChartStyle, ChartTooltipContent } from '../chart'
 import { getPayloadConfigFromPayload, isSafeCssColor } from '../chart.libs'
@@ -52,6 +52,38 @@ function rows() {
 function indicators() {
   return Array.from(document.querySelectorAll<HTMLElement>('[data-slot="tooltip-item"] > div:first-child'))
 }
+
+describe('registry-ui ChartContainer', () => {
+  test('names the chart Tab reaches: from aria-label, or else from the labels it plots', () => {
+    const surface = (props: { 'aria-label'?: string }) => {
+      const { container, unmount } = render(
+        <ChartContainer config={{ mallard: config.mallard, swan: config.swan }} {...props}>
+          <BarChart accessibilityLayer data={[{ mallard: 3, swan: 2 }]}>
+            <Bar dataKey="mallard" />
+          </BarChart>
+        </ChartContainer>,
+      )
+      const name = container.querySelector('svg.recharts-surface')?.getAttribute('aria-label')
+      unmount()
+      return name
+    }
+
+    expect(surface({ 'aria-label': 'Birds on the pond' })).toBe('Birds on the pond')
+    expect(surface({})).toBe('Mallards, Swans')
+  })
+
+  test('keeps the name a chart gives itself', () => {
+    const { container } = render(
+      <ChartContainer config={{ mallard: config.mallard }}>
+        <BarChart accessibilityLayer aria-label="Mallards by month" data={[{ mallard: 3 }]}>
+          <Bar dataKey="mallard" />
+        </BarChart>
+      </ChartContainer>,
+    )
+
+    expect(container.querySelector('svg.recharts-surface')?.getAttribute('aria-label')).toBe('Mallards by month')
+  })
+})
 
 describe('registry-ui ChartTooltipContent', () => {
   test('shows nothing while the pointer is off the chart, or over no data', () => {
@@ -184,6 +216,24 @@ describe('registry-ui ChartTooltipContent', () => {
     expect(document.querySelector('[data-slot="tooltip-label"]')).toBeNull()
   })
 
+  test('redraws a row when its point changes, not each time the pointer moves on the same one', () => {
+    const formatter = vi.fn((value: unknown) => <b>{String(value)}</b>)
+    let move: (payload: Entry[]) => void = () => {}
+    function Hovered() {
+      const [payload, setPayload] = React.useState([mallards, teals] as Entry[])
+      move = setPayload
+      return <ChartTooltipContent active formatter={formatter} label="March" payload={payload} />
+    }
+    chart(<Hovered />)
+
+    act(() => move([mallards, teals] as Entry[]))
+    expect(formatter).toHaveBeenCalledTimes(2)
+
+    act(() => move([{ ...mallards, value: 1300 }, teals] as Entry[]))
+    expect(formatter).toHaveBeenCalledTimes(3)
+    expect(rows()).toEqual(['1300', '30'])
+  })
+
   test('refuses to render outside a ChartContainer', () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(() => render(<ChartTooltipContent active payload={[mallards] as Entry[]} />)).toThrow(
@@ -230,6 +280,12 @@ describe('registry-ui ChartLegendContent', () => {
     expect(document.querySelector('[data-slot="legend-item"]')?.textContent).toBe('Mallards')
   })
 
+  test('names an item the config does not know by its own value', () => {
+    chart(<ChartLegendContent payload={[{ color: '#000000', dataKey: 'heron', value: 'heron' }] as LegendPayload[]} />)
+
+    expect(document.querySelector('[data-slot="legend-item"]')?.textContent).toBe('heron')
+  })
+
   test('shows nothing without a series', () => {
     chart(<ChartLegendContent payload={[]} />)
 
@@ -246,6 +302,24 @@ describe('registry-ui ChartStyle', () => {
       ' [data-chart=ponds] {\n  --color-mallard: #2a9d8f;\n  --color-teal: #264653;\n  --color-swan: white;\n}',
     )
     expect(css).toContain('.dark [data-chart=ponds] {\n  --color-mallard: #2a9d8f;\n  --color-teal: #e9c46a;')
+  })
+
+  test('writes a colour given in any CSS colour function, as a theme of oklch variables writes them', () => {
+    const { container } = render(
+      <ChartStyle
+        config={{
+          mallard: { color: 'oklch(0.62 0.19 260)' },
+          teal: { theme: { dark: 'color-mix(in oklab, var(--chart-2) 60%, white)', light: 'var(--chart-2)' } },
+        }}
+        id="ponds"
+      />,
+    )
+
+    const css = container.querySelector('style')?.innerHTML ?? ''
+    expect(css).toContain(
+      ' [data-chart=ponds] {\n  --color-mallard: oklch(0.62 0.19 260);\n  --color-teal: var(--chart-2);',
+    )
+    expect(css).toContain('--color-teal: color-mix(in oklab, var(--chart-2) 60%, white);')
   })
 
   test('writes nothing for a config without a colour, or for an unsafe id', () => {
@@ -288,11 +362,51 @@ describe('registry-ui chart libs', () => {
     expect(getPayloadConfigFromPayload(config, 'teal', 'teal')).toBeUndefined()
   })
 
-  test('takes a colour only in a form that cannot leave its declaration', () => {
-    expect(
-      ['#fff', 'rgb(1, 2, 3)', 'hsl(var(--x))', 'var(--chart-1)', 'RebeccaPurple', 'currentColor'].map(isSafeCssColor),
-    ).toEqual([true, true, false, true, true, true])
-    expect(isSafeCssColor('red;}body{display:none')).toBe(false)
+  test('takes a colour in any CSS colour form: hex, a name, or a colour function over numbers and variables', () => {
+    const colours = [
+      '#fff',
+      '#2a9d8fcc',
+      'RebeccaPurple',
+      'currentColor',
+      'var(--chart-1)',
+      'rgb(1, 2, 3)',
+      'rgb(1 2 3 / 50%)',
+      'hsl(var(--x))',
+      'hwb(120 0% 0%)',
+      'lab(50% 40 59.5)',
+      'lch(52% 72 50)',
+      'oklab(0.4 0.1 -0.1)',
+      'oklch(0.62 0.19 260)',
+      'oklch(from var(--chart-1) l c h / 0.5)',
+      'color(display-p3 1 0 0)',
+      'color-mix(in oklab, var(--chart-1) 40%, white)',
+      'light-dark(#fff, #000)',
+      'rgb(calc(255 * 0.5) 0 0)',
+    ]
+
+    expect(colours.filter((colour) => !isSafeCssColor(colour))).toEqual([])
+  })
+
+  test('takes a colour only in a form that cannot leave its declaration or call out', () => {
+    const attacks = [
+      'red;}body{display:none',
+      'rgb(1 2 3);}body{display:none',
+      'url(//evil.example/?leak)',
+      'image-set(url(a.png) 1x)',
+      'rgb(1 2 3) url(//evil.example)',
+      'rgb(1 2 3) var(--x)',
+      'oklch(0.5 0.1 200',
+      'rgb(1 2 3))',
+      'attr(data-colour)',
+      'env(safe-area-inset-top)',
+      'expression(alert(1))',
+      'var(--x, "a")',
+      'rgb(1 2 3) /* */',
+      'notacolour',
+      '',
+    ]
+
+    expect(attacks.filter(isSafeCssColor)).toEqual([])
     expect(isSafeCssColor(7 as unknown as string)).toBe(false)
   })
 })

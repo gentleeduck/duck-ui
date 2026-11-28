@@ -7,6 +7,7 @@ import * as RechartsPrimitive from 'recharts'
 import { toDirection } from '../direction/direction.libs'
 import { getPayloadConfigFromPayload, isSafeCssColor, isSafeCssIdent } from './chart.libs'
 import type {
+  IChartConfig,
   IChartContainerProps,
   IChartContextProps,
   IChartLegendContentProps,
@@ -30,11 +31,25 @@ function useChart() {
   return context
 }
 
-function ChartContainer({ id, className, children, config, ref, dir, ...props }: IChartContainerProps) {
+// A chart Tab reaches is its svg, so the name goes there: the one given, or else the labels of what it plots.
+function chartName(config: IChartConfig) {
+  const labels = Object.values(config).flatMap((series) => (typeof series.label === 'string' ? [series.label] : []))
+  return labels.length ? labels.join(', ') : undefined
+}
+
+function ChartContainer({
+  id,
+  className,
+  children,
+  config,
+  ref,
+  dir,
+  'aria-label': label,
+  ...props
+}: IChartContainerProps) {
   const uniqueId = React.useId()
   const safeUniqueId = uniqueId.replace(/:/g, '')
-  // SEC-003: the `id` is interpolated into a CSS selector; reject any
-  // caller-supplied override that is not a safe identifier.
+  // The id is written into a CSS selector, so only a plain identifier is taken.
   const safeId = id && isSafeCssIdent(id) ? id : safeUniqueId
   const chartId = `chart-${safeId}`
   const direction = useDirection(toDirection(dir))
@@ -43,7 +58,7 @@ function ChartContainer({ id, className, children, config, ref, dir, ...props }:
     <ChartContext.Provider value={{ config }}>
       <div
         className={cn(
-          "flex aspect-video min-w-0 justify-center text-xs [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50 [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer]:outline-hidden [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-border [&_.recharts-radial-bar-background-sector]:fill-muted [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-muted [&_.recharts-reference-line_[stroke='#ccc']]:stroke-border [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-sector]:outline-hidden [&_.recharts-surface]:outline-hidden",
+          "flex aspect-video min-w-0 justify-center text-xs [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground [&_.recharts-cartesian-grid_line[stroke='#ccc']]:stroke-border/50 [&_.recharts-curve.recharts-tooltip-cursor]:stroke-border [&_.recharts-dot[stroke='#fff']]:stroke-transparent [&_.recharts-layer:focus-visible]:outline-2 [&_.recharts-layer:focus-visible]:outline-ring [&_.recharts-layer]:outline-hidden [&_.recharts-polar-grid_[stroke='#ccc']]:stroke-border [&_.recharts-radial-bar-background-sector]:fill-muted [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-muted [&_.recharts-reference-line_[stroke='#ccc']]:stroke-border [&_.recharts-sector[stroke='#fff']]:stroke-transparent [&_.recharts-sector]:outline-hidden [&_.recharts-surface:focus-visible]:outline-2 [&_.recharts-surface:focus-visible]:outline-ring [&_.recharts-surface:focus-visible]:outline-offset-2 [&_.recharts-surface]:outline-hidden",
           // SVG `text-anchor` start/end follow `direction`; swap them in RTL so Recharts labels stay where it placed them.
           'rtl:[&_text[text-anchor=end]]:[text-anchor:start] rtl:[&_text[text-anchor=start]]:[text-anchor:end]',
           className,
@@ -55,7 +70,9 @@ function ChartContainer({ id, className, children, config, ref, dir, ...props }:
         ref={ref}>
         <ChartStyle config={config} id={chartId} />
         <RechartsPrimitive.ResponsiveContainer initialDimension={DEFAULT_CHART_INITIAL_DIMENSION} minWidth={0}>
-          {children}
+          {React.isValidElement<{ 'aria-label'?: string }>(children) && !children.props['aria-label']
+            ? React.cloneElement(children, { 'aria-label': label ?? chartName(config) })
+            : children}
         </RechartsPrimitive.ResponsiveContainer>
       </div>
     </ChartContext.Provider>
@@ -64,13 +81,11 @@ function ChartContainer({ id, className, children, config, ref, dir, ...props }:
 ChartContainer.displayName = 'ChartContainer'
 
 function ChartStyle({ id, config }: IChartStyleProps) {
-  // SEC-003: `id` is interpolated into a CSS selector — drop it entirely if unsafe.
   if (!isSafeCssIdent(id)) {
     return null
   }
 
-  // SEC-001: only keep entries whose key is a safe CSS identifier; both the
-  // key and color values are interpolated raw into a `<style>` block.
+  // Each key and colour is written raw into the <style> block below.
   const colorConfig = Object.entries(config).filter(
     ([key, config]) => isSafeCssIdent(key) && (config.theme || config.color),
   )
@@ -90,7 +105,6 @@ ${prefix} [data-chart=${id}] {
 ${colorConfig
   .map(([key, itemConfig]) => {
     const color = itemConfig.theme?.[theme as keyof typeof itemConfig.theme] || itemConfig.color
-    // SEC-001: drop any color that is not a strictly-allowlisted CSS value.
     return color && isSafeCssColor(color) ? `  --color-${key}: ${color};` : null
   })
   .filter(Boolean)
@@ -181,7 +195,7 @@ function ChartTooltipContent({
             hideIndicator={hideIndicator}
             color={color}
             nestLabel={nestLabel}
-            tooltipLabel={tooltipLabel}
+            tooltipLabel={nestLabel ? tooltipLabel : null}
             formatter={formatter}
           />
         ))}
@@ -203,12 +217,8 @@ interface IChartTooltipItemProps {
   formatter?: IChartTooltipContentProps['formatter']
 }
 
-/**
- * Per-payload tooltip row hoisted out of `ChartTooltipContent` so React can
- * bail out of unchanged rows on every Recharts hover-tick re-render. Keyed on
- * `dataKey` upstream; uses the default shallow `React.memo` comparator since
- * all incoming props are primitive or function references.
- */
+// Recharts hands over the same entries while the pointer stays on one point, so a row re-renders only when its point
+// changes. The label is passed only to the row it nests in, since it is a new element on every render.
 const ChartTooltipItem = React.memo(function ChartTooltipItem({
   item,
   index,
@@ -313,7 +323,7 @@ function ChartLegendContent({
                 }}
               />
             )}
-            {itemConfig?.label}
+            {itemConfig?.label ?? item.value}
           </div>
         )
       })}

@@ -37,10 +37,11 @@ export interface IChartStyleProps {
 }
 export type ChartStyleProps = IChartStyleProps
 
+// Recharts clones the content with every Tooltip or Legend prop, so none is spread onto the div: it takes only these.
 export type IChartTooltipContentProps = Partial<
   Omit<RechartsPrimitive.TooltipProps<string | number, string | number>, 'content'>
 > &
-  React.HTMLProps<HTMLDivElement> & {
+  Pick<React.HTMLProps<HTMLDivElement>, 'className' | 'color' | 'label' | 'ref'> & {
     hideLabel?: boolean
     hideIndicator?: boolean
     indicator?: 'line' | 'dot' | 'dashed'
@@ -51,7 +52,7 @@ export type IChartTooltipContentProps = Partial<
   }
 export type ChartTooltipContentProps = IChartTooltipContentProps
 
-export interface IChartLegendContentProps extends React.HTMLProps<HTMLDivElement> {
+export interface IChartLegendContentProps extends Pick<React.HTMLProps<HTMLDivElement>, 'className' | 'ref'> {
   payload?: RechartsPrimitive.LegendPayload[]
   verticalAlign?: 'top' | 'middle' | 'bottom'
   hideIcon?: boolean

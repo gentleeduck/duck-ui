@@ -40,7 +40,7 @@ const ButtonGroupText = React.forwardRef<
   return (
     <Comp
       className={cn(
-        "flex items-center gap-2 rounded-md border bg-muted px-4 font-medium text-sm shadow-xs [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none",
+        "flex items-center gap-2 rounded-md border bg-muted px-2.5 font-medium text-sm shadow-xs [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none",
         className,
       )}
       ref={ref}
@@ -56,7 +56,10 @@ const ButtonGroupSeparator = React.forwardRef<
 >(({ className, orientation = 'vertical', ...props }, ref) => {
   return (
     <Separator
-      className={cn('relative m-0! self-stretch bg-input data-[orientation=vertical]:h-auto', className)}
+      className={cn(
+        'relative m-0! self-stretch bg-foreground/10 data-[orientation=vertical]:h-auto dark:bg-foreground/15',
+        className,
+      )}
       orientation={orientation}
       ref={ref}
       {...props}

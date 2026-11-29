@@ -1,10 +1,11 @@
 'use client'
 
 import { cn } from '@gentleduck/libs/cn'
+import { useDuckReducedMotion } from '@gentleduck/motion'
 import { loadDomMax } from '@gentleduck/motion/motion-features'
 import { tapScale } from '@gentleduck/motion/presets/content'
 import { springSmooth } from '@gentleduck/motion/transitions/springs'
-import { tweenNormal } from '@gentleduck/motion/transitions/tweens'
+import { tweenInstant, tweenNormal } from '@gentleduck/motion/transitions/tweens'
 import * as ToggleGroupPrimitive from '@gentleduck/primitives/toggle-group'
 import { AnimatePresence, LayoutGroup, LazyMotion, m } from 'motion/react'
 import * as React from 'react'
@@ -15,7 +16,7 @@ import type {
   ToggleGroupElement,
   ToggleGroupItemElement,
 } from './toggle-group'
-import { ToggleGroup, ToggleGroupContext } from './toggle-group'
+import { ToggleGroup, ToggleGroupContext, ToggleGroupIndicatorContext } from './toggle-group'
 
 const INDICATOR = 'absolute inset-0 rounded-[inherit] bg-accent'
 
@@ -25,9 +26,11 @@ const MotionToggleGroup: React.ForwardRefExoticComponent<IToggleGroupProps & Rea
     return (
       <LazyMotion features={loadDomMax}>
         <LayoutGroup id={`toggle-group-${groupId}`}>
-          <ToggleGroup ref={ref} {...props}>
-            {children}
-          </ToggleGroup>
+          <ToggleGroupIndicatorContext.Provider value={false}>
+            <ToggleGroup ref={ref} {...props}>
+              {children}
+            </ToggleGroup>
+          </ToggleGroupIndicatorContext.Provider>
         </LayoutGroup>
       </LazyMotion>
     )
@@ -42,6 +45,7 @@ const MotionToggleGroupItem: React.ForwardRefExoticComponent<
   Omit<IToggleGroupItemProps, 'onDrag' | 'onDragStart' | 'onDragEnd' | 'onAnimationStart'>
 >(({ className, variant, size, children, ...props }, ref) => {
   const context = React.useContext(ToggleGroupContext)
+  const reduced = useDuckReducedMotion()
 
   return (
     <ToggleGroupPrimitive.Item asChild ref={ref} {...props}>
@@ -49,8 +53,12 @@ const MotionToggleGroupItem: React.ForwardRefExoticComponent<
         <m.button
           whileTap={tapScale}
           className={cn(
-            toggleVariants({ variant: variant || context.variant, size: size || context.size }),
-            'relative rounded-none focus-visible:z-10 focus-visible:ring-offset-0 data-[state=on]:bg-transparent',
+            toggleVariants({
+              hover: context.highlight ? 'false' : 'true',
+              size: size || context.size,
+              variant: variant || context.variant,
+            }),
+            'relative rounded-none shadow-none focus-visible:z-10 focus-visible:ring-offset-0 data-[state=on]:bg-transparent',
             className,
           )}>
           {context.type === 'multiple' ? (
@@ -63,12 +71,18 @@ const MotionToggleGroupItem: React.ForwardRefExoticComponent<
                   exit={{ opacity: 0 }}
                   initial={{ opacity: 0 }}
                   key="indicator"
-                  transition={tweenNormal}
+                  transition={reduced ? tweenInstant : tweenNormal}
                 />
               )}
             </AnimatePresence>
           ) : (
-            pressed && <m.span className={INDICATOR} layoutId="toggle-group-indicator" transition={springSmooth} />
+            pressed && (
+              <m.span
+                className={INDICATOR}
+                layoutId="toggle-group-indicator"
+                transition={reduced ? tweenInstant : springSmooth}
+              />
+            )
           )}
           <span className="relative z-10 inline-flex items-center justify-center">
             {typeof children === 'function' ? children(pressed) : children}

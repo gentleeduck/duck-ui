@@ -1,11 +1,13 @@
 'use client'
 
 import { cn } from '@gentleduck/libs/cn'
+import { useDuckReducedMotion } from '@gentleduck/motion'
 import { loadDomAnimation } from '@gentleduck/motion/motion-features'
 import { useMotionPreset } from '@gentleduck/motion/motion-presets'
 import { checkerBounce, contentTransition } from '@gentleduck/motion/presets/content'
 import { scaleIn } from '@gentleduck/motion/presets/scale-in'
 import { springBouncy } from '@gentleduck/motion/transitions/springs'
+import { tweenInstant } from '@gentleduck/motion/transitions/tweens'
 import { LazyMotion, m } from 'motion/react'
 import * as React from 'react'
 import { Label } from '../label'
@@ -14,11 +16,12 @@ import type { ICheckboxGroupProps, ICheckboxProps, ICheckboxWithLabelProps } fro
 
 const MotionCheckbox = React.forwardRef<HTMLInputElement, ICheckboxProps>(({ onCheckedChange, ...props }, ref) => {
   const [bounce, setBounce] = React.useState(false)
+  const reduced = useDuckReducedMotion()
   return (
     <LazyMotion features={loadDomAnimation}>
       <m.div
         animate={bounce ? checkerBounce : {}}
-        transition={contentTransition}
+        transition={reduced ? tweenInstant : contentTransition}
         onAnimationComplete={() => setBounce(false)}
         className="inline-flex">
         <Checkbox
@@ -37,8 +40,10 @@ MotionCheckbox.displayName = 'MotionCheckbox'
 
 const MotionCheckboxWithLabel = React.forwardRef<
   HTMLDivElement,
-  Omit<ICheckboxWithLabelProps, 'ref'> & { index?: number }
->(({ id, checkbox, label, className, index = 0 }, ref) => {
+  Omit<ICheckboxWithLabelProps, 'ref' | 'onDrag' | 'onDragStart' | 'onDragEnd' | 'onAnimationStart'> & {
+    index?: number
+  }
+>(({ id, checkbox, label, className, index = 0, ...props }, ref) => {
   const { className: labelClassName, ...labelProps } = label
   const content = useMotionPreset(scaleIn, { transition: springBouncy, delay: index * 0.05 })
   return (
@@ -49,6 +54,7 @@ const MotionCheckboxWithLabel = React.forwardRef<
         initial={content.initial}
         animate={content.animate}
         transition={content.transition}
+        {...props}
         data-slot="checkbox-with-label">
         <MotionCheckbox id={id} {...checkbox} />
         <Label className={cn('cursor-pointer', labelClassName)} htmlFor={id} {...labelProps} />
@@ -59,19 +65,18 @@ const MotionCheckboxWithLabel = React.forwardRef<
 MotionCheckboxWithLabel.displayName = 'MotionCheckboxWithLabel'
 
 const MotionCheckboxGroup = React.forwardRef<HTMLDivElement, Omit<ICheckboxGroupProps, 'ref'>>(
-  ({ subtasks, defaults, ...props }, ref) => {
+  ({ className, subtasks, defaults, ...props }, ref) => {
     const { checkbox, label } = defaults || {}
     return (
-      <div className={cn('mb-3 flex flex-col gap-2')} {...props} data-slot="checkbox-group" ref={ref}>
+      <div className={cn('flex flex-col gap-2', className)} {...props} data-slot="checkbox-group" ref={ref}>
         {subtasks.map(({ id, title, checked }, i) => (
           <MotionCheckboxWithLabel
             checkbox={{
               ...checkbox,
-              className: 'size-4 rounded-full border-muted-foreground/80',
+              className: cn('size-4', checkbox?.className),
               defaultChecked: checked,
             }}
             label={{ ...label, children: title }}
-            data-slot="checkbox-with-label"
             id={id}
             key={id}
             index={i}

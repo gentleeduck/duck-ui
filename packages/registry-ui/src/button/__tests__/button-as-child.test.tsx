@@ -15,21 +15,25 @@ describe.each([
   ['Button', Button],
   ['MotionButton', MotionButton],
 ] as const)('registry-ui %s asChild', (_, Component) => {
-  test('a disabled link is marked disabled, dims, and neither follows nor reports a click', () => {
+  test('a disabled link is marked disabled, dims, and neither follows nor reports a click, to itself or around it', () => {
+    const onAround = vi.fn()
     const onClick = vi.fn()
     const onLinkClick = vi.fn()
     render(
-      <Component asChild disabled onClick={onClick}>
-        <a href="/lakes" onClick={onLinkClick}>
-          Lakes
-        </a>
-      </Component>,
+      <div onClick={onAround}>
+        <Component asChild disabled onClick={onClick}>
+          <a href="/lakes" onClick={onLinkClick}>
+            Lakes
+          </a>
+        </Component>
+      </div>,
     )
     const lakes = screen.getByRole('link', { name: 'Lakes' })
 
     expect(press(lakes).defaultPrevented).toBe(true)
     expect(onClick).not.toHaveBeenCalled()
     expect(onLinkClick).not.toHaveBeenCalled()
+    expect(onAround).not.toHaveBeenCalled()
     expect(lakes.getAttribute('aria-disabled')).toBe('true')
     expect(lakes.className.split(' ')).toContain('aria-disabled:opacity-50')
   })

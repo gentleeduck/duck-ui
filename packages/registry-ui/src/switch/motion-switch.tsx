@@ -1,8 +1,10 @@
 'use client'
 
 import { cn } from '@gentleduck/libs/cn'
+import { useDuckReducedMotion } from '@gentleduck/motion'
 import { loadDomAnimation } from '@gentleduck/motion/motion-features'
 import { springBouncy } from '@gentleduck/motion/transitions/springs'
+import { tweenInstant } from '@gentleduck/motion/transitions/tweens'
 import { useCheckedSync } from '@gentleduck/primitives/checkers'
 import { useDirection } from '@gentleduck/primitives/direction'
 import { LazyMotion, m } from 'motion/react'
@@ -28,6 +30,7 @@ const MotionSwitch = React.forwardRef<
   const [internalChecked, setInternalChecked] = React.useState<boolean>(defaultChecked ?? false)
   const value = isControlled ? checked : internalChecked
   const [pressed, setPressed] = React.useState(false)
+  const reduced = useDuckReducedMotion()
   const inputRef = React.useRef<HTMLInputElement>(null)
   React.useImperativeHandle(ref, () => inputRef.current as HTMLInputElement, [])
 
@@ -60,7 +63,6 @@ const MotionSwitch = React.forwardRef<
   const trackAnimate = React.useMemo(
     () => ({
       backgroundColor: value ? 'var(--primary)' : 'var(--border)',
-      borderColor: value ? 'var(--primary)' : 'var(--border)',
     }),
     [value],
   )
@@ -74,15 +76,18 @@ const MotionSwitch = React.forwardRef<
         data-slot="switch"
         data-state={value ? 'checked' : 'unchecked'}
         className={cn(
-          'relative inline-flex h-[1.75em] w-[3em] shrink-0 cursor-pointer items-center rounded-full border p-[0.125em]',
-          'ring-offset-background focus-within:outline-hidden focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2',
+          'group/switch relative inline-flex h-[1.75em] w-[3em] shrink-0 cursor-pointer items-center rounded-full border p-[0.125em]',
+          'border-border transition-[border-color,box-shadow] duration-200 ease-(--gentleduck-motion-ease) data-[state=checked]:border-primary motion-reduce:transition-none',
+          'forced-colors:data-[state=checked]:border-[Highlight] forced-colors:data-[state=checked]:bg-[Highlight]! forced-colors:data-[state=checked]:forced-color-adjust-none',
+          'has-focus-visible:outline-hidden has-focus-visible:ring-2 has-focus-visible:ring-ring',
+          'has-aria-invalid:border-destructive has-aria-invalid:ring-destructive dark:has-aria-invalid:border-destructive/50',
           disabled && 'cursor-not-allowed opacity-50',
           className,
         )}
         style={style}
         initial={false}
         animate={trackAnimate}
-        transition={TRACK_TRANSITION}
+        transition={reduced ? tweenInstant : TRACK_TRANSITION}
         whileTap={disabled ? undefined : { scale: 0.97 }}
         onPointerDown={disabled ? undefined : handlePointerDown}
         onPointerUp={releasePress}
@@ -104,14 +109,14 @@ const MotionSwitch = React.forwardRef<
         />
         <m.span
           aria-hidden="true"
-          className="pointer-events-none block size-[1.375em] rounded-full bg-background shadow-sm"
+          className="pointer-events-none block size-[1.375em] rounded-full bg-background shadow-sm forced-colors:bg-[CanvasText] forced-colors:forced-color-adjust-none forced-colors:group-data-[state=checked]/switch:bg-[HighlightText]"
           style={thumbStyle}
           animate={{
             x: value ? (isRtl ? '-1.25em' : '1.25em') : '0em',
             scaleX: pressed ? 1.3 : 1,
             scaleY: pressed ? 0.92 : 1,
           }}
-          transition={THUMB_TRANSITION}
+          transition={reduced ? tweenInstant : THUMB_TRANSITION}
         />
       </m.label>
     </LazyMotion>

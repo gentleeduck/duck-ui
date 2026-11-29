@@ -68,31 +68,22 @@ const Checkbox = React.forwardRef<HTMLInputElement, ICheckboxProps>(
       <>
         <input
           className={cn(
-            checkersStylePattern({
-              indicatorState:
-                indicatorReady && checkedIndicatorReady
-                  ? 'both'
-                  : indicatorReady
-                    ? 'indicatorReady'
-                    : checkedIndicatorReady
-                      ? 'checkedIndicatorReady'
-                      : 'default',
-              type: 'checkbox',
-            }),
-            'transition-[color,background-color,border-color,box-shadow,opacity] duration-200 ease-(--gentleduck-motion-ease)',
-            '[&:before,&:after]:transition-[opacity,transform,translate,scale,rotate] [&:before,&:after]:duration-200 [&:before,&:after]:ease-[cubic-bezier(0.34,1.56,0.64,1)]',
+            checkersStylePattern({ type: 'checkbox' }),
+            // A layer 3px past the box brings the tap area to 24px, and draws an unchecked icon at its centre.
+            'before:absolute before:-inset-[3px]',
+            'shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 dark:data-[checked=false]:bg-input/30',
+            'transition-[color,background-color,background-size,border-color,box-shadow,opacity] duration-200 ease-(--gentleduck-motion-ease)',
+            '[&:before,&:after]:transition-[opacity,transform,translate,scale,rotate] [&:before,&:after]:duration-200 [&:before,&:after]:ease-(--gentleduck-motion-ease)',
             checkedIndicatorReady
-              ? 'after:rotate-0 checked:after:rotate-0 checked:after:bg-current'
-              : indicatorReady
-                ? 'checked:after:mask-none checked:after:mb-0.5 checked:after:h-2.25 checked:after:w-1 checked:after:border-2 checked:after:border-t-0 checked:after:border-l-0 checked:after:bg-transparent'
-                : 'after:mb-0.5 after:h-2.25 after:w-1 after:border-2 after:border-t-0 after:border-l-0 after:bg-transparent',
+              ? 'after:mask-[var(--svg-on)] after:rotate-0 checked:after:rotate-0'
+              : 'after:mb-0.5 after:h-2.25 after:w-1 after:border-2 after:border-t-0 after:border-l-0 after:bg-transparent',
             indicatorReady &&
-              'after:translate-y-0 after:rotate-0 after:scale-100 after:bg-muted-foreground after:opacity-100',
+              'before:mask-[var(--svg-off)] before:mask-size-[1rem] before:mask-center before:mask-no-repeat before:bg-muted-foreground checked:before:opacity-0 data-[checked="indeterminate"]:before:opacity-0',
             'data-[checked="indeterminate"]:border-primary data-[checked="indeterminate"]:bg-primary data-[checked="indeterminate"]:text-primary-foreground',
-            'data-[checked="indeterminate"]:after:mb-0 data-[checked="indeterminate"]:after:translate-y-0 data-[checked="indeterminate"]:after:rotate-0 data-[checked="indeterminate"]:after:scale-100 data-[checked="indeterminate"]:after:border-0 data-[checked="indeterminate"]:after:opacity-100',
             indeterminateIndicatorReady
-              ? 'data-[checked="indeterminate"]:after:mask-[var(--svg-indeterminate)] data-[checked="indeterminate"]:after:size-[1em] data-[checked="indeterminate"]:after:bg-current'
-              : 'data-[checked="indeterminate"]:after:mask-none data-[checked="indeterminate"]:after:h-0.5 data-[checked="indeterminate"]:after:w-2 data-[checked="indeterminate"]:after:rounded-full data-[checked="indeterminate"]:after:bg-current',
+              ? 'data-[checked="indeterminate"]:after:mask-[var(--svg-indeterminate)] data-[checked="indeterminate"]:after:mb-0 data-[checked="indeterminate"]:after:size-[1em] data-[checked="indeterminate"]:after:translate-y-0 data-[checked="indeterminate"]:after:rotate-0 data-[checked="indeterminate"]:after:scale-100 data-[checked="indeterminate"]:after:border-0 data-[checked="indeterminate"]:after:bg-current data-[checked="indeterminate"]:after:opacity-100'
+              : // The dash is the box's own background, apart from the tick, so neither turns into the other on the way.
+                'bg-[linear-gradient(currentColor,currentColor)] bg-center bg-size-[0_2px] bg-no-repeat data-[checked="indeterminate"]:bg-size-[0.5rem_2px]',
             'rounded-sm bg-transparent',
             className,
           )}
@@ -132,19 +123,18 @@ const CheckboxWithLabel = React.forwardRef<HTMLDivElement, Omit<ICheckboxWithLab
 CheckboxWithLabel.displayName = 'CheckboxWithLabel'
 
 const CheckboxGroup = React.forwardRef<HTMLDivElement, Omit<ICheckboxGroupProps, 'ref'>>(
-  ({ subtasks, defaults, ...props }, ref) => {
+  ({ className, subtasks, defaults, ...props }, ref) => {
     const { checkbox, label } = defaults || {}
     return (
-      <div className={cn('mb-3 flex flex-col gap-2')} {...props} data-slot="checkbox-group" ref={ref}>
+      <div className={cn('flex flex-col gap-2', className)} {...props} data-slot="checkbox-group" ref={ref}>
         {subtasks.map(({ id, title, checked }) => (
           <CheckboxWithLabel
             checkbox={{
               ...checkbox,
-              className: 'size-4 rounded-full border-muted-foreground/80',
+              className: cn('size-4', checkbox?.className),
               defaultChecked: checked,
             }}
             label={{ ...label, children: title }}
-            data-slot="checkbox-with-label"
             id={id}
             key={id}
           />

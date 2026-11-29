@@ -27,6 +27,6 @@ export type CheckboxGroupSubtasks = ICheckboxGroupSubtask
 
 export interface ICheckboxGroupProps extends React.HTMLProps<HTMLDivElement> {
   subtasks: ICheckboxGroupSubtask[]
-  defaults?: ICheckboxWithLabelProps
+  defaults?: Partial<Pick<ICheckboxWithLabelProps, 'checkbox' | 'label'>>
 }
 export type CheckboxGroupProps = ICheckboxGroupProps

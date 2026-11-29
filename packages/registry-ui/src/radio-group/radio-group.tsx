@@ -9,7 +9,7 @@ const RadioGroup = React.forwardRef<
   React.ComponentRef<typeof RadioGroupPrimitive.Root>,
   React.ComponentPropsWithoutRef<typeof RadioGroupPrimitive.Root>
 >(({ className, ...props }, ref) => {
-  return <RadioGroupPrimitive.Root className={cn('flex flex-col gap-2', className)} ref={ref} {...props} />
+  return <RadioGroupPrimitive.Root className={cn('flex flex-col gap-3', className)} ref={ref} {...props} />
 })
 RadioGroup.displayName = 'RadioGroup'
 
@@ -42,16 +42,19 @@ const RadioGroupItem = React.forwardRef<
       <RadioGroupPrimitive.Item
         id={itemId}
         className={cn(
-          // Underlying primitive is a <button>, so we key off data-[state=checked] instead of :checked
-          'relative m-0 flex size-[1em] appearance-none items-center rounded-full p-2',
-          'border border-border bg-border text-primary-foreground data-[state=checked]:border-primary data-[state=checked]:bg-primary',
-          'ring-offset-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-          'data-disabled:cursor-not-allowed data-disabled:opacity-50',
+          // The item is a button, which has no :checked, so its state is read from data-state.
+          'relative m-0 flex size-[1em] appearance-none items-center rounded-full p-2 before:absolute before:-inset-[3px]',
+          'border border-muted-foreground/70 text-primary-foreground data-[state=checked]:border-primary data-[state=checked]:bg-primary',
+          'forced-colors:data-[state=checked]:border-[Highlight] forced-colors:data-[state=checked]:bg-[Highlight] forced-colors:data-[state=checked]:text-[HighlightText] forced-colors:data-[state=checked]:forced-color-adjust-none',
+          'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
+          'cursor-pointer data-disabled:cursor-not-allowed data-disabled:opacity-50',
+          'aria-invalid:border-destructive aria-invalid:ring-destructive dark:aria-invalid:border-destructive/50',
           'after:mask-type-alpha after:mask-contain after:absolute after:block after:size-[1em] after:rounded-[inherit] after:bg-current after:drop-shadow',
           'after:opacity-0 data-[state=checked]:after:opacity-100',
           'justify-center after:text-[10px]',
           'after:scale-0 data-[state=checked]:after:scale-100',
           indicatorStateClass,
+          'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 dark:data-[state=unchecked]:bg-input/30',
           'transition-[color,background-color,border-color,box-shadow,opacity] duration-200 ease-(--gentleduck-motion-ease)',
           '[&:before,&:after]:transition-[opacity,transform,translate,scale,rotate] [&:before,&:after]:duration-[inherit] [&:before,&:after]:ease-[inherit]',
           className,
@@ -64,7 +67,7 @@ const RadioGroupItem = React.forwardRef<
       <SvgIndicator />
       {children || children === 0 ? (
         <label
-          className="cursor-pointer font-normal text-base group-has-disabled/radio:cursor-not-allowed group-has-disabled/radio:opacity-70"
+          className="cursor-pointer font-normal text-sm group-has-disabled/radio:cursor-not-allowed group-has-disabled/radio:opacity-70"
           data-slot="radio-label"
           htmlFor={itemId}>
           {children}

@@ -1,24 +1,14 @@
-import { Badge } from '@gentleduck/registry-ui/badge'
+'use client'
 
-export default function Demo() {
+import { MotionBadge } from '@gentleduck/registry-ui/badge'
+
+export default function Badge11() {
   return (
-    <div className="flex flex-col items-center gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge border="primary" variant="outline">
-          Primary border
-        </Badge>
-        <Badge border="secondary">Secondary border</Badge>
-        <Badge border="destructive">Destructive border</Badge>
-        <Badge border="warning">Warning border</Badge>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge size="sm">Small</Badge>
-        <Badge>Default</Badge>
-        <Badge size="lg">Large</Badge>
-        <Badge className="underline" variant="nothing">
-          Unstyled
-        </Badge>
-      </div>
+    <div className="flex flex-wrap items-center gap-3">
+      <MotionBadge>Default</MotionBadge>
+      <MotionBadge variant="secondary">Secondary</MotionBadge>
+      <MotionBadge variant="destructive">Destructive</MotionBadge>
+      <MotionBadge variant="outline">Outline</MotionBadge>
     </div>
   )
 }

@@ -104,32 +104,29 @@ describe('registry-ui Checkbox', () => {
   })
 
   test.each([
-    [
-      'an unchecked indicator',
-      { indicator: glyph },
-      ['after:mask-[var(--svg-off)]', 'checked:after:mask-none', 'after:bg-muted-foreground'],
-    ],
-    [
-      'a checked indicator',
-      { checkedIndicator: glyph },
-      ['checked:after:mask-[var(--svg-on)]', 'checked:after:bg-current'],
-    ],
+    ['an unchecked indicator', { indicator: glyph }, ['before:mask-[var(--svg-off)]', 'checked:before:opacity-0']],
+    ['a checked indicator', { checkedIndicator: glyph }, ['after:mask-[var(--svg-on)]']],
     [
       'both indicators',
       { checkedIndicator: glyph, indicator: glyph },
-      ['after:mask-[var(--svg-off)]', 'checked:after:mask-[var(--svg-on)]'],
+      ['before:mask-[var(--svg-off)]', 'checked:before:opacity-0', 'after:mask-[var(--svg-on)]'],
     ],
-  ])('masks itself with %s', (_, indicators, classes) => {
+  ])('draws %s on a layer of its own, so a toggle fades one out while the tick pops in', (_, indicators, classes) => {
     render(<Checkbox {...indicators} />)
+    const names = box().className.split(/\s+/)
 
-    expect(box().className.split(/\s+/)).toEqual(expect.arrayContaining(classes))
+    expect(names).toEqual(expect.arrayContaining(classes))
+    expect(names.filter((name) => /^after:(mask-\[var\(--svg-off\)\]|opacity-100|scale-100)$/.test(name))).toEqual([])
   })
 
-  test('keeps its own bar for the mixed state without one', () => {
+  test('draws its own dash for the mixed state without one, on the box, leaving the tick alone', () => {
     render(<Checkbox />)
 
-    expect(box().className).not.toContain('--svg-indeterminate')
-    expect(box().className).toContain('data-[checked="indeterminate"]:after:h-0.5')
+    expect([
+      box().className.includes('--svg-indeterminate'),
+      box().className.includes('data-[checked="indeterminate"]:after:'),
+      box().className.includes('data-[checked="indeterminate"]:bg-size-[0.5rem_2px]'),
+    ]).toEqual([false, false, true])
   })
 })
 

@@ -1,6 +1,6 @@
 'use client'
 import { cn } from '@gentleduck/libs/cn'
-import { Slot, Slottable } from '@gentleduck/primitives/slot'
+import { Slot } from '@gentleduck/primitives/slot'
 import { Loader } from 'lucide-react'
 import * as React from 'react'
 import { buttonVariants } from './button.constants'
@@ -28,7 +28,6 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       children,
       variant = 'default',
       size = 'default',
-      border = 'default',
       asChild,
       className,
       loading,
@@ -43,7 +42,6 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ) => {
     const buttonClass = cn(
       buttonVariants({
-        border,
         className,
         size: isCollapsed ? 'icon' : size,
         variant,
@@ -71,12 +69,14 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         data-slot="button"
         {...props}
         aria-busy={loading ? true : undefined}
+        aria-disabled={loading ? true : props['aria-disabled']}
         className={buttonClass}
-        disabled={Boolean(loading) || disabled}
+        disabled={disabled}
+        onClickCapture={loading ? stopClick : props.onClickCapture}
         ref={ref}
         type={type}>
         {loading ? <Loader aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : icon}
-        <Slottable>{!isCollapsed && children}</Slottable>
+        {!isCollapsed && children}
         {!isCollapsed && secondIcon}
       </button>
     )
@@ -88,15 +88,19 @@ function AnimationIcon({ children, animationIcon }: AnimationIconProps): React.J
   return (
     <>
       {animationIcon?.icon && animationIcon.iconPlacement === 'left' && (
-        <div className="w-0 pe-0 opacity-0 transition-[width,padding,opacity,translate] duration-200 ease-(--gentleduck-motion-ease) group-hover:w-5 group-hover:pe-2 group-hover:opacity-100 ltr:translate-x-[-1.3em] ltr:group-hover:-translate-x-1 rtl:translate-x-[1.3em] rtl:group-hover:translate-x-1">
-          {animationIcon?.icon}
-        </div>
+        <span
+          aria-hidden="true"
+          className="w-0 pe-0 opacity-0 transition-[width,padding,opacity,translate] duration-200 ease-(--gentleduck-motion-ease) group-hover/button:w-5 group-hover/button:pe-2 group-hover/button:opacity-100 group-focus-visible/button:w-5 group-focus-visible/button:pe-2 group-focus-visible/button:opacity-100 motion-reduce:transition-none ltr:translate-x-[-1.3em] ltr:group-focus-visible/button:-translate-x-1 ltr:group-hover/button:-translate-x-1 rtl:translate-x-[1.3em] rtl:group-focus-visible/button:translate-x-1 rtl:group-hover/button:translate-x-1">
+          {animationIcon.icon}
+        </span>
       )}
       {children}
       {animationIcon?.icon && animationIcon.iconPlacement === 'right' && (
-        <div className="w-0 ps-0 opacity-0 transition-[width,padding,opacity,translate] duration-200 ease-(--gentleduck-motion-ease) group-hover:w-5 group-hover:translate-x-0 group-hover:ps-2 group-hover:opacity-100 ltr:translate-x-[1.3em] rtl:translate-x-[-1.3em]">
-          {animationIcon?.icon}
-        </div>
+        <span
+          aria-hidden="true"
+          className="w-0 ps-0 opacity-0 transition-[width,padding,opacity,translate] duration-200 ease-(--gentleduck-motion-ease) group-hover/button:w-5 group-hover/button:translate-x-0 group-hover/button:ps-2 group-hover/button:opacity-100 group-focus-visible/button:w-5 group-focus-visible/button:translate-x-0 group-focus-visible/button:ps-2 group-focus-visible/button:opacity-100 motion-reduce:transition-none ltr:translate-x-[1.3em] rtl:translate-x-[-1.3em]">
+          {animationIcon.icon}
+        </span>
       )}
     </>
   )

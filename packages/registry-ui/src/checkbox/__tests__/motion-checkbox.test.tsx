@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import * as React from 'react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { MotionCheckbox, MotionCheckboxGroup } from '../motion-checkbox'
+import { MotionCheckbox, MotionCheckboxGroup, MotionCheckboxWithLabel } from '../motion-checkbox'
 
 afterEach(cleanup)
 
@@ -29,6 +29,28 @@ describe('registry-ui MotionCheckbox', () => {
     fireEvent.click(box())
 
     await waitFor(() => expect(bouncing()).toContain('scale('))
+  })
+})
+
+describe('registry-ui MotionCheckboxWithLabel', () => {
+  test('takes the div props CheckboxWithLabel takes', () => {
+    const onClick = vi.fn()
+    render(
+      <MotionCheckboxWithLabel
+        aria-describedby="terms-hint"
+        checkbox={{}}
+        id="terms"
+        label={{ children: 'Accept the terms' }}
+        onClick={onClick}
+        title="Terms"
+      />,
+    )
+    const row = document.querySelector('[data-slot="checkbox-with-label"]') as HTMLElement
+
+    fireEvent.click(row)
+
+    expect([row.title, row.getAttribute('aria-describedby')]).toEqual(['Terms', 'terms-hint'])
+    expect(onClick).toHaveBeenCalledTimes(1)
   })
 })
 

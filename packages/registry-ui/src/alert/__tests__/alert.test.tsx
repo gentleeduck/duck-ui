@@ -20,25 +20,47 @@ describe('registry-ui Alert', () => {
       </Root>,
     )
 
-    const alert = screen.getByRole('alert')
+    const alert = screen.getByRole('status')
     expect(alert.textContent).toBe('Pond drainedThe ducks moved to the lake.')
     expect(alert.getAttribute('data-slot')).toBe('alert')
     expect(screen.getByText('Pond drained').getAttribute('data-slot')).toBe('alert-title')
     expect(screen.getByText('The ducks moved to the lake.').getAttribute('data-slot')).toBe('alert-description')
   })
 
-  test.each(ALERTS)('%s draws the destructive variant in the destructive colour', (_, Root) => {
+  test.each(ALERTS)('%s draws each variant in its own colour', (_, Root) => {
+    render(
+      <>
+        <Root data-testid="default">Saved</Root>
+        {(['success', 'warning', 'destructive'] as const).map((tone) => (
+          <Root data-testid={tone} key={tone} variant={tone}>
+            {tone}
+          </Root>
+        ))}
+      </>,
+    )
+
+    expect(screen.getByTestId('default').className.split(' ')).toContain('text-card-foreground')
+    for (const tone of ['success', 'warning', 'destructive']) {
+      expect(screen.getByTestId(tone).className.split(' ')).toContain(`[--alert-tone:var(--${tone})]`)
+    }
+  })
+
+  test.each(ALERTS)('%s interrupts a screen reader only when destructive, unless given a role', (_, Root) => {
     render(
       <>
         <Root data-testid="default">Saved</Root>
         <Root data-testid="destructive" variant="destructive">
           Failed
         </Root>
+        <Root data-testid="given" role="note">
+          Noted
+        </Root>
       </>,
     )
 
-    expect(screen.getByTestId('default').className.split(' ')).toContain('text-card-foreground')
-    expect(screen.getByTestId('destructive').className.split(' ')).toContain('text-destructive')
+    expect(screen.getByTestId('default').getAttribute('role')).toBe('status')
+    expect(screen.getByTestId('destructive').getAttribute('role')).toBe('alert')
+    expect(screen.getByTestId('given').getAttribute('role')).toBe('note')
   })
 
   test.each(ALERTS)('%s takes its direction from a provider, from its own dir before that', (_, Root) => {

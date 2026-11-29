@@ -10,7 +10,7 @@ import type { Variants } from '@gentleduck/variants'
 import { LazyMotion, m } from 'motion/react'
 import * as React from 'react'
 import { toDirection } from '../direction/direction.libs'
-import { alertVariants } from './alert.constants'
+import { alertDescriptionStyle, alertTitleStyle, alertVariants } from './alert.constants'
 
 const MotionAlert = React.forwardRef<
   HTMLDivElement,
@@ -28,7 +28,7 @@ const MotionAlert = React.forwardRef<
         className={cn(alertVariants({ variant }), className)}
         data-slot="alert"
         dir={direction}
-        role="alert"
+        role={variant === 'destructive' ? 'alert' : 'status'}
         initial={content.initial}
         animate={content.animate}
         transition={content.transition}
@@ -49,7 +49,7 @@ const MotionAlertTitle = React.forwardRef<
     <LazyMotion features={loadDomAnimation}>
       <m.div
         ref={ref}
-        className={cn('col-start-2 line-clamp-1 min-h-4 font-medium tracking-tight', className)}
+        className={cn(alertTitleStyle, className)}
         data-slot="alert-title"
         initial={content.initial}
         animate={content.animate}
@@ -66,15 +66,11 @@ const MotionAlertDescription = React.forwardRef<
   Omit<React.HTMLAttributes<HTMLDivElement>, 'onDrag' | 'onDragStart' | 'onDragEnd' | 'onAnimationStart'>
 >(({ className, ...props }, ref) => {
   const content = useMotionPreset(scaleIn, { transition: springBouncy, delay: 0.18 })
-  // Own LazyMotion, so this also animates inside a plain `Alert`.
   return (
     <LazyMotion features={loadDomAnimation}>
       <m.div
         ref={ref}
-        className={cn(
-          'col-start-2 grid justify-items-start gap-1 text-muted-foreground text-sm [&_p]:leading-relaxed',
-          className,
-        )}
+        className={cn(alertDescriptionStyle, className)}
         data-slot="alert-description"
         initial={content.initial}
         animate={content.animate}

@@ -1,37 +1,38 @@
 import { cva } from '@gentleduck/variants'
 
 export const badgeVariants = cva(
-  'inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-md px-2 py-0.5 font-medium transition-colors [&_svg]-size-3 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none',
+  'inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-4xl border font-medium outline-hidden transition-[color,background-color,border-color,box-shadow] duration-200 ease-(--gentleduck-motion-ease) focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:ring-destructive [&>svg]:pointer-events-none [&_svg:not([class*=size-])]:size-3',
   {
     defaultVariants: {
-      border: 'default',
       size: 'default',
       variant: 'default',
     },
     variants: {
-      border: {
-        default: '',
-        destructive: 'border border-destructive/40 bg-destructive/40 hover:border-destructive hover:bg-destructive/65',
-        primary: 'border border-border/40 hover:border-border/80',
-        secondary: 'border border-secondary/40 bg-secondary/40 hover:border-secondary hover:bg-secondary/65',
-        warning: 'border border-warning/40 bg-warning/40 hover:border-warning hover:bg-warning/65',
-      },
       size: {
-        default: 'px-2.5 py-0.5 text-sm',
-        icon: 'size-[1.6rem] items-center justify-center rounded-full p-0 [&_*]:size-[.9rem]',
-        lg: 'px-3.5 py-0.9 text-lg',
-        sm: 'px-1.5 py-0.5 text-[.75rem]',
+        default: 'h-5 px-2 py-0.5 text-xs',
+        icon: 'size-[1.6rem] rounded-full p-0 [&_svg:not([class*=size-])]:size-[.9rem]',
+        lg: 'h-6 px-2.5 py-0.5 text-sm',
+        sm: 'h-4.5 px-1.5 py-0 text-[.7rem]',
       },
       variant: {
-        nothing: '!px-0 text-accent-foreground',
+        nothing: '!px-0 border-transparent text-accent-foreground',
         dashed:
-          'border border-input border-dashed bg-background text-accent-foreground hover:bg-accent/50 hover:text-accent-foreground',
-        default: 'border-transparent bg-primary text-primary-foreground [a&]:hover:bg-primary/90',
-        secondary: 'border-transparent bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90',
+          'border-input border-dashed bg-background text-accent-foreground [a&]:hover:bg-accent/50 [a&]:hover:text-accent-foreground',
+        default: 'border-transparent bg-primary text-primary-foreground [a&]:hover:bg-primary/80',
+        secondary: 'border-transparent bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/80',
         destructive:
-          'border-transparent bg-destructive text-white focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40 [a&]:hover:bg-destructive/90',
-        outline: 'border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
-        warning: 'border-transparent bg-warning text-warning-foreground [a&]:hover:bg-warning/90',
+          'border-transparent bg-destructive text-destructive-foreground dark:bg-destructive/75 [a&]:hover:bg-[color-mix(in_oklab,var(--destructive)_85%,black)] dark:[a&]:hover:bg-destructive/60',
+        outline: 'border-border text-foreground [a&]:hover:bg-muted [a&]:hover:text-muted-foreground',
+        success:
+          'border-transparent bg-success text-success-foreground dark:bg-success/60 [a&]:hover:bg-[color-mix(in_oklab,var(--success)_85%,black)] dark:[a&]:hover:bg-success/45',
+        warning:
+          'border-transparent bg-warning text-warning-foreground dark:bg-warning/60 [a&]:hover:bg-[color-mix(in_oklab,var(--warning)_85%,black)] dark:[a&]:hover:bg-warning/45',
+        'destructive-soft':
+          'border-destructive bg-destructive/50 text-foreground dark:border-destructive/40 dark:bg-destructive/40 [a&]:hover:border-[color-mix(in_oklab,var(--destructive)_85%,black)] [a&]:hover:bg-destructive/75 dark:[a&]:hover:border-destructive dark:[a&]:hover:bg-destructive/25',
+        'success-soft':
+          'border-success bg-success/50 text-foreground dark:border-success/40 dark:bg-success/40 [a&]:hover:border-[color-mix(in_oklab,var(--success)_85%,black)] [a&]:hover:bg-success/75 dark:[a&]:hover:border-success dark:[a&]:hover:bg-success/25',
+        'warning-soft':
+          'border-warning bg-warning/50 text-foreground dark:border-warning/40 dark:bg-warning/40 [a&]:hover:border-[color-mix(in_oklab,var(--warning)_85%,black)] [a&]:hover:bg-warning/75 dark:[a&]:hover:border-warning dark:[a&]:hover:bg-warning/25',
       },
     },
   },

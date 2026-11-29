@@ -56,6 +56,9 @@ const Switch = React.forwardRef<
                       : 'default',
               type: 'switch',
             }),
+            // An invisible layer brings the tap area to 24px.
+            'before:absolute before:-inset-y-px',
+            'shadow-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 dark:not-checked:bg-input/30',
             'transition-[color,background-color,border-color,box-shadow,opacity] duration-200 ease-(--gentleduck-motion-ease)',
             '[&:before,&:after]:transition-[opacity,transform,translate,scale,rotate] [&:before,&:after]:duration-[inherit] [&:before,&:after]:ease-[inherit]',
             '[&[dir=ltr]:checked]:after:translate-x-full [&[dir=ltr]]:after:translate-x-0',

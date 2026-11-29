@@ -1,12 +1,13 @@
 'use client'
 
 import { cn } from '@gentleduck/libs/cn'
+import { useDuckReducedMotion } from '@gentleduck/motion'
 import { loadDomAnimation } from '@gentleduck/motion/motion-features'
 import { useMotionPreset } from '@gentleduck/motion/motion-presets'
 import { tapScale } from '@gentleduck/motion/presets/content'
 import { scaleIn } from '@gentleduck/motion/presets/scale-in'
 import { springBouncy } from '@gentleduck/motion/transitions/springs'
-import { TAP_SCALE_TRANSITION } from '@gentleduck/motion/transitions/tweens'
+import { TAP_SCALE_TRANSITION, tweenInstant } from '@gentleduck/motion/transitions/tweens'
 import * as TogglePrimitive from '@gentleduck/primitives/toggle'
 import type { Variants } from '@gentleduck/variants'
 import { LazyMotion, m } from 'motion/react'
@@ -22,6 +23,7 @@ const MotionToggle = React.forwardRef<
 >(({ className, variant = 'default', size = 'default', children, ...props }, ref) => {
   const presetOptions = React.useMemo(() => ({ transition: springBouncy }), [])
   const content = useMotionPreset(scaleIn, presetOptions)
+  const reduced = useDuckReducedMotion()
   return (
     <LazyMotion features={loadDomAnimation}>
       <TogglePrimitive.Root asChild ref={ref} {...props}>
@@ -29,7 +31,7 @@ const MotionToggle = React.forwardRef<
           <m.button
             className={cn(toggleVariants({ className, size, variant }))}
             // motion releases a press through this transition, and with none it springs back.
-            transition={TAP_SCALE_TRANSITION}
+            transition={reduced ? tweenInstant : TAP_SCALE_TRANSITION}
             whileTap={tapScale}>
             {React.Children.map(typeof children === 'function' ? children(pressed) : children, (child, i) => (
               <m.span

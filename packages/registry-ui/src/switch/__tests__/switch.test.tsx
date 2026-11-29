@@ -31,6 +31,20 @@ describe('registry-ui Switch', () => {
 
     expect(ref.current).toBe(screen.getByRole('switch') as HTMLInputElement)
   })
+
+  test('draws its resting border in the track colour, so an unchecked switch shows no outline, in both switches', () => {
+    const { container } = render(
+      <>
+        <Switch aria-label="Plain" />
+        <MotionSwitch />
+      </>,
+    )
+    const tracks = [screen.getByRole('switch', { name: 'Plain' }), container.querySelector('label[data-slot="switch"]')]
+
+    const borders = tracks.map((track) => track?.className.split(' ').filter((name) => /^border-/.test(name)))
+
+    expect(borders).toEqual([['border-border'], ['border-border']])
+  })
 })
 
 describe('registry-ui Switch in a form that is reset', () => {

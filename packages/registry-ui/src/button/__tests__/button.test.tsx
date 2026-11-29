@@ -1,8 +1,17 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import * as React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { AnimationIcon, Button } from '../button'
 import { buttonVariants } from '../button.constants'
+
+afterEach(cleanup)
+
+const press = (element: HTMLElement) => {
+  const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+  fireEvent(element, click)
+  return click
+}
 
 describe('registry-ui button', () => {
   test('buttonVariants returns the shared base styles and defaults', () => {
@@ -21,20 +30,65 @@ describe('registry-ui button', () => {
     expect(classes).toContain('hover:bg-accent')
   })
 
+  test('destructiveGhost draws red text on no background until a hover tints it', () => {
+    const names = buttonVariants({ variant: 'destructiveGhost' }).split(' ')
+
+    expect([
+      ['text-destructive', 'hover:bg-destructive/10', 'hover:text-destructive'].filter((name) => names.includes(name)),
+      names.filter((name) => name.startsWith('bg-') || name.startsWith('shadow-') || name.startsWith('border')),
+    ]).toEqual([['text-destructive', 'hover:bg-destructive/10', 'hover:text-destructive'], []])
+  })
+
+  test('a Button disabled by its attribute or by aria-disabled takes no pointer, so no variant hovers', () => {
+    const variants = ['default', 'destructive', 'ghost', 'link', 'outline', 'secondary', 'warning-soft'] as const
+
+    const missing = variants.filter((variant) => {
+      const classes = buttonVariants({ variant }).split(' ')
+      return !classes.includes('disabled:pointer-events-none') || !classes.includes('aria-disabled:pointer-events-none')
+    })
+
+    expect(missing).toEqual([])
+  })
+
   test('button exports keep stable display names', () => {
     expect(Button).toBeDefined()
     expect(Button.displayName).toBe('Button')
     expect(AnimationIcon.displayName).toBe('AnimationIcon')
   })
 
-  test('Button renders loading state as a busy disabled native button', () => {
-    const html = renderToStaticMarkup(<Button loading>Save</Button>)
+  test('a loading Button is busy and ignores a press, but stays enabled so it keeps its focus', () => {
+    const onClick = vi.fn()
+    render(
+      <Button icon={<svg data-testid="icon" />} loading onClick={onClick} type="submit">
+        Save
+      </Button>,
+    )
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+    save.focus()
 
-    expect(html).toContain('type="button"')
-    expect(html).toContain('aria-busy="true"')
-    expect(html).toContain('disabled=""')
-    expect(html).toContain('animate-spin motion-reduce:animate-none')
-    expect(html).toContain('Save')
+    expect(press(save).defaultPrevented).toBe(true)
+    expect(onClick).not.toHaveBeenCalled()
+    expect(save.disabled).toBe(false)
+    expect(document.activeElement).toBe(save)
+    expect([save.getAttribute('aria-busy'), save.getAttribute('aria-disabled')]).toEqual(['true', 'true'])
+    expect(screen.queryByTestId('icon')).toBeNull()
+    expect(save.querySelector('svg')?.getAttribute('class')).toContain('animate-spin motion-reduce:animate-none')
+  })
+
+  test('a Button that is not loading takes its press, and its own capture handler and aria-disabled', () => {
+    const onClick = vi.fn()
+    const onClickCapture = vi.fn()
+    render(
+      <Button aria-disabled onClick={onClick} onClickCapture={onClickCapture}>
+        Save
+      </Button>,
+    )
+    const save = screen.getByRole('button', { name: 'Save' })
+
+    expect(press(save).defaultPrevented).toBe(false)
+    expect([onClickCapture.mock.calls.length, onClick.mock.calls.length]).toEqual([1, 1])
+    expect(save.getAttribute('aria-disabled')).toBe('true')
+    expect(save.hasAttribute('aria-busy')).toBe(false)
   })
 
   test('Button preserves explicit disabled state even when loading is false', () => {
@@ -98,5 +152,23 @@ describe('registry-ui button', () => {
     expect(leftHtml.indexOf('data-icon="left"')).toBeLessThan(leftHtml.indexOf('Label'))
     expect(rightHtml).toContain('data-icon="right"')
     expect(rightHtml.indexOf('Label')).toBeLessThan(rightHtml.indexOf('data-icon="right"'))
+  })
+
+  test('AnimationIcon hides its icon from a screen reader and reveals it on keyboard focus as on hover of its own button', () => {
+    for (const iconPlacement of ['left', 'right'] as const) {
+      const html = renderToStaticMarkup(
+        <AnimationIcon animationIcon={{ icon: <svg />, iconPlacement }}>Label</AnimationIcon>,
+      )
+      const classes = html.match(/<span aria-hidden="true" class="([^"]*)"/)?.[1].split(' ') ?? []
+
+      expect(classes).toEqual(expect.arrayContaining(['group-hover/button:w-5', 'group-focus-visible/button:w-5']))
+      expect(classes).toEqual(
+        expect.arrayContaining(['group-hover/button:opacity-100', 'group-focus-visible/button:opacity-100']),
+      )
+      expect(classes.filter((name) => /(^|:)group-(hover|focus-visible):/.test(name))).toEqual([])
+      expect(classes).toContain('motion-reduce:transition-none')
+    }
+    expect(renderToStaticMarkup(<Button variant="expandIcon">Label</Button>)).toMatch(/class="[^"]*\bgroup\/button\b/)
+    expect(renderToStaticMarkup(<AnimationIcon>Label</AnimationIcon>)).toBe('Label')
   })
 })

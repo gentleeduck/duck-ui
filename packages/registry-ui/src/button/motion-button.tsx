@@ -1,11 +1,13 @@
 'use client'
 
 import { cn } from '@gentleduck/libs/cn'
+import { useDuckReducedMotion } from '@gentleduck/motion'
 import { loadDomAnimation } from '@gentleduck/motion/motion-features'
 import { useMotionPreset } from '@gentleduck/motion/motion-presets'
 import { contentTransition, spinIn, tapScale } from '@gentleduck/motion/presets/content'
 import { scaleIn } from '@gentleduck/motion/presets/scale-in'
 import { springBouncy } from '@gentleduck/motion/transitions/springs'
+import { tweenInstant } from '@gentleduck/motion/transitions/tweens'
 import { Slot } from '@gentleduck/primitives/slot'
 import { Loader } from 'lucide-react'
 import { AnimatePresence, LazyMotion, m } from 'motion/react'
@@ -25,7 +27,6 @@ const MotionButton = React.forwardRef<
       children,
       variant = 'default',
       size = 'default',
-      border = 'default',
       asChild,
       className,
       loading,
@@ -39,6 +40,7 @@ const MotionButton = React.forwardRef<
     ref,
   ) => {
     const content = useMotionPreset(scaleIn, TAP_PRESET)
+    const reduced = useDuckReducedMotion()
     const isDisabled = Boolean(loading) || Boolean(disabled)
     const animateState = isDisabled
       ? { ...(content.animate as Record<string, unknown>), opacity: 0.5 }
@@ -48,7 +50,6 @@ const MotionButton = React.forwardRef<
       return (
         <LazyMotion features={loadDomAnimation}>
           <m.span
-            data-slot="button"
             initial={content.initial}
             animate={content.animate}
             whileTap={isDisabled ? undefined : tapScale}
@@ -57,10 +58,11 @@ const MotionButton = React.forwardRef<
             // The child takes no pointer while disabled, so a click lands here.
             onClickCapture={isDisabled ? stopClick : undefined}>
             <Slot
+              data-slot="button"
               {...(props as React.HTMLAttributes<HTMLElement>)}
               aria-busy={loading ? true : undefined}
               aria-disabled={isDisabled ? true : props['aria-disabled']}
-              className={cn(buttonVariants({ border, className, size: isCollapsed ? 'icon' : size, variant }))}
+              className={cn(buttonVariants({ className, size: isCollapsed ? 'icon' : size, variant }))}
               onClickCapture={isDisabled ? stopClick : props.onClickCapture}
               ref={ref as React.Ref<HTMLElement>}>
               {isDisabled ? holdChild(children, Boolean(loading)) : children}
@@ -80,28 +82,33 @@ const MotionButton = React.forwardRef<
           transition={content.transition}
           {...props}
           aria-busy={loading ? true : undefined}
-          aria-disabled={isDisabled || undefined}
-          className={cn(
-            buttonVariants({ border, className, size: isCollapsed ? 'icon' : size, variant }),
-            'overflow-hidden',
-            isDisabled && 'cursor-not-allowed',
-          )}
-          disabled={isDisabled}
+          aria-disabled={loading ? true : props['aria-disabled']}
+          className={cn(buttonVariants({ className, size: isCollapsed ? 'icon' : size, variant }), 'overflow-hidden')}
+          disabled={disabled}
+          onClickCapture={loading ? stopClick : props.onClickCapture}
           ref={ref}
-          type={type as 'button' | 'submit' | 'reset'}>
+          type={type}>
           <AnimatePresence mode="wait" initial={false}>
             {loading ? (
-              <m.span key="loader" {...spinIn} transition={contentTransition} className="inline-flex">
+              <m.span
+                key="loader"
+                {...spinIn}
+                transition={reduced ? tweenInstant : contentTransition}
+                className="inline-flex">
                 <Loader aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
               </m.span>
             ) : icon ? (
-              <m.span key="icon" {...spinIn} transition={contentTransition} className="inline-flex">
+              <m.span
+                key="icon"
+                {...spinIn}
+                transition={reduced ? tweenInstant : contentTransition}
+                className="inline-flex">
                 {icon}
               </m.span>
             ) : null}
           </AnimatePresence>
-          {!isCollapsed && children && children}
-          {!isCollapsed && secondIcon && secondIcon}
+          {!isCollapsed && children}
+          {!isCollapsed && secondIcon}
         </m.button>
       </LazyMotion>
     )

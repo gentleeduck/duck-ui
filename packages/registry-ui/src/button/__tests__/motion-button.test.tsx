@@ -1,5 +1,5 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, test } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { MotionButton } from '../motion-button'
 
 afterEach(cleanup)
@@ -21,20 +21,74 @@ describe('registry-ui MotionButton', () => {
     expect(screen.getByRole('button', { name: 'Send' }).getAttribute('type')).toBe('submit')
   })
 
-  test('swaps its icon for a spinner while loading, and takes no clicks', () => {
+  test('swaps its icon for a spinner while loading, and takes no press while keeping its focus', () => {
+    const onClick = vi.fn()
     render(
-      <MotionButton icon={<svg data-testid="icon" />} loading>
+      <MotionButton icon={<svg data-testid="icon" />} loading onClick={onClick}>
         Save
       </MotionButton>,
     )
 
-    const button = screen.getByRole('button', { name: 'Save' })
-    expect(button.getAttribute('aria-busy')).toBe('true')
-    expect(button.getAttribute('aria-disabled')).toBe('true')
-    expect((button as HTMLButtonElement).disabled).toBe(true)
-    expect(button.className.split(' ')).toContain('cursor-not-allowed')
+    const button = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+    button.focus()
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true })
+    fireEvent(button, click)
+
+    expect(click.defaultPrevented).toBe(true)
+    expect(onClick).not.toHaveBeenCalled()
+    expect(button.disabled).toBe(false)
+    expect(document.activeElement).toBe(button)
+    expect([button.getAttribute('aria-busy'), button.getAttribute('aria-disabled')]).toEqual(['true', 'true'])
     expect(screen.queryByTestId('icon')).toBeNull()
     expect(button.querySelector('.animate-spin')).not.toBeNull()
+  })
+
+  test('a disabled MotionButton is a disabled native button, out of the tab order', () => {
+    render(<MotionButton disabled>Save</MotionButton>)
+
+    const button = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    expect(button.hasAttribute('aria-disabled')).toBe(false)
+  })
+
+  test('swaps its icon and the spinner in one jump, with no frame in between, for a reader who asks for reduced motion', async () => {
+    const matchMedia = window.matchMedia
+    window.matchMedia = (query: string) =>
+      ({
+        matches: query === '(prefers-reduced-motion: reduce)',
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList
+    try {
+      const icon = <svg data-testid="icon" />
+      const { rerender } = render(<MotionButton icon={icon}>Save</MotionButton>)
+      const opacities: number[] = []
+      const watch = async () => {
+        for (let step = 0; step < 20; step++) {
+          const span = screen.getByRole('button', { name: 'Save' }).querySelector('span')
+          if (span) opacities.push(span.style.opacity === '' ? 1 : Number(span.style.opacity))
+          await new Promise((resolve) => setTimeout(resolve, 10))
+        }
+      }
+
+      rerender(
+        <MotionButton icon={icon} loading>
+          Save
+        </MotionButton>,
+      )
+      await watch()
+
+      expect(screen.getByRole('button', { name: 'Save' }).querySelector('.animate-spin')).not.toBeNull()
+
+      rerender(<MotionButton icon={icon}>Save</MotionButton>)
+      await watch()
+
+      expect(screen.getByTestId('icon')).not.toBeNull()
+      expect(opacities.filter((opacity) => opacity > 0 && opacity < 1)).toEqual([])
+    } finally {
+      window.matchMedia = matchMedia
+    }
   })
 
   test('shows its icon, and only the icon once collapsed', () => {
@@ -80,8 +134,9 @@ describe('registry-ui MotionButton', () => {
     const ponds = screen.getByRole('link', { name: 'Ponds' })
     expect(ponds.className.split(' ')).toContain('border')
     expect(ponds.hasAttribute('aria-disabled')).toBe(false)
+    expect(ponds.getAttribute('data-slot')).toBe('button')
     const wrapper = ponds.parentElement as HTMLElement
-    expect(wrapper.getAttribute('data-slot')).toBe('button')
+    expect([wrapper.tagName, wrapper.hasAttribute('data-slot')]).toEqual(['SPAN', false])
     expect(wrapper.style.transform).toBe('scaleX(0.95) scaleY(0.95)')
 
     const lakes = screen.getByRole('link', { name: 'Lakes' })

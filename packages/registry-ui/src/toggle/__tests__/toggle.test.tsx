@@ -6,6 +6,9 @@ import { Toggle } from '../toggle'
 
 afterEach(cleanup)
 
+const ungatedHover = (element: Element) =>
+  element.className.split(' ').filter((name) => /^(dark:)?(hover|active):/.test(name))
+
 describe.each([
   ['Toggle', Toggle],
   ['MotionToggle', MotionToggle],
@@ -34,6 +37,20 @@ describe.each([
     expect(toggle.getAttribute('data-slot')).toBe('toggle')
     expect(toggle.getAttribute('data-state')).toBe('on')
     expect(toggle.className).toContain('border-input')
+  })
+
+  test('a disabled toggle takes no hover fill, in either variant', async () => {
+    render(
+      <>
+        <Component disabled>Bold</Component>
+        <Component disabled variant="outline">
+          Italic
+        </Component>
+      </>,
+    )
+    await act(async () => {})
+
+    expect(screen.getAllByRole('button').map(ungatedHover)).toEqual([[], []])
   })
 })
 

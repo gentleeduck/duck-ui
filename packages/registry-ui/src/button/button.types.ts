@@ -1,38 +1,27 @@
 import type { Variants } from '@gentleduck/variants'
 import type { buttonVariants } from './button.constants'
 
-/**
- * Props for the Button component, combining native button attributes, variant styles, and custom options.
- */
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     Variants.VariantProps<typeof buttonVariants> {
-  /** Render as child component using Slot (e.g., for custom wrappers) */
+  /** Draws the button onto its one child, such as a link, in place of a `button`. */
   asChild?: boolean
-  /** Controls collapsed state for buttons like sidebar toggles */
+  /** Draws the icon alone, at the `icon` size. The button then needs an `aria-label`. */
   isCollapsed?: boolean
-  /** Shows loading state/spinner in the button */
+  /** Shows a spinner in place of `icon`, marks the button busy and ignores presses, and keeps it focused. */
   loading?: boolean
-  /** Primary icon to display in the button */
+  /** Drawn before the label. */
   icon?: React.ReactNode
-  /** Secondary icon (e.g., for split actions or toggles) */
+  /** Drawn after the label. */
   secondIcon?: React.ReactNode
 }
 
-/**
- * Props for components that support optional animated icons.
- */
 export type AnimationIconProps = {
-  /** The content inside the icon wrapper */
+  /** The label the icon slides in beside. */
   children: React.ReactNode
-  /**
-   * Optional animated icon configuration.
-   * Modify the variant to use animation styles.
-   */
+  /** The icon, and whether it slides in before the label (`left`) or after it (`right`), inside an `expandIcon` button. */
   animationIcon?: {
-    /** Icon to animate (if applicable) */
     icon?: React.ReactNode
-    /** Determines icon position relative to the children */
     iconPlacement?: 'left' | 'right'
   }
 }

@@ -41,8 +41,96 @@ describe.each([
   })
 })
 
+describe.each([
+  ['ToggleGroup', ToggleGroup, ToggleGroupItem],
+  ['MotionToggleGroup', MotionToggleGroup, MotionToggleGroupItem],
+] as const)('registry-ui %s highlight', (_, Group, Item) => {
+  test('slides over the items, which draw no hover of their own, unless `highlight` is off', async () => {
+    const seen = async (highlight?: boolean) => {
+      render(
+        <Group highlight={highlight} type="multiple">
+          <Item value="bold">Bold</Item>
+        </Group>,
+      )
+      await act(async () => {})
+      const out = [
+        document.querySelectorAll('[data-slot="toggle-group"] > [data-slot="toggle-group-highlight"]').length,
+        screen
+          .getByRole('button', { name: 'Bold' })
+          .className.split(' ')
+          .filter((name) => name.includes('hover:bg-')),
+      ]
+      cleanup()
+      return out
+    }
+
+    expect([await seen(), await seen(false)]).toEqual([
+      [1, []],
+      [0, ['not-data-disabled:hover:bg-muted']],
+    ])
+  })
+})
+
+describe('registry-ui ToggleGroup indicator', () => {
+  const indicators = () =>
+    document.querySelectorAll<HTMLElement>('[data-slot="toggle-group"] > [data-slot="toggle-group-indicator"]')
+
+  test('keeps an element given through asChild as the group itself, with no highlight or indicator put in it', async () => {
+    render(
+      <ToggleGroup asChild defaultValue="left" type="single">
+        <section>
+          <ToggleGroupItem value="left">Left</ToggleGroupItem>
+        </section>
+      </ToggleGroup>,
+    )
+    await act(async () => {})
+
+    expect([
+      document.querySelector('[data-slot="toggle-group"]')?.tagName,
+      document.querySelectorAll('[data-slot="toggle-group-highlight"], [data-slot="toggle-group-indicator"]').length,
+    ]).toEqual(['SECTION', 0])
+  })
+
+  test('a single group slides one fill to the item that is on, following it as the value moves', async () => {
+    render(
+      <ToggleGroup defaultValue="left" type="single">
+        <ToggleGroupItem value="left">Left</ToggleGroupItem>
+        <ToggleGroupItem value="right">Right</ToggleGroupItem>
+      </ToggleGroup>,
+    )
+    await act(async () => {})
+    const right = screen.getByRole('radio', { name: 'Right' })
+    Object.defineProperty(right, 'offsetLeft', { configurable: true, value: 36 })
+    const atStart = indicators()[0]?.hasAttribute('data-visible')
+
+    fireEvent.click(right)
+    await act(async () => {})
+
+    expect([indicators().length, atStart, indicators()[0]?.style.transform]).toEqual([1, true, 'translate(36px, 0px)'])
+  })
+
+  test('a multiple group, whose items can be on together, a group with `highlight` off and a motion group, whose items draw their own, draw none', async () => {
+    render(
+      <>
+        <ToggleGroup type="multiple">
+          <ToggleGroupItem value="bold">Bold</ToggleGroupItem>
+        </ToggleGroup>
+        <ToggleGroup defaultValue="left" highlight={false} type="single">
+          <ToggleGroupItem value="left">Left</ToggleGroupItem>
+        </ToggleGroup>
+        <MotionToggleGroup defaultValue="left" type="single">
+          <MotionToggleGroupItem value="left">Left</MotionToggleGroupItem>
+        </MotionToggleGroup>
+      </>,
+    )
+    await act(async () => {})
+
+    expect(indicators().length).toBe(0)
+  })
+})
+
 describe('registry-ui ToggleGroup orientation', () => {
-  test('a horizontal group is a row rounded at its start and end, outline items sharing the border between them', () => {
+  test('a horizontal group is a row rounded at its first and last item, outline items sharing the border between them', () => {
     render(
       <ToggleGroup aria-label="Map" type="single" variant="outline">
         <ToggleGroupItem value="map">Map</ToggleGroupItem>
@@ -52,12 +140,16 @@ describe('registry-ui ToggleGroup orientation', () => {
     const classes = screen.getByRole('radiogroup').className.split(' ')
 
     expect(classes).toEqual(
-      expect.arrayContaining(['*:first:rounded-s-md', '*:last:rounded-e-md', '[&>*:not(:last-child)]:border-e-0']),
+      expect.arrayContaining([
+        '[&>:nth-child(1_of_[data-slot=toggle-group-item])]:rounded-s-md',
+        '[&>:nth-last-child(1_of_[data-slot=toggle-group-item])]:rounded-e-md',
+        '[&>[data-slot=toggle-group-item]:not(:nth-last-child(1_of_[data-slot=toggle-group-item]))]:border-e-0',
+      ]),
     )
     expect(classes).not.toContain('flex-col')
   })
 
-  test('a vertical group is a column rounded at its top and bottom, outline items sharing the border between them', () => {
+  test('a vertical group is a column rounded at its first and last item, top and bottom, outline items sharing the border between them', () => {
     render(
       <ToggleGroup aria-label="Map" orientation="vertical" type="single" variant="outline">
         <ToggleGroupItem value="map">Map</ToggleGroupItem>
@@ -71,13 +163,15 @@ describe('registry-ui ToggleGroup orientation', () => {
     expect(classes).toEqual(
       expect.arrayContaining([
         'flex-col',
-        '*:first:rounded-t-md',
-        '*:last:rounded-b-md',
-        '[&>*:not(:last-child)]:border-b-0',
+        '[&>:nth-child(1_of_[data-slot=toggle-group-item])]:rounded-t-md',
+        '[&>:nth-last-child(1_of_[data-slot=toggle-group-item])]:rounded-b-md',
+        '[&>[data-slot=toggle-group-item]:not(:nth-last-child(1_of_[data-slot=toggle-group-item]))]:border-b-0',
       ]),
     )
-    expect(classes).not.toContain('*:first:rounded-s-md')
-    expect(classes).not.toContain('[&>*:not(:last-child)]:border-e-0')
+    expect(classes).not.toContain('[&>:nth-child(1_of_[data-slot=toggle-group-item])]:rounded-s-md')
+    expect(classes).not.toContain(
+      '[&>[data-slot=toggle-group-item]:not(:nth-last-child(1_of_[data-slot=toggle-group-item]))]:border-e-0',
+    )
   })
 })
 

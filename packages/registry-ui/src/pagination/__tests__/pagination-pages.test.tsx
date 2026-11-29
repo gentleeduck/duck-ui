@@ -5,8 +5,10 @@ import {
   Pagination,
   PaginationContent,
   PaginationFirstTrigger,
+  PaginationItem,
   PaginationLastTrigger,
   PaginationNextTrigger,
+  PaginationPage,
   PaginationPages,
   PaginationPreviousTrigger,
 } from '../pagination'
@@ -49,10 +51,10 @@ describe('registry-ui pagination pages', () => {
     const html = renderToStaticMarkup(<Pager pageCount={5} />)
     const trigger = (label: string) => html.match(new RegExp(`<button[^>]*aria-label="${label}"[^>]*>`))?.[0] ?? ''
 
-    expect(trigger('First page')).toContain(' disabled=""')
-    expect(trigger('Previous page')).toContain(' disabled=""')
-    expect(trigger('Next page')).not.toContain(' disabled=""')
-    expect(trigger('Last page')).not.toContain(' disabled=""')
+    expect(trigger('First Page')).toContain(' disabled=""')
+    expect(trigger('Previous Page')).toContain(' disabled=""')
+    expect(trigger('Next Page')).not.toContain(' disabled=""')
+    expect(trigger('Last Page')).not.toContain(' disabled=""')
     expect(html).toContain('lucide-chevrons-left')
     expect(html).toContain('lucide-chevrons-right')
   })
@@ -62,7 +64,7 @@ describe('registry-ui pagination pages', () => {
 
     expect(html).toContain('href="/posts?page=2"')
     expect(html).toMatch(
-      /<a[^>]*aria-disabled="true"[^>]*aria-label="Previous page"|<a[^>]*aria-label="Previous page"[^>]*aria-disabled="true"/,
+      /<a[^>]*aria-disabled="true"[^>]*aria-label="Previous Page"|<a[^>]*aria-label="Previous Page"[^>]*aria-disabled="true"/,
     )
     expect(html).not.toContain('<button')
   })
@@ -76,5 +78,48 @@ describe('registry-ui pagination pages', () => {
 
     expect(html).toContain('>Next</button>')
     expect(html).not.toContain('lucide-chevron-right')
+  })
+
+  test('writes its pages in the locale given: Arabic-Indic digits for Arabic, Western ones elsewhere', () => {
+    const arabic = renderToStaticMarkup(<Pager defaultPage={4} locale="ar" pageCount={12} />)
+
+    expect(arabic).toMatch(/aria-current="page"[^>]*>٤</)
+    expect(arabic).toContain('>١٢<')
+    expect(renderToStaticMarkup(<Pager defaultPage={4} locale="en-US" pageCount={12} />)).toMatch(
+      /aria-current="page"[^>]*>4</,
+    )
+  })
+
+  test('keeps an element given through asChild as the list itself, with no highlight put in it', () => {
+    const html = renderToStaticMarkup(
+      <Pagination pageCount={3}>
+        <PaginationContent asChild>
+          <ol>
+            <PaginationItem>
+              <PaginationPage value={2} />
+            </PaginationItem>
+          </ol>
+        </PaginationContent>
+      </Pagination>,
+    )
+
+    expect([
+      html.match(/<(\w+)[^>]*data-slot="pagination-content"/)?.[1],
+      html.includes('pagination-highlight'),
+    ]).toEqual(['ol', false])
+  })
+
+  test('draws what a page is given in place of its number, in any locale', () => {
+    const html = renderToStaticMarkup(
+      <Pagination locale="ar" pageCount={3}>
+        <PaginationContent>
+          <PaginationItem>
+            <PaginationPage value={2}>Two</PaginationPage>
+          </PaginationItem>
+        </PaginationContent>
+      </Pagination>,
+    )
+
+    expect(html).toMatch(/data-slot="pagination-page"[^>]*>Two</)
   })
 })

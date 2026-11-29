@@ -15,7 +15,7 @@ const Separator = React.forwardRef<
   return (
     <hr
       ref={ref}
-      aria-orientation={orientation}
+      aria-orientation={props.role === 'none' || props.role === 'presentation' ? undefined : orientation}
       data-orientation={orientation}
       className={cn(
         'shrink-0 border-0 bg-border',

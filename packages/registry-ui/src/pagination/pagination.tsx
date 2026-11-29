@@ -1,5 +1,8 @@
+'use client'
+
 import { cn } from '@gentleduck/libs/cn'
 import { useDirection } from '@gentleduck/primitives/direction'
+import { Highlight } from '@gentleduck/primitives/highlight'
 import type { IPagination } from '@gentleduck/primitives/pagination'
 import * as PaginationPrimitive from '@gentleduck/primitives/pagination'
 import {
@@ -15,21 +18,56 @@ import {
 import * as React from 'react'
 import { Button, buttonVariants } from '../button'
 import { toDirection } from '../direction/direction.libs'
+import {
+  formatPageNumber,
+  PaginationHighlightContext,
+  PaginationLocaleContext,
+  paginationHighlightStyle,
+  paginationItems,
+  paginationOwnHover,
+} from './pagination.libs'
 import type { IDuckPaginationProps, IPaginationLinkProps } from './pagination.types'
 
 const Pagination = React.forwardRef<
   React.ComponentRef<typeof PaginationPrimitive.Root>,
-  React.ComponentPropsWithoutRef<typeof PaginationPrimitive.Root>
->(({ className, ...props }, ref) => (
-  <PaginationPrimitive.Root className={cn('mx-auto flex w-full justify-center', className)} ref={ref} {...props} />
+  React.ComponentPropsWithoutRef<typeof PaginationPrimitive.Root> & { locale?: string }
+>(({ className, locale, ...props }, ref) => (
+  <PaginationLocaleContext.Provider value={locale}>
+    <PaginationPrimitive.Root className={cn('mx-auto flex w-full justify-center', className)} ref={ref} {...props} />
+  </PaginationLocaleContext.Provider>
 ))
 Pagination.displayName = 'Pagination'
 
 const PaginationContent = React.forwardRef<
   React.ComponentRef<typeof PaginationPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof PaginationPrimitive.Content>
->(({ className, ...props }, ref) => (
-  <PaginationPrimitive.Content className={cn('flex flex-row items-center gap-1', className)} ref={ref} {...props} />
+  React.ComponentPropsWithoutRef<typeof PaginationPrimitive.Content> & {
+    /** A highlight that slides to the page or control the pointer or the keys are on. Off, each draws its own hover. */
+    highlight?: boolean
+  }
+>(({ className, highlight = true, children, ...props }, ref) => (
+  <PaginationHighlightContext.Provider value={highlight}>
+    <PaginationPrimitive.Content
+      className={cn('relative flex flex-row items-center gap-1', className)}
+      ref={ref}
+      {...props}>
+      {props.asChild ? (
+        children
+      ) : (
+        <>
+          {highlight && (
+            <Highlight
+              asChild
+              className={paginationHighlightStyle}
+              data-slot="pagination-highlight"
+              items={paginationItems}>
+              <li />
+            </Highlight>
+          )}
+          {children}
+        </>
+      )}
+    </PaginationPrimitive.Content>
+  </PaginationHighlightContext.Provider>
 ))
 PaginationContent.displayName = 'PaginationContent'
 
@@ -48,6 +86,8 @@ const PaginationLink = React.forwardRef<HTMLAnchorElement, IPaginationLinkProps>
           size,
           variant: isActive ? 'outline' : 'ghost',
         }),
+        'relative tabular-nums',
+        paginationOwnHover(React.useContext(PaginationHighlightContext)),
         className,
       )}
       data-slot="pagination-link"
@@ -63,8 +103,8 @@ const PaginationPrevious = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof PaginationLink> & { text?: string }
 >(({ className, text = 'Previous', ...props }, ref) => (
   <PaginationLink
-    aria-label="Go to previous page"
-    className={cn('gap-1 ps-2.5', className)}
+    aria-label="Go to Previous Page"
+    className={cn('gap-1 ps-2', className)}
     data-slot="pagination-previous"
     ref={ref}
     {...props}
@@ -80,8 +120,8 @@ const PaginationNext = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof PaginationLink> & { text?: string }
 >(({ className, text = 'Next', ...props }, ref) => (
   <PaginationLink
-    aria-label="Go to next page"
-    className={cn('gap-1 pe-2.5', className)}
+    aria-label="Go to Next Page"
+    className={cn('gap-1 pe-2', className)}
     data-slot="pagination-next"
     ref={ref}
     {...props}
@@ -95,7 +135,7 @@ PaginationNext.displayName = 'PaginationNext'
 const PaginationEllipsis = React.forwardRef<
   HTMLSpanElement,
   React.ComponentPropsWithoutRef<'span'> & { text?: string }
->(({ className, text = 'More pages', ...props }, ref) => (
+>(({ className, text = 'More Pages', ...props }, ref) => (
   <span
     role="img"
     aria-label={text}
@@ -111,17 +151,23 @@ PaginationEllipsis.displayName = 'PaginationEllipsis'
 const PaginationPage = React.forwardRef<
   React.ComponentRef<typeof PaginationPrimitive.Page>,
   React.ComponentPropsWithoutRef<typeof PaginationPrimitive.Page>
->(({ className, ...props }, ref) => (
-  <PaginationPrimitive.Page
-    className={cn(
-      buttonVariants({ size: 'icon', variant: 'ghost' }),
-      'data-selected:border data-selected:border-input data-selected:bg-background data-selected:shadow-xs',
-      className,
-    )}
-    ref={ref}
-    {...props}
-  />
-))
+>(({ className, children, value, ...props }, ref) => {
+  const locale = React.useContext(PaginationLocaleContext)
+  return (
+    <PaginationPrimitive.Page
+      className={cn(
+        buttonVariants({ size: 'icon', variant: 'ghost' }),
+        paginationOwnHover(React.useContext(PaginationHighlightContext)),
+        'relative tabular-nums data-selected:border data-selected:border-border data-selected:bg-background dark:data-selected:border-input dark:data-selected:bg-input/30',
+        className,
+      )}
+      ref={ref}
+      value={value}
+      {...props}>
+      {children ?? (locale ? formatPageNumber(value, locale) : undefined)}
+    </PaginationPrimitive.Page>
+  )
+})
 PaginationPage.displayName = 'PaginationPage'
 
 const renderPages = (items: IPagination.IRangeItem[]) =>
@@ -141,7 +187,15 @@ function createTrigger(Trigger: typeof PaginationPrimitive.Next, Icon: LucideIco
     React.ComponentRef<typeof Trigger>,
     React.ComponentPropsWithoutRef<typeof Trigger>
   >(({ className, children, ...props }, ref) => (
-    <Trigger className={cn(buttonVariants({ size: 'icon', variant: 'ghost' }), className)} ref={ref} {...props}>
+    <Trigger
+      className={cn(
+        buttonVariants({ size: 'icon', variant: 'ghost' }),
+        'relative',
+        paginationOwnHover(React.useContext(PaginationHighlightContext)),
+        className,
+      )}
+      ref={ref}
+      {...props}>
       {children ?? <Icon aria-hidden="true" className="rtl:rotate-180" />}
     </Trigger>
   ))
@@ -177,8 +231,8 @@ const PaginationWrapper = (props: IDuckPaginationProps) => {
       <PaginationContent className={cn('gap-2', contentClassName)} {...contentProps}>
         <PaginationItem className={cn(itemClassName)} {...itemProps}>
           <Button
-            aria-label="Go to first page"
-            className={cn('w-[32px] p-0', maxLeftClassName)}
+            aria-label="Go to First Page"
+            className={cn('w-8 p-0', maxLeftClassName)}
             icon={maxLeftIcon === undefined ? <StartDoubleIcon aria-hidden="true" /> : maxLeftIcon}
             size="sm"
             variant="outline"
@@ -187,8 +241,8 @@ const PaginationWrapper = (props: IDuckPaginationProps) => {
         </PaginationItem>
         <PaginationItem className={cn(itemClassName)} {...itemProps}>
           <Button
-            aria-label="Go to previous page"
-            className={cn('w-[32px] p-0', leftClassName)}
+            aria-label="Go to Previous Page"
+            className={cn('w-8 p-0', leftClassName)}
             icon={leftIcon === undefined ? <StartIcon aria-hidden="true" /> : leftIcon}
             size="sm"
             variant="outline"
@@ -197,8 +251,8 @@ const PaginationWrapper = (props: IDuckPaginationProps) => {
         </PaginationItem>
         <PaginationItem className={cn(itemClassName)} {...itemProps}>
           <Button
-            aria-label="Go to next page"
-            className={cn('w-[32px] p-0', rightClassName)}
+            aria-label="Go to Next Page"
+            className={cn('w-8 p-0', rightClassName)}
             icon={rightIcon === undefined ? <EndIcon aria-hidden="true" /> : rightIcon}
             size="sm"
             variant="outline"
@@ -207,8 +261,8 @@ const PaginationWrapper = (props: IDuckPaginationProps) => {
         </PaginationItem>
         <PaginationItem className={cn(itemClassName)} {...itemProps}>
           <Button
-            aria-label="Go to last page"
-            className={cn('w-[32px] p-0', maxRightClassName)}
+            aria-label="Go to Last Page"
+            className={cn('w-8 p-0', maxRightClassName)}
             icon={maxRightIcon === undefined ? <EndDoubleIcon aria-hidden="true" /> : maxRightIcon}
             size="sm"
             variant="outline"

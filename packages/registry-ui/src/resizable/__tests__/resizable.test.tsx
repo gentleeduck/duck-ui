@@ -106,7 +106,7 @@ describe('registry-ui ResizableHandle', () => {
     const ref = React.createRef<HTMLDivElement>()
     const separator = renderHandle(<ResizableHandle ref={ref} />)
 
-    expect(separator.getAttribute('aria-label')).toBe('Resize panels')
+    expect(separator.getAttribute('aria-label')).toBe('Resize Panels')
     expect(separator.querySelector('[data-slot="panel-handle"] svg')?.getAttribute('aria-hidden')).toBe('true')
     expect(ref.current).toBe(separator)
   })

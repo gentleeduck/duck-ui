@@ -4,7 +4,6 @@ import { cn } from '@gentleduck/libs/cn'
 import { useDirection } from '@gentleduck/primitives/direction'
 import { Lock, LockOpen, Minus, Plus, RotateCcw } from 'lucide-react'
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Badge } from '../badge'
 import { Button } from '../button'
 import { ButtonGroup } from '../button-group'
 import { toDirection } from '../direction/direction.libs'
@@ -29,11 +28,11 @@ const ZoomControls = memo(function ZoomControls({
   zoom,
   onToggleLock,
   locked = false,
-  zoomInText = 'Zoom in',
-  zoomOutText = 'Zoom out',
-  resetText = 'Reset view',
-  lockText = 'Lock the view',
-  unlockText = 'Unlock the view',
+  zoomInText = 'Zoom In',
+  zoomOutText = 'Zoom Out',
+  resetText = 'Reset View',
+  lockText = 'Lock the View',
+  unlockText = 'Unlock the View',
 }: {
   onZoomIn: () => void
   onZoomOut: () => void
@@ -63,9 +62,11 @@ const ZoomControls = memo(function ZoomControls({
           <TooltipContent>{zoomInText}</TooltipContent>
         </Tooltip>
         <Separator orientation="vertical" />
-        <Badge variant="secondary" size="sm" className="rounded-none tabular-nums">
+        <span
+          data-slot="preview-panel-zoom"
+          className="flex min-w-12 items-center justify-center self-stretch px-1 font-medium text-xs tabular-nums">
           {Math.round(zoom * 100)}%
-        </Badge>
+        </span>
         <Separator orientation="vertical" />
         <Tooltip>
           <TooltipTrigger asChild>

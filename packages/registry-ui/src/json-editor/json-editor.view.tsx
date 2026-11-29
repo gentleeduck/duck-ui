@@ -63,11 +63,16 @@ export function JsonEditorView({
   }, [lineCount, lang])
 
   return (
-    <div className="overflow-hidden rounded-md border bg-background" data-slot="json-editor-shell" dir={direction}>
+    <div
+      className="overflow-hidden rounded-md border bg-background has-[[data-slot=json-editor-textarea]:focus-visible]:ring-2 has-[[data-slot=json-editor-textarea]:focus-visible]:ring-ring"
+      data-slot="json-editor-shell"
+      dir={direction}>
       {/* JSON is LTR in any locale; the gutter shares that dir so it stays beside line starts, off the scrollbar. */}
       <div className="relative" data-slot="json-editor-container" dir="ltr">
         {lineNumbers ? (
-          <div className="absolute inset-y-0 start-0 w-12 border-e bg-muted/30" data-slot="json-editor-gutter">
+          <div
+            className="absolute inset-y-0 start-0 z-10 w-12 border-e bg-[color-mix(in_oklab,var(--muted)_30%,var(--background))]"
+            data-slot="json-editor-gutter">
             <pre
               aria-hidden
               className="select-none px-2 py-2 text-end font-mono text-muted-foreground text-xs"
@@ -84,8 +89,9 @@ export function JsonEditorView({
         <Textarea
           {...textareaProps}
           className={cn(
-            'w-full resize-y bg-transparent px-3 py-2 font-mono text-sm outline-hidden placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring',
-            lineNumbers ? 'ps-14' : '',
+            'w-full resize-y bg-transparent px-3 py-2 font-mono text-base outline-hidden placeholder:text-muted-foreground read-only:caret-transparent focus-visible:ring-0 md:text-sm',
+            // A wrapped line would leave the numbers behind it, so the text scrolls sideways under the gutter instead.
+            lineNumbers ? 'whitespace-pre ps-14' : '',
           )}
           data-slot="json-editor-textarea"
           dir="ltr"

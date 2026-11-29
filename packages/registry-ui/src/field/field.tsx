@@ -85,7 +85,7 @@ const FieldContent = React.forwardRef<HTMLDivElement, React.ComponentPropsWithou
     return (
       <div
         ref={ref}
-        className={cn('group/field-content flex flex-1 flex-col gap-1.5 leading-snug', className)}
+        className={cn('group/field-content flex flex-1 flex-col gap-1 leading-snug', className)}
         data-slot="field-content"
         {...props}
       />
@@ -101,7 +101,7 @@ const FieldLabel = React.forwardRef<HTMLLabelElement, React.ComponentPropsWithou
         ref={ref}
         className={cn(
           'group/field-label peer/field-label flex w-fit gap-2 leading-snug group-data-[disabled=true]/field:cursor-not-allowed group-data-[disabled=true]/field:opacity-50',
-          'has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col has-[>[data-slot=field]]:rounded-md has-[>[data-slot=field]]:border [&>*]:data-[slot=field]:p-4',
+          'has-[>[data-slot=field]]:has-[:focus-visible]:ring-2 has-[>[data-slot=field]]:has-[:focus-visible]:ring-ring has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col has-[>[data-slot=field]]:rounded-md has-[>[data-slot=field]]:border has-[>[data-slot=field]]:not-has-[:disabled,[data-disabled]]:hover:bg-muted/50 [&>*]:data-[slot=field]:p-3',
           'has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5 dark:has-data-[state=checked]:bg-primary/10',
           'has-checked:border-primary has-checked:bg-primary/5 dark:has-checked:bg-primary/10',
           className,

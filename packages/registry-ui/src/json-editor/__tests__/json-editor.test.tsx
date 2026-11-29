@@ -50,6 +50,7 @@ const editor = () => screen.getByRole('textbox', { name: 'Settings' }) as HTMLTe
 const committed = () => screen.getByTestId('committed').textContent
 const type = (textarea: HTMLElement, value: string) => fireEvent.change(textarea, { target: { value } })
 const save = (textarea: HTMLElement) => fireEvent.keyDown(textarea, { ctrlKey: true, key: 'Enter' })
+const pending = () => document.querySelector('[data-slot="json-editor-pending"]') as HTMLElement
 
 describe('registry-ui JsonTextareaField', () => {
   test('the label names the editor, which shows the value as JSON with a number per line', () => {
@@ -69,7 +70,7 @@ describe('registry-ui JsonTextareaField', () => {
     save(editor())
     expect(committed()).toBe('{"theme":"light"}')
     expect(editor().value).toBe('{\n  "theme": "light"\n}')
-    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+    expect([pending().dataset.state, pending().hasAttribute('inert')]).toEqual(['closed', true])
 
     type(editor(), '{"theme":"blue"}')
     fireEvent.keyDown(editor(), { isComposing: true, key: 'Escape' })
@@ -79,8 +80,10 @@ describe('registry-ui JsonTextareaField', () => {
     expect(editor().value).toBe('{\n  "theme": "light"\n}')
 
     type(editor(), '{"theme":"blue"}')
+    expect([pending().dataset.state, pending().hasAttribute('inert')]).toEqual(['open', false])
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(editor().value).toBe('{\n  "theme": "light"\n}')
+    expect(document.activeElement).toBe(editor())
 
     type(editor(), '{"theme":"teal"}')
     fireEvent.keyDown(editor(), { key: 'Enter', metaKey: true })
@@ -163,28 +166,32 @@ describe('registry-ui JsonTextareaField', () => {
     expect(committed()).toBe('{"theme":"dim"}')
   })
 
-  test('read only: nothing formats or saves, from a button or a key', () => {
+  test('read only: says so in place of the key hints, offers nothing to format or save, and saves nothing on a key', () => {
     render(<Harness isEditable={false} />)
 
     expect(editor().readOnly).toBe(true)
-    expect((screen.getByRole('button', { name: 'Format' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.getByText('Read only')).toBeTruthy()
+    expect([screen.queryByText('Saved'), screen.queryByText(/Ctrl\/Cmd/)]).toEqual([null, null])
     type(editor(), '{"theme":"light"}')
-    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+    expect([screen.queryByRole('button', { name: 'Format' }), screen.queryByRole('button', { name: 'Save' })]).toEqual([
+      null,
+      null,
+    ])
     save(editor())
     expect(committed()).toBe('{"theme":"dark"}')
   })
 
-  test('read only: the sheet saves nothing on its key either', () => {
+  test('read only: the sheet is for viewing, with only Close, and saves nothing on its key', () => {
     render(<Harness isEditable={false} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Full' }))
-    const sheetEditor = within(screen.getByRole('dialog', { name: 'Edit JSON' })).getByRole('textbox', {
-      name: 'Settings',
-    })
+    const sheet = within(screen.getByRole('dialog', { name: 'View JSON' }))
+    const sheetEditor = sheet.getByRole('textbox', { name: 'Settings' })
     type(sheetEditor, '{"theme":"light"}')
     save(sheetEditor)
 
-    expect(screen.getByRole('dialog', { name: 'Edit JSON' })).toBeTruthy()
+    expect(sheet.getAllByRole('button').map((button) => button.textContent)).toEqual(['Close'])
+    expect(screen.getByRole('dialog', { name: 'View JSON' })).toBeTruthy()
     expect(committed()).toBe('{"theme":"dark"}')
   })
 
@@ -254,7 +261,7 @@ describe('registry-ui JsonTextareaField', () => {
 
     const trigger = screen.getByRole('button', { name: /^Settings \{ "notes"/ })
     expect(trigger.textContent).toHaveLength(120)
-    expect(trigger.textContent).toMatch(/\.\.\.$/)
+    expect(trigger.textContent).toMatch(/…$/)
     fireEvent.click(trigger)
     type(editor(), '{"a":1}')
     save(editor())

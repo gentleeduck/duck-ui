@@ -2,7 +2,7 @@
 
 import { cn } from '@gentleduck/libs/cn'
 import { Maximize2 } from 'lucide-react'
-import React, { useCallback, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '../button'
 import { Dialog, DialogContent, DialogTrigger } from '../dialog'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../tooltip'
@@ -25,7 +25,7 @@ const PreviewPanelDialog = React.forwardRef<HTMLDivElement, IPreviewPanelDialogP
       lockText,
       unlockText,
       syncPanels = true,
-      fullscreenText = 'Open fullscreen',
+      fullscreenText = 'Open Fullscreen',
       zoomInText,
       zoomOutText,
       resetText,
@@ -36,6 +36,8 @@ const PreviewPanelDialog = React.forwardRef<HTMLDivElement, IPreviewPanelDialogP
 
     // One update a frame, carrying the last state emitted in it.
     const pendingRef = useRef<IPreviewPanelState | undefined>(undefined)
+    const frameRef = useRef(0)
+    useEffect(() => () => cancelAnimationFrame(frameRef.current), [])
 
     const handleStateChange = useCallback(
       (state: IPreviewPanelState) => {
@@ -43,7 +45,7 @@ const PreviewPanelDialog = React.forwardRef<HTMLDivElement, IPreviewPanelDialogP
         const scheduled = pendingRef.current !== undefined
         pendingRef.current = state
         if (scheduled) return
-        requestAnimationFrame(() => {
+        frameRef.current = requestAnimationFrame(() => {
           setSharedState(pendingRef.current)
           pendingRef.current = undefined
         })
@@ -56,7 +58,7 @@ const PreviewPanelDialog = React.forwardRef<HTMLDivElement, IPreviewPanelDialogP
       [unsafeHtml, children],
     )
 
-    const dialogPanelClassName = useMemo(() => cn('min-h-[70vh]', panelClassName), [panelClassName])
+    const dialogPanelClassName = useMemo(() => cn('min-h-[70dvh]', panelClassName), [panelClassName])
 
     return (
       <div ref={ref} className={cn('group relative', className)}>
@@ -97,7 +99,7 @@ const PreviewPanelDialog = React.forwardRef<HTMLDivElement, IPreviewPanelDialogP
                 }
               />
             </div>
-            <DialogContent className="max-h-[85vh] max-w-[90vw] overflow-auto p-0">
+            <DialogContent className="max-h-[85dvh] max-w-[90vw] overflow-auto p-0">
               <PreviewPanel
                 {...contentProps}
                 minZoom={minZoom}

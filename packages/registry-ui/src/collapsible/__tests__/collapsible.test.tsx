@@ -41,6 +41,20 @@ describe('CollapsibleContent', () => {
     expect(markup(<CollapsibleContent>Ships in two days.</CollapsibleContent>)).not.toContain('Ships in two days.')
   })
 
+  test('puts its classes on a box inside the section, so a padding closes with the section', () => {
+    render(
+      <Collapsible>
+        <CollapsibleContent className="rounded-md border p-3" forceMount>
+          Ships in two days.
+        </CollapsibleContent>
+      </Collapsible>,
+    )
+    const box = screen.getByText('Ships in two days.')
+
+    expect(box.className).toBe('rounded-md border p-3')
+    expect(box.closest('section')?.className).not.toMatch(/\bp-3\b|\bborder\b/)
+  })
+
   test('keeps its children in the page while closed with forceMount', () => {
     expect(markup(<CollapsibleContent forceMount>Ships in two days.</CollapsibleContent>)).toContain(
       'Ships in two days.',
@@ -160,5 +174,19 @@ describe('Collapsible refs', () => {
     unmount()
 
     expect(calls.map((node) => node?.tagName ?? null)).toEqual(['DIV', null])
+  })
+
+  test('is a plain button that never submits a form, unless given through asChild', () => {
+    render(
+      <Collapsible>
+        <CollapsibleTrigger>Details</CollapsibleTrigger>
+        <CollapsibleTrigger asChild>
+          <span data-testid="custom">More</span>
+        </CollapsibleTrigger>
+      </Collapsible>,
+    )
+
+    expect(screen.getByRole('button', { name: 'Details' }).getAttribute('type')).toBe('button')
+    expect(screen.getByTestId('custom').hasAttribute('type')).toBe(false)
   })
 })

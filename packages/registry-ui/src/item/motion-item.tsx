@@ -26,16 +26,18 @@ const MotionItem = React.forwardRef<
 })
 MotionItem.displayName = 'MotionItem'
 
-const MotionItemGroup = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<'div'>>((props, ref) => {
-  const content = useMotionPreset(scaleIn, { transition: springBouncy })
-  return (
-    <LazyMotion features={loadDomAnimation}>
-      <m.div initial={content.initial} animate={content.animate} transition={content.transition}>
-        <ItemGroup ref={ref} {...props} />
-      </m.div>
-    </LazyMotion>
-  )
-})
+const MotionItemGroup = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<typeof ItemGroup>>(
+  (props, ref) => {
+    const content = useMotionPreset(scaleIn, { transition: springBouncy })
+    return (
+      <LazyMotion features={loadDomAnimation}>
+        <m.div initial={content.initial} animate={content.animate} transition={content.transition}>
+          <ItemGroup ref={ref} {...props} />
+        </m.div>
+      </LazyMotion>
+    )
+  },
+)
 MotionItemGroup.displayName = 'MotionItemGroup'
 
 export { MotionItem, MotionItemGroup }

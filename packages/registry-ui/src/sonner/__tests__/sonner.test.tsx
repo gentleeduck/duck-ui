@@ -1,5 +1,5 @@
 import { DirectionProvider } from '@gentleduck/primitives/direction'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ThemeProvider } from 'next-themes'
 import * as React from 'react'
 import { toast } from 'sonner'
@@ -125,10 +125,10 @@ describe('registry-ui SonnerUpload', () => {
 
     render(<SonnerUpload attachments={2} onCancel={onCancel} progress={40} remainingTime={90} />)
 
-    expect(screen.getByText('Uploading 2 files...')).toBeTruthy()
+    expect(screen.getByText('Uploading 2 files…')).toBeTruthy()
     expect(screen.getByText('1m remaining -')).toBeTruthy()
     expect(screen.getByText('40%')).toBeTruthy()
-    expect(screen.getByRole('progressbar', { name: 'Upload progress' }).getAttribute('aria-valuenow')).toBe('40')
+    expect(screen.getByRole('progressbar', { name: 'Upload Progress' }).getAttribute('aria-valuenow')).toBe('40')
     expect(screen.getByText('Please do not close the browser until completed')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Complete' })).toBeNull()
 
@@ -144,11 +144,11 @@ describe('registry-ui SonnerUpload', () => {
   test('names one file in the singular, and no count when there is none', () => {
     const { rerender } = render(<SonnerUpload attachments={1} progress={0} />)
 
-    expect(screen.getByText('Uploading 1 file...')).toBeTruthy()
+    expect(screen.getByText('Uploading 1 file…')).toBeTruthy()
 
     rerender(<SonnerUpload attachments={0} progress={0} />)
 
-    expect(screen.getByText('Uploading...')).toBeTruthy()
+    expect(screen.getByText('Uploading…')).toBeTruthy()
   })
 
   test.each([[undefined], [0], [-5], [Number.NaN], [Number.POSITIVE_INFINITY]])(
@@ -216,5 +216,22 @@ describe('registry-ui formatTime', () => {
     [2 * 86_400 + 5, '2d'],
   ])('%p seconds reads %p, its largest unit alone', (seconds, text) => {
     expect(formatTime(seconds)).toBe(text)
+  })
+
+  test('with no next-themes provider, follows the dark class on the page as it changes', async () => {
+    document.documentElement.classList.add('dark')
+    const ol = await list(<Toaster />, 'Dark')
+
+    expect(ol.dataset.sonnerTheme).toBe('dark')
+
+    act(() => document.documentElement.classList.remove('dark'))
+
+    await waitFor(() => expect(ol.dataset.sonnerTheme).toBe('light'))
+  })
+
+  test('renders on the server with the system theme, before it can read the page', async () => {
+    const { renderToString } = await import('react-dom/server')
+
+    expect(() => renderToString(<Toaster />)).not.toThrow()
   })
 })

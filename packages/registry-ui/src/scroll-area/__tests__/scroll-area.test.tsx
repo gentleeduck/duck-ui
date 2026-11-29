@@ -37,7 +37,9 @@ describe.each(areas)('registry-ui %s', (_, Area) => {
     expect(frame.style.width).toBe('192px')
     expect(viewportRef.current).toBe(viewport)
     expect(viewport?.parentElement).toBe(frame)
-    expect(viewport?.className).toBe('size-full overflow-auto scrollbar-none')
+    expect(viewport?.className).toBe(
+      'size-full scroll-p-1 overflow-auto outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset scrollbar-none',
+    )
   })
 
   test('takes the direction from DirectionProvider, and its own dir wins', () => {

@@ -20,6 +20,9 @@ afterAll(() => {
 })
 afterEach(cleanup)
 
+const ungatedHover = (element: Element) =>
+  element.className.split(' ').filter((name) => /^(dark:)?(hover|active):/.test(name))
+
 function thumbCount(html: string) {
   return html.split('role="slider"').length - 1
 }
@@ -44,6 +47,13 @@ describe.each([
       ['20', false],
       ['80', false],
     ])
+  })
+
+  test('a disabled thumb takes no hover ring and no press', () => {
+    const page = document.createElement('div')
+    page.innerHTML = renderToStaticMarkup(<Component defaultValue={[50]} disabled />)
+
+    expect(ungatedHover(page.querySelector('[data-slot="slider-thumb"]') as Element)).toEqual([])
   })
 
   test('renders one thumb without a value, as the primitive starts with one', () => {

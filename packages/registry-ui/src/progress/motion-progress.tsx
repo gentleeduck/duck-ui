@@ -1,7 +1,9 @@
 'use client'
 
 import { cn } from '@gentleduck/libs/cn'
+import { useDuckReducedMotion } from '@gentleduck/motion'
 import { loadDomAnimation } from '@gentleduck/motion/motion-features'
+import { tweenInstant } from '@gentleduck/motion/transitions/tweens'
 import * as ProgressPrimitive from '@gentleduck/primitives/progress'
 import { LazyMotion, m } from 'motion/react'
 import * as React from 'react'
@@ -31,6 +33,7 @@ const MotionProgress = React.forwardRef<
   Omit<React.ComponentPropsWithoutRef<typeof ProgressPrimitive.Root>, 'asChild'>
 >(({ className, value, min, max, ...props }, ref) => {
   const percent = getProgressPercent(value, max, min)
+  const reduced = useDuckReducedMotion()
   const barAnimate = React.useMemo(
     () => (percent === null ? MOTION_PROGRESS_BAR_WAITING : { scaleX: percent / 100, opacity: 1 }),
     [percent],
@@ -38,7 +41,10 @@ const MotionProgress = React.forwardRef<
   return (
     <LazyMotion features={loadDomAnimation}>
       <ProgressPrimitive.Root
-        className={cn('relative h-2 w-full overflow-hidden rounded-full bg-secondary', className)}
+        className={cn(
+          'relative h-1.5 w-full overflow-hidden rounded-full bg-muted forced-colors:border forced-colors:border-[CanvasText]',
+          className,
+        )}
         max={max}
         min={min}
         ref={ref}
@@ -46,17 +52,25 @@ const MotionProgress = React.forwardRef<
         {...props}>
         <ProgressPrimitive.Indicator asChild>
           <m.div
-            className="relative h-full origin-left bg-primary [&:dir(rtl)]:origin-right"
+            className="relative h-full origin-left bg-primary forced-colors:bg-[Highlight] forced-colors:forced-color-adjust-none [&:dir(rtl)]:origin-right"
             initial={MOTION_PROGRESS_BAR_INITIAL}
             animate={barAnimate}
-            transition={percent === null ? MOTION_PROGRESS_BAR_WAITING_TRANSITION : MOTION_PROGRESS_BAR_TRANSITION}>
-            <m.span
-              aria-hidden="true"
-              className="absolute inset-0 bg-[linear-gradient(90deg,transparent_0%,rgba(255,255,255,0.25)_50%,transparent_100%)] [&:dir(rtl)]:-scale-x-100"
-              initial={MOTION_PROGRESS_SHIMMER_INITIAL}
-              animate={MOTION_PROGRESS_SHIMMER_ANIMATE}
-              transition={MOTION_PROGRESS_SHIMMER_TRANSITION}
-            />
+            transition={
+              reduced
+                ? tweenInstant
+                : percent === null
+                  ? MOTION_PROGRESS_BAR_WAITING_TRANSITION
+                  : MOTION_PROGRESS_BAR_TRANSITION
+            }>
+            {!reduced && (
+              <m.span
+                aria-hidden="true"
+                className="absolute inset-0 bg-[linear-gradient(90deg,transparent_0%,rgba(255,255,255,0.25)_50%,transparent_100%)] [&:dir(rtl)]:-scale-x-100"
+                initial={MOTION_PROGRESS_SHIMMER_INITIAL}
+                animate={MOTION_PROGRESS_SHIMMER_ANIMATE}
+                transition={MOTION_PROGRESS_SHIMMER_TRANSITION}
+              />
+            )}
           </m.div>
         </ProgressPrimitive.Indicator>
       </ProgressPrimitive.Root>

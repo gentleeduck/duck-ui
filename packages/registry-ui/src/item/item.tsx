@@ -2,41 +2,51 @@
 
 import { cn } from '@gentleduck/libs/cn'
 import { useDirection } from '@gentleduck/primitives/direction'
+import { Highlight } from '@gentleduck/primitives/highlight'
 import { Slot } from '@gentleduck/primitives/slot'
 import type { Variants } from '@gentleduck/variants'
 import { cva } from '@gentleduck/variants'
 import * as React from 'react'
 import { toDirection } from '../direction/direction.libs'
 import { Separator } from '../separator'
-import { itemVariants } from './item.constants'
+import { itemGroupHighlightStyle, itemVariants } from './item.constants'
 
-const ItemGroupContext = React.createContext(false)
+const ItemGroupContext = React.createContext<{ highlight: boolean } | null>(null)
 
-const ItemGroup = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<'div'>>(
-  ({ className, dir, ...props }, ref) => {
-    const direction = useDirection(toDirection(dir))
-    return (
-      <ItemGroupContext.Provider value={true}>
-        {/* biome-ignore lint/a11y/useSemanticElements: list role on div is intentional for composed item patterns */}
-        <div
-          className={cn('group/item-group flex flex-col', className)}
-          dir={direction}
-          data-slot="item-group"
-          ref={ref}
-          role="list"
-          {...props}
-        />
-      </ItemGroupContext.Provider>
-    )
-  },
-)
+const ItemGroup = React.forwardRef<
+  HTMLDivElement,
+  React.ComponentPropsWithoutRef<'div'> & {
+    /** A highlight that slides to the linked item the pointer or the keys are on. Off, each link draws its own hover. */
+    highlight?: boolean
+  }
+>(({ className, dir, highlight = true, children, ...props }, ref) => {
+  const direction = useDirection(toDirection(dir))
+  const group = React.useMemo(() => ({ highlight }), [highlight])
+  return (
+    <ItemGroupContext.Provider value={group}>
+      {/* biome-ignore lint/a11y/useSemanticElements: list role on div is intentional for composed item patterns */}
+      <div
+        className={cn('group/item-group relative flex flex-col', className)}
+        dir={direction}
+        data-slot="item-group"
+        ref={ref}
+        role="list"
+        {...props}>
+        {highlight && (
+          <Highlight className={itemGroupHighlightStyle} data-slot="item-group-highlight" items='a[data-slot="item"]' />
+        )}
+        {children}
+      </div>
+    </ItemGroupContext.Provider>
+  )
+})
 ItemGroup.displayName = 'ItemGroup'
 
 const ItemSeparator = React.forwardRef<
   React.ComponentRef<typeof Separator>,
   React.ComponentPropsWithoutRef<typeof Separator>
 >(({ className, ...props }, ref) => {
-  const listed = React.useContext(ItemGroupContext)
+  const listed = React.useContext(ItemGroupContext) !== null
   return (
     <Separator
       className={cn('my-0', className)}
@@ -55,11 +65,16 @@ const Item = React.forwardRef<
   HTMLDivElement,
   React.ComponentPropsWithoutRef<'div'> & Variants.VariantProps<typeof itemVariants> & { asChild?: boolean }
 >(({ className, variant = 'default', size = 'default', asChild = false, ...props }, ref) => {
-  const listed = React.useContext(ItemGroupContext)
+  const group = React.useContext(ItemGroupContext)
+  const listed = group !== null
   const Comp = asChild ? Slot : 'div'
   const item = (
     <Comp
-      className={cn(itemVariants({ className, size, variant }))}
+      className={cn(
+        itemVariants({ size, variant }),
+        group?.highlight && 'relative [a]:hover:bg-transparent',
+        className,
+      )}
       data-size={size}
       data-slot="item"
       data-variant={variant}
@@ -129,7 +144,10 @@ const ItemTitle = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRe
   ({ className, ...props }, ref) => {
     return (
       <div
-        className={cn('flex w-fit items-center gap-2 font-medium text-sm leading-snug', className)}
+        className={cn(
+          'line-clamp-1 flex w-fit items-center gap-2 font-medium text-sm leading-snug underline-offset-4',
+          className,
+        )}
         data-slot="item-title"
         ref={ref}
         {...props}

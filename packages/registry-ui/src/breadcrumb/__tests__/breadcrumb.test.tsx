@@ -34,7 +34,7 @@ describe('registry-ui Breadcrumb', () => {
       </Breadcrumb>,
     )
 
-    const nav = screen.getByRole('navigation', { name: 'breadcrumb' })
+    const nav = screen.getByRole('navigation', { name: 'Breadcrumb' })
     expect(nav.getAttribute('dir')).toBe('ltr')
     expect(screen.getByRole('link', { name: 'Home' }).getAttribute('href')).toBe('/')
     expect(screen.getByText('Ponds').getAttribute('aria-current')).toBe('page')

@@ -24,13 +24,13 @@ describe('registry-ui HoverCard content', () => {
       const classes = content.className.split(' ')
       expect(classes).toContain('border-(--hover-card-border-color)')
       expect(classes).toContain('[--hover-card-border-color:teal]')
-      expect(classes).not.toContain('[--hover-card-border-color:var(--border)]')
+      expect(classes).not.toContain('[--hover-card-border-color:color-mix(in_oklab,var(--foreground)_10%,transparent)]')
       expect(content.style.getPropertyValue('--hover-card-border-color')).toBe('')
     },
   )
 
   test.each(CONTENTS)(
-    '%s falls back to the border colour for its arrow, on the popover surface it fills',
+    '%s draws its border and arrow in a faint foreground, on the popover surface it fills',
     (_, Root, Content) => {
       render(
         <Root defaultOpen>
@@ -39,7 +39,7 @@ describe('registry-ui HoverCard content', () => {
       )
 
       const classes = screen.getByText('Ducks only').className.split(' ')
-      expect(classes).toContain('[--hover-card-border-color:var(--border)]')
+      expect(classes).toContain('[--hover-card-border-color:color-mix(in_oklab,var(--foreground)_10%,transparent)]')
       expect(classes).toContain('bg-popover')
       expect(classes).not.toContain('overflow-hidden')
     },
@@ -125,9 +125,11 @@ describe('registry-ui MotionHoverCard closing', () => {
     expect(screen.queryByText('Ducks only')).toBeNull()
 
     rerender(view(true))
+    const content = screen.getByText('Ducks only')
+    // A close before motion has started the entrance has no exit for this test to watch.
+    await waitFor(() => expect(Number(content.style.opacity)).toBeGreaterThan(0))
     rerender(view(false))
 
-    const content = screen.getByText('Ducks only')
     await waitFor(() => expect(content.style.pointerEvents).toBe('none'))
     await waitFor(() => expect(screen.queryByText('Ducks only')).toBeNull(), { timeout: 3000 })
   })

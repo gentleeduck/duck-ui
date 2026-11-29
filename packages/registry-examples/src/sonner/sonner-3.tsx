@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 
 const TOAST_ID = 'sonner-upload'
 
-export default function Demo() {
+export default function Sonner3() {
   const controllerRef = React.useRef(new AbortController())
   const intervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null)
   const progressRef = React.useRef(0)
@@ -56,7 +56,7 @@ export default function Demo() {
   }
 
   return (
-    <Button border="default" onClick={start} size="sm" variant="outline">
+    <Button onClick={start} size="sm" variant="outline">
       Show Upload Toast
     </Button>
   )

@@ -57,7 +57,7 @@ const MotionBreadcrumbSeparator = React.forwardRef<
         role="presentation"
         {...props}
         data-slot="breadcrumb-separator">
-        {children ?? <ChevronRight />}
+        {children ?? <ChevronRight aria-hidden="true" />}
       </m.li>
     </LazyMotion>
   )

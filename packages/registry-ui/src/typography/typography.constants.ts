@@ -8,10 +8,10 @@ import { cva } from '@gentleduck/variants'
 export const typographyVariants = cva('', {
   variants: {
     level: {
-      h1: 'scroll-m-20 font-extrabold text-4xl tracking-tight lg:text-5xl',
-      h2: 'scroll-m-20 border-b pb-2 font-semibold text-3xl tracking-tight transition-colors first:mt-0',
-      h3: 'scroll-m-20 font-semibold text-2xl tracking-tight',
-      h4: 'scroll-m-20 font-semibold text-xl tracking-tight',
+      h1: 'scroll-m-20 text-balance font-extrabold text-4xl tracking-tight lg:text-5xl',
+      h2: 'scroll-m-20 text-balance border-b pb-2 font-semibold text-3xl tracking-tight transition-colors first:mt-0',
+      h3: 'scroll-m-20 text-balance font-semibold text-2xl tracking-tight',
+      h4: 'scroll-m-20 text-balance font-semibold text-xl tracking-tight',
       p: 'mt-6 leading-7 first:mt-0',
       blockquote: 'mt-6 border-s-2 ps-6 italic rtl:not-italic',
       list: 'my-6 ms-6 list-disc [&>li]:mt-2',

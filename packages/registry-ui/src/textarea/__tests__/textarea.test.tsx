@@ -50,11 +50,11 @@ describe('registry-ui Textarea', () => {
     expect(screen.getByRole('textbox', { name: 'Auto' }).getAttribute('dir')).toBe('auto')
   })
 
-  test('draws aria-invalid, aria-warning and aria-disabled the way Input does', () => {
+  test('draws aria-invalid, data-warning and aria-disabled the way Input does', () => {
     render(<Textarea aria-label="Message" />)
     const classes = screen.getByRole('textbox').className.split(' ')
 
-    for (const name of ['aria-invalid:border-destructive', 'aria-warning:border-warning', 'aria-disabled:opacity-50']) {
+    for (const name of ['aria-invalid:border-destructive', 'data-warning:border-warning', 'aria-disabled:opacity-50']) {
       expect(classes).toContain(name)
     }
   })

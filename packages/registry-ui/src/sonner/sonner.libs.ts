@@ -11,3 +11,14 @@ export function formatTime(seconds: number) {
   if (minutes > 0) return `${minutes}m`
   return `${seconds}s`
 }
+
+/** The page's own `.dark` class, for an app that switches its theme without next-themes. */
+export function subscribeToDarkClass(onChange: () => void) {
+  const observer = new MutationObserver(onChange)
+  observer.observe(document.documentElement, { attributeFilter: ['class'], attributes: true })
+  return () => observer.disconnect()
+}
+
+export const readDarkClass = () => (document.documentElement.classList.contains('dark') ? 'dark' : 'light')
+
+export const readServerTheme = () => 'system' as const

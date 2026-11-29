@@ -89,8 +89,8 @@ describe('registry-ui motion progress', () => {
     const bar = (name: string) =>
       screen.getByRole('progressbar', { name }).querySelector<HTMLElement>('[data-slot="progress-indicator"]')
 
-    await waitFor(() => expect(scaleOf(bar('Copying'))).toBeCloseTo(0.3, 6))
-    await waitFor(() => expect(bar('Waiting')?.style.transform).toBe('none'))
+    await waitFor(() => expect(scaleOf(bar('Copying'))).toBeCloseTo(0.3, 6), { timeout: 3000 })
+    await waitFor(() => expect(bar('Waiting')?.style.transform).toBe('none'), { timeout: 3000 })
     for (let pulse = 0; pulse < 2; pulse++) {
       await waitFor(() => expect(Number(bar('Waiting')?.style.opacity)).toBeGreaterThan(0.95), { timeout: 3000 })
       await waitFor(() => expect(Number(bar('Waiting')?.style.opacity)).toBeLessThan(0.7), { timeout: 3000 })

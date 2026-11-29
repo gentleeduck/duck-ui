@@ -90,6 +90,7 @@ const CollapsibleTrigger = React.forwardRef<HTMLButtonElement, React.ComponentPr
         aria-expanded={open}
         data-open={open}
         data-slot="collapsible-trigger"
+        {...(props.asChild ? {} : { type: 'button' as const })}
         onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
           onClick?.(event)
           if (!event.defaultPrevented) onOpenChange(!open)
@@ -111,23 +112,23 @@ const CollapsibleContent = React.forwardRef<
   const { open, contentRef, contentId } = useCollapsible()
   const contentRefs = useForwardedRef(contentRef, ref)
 
+  // Out of the flow once it has shut, so the gap of a flex parent does not stay open under it.
   return (
     <section
       aria-hidden={!open}
-      className={cn(
-        'h-0 overflow-hidden [interpolate-size:allow-keywords] data-[open=true]:h-auto',
-        'transition-[height] duration-200 ease-(--gentleduck-motion-ease)',
-        className,
-      )}
+      className="h-0 overflow-hidden transition-[height,position] transition-discrete duration-[200ms,0s] ease-(--gentleduck-motion-ease) [interpolate-size:allow-keywords] data-[open=false]:absolute data-[open=true]:h-auto data-[open=false]:delay-[0s,200ms]"
       data-open={open}
       inert={!open || undefined}
       data-slot="collapsible-content"
       id={contentId}
       ref={contentRefs}
       {...props}>
-      <MountMinimal forceMount={forceMount} open={open} ref={contentRef}>
-        {children}
-      </MountMinimal>
+      {/* The section closes to no height, so the classes go on a child and its padding and border close with it. */}
+      <div className={className}>
+        <MountMinimal forceMount={forceMount} open={open} ref={contentRef}>
+          {children}
+        </MountMinimal>
+      </div>
     </section>
   )
 })

@@ -84,7 +84,7 @@ describe('registry-ui preview-panel', () => {
 
   test('starts locked, so the wheel over it scrolls the page', () => {
     for (const html of [renderToStaticMarkup(<PreviewPanel />), renderToStaticMarkup(<MotionPreviewPanel />)]) {
-      expect(html).toContain('aria-label="Unlock the view"')
+      expect(html).toContain('aria-label="Unlock the View"')
       expect(html).not.toContain('aria-pressed')
       expect(html).toContain('cursor:default;touch-action:auto')
     }
@@ -95,7 +95,7 @@ describe('registry-ui preview-panel', () => {
       renderToStaticMarkup(<PreviewPanel defaultLocked={false} />),
       renderToStaticMarkup(<MotionPreviewPanel defaultLocked={false} />),
     ]) {
-      expect(html).toContain('aria-label="Lock the view"')
+      expect(html).toContain('aria-label="Lock the View"')
       expect(html).not.toContain('aria-pressed')
       expect(html).toContain('cursor:grab;touch-action:none')
     }
@@ -115,9 +115,16 @@ describe('registry-ui preview-panel', () => {
     expect(renderToStaticMarkup(<PreviewPanel showControls={false} />)).not.toContain('preview-panel-toolbar')
   })
 
+  test('shows the zoom as a plain label the height of the controls, not a badge', () => {
+    for (const html of [renderToStaticMarkup(<PreviewPanel />), renderToStaticMarkup(<MotionPreviewPanel />)]) {
+      const zoom = html.match(/<span data-slot="preview-panel-zoom" class="([^"]*)">100%<\/span>/)?.[1].split(' ')
+      expect([html.includes('data-slot="badge"'), zoom?.includes('self-stretch')]).toEqual([false, true])
+    }
+  })
+
   test('the dialog keeps its fullscreen button in the toolbar, off the content', () => {
     const html = renderToStaticMarkup(<PreviewPanelDialog showControls={false} />)
-    expect(html).toMatch(/data-slot="preview-panel-toolbar"[\s\S]*aria-label="Open fullscreen"/)
-    expect(renderToStaticMarkup(<PreviewPanelDialog />)).toContain('aria-label="Unlock the view"')
+    expect(html).toMatch(/data-slot="preview-panel-toolbar"[\s\S]*aria-label="Open Fullscreen"/)
+    expect(renderToStaticMarkup(<PreviewPanelDialog />)).toContain('aria-label="Unlock the View"')
   })
 })

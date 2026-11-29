@@ -216,6 +216,37 @@ describe.each([
   })
 })
 
+describe('registry-ui Tabs panel stop', () => {
+  test('a panel holding a control leaves the Tab stop to it, and takes it back once the control goes', async () => {
+    function Panel() {
+      const [withButton, setWithButton] = React.useState(true)
+      return (
+        <Tabs defaultValue="a">
+          <TabsList>
+            <TabsTrigger value="a">Alpha</TabsTrigger>
+          </TabsList>
+          <TabsContent value="a">
+            {withButton ? (
+              <button onClick={() => setWithButton(false)} type="button">
+                Remove me
+              </button>
+            ) : (
+              'Plain text'
+            )}
+          </TabsContent>
+        </Tabs>
+      )
+    }
+    render(<Panel />)
+    const panel = screen.getByRole('tabpanel')
+
+    await waitFor(() => expect(panel.hasAttribute('tabindex')).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove me' }))
+
+    await waitFor(() => expect(panel.tabIndex).toBe(0))
+  })
+})
+
 describe('registry-ui Tabs parts', () => {
   test('a part outside Tabs says where it belongs', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -298,6 +329,56 @@ describe('registry-ui Tabs parts', () => {
 
     expect(screen.getByRole('tabpanel').classList.contains('mt-2')).toBe(false)
     expect(screen.getByRole('tabpanel').dataset.orientation).toBe('vertical')
+  })
+})
+
+describe('registry-ui Tabs sliding highlight', () => {
+  const highlights = () =>
+    document.querySelectorAll<HTMLElement>('[data-slot="tabs-list"] > [data-slot="tabs-highlight"]')
+
+  test('slides one highlight under the selected tab, following the selection', async () => {
+    render(<PlainDemo defaultValue="a" />)
+    const beta = screen.getByRole('tab', { name: 'Beta' })
+    Object.defineProperty(beta, 'offsetLeft', { configurable: true, value: 80 })
+    const atStart = highlights()[0]?.hasAttribute('data-visible')
+
+    fireEvent.click(beta)
+    await act(async () => {})
+
+    expect([highlights().length, atStart, highlights()[0]?.style.transform]).toEqual([1, true, 'translate(80px, 0px)'])
+  })
+
+  test('with `highlight` off on the list, draws none, and the selected tab draws its own', () => {
+    render(
+      <Tabs defaultValue="a">
+        <TabsList highlight={false}>
+          <TabsTrigger value="a">Alpha</TabsTrigger>
+        </TabsList>
+      </Tabs>,
+    )
+
+    expect([highlights().length, screen.getByRole('tab').classList.contains('bg-background')]).toEqual([0, true])
+  })
+})
+
+describe.each([
+  ['Tabs', Tabs, TabsList],
+  ['MotionTabs', MotionTabs, MotionTabsList],
+] as const)('registry-ui %s list overflow', (_, Root, List) => {
+  test('a horizontal list scrolls only sideways, so a padded list taller than its tabs shows no vertical scrollbar', () => {
+    render(
+      <>
+        <Root>
+          <List aria-label="Across" />
+        </Root>
+        <Root orientation="vertical">
+          <List aria-label="Down" />
+        </Root>
+      </>,
+    )
+    const hides = (name: string) => screen.getByRole('tablist', { name }).classList.contains('overflow-y-hidden')
+
+    expect([hides('Across'), hides('Down')]).toEqual([true, false])
   })
 })
 
@@ -408,7 +489,7 @@ describe('registry-ui MotionTabs parts', () => {
         this.entry.target = undefined
       }
     }
-    Object.defineProperty(globalThis, 'ResizeObserver', { configurable: true, value: FakeObserver })
+    vi.stubGlobal('ResizeObserver', FakeObserver)
 
     render(<MotionDemo defaultValue="a" />)
     const box = document.querySelector('[data-slot="tabs-contents"]') as HTMLElement
@@ -428,7 +509,7 @@ describe('registry-ui MotionTabs parts', () => {
     await resize(44)
 
     expect(box.style.height).toBe('44px')
-    Reflect.deleteProperty(globalThis, 'ResizeObserver')
+    vi.unstubAllGlobals()
   })
 })
 

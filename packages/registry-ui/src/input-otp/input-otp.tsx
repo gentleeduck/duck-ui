@@ -11,7 +11,10 @@ const InputOTP = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <InputOTPPrimitive.Root
     ref={ref}
-    className={cn('flex items-center gap-2 has-disabled:cursor-not-allowed has-disabled:opacity-50', className)}
+    className={cn(
+      'group/input-otp flex items-center gap-2 has-disabled:cursor-not-allowed has-disabled:opacity-50',
+      className,
+    )}
     {...props}
   />
 ))
@@ -32,7 +35,7 @@ const InputOTPSlot = React.forwardRef<
   <InputOTPPrimitive.Slot
     ref={ref}
     className={cn(
-      'relative -ms-px size-10 rounded-none border border-input text-center text-sm transition-[color,background-color,border-color,box-shadow] first:ms-0 first:rounded-s-md last:rounded-e-md focus:z-10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
+      'relative -ms-px size-10 rounded-none border border-input text-center text-base tabular-nums transition-[color,background-color,border-color,box-shadow] duration-200 ease-(--gentleduck-motion-ease) first:ms-0 first:rounded-s-md last:rounded-e-md focus:z-10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:ring-destructive group-aria-invalid/input-otp:border-destructive md:text-sm dark:group-aria-invalid/input-otp:border-destructive/50 dark:aria-invalid:border-destructive/50',
       className,
     )}
     {...props}
@@ -45,7 +48,7 @@ const InputOTPSeparator = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof InputOTPPrimitive.Separator>
 >(({ children, ...props }, ref) => (
   <InputOTPPrimitive.Separator ref={ref} {...props}>
-    {children ?? <Dot />}
+    {children ?? <Dot aria-hidden="true" />}
   </InputOTPPrimitive.Separator>
 ))
 InputOTPSeparator.displayName = 'InputOTPSeparator'

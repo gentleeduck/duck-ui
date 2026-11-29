@@ -15,7 +15,7 @@ interface IFound {
 
 function markup(props: { renderOnce?: boolean } = {}) {
   const html = renderToStaticMarkup(
-    <Accordion type="single" collapsible defaultValue="one" {...props}>
+    <Accordion type="single" defaultValue="one" {...props}>
       <AccordionItem value="one">
         <AccordionTrigger>Shipping</AccordionTrigger>
         <AccordionContent>Three to five working days.</AccordionContent>
@@ -42,6 +42,54 @@ describe('registry-ui accordion', () => {
 
     expect($('h3[data-slot="accordion-header"] > button[data-slot="accordion-trigger"]').length).toBe(2)
     expect($('[data-slot="accordion-icon"]').map((icon) => icon.attributes['aria-hidden'])).toEqual(['true', 'true'])
+  })
+
+  test('puts a trigger in the heading level it is given, in both accordions', () => {
+    const html = renderToStaticMarkup(
+      <>
+        <Accordion type="single">
+          <AccordionItem value="one">
+            <AccordionTrigger level={2}>Shipping</AccordionTrigger>
+          </AccordionItem>
+        </Accordion>
+        <MotionAccordion type="single">
+          <MotionAccordionItem value="one">
+            <MotionAccordionTrigger level={4}>Returns</MotionAccordionTrigger>
+          </MotionAccordionItem>
+        </MotionAccordion>
+      </>,
+    )
+    const page = document.createElement('div')
+    page.innerHTML = html
+
+    const headers = Array.from(page.querySelectorAll('[data-slot="accordion-header"]'), (header) => header.tagName)
+
+    expect(headers).toEqual(['H2', 'H4'])
+  })
+
+  test('draws no border on a trigger, so its title and chevron line up with the content, in both accordions', () => {
+    const html = renderToStaticMarkup(
+      <>
+        <Accordion type="single">
+          <AccordionItem value="one">
+            <AccordionTrigger>Shipping</AccordionTrigger>
+          </AccordionItem>
+        </Accordion>
+        <MotionAccordion type="single">
+          <MotionAccordionItem value="one">
+            <MotionAccordionTrigger>Returns</MotionAccordionTrigger>
+          </MotionAccordionItem>
+        </MotionAccordion>
+      </>,
+    )
+    const page = document.createElement('div')
+    page.innerHTML = html
+
+    const borders = Array.from(page.querySelectorAll('[data-slot="accordion-trigger"]'), (trigger) =>
+      trigger.className.split(' ').filter((name) => /^border(-|$)/.test(name)),
+    )
+
+    expect(borders).toEqual([[], []])
   })
 
   test('keeps closed content in the page, hidden until found', () => {

@@ -44,8 +44,38 @@ describe('registry-ui pagination links', () => {
     expect(current.getAttribute('aria-current')).toBe('page')
     expect(classes(current)).toContain('border')
     expect(screen.getByRole('link', { name: '1' }).hasAttribute('aria-current')).toBe(false)
-    expect(classes(screen.getByRole('link', { name: '1' }))).toContain('hover:bg-accent')
+    expect(classes(screen.getByRole('link', { name: '1' }))).not.toContain('border')
     expect(classes(current)).toContain('size-9')
+  })
+
+  test.each([
+    ['PaginationLink', PaginationLink],
+    ['MotionPaginationLink', MotionPaginationLink],
+  ] as const)('slides a highlight over the %s pages, which draw no hover, unless `highlight` is off', (_, Link) => {
+    const seen = (highlight?: boolean) => {
+      render(
+        <Pagination>
+          <PaginationContent highlight={highlight}>
+            <PaginationItem>
+              <Link href="#1">1</Link>
+            </PaginationItem>
+          </PaginationContent>
+        </Pagination>,
+      )
+      const out = [
+        [...document.querySelectorAll('[data-slot="pagination-content"] > [data-slot="pagination-highlight"]')].map(
+          (element) => element.tagName,
+        ),
+        classes(screen.getByRole('link', { name: '1' })).filter((name) => name.startsWith('hover:bg-')),
+      ]
+      cleanup()
+      return out
+    }
+
+    expect([seen(), seen(false)]).toEqual([
+      [['LI'], ['hover:bg-transparent']],
+      [[], ['hover:bg-accent']],
+    ])
   })
 
   test('labels previous and next for a screen reader, shows the text given, and mirrors the chevrons', () => {
@@ -55,8 +85,8 @@ describe('registry-ui pagination links', () => {
         <PaginationNext href="#on" text="On" />
       </>,
     )
-    const previous = screen.getByRole('link', { name: 'Go to previous page' })
-    const next = screen.getByRole('link', { name: 'Go to next page' })
+    const previous = screen.getByRole('link', { name: 'Go to Previous Page' })
+    const next = screen.getByRole('link', { name: 'Go to Next Page' })
 
     expect(previous.textContent).toBe('Back')
     expect(next.textContent).toBe('On')
@@ -98,7 +128,7 @@ describe('registry-ui motion pagination', () => {
         </PaginationContent>
       </MotionPagination>,
     )
-    const nav = screen.getByRole('navigation', { name: 'pagination' })
+    const nav = screen.getByRole('navigation', { name: 'Pagination' })
     const current = screen.getByRole('link', { name: '3' })
 
     expect((nav.parentElement as HTMLElement).style.transform).toContain('scale(')
@@ -106,7 +136,7 @@ describe('registry-ui motion pagination', () => {
     expect(current.getAttribute('aria-current')).toBe('page')
     expect(current.hasAttribute('index')).toBe(false)
     expect(screen.getByRole('link', { name: '4' }).hasAttribute('aria-current')).toBe(false)
-    expect(screen.getByRole('link', { name: 'Go to previous page' }).textContent).toBe('Previous')
-    expect(screen.getByRole('link', { name: 'Go to next page' }).textContent).toBe('Next')
+    expect(screen.getByRole('link', { name: 'Go to Previous Page' }).textContent).toBe('Previous')
+    expect(screen.getByRole('link', { name: 'Go to Next Page' }).textContent).toBe('Next')
   })
 })

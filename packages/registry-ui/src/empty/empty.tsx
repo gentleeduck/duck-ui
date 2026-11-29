@@ -13,7 +13,7 @@ const Empty = React.forwardRef<HTMLDivElement, React.ComponentProps<'div'>>(({ c
     <div
       ref={ref}
       className={cn(
-        'flex min-w-0 flex-1 flex-col items-center justify-center gap-6 text-balance rounded-lg border-dashed p-6 text-center md:p-12',
+        'flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 text-balance rounded-lg border-dashed p-12 text-center',
         className,
       )}
       dir={direction}
@@ -54,7 +54,12 @@ EmptyMedia.displayName = 'EmptyMedia'
 
 const EmptyTitle = React.forwardRef<HTMLDivElement, React.ComponentProps<'div'>>(({ className, ...props }, ref) => {
   return (
-    <div ref={ref} className={cn('font-medium text-lg tracking-tight', className)} data-slot="empty-title" {...props} />
+    <div
+      ref={ref}
+      className={cn('text-balance font-medium text-lg tracking-tight', className)}
+      data-slot="empty-title"
+      {...props}
+    />
   )
 })
 EmptyTitle.displayName = 'EmptyTitle'

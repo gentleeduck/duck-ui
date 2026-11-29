@@ -54,8 +54,8 @@ describe.each(panels)('registry-ui %s gestures', (_, Panel) => {
     const onStateChange = vi.fn()
     render(<Panel initialZoom={1.5} maxZoom={2} minZoom={1} onStateChange={onStateChange} />)
     const { content } = parts()
-    const zoomIn = screen.getByRole('button', { name: 'Zoom in' })
-    const zoomOut = screen.getByRole('button', { name: 'Zoom out' })
+    const zoomIn = screen.getByRole('button', { name: 'Zoom In' })
+    const zoomOut = screen.getByRole('button', { name: 'Zoom Out' })
 
     for (let step = 0; step < 3; step++) fireEvent.click(zoomIn)
 
@@ -68,7 +68,7 @@ describe.each(panels)('registry-ui %s gestures', (_, Panel) => {
 
     expect(screen.getByText('100%')).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Reset view' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reset View' }))
 
     expect(screen.getByText('150%')).toBeTruthy()
     expect(onStateChange).toHaveBeenLastCalledWith({ x: 0, y: 0, zoom: 1.5 })
@@ -77,13 +77,13 @@ describe.each(panels)('registry-ui %s gestures', (_, Panel) => {
   test('the lock button names the action it takes, with no pressed state to contradict the name', () => {
     render(<Panel />)
     const { viewport } = parts()
-    const unlock = screen.getByRole('button', { name: 'Unlock the view' })
+    const unlock = screen.getByRole('button', { name: 'Unlock the View' })
 
     expect(unlock.getAttribute('aria-pressed')).toBeNull()
 
     fireEvent.click(unlock)
 
-    expect(screen.getByRole('button', { name: 'Lock the view' }).getAttribute('aria-pressed')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Lock the View' }).getAttribute('aria-pressed')).toBeNull()
     expect(viewport.style.cursor).toBe('grab')
     expect(viewport.style.touchAction).toBe('none')
   })
@@ -140,7 +140,7 @@ describe.each(panels)('registry-ui %s gestures', (_, Panel) => {
     const { viewport } = parts()
 
     fireEvent(viewport, wheel(-100))
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom In' }))
     await frame()
 
     expect(onStateChange.mock.calls).toEqual([[{ x: 0, y: 0, zoom: 1.35 }]])
@@ -267,7 +267,7 @@ describe.each(panels)('registry-ui %s gestures', (_, Panel) => {
     expect(content.style.willChange).toBe('transform')
 
     fireEvent(viewport, pointer('pointerup', 1, 20, 0))
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom In' }))
     await wait(250)
 
     expect(content.style.willChange).toBe('auto')

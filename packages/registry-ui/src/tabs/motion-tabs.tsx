@@ -1,10 +1,11 @@
 'use client'
 
 import { cn } from '@gentleduck/libs/cn'
+import { useDuckReducedMotion } from '@gentleduck/motion'
 import { loadDomMax } from '@gentleduck/motion/motion-features'
 import { blurLight } from '@gentleduck/motion/transitions/blur'
 import { springSmooth } from '@gentleduck/motion/transitions/springs'
-import { shakeKeyframes, tweenExpand, tweenShake } from '@gentleduck/motion/transitions/tweens'
+import { shakeKeyframes, tweenExpand, tweenInstant, tweenShake } from '@gentleduck/motion/transitions/tweens'
 import { AnimatePresence, LayoutGroup, LazyMotion, m } from 'motion/react'
 import * as React from 'react'
 import {
@@ -93,8 +94,8 @@ const MotionTabsList = React.forwardRef<HTMLDivElement, ITabsListProps>(({ class
       <div
         aria-orientation={orientation}
         className={cn(
-          'inline-flex w-fit items-center justify-center gap-2 rounded-md bg-muted p-1 text-muted-foreground',
-          orientation === 'vertical' && 'h-fit flex-col items-stretch',
+          'justify-center-safe inline-flex h-9 w-fit max-w-full items-center gap-0 overflow-x-auto rounded-lg bg-muted p-[3px] text-muted-foreground',
+          orientation === 'vertical' ? 'h-fit flex-col items-stretch' : 'overflow-y-hidden',
           className,
         )}
         data-orientation={orientation}
@@ -118,6 +119,7 @@ const MotionTabsTrigger = React.forwardRef<
   const isActive = value === activeItem
   const tabStop = useTabStop(isActive, ref)
   const [shake, setShake] = React.useState(false)
+  const reduced = useDuckReducedMotion()
 
   registerTrigger(value)
   useDefaultChecked(defaultChecked, value)
@@ -127,11 +129,12 @@ const MotionTabsTrigger = React.forwardRef<
       aria-controls={`${tabsId}-content-${value}`}
       aria-selected={isActive}
       aria-disabled={disabled || undefined}
-      animate={shake ? { x: shakeKeyframes } : { x: 0 }}
+      animate={shake && !reduced ? { x: shakeKeyframes } : { x: 0 }}
       transition={shake ? tweenShake : undefined}
-      onAnimationComplete={() => shake && setShake(false)}
+      onAnimationComplete={() => setShake(false)}
       className={cn(
-        'relative inline-flex h-[29.04px] items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 font-medium text-sm ring-offset-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+        "relative inline-flex h-7.5 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-2 py-1 font-medium text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [&_svg:not([class*='size-'])]:size-4",
+        !isActive && !disabled && 'hover:text-foreground',
         disabled && 'cursor-not-allowed opacity-50',
         className,
       )}
@@ -154,8 +157,8 @@ const MotionTabsTrigger = React.forwardRef<
       {isActive && (
         <m.span
           layoutId={`tab-indicator-${tabsId}`}
-          className="absolute inset-0 rounded-[inherit] bg-background shadow-sm"
-          transition={springSmooth}
+          className="absolute inset-0 rounded-[inherit] bg-background shadow-sm dark:border dark:border-input dark:bg-input/30"
+          transition={reduced ? tweenInstant : springSmooth}
         />
       )}
       <span className={cn('relative z-10', isActive ? 'text-foreground' : 'text-muted-foreground')}>{children}</span>
@@ -170,6 +173,7 @@ const MotionTabsContents = React.forwardRef<
 >(({ children, className, ...props }, ref) => {
   const { slide } = useMotionTabs()
   const { activeItem, orientation } = useTabs()
+  const reduced = useDuckReducedMotion()
   const [height, setHeight] = React.useState<number>()
   const [panel, setPanel] = React.useState<HTMLDivElement | null>(null)
   // A panel sliding out reports null as it leaves, after the next one has already reported itself.
@@ -192,13 +196,15 @@ const MotionTabsContents = React.forwardRef<
     <m.div
       ref={ref}
       animate={{ height: height ?? 'auto' }}
-      transition={tweenExpand}
-      className={cn('relative overflow-hidden', orientation === 'horizontal' && 'mt-2', className)}
+      transition={reduced ? tweenInstant : tweenExpand}
+      // The panels sit 4px in from the clip, which sits 4px out, so a panel's focus ring is drawn whole.
+      className={cn('relative -m-1 overflow-hidden', orientation === 'horizontal' && 'mt-1', className)}
       {...props}
       data-slot="tabs-contents">
       <AnimatePresence mode="popLayout" initial={false} custom={slide}>
         {activeChild ? (
           <m.div
+            className="p-1"
             key={activeItem}
             ref={track}
             custom={slide}
@@ -206,7 +212,7 @@ const MotionTabsContents = React.forwardRef<
             initial="enter"
             animate="center"
             exit="exit"
-            transition={springSmooth}>
+            transition={reduced ? tweenInstant : springSmooth}>
             {activeChild}
           </m.div>
         ) : null}
@@ -227,7 +233,7 @@ const MotionTabsContent = React.forwardRef<
       ref={ref}
       aria-labelledby={`${tabsId}-trigger-${value}`}
       className={cn(
-        'shrink-0 list-none ring-offset-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+        'shrink-0 list-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
         className,
       )}
       data-value={value}

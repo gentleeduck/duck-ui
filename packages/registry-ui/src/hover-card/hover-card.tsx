@@ -13,11 +13,11 @@ HoverCard.displayName = 'HoverCard'
 const HoverCardTrigger = React.forwardRef<
   React.ComponentRef<typeof HoverCardPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof HoverCardPrimitive.Trigger> & Variants.VariantProps<typeof buttonVariants>
->(({ children, className, variant = 'outline', size = 'default', border = 'default', ...props }, ref) => {
+>(({ children, className, variant = 'outline', size = 'default', ...props }, ref) => {
   return (
     <HoverCardPrimitive.Trigger
       ref={ref}
-      className={cn(buttonVariants({ variant, size, border }), className)}
+      className={cn(buttonVariants({ variant, size }), className)}
       data-slot="hover-card-trigger"
       {...props}>
       {children}

@@ -41,7 +41,7 @@ describe('registry-ui Item', () => {
     expect(item.getAttribute('data-slot')).toBe('item')
     expect(item.getAttribute('data-variant')).toBe('default')
     expect(item.getAttribute('data-size')).toBe('default')
-    expect(classes(item)).toEqual(expect.arrayContaining(['bg-transparent', 'gap-4', 'p-4']))
+    expect(classes(item)).toEqual(expect.arrayContaining(['bg-transparent', 'gap-3.5', 'px-4', 'py-3.5']))
     expect(screen.getByText('Header').getAttribute('data-slot')).toBe('item-header')
     expect(screen.getByText('Media').getAttribute('data-variant')).toBe('default')
     expect(screen.getByText('Pond').getAttribute('data-slot')).toBe('item-title')
@@ -67,7 +67,7 @@ describe('registry-ui Item', () => {
 
     const outline = screen.getByTestId('outline')
     expect([outline.getAttribute('data-variant'), outline.getAttribute('data-size')]).toEqual(['outline', 'sm'])
-    expect(classes(outline)).toEqual(expect.arrayContaining(['border-border', 'py-3']))
+    expect(classes(outline)).toEqual(expect.arrayContaining(['border-border', 'px-3', 'py-2.5']))
     expect(classes(screen.getByTestId('muted'))).toContain('bg-muted/50')
     expect(screen.getByText('Icon').getAttribute('data-variant')).toBe('icon')
     expect(classes(screen.getByText('Icon'))).toEqual(expect.arrayContaining(['size-8', 'bg-muted']))
@@ -114,6 +114,35 @@ describe('registry-ui Item', () => {
     expect(separator.getAttribute('data-slot')).toBe('item-separator')
     expect(separator.getAttribute('role')).toBe('none')
   })
+
+  test.each([
+    ['ItemGroup', ItemGroup, Item],
+    ['MotionItemGroup', MotionItemGroup, MotionItem],
+  ] as const)(
+    '%s slides a highlight over its linked items, which draw no hover, unless `highlight` is off',
+    (_, Group, Linked) => {
+      const seen = (highlight?: boolean) => {
+        render(
+          <Group highlight={highlight}>
+            <Linked asChild>
+              <a href="#pond">Pond</a>
+            </Linked>
+          </Group>,
+        )
+        const out = [
+          document.querySelectorAll('[data-slot="item-group"] > [data-slot="item-group-highlight"]').length,
+          classes(screen.getByRole('link', { name: 'Pond' })).filter((name) => name.includes('hover:bg-')),
+        ]
+        cleanup()
+        return out
+      }
+
+      expect([seen(), seen(false)]).toEqual([
+        [1, ['[a]:hover:bg-transparent']],
+        [0, ['[a]:hover:bg-muted']],
+      ])
+    },
+  )
 
   test('a separator outside a group is still a separator', () => {
     render(<ItemSeparator />)

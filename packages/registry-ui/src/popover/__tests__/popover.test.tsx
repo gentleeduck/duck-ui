@@ -55,20 +55,22 @@ describe('registry-ui Popover content', () => {
     const classes = screen.getByRole('dialog').className.split(' ')
     expect(classes).toContain('border-(--popover-border-color)')
     expect(classes).toContain('[--popover-border-color:teal]')
-    expect(classes).not.toContain('[--popover-border-color:var(--border)]')
+    expect(classes).not.toContain('[--popover-border-color:color-mix(in_oklab,var(--foreground)_10%,transparent)]')
     expect(screen.getByRole('dialog').style.getPropertyValue('--popover-border-color')).toBe('')
   })
 
   test.each([
     ['Popover', Popover, PopoverContent],
     ['MotionPopover', MotionPopover, MotionPopoverContent],
-  ] as const)('%s falls back to the border colour for its arrow', (_, Root, Content) => {
+  ] as const)('%s draws its border and arrow in a faint foreground', (_, Root, Content) => {
     render(
       <Root defaultOpen>
         <Content />
       </Root>,
     )
 
-    expect(screen.getByRole('dialog').className.split(' ')).toContain('[--popover-border-color:var(--border)]')
+    expect(screen.getByRole('dialog').className.split(' ')).toContain(
+      '[--popover-border-color:color-mix(in_oklab,var(--foreground)_10%,transparent)]',
+    )
   })
 })

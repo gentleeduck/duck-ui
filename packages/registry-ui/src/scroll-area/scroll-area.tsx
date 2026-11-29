@@ -7,11 +7,13 @@ import { toDirection } from '../direction/direction.libs'
 
 interface IScrollAreaProps extends React.HTMLAttributes<HTMLDivElement> {
   viewportClassName?: string
+  /** Lets the keyboard focus the viewport to scroll it. Off where the items take focus some other way. */
+  focusable?: boolean
   viewportRef?: React.Ref<HTMLDivElement>
 }
 
 const ScrollArea = React.forwardRef<HTMLDivElement, IScrollAreaProps>(
-  ({ children, className, viewportClassName, viewportRef, style, dir, ...props }, ref) => {
+  ({ children, className, viewportClassName, viewportRef, style, dir, focusable = true, ...props }, ref) => {
     const direction = useDirection(toDirection(dir))
     return (
       <div
@@ -21,7 +23,13 @@ const ScrollArea = React.forwardRef<HTMLDivElement, IScrollAreaProps>(
         ref={ref}
         {...props}
         data-slot="scroll-area">
-        <div ref={viewportRef} className={cn('size-full overflow-auto', viewportClassName)}>
+        <div
+          ref={viewportRef}
+          className={cn(
+            'size-full scroll-p-1 overflow-auto outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+            viewportClassName,
+          )}
+          tabIndex={focusable ? 0 : undefined}>
           {children}
         </div>
       </div>

@@ -23,9 +23,9 @@ export interface IPreviewPanelProps extends React.HTMLProps<HTMLDivElement> {
    * The zoom buttons work either way. Default true.
    */
   defaultLocked?: boolean
-  /** Label for the lock control while the view is unlocked. Default 'Lock the view'. */
+  /** Label for the lock control while the view is unlocked. Default 'Lock the View'. */
   lockText?: string
-  /** Label for the lock control while the view is locked. Default 'Unlock the view'. */
+  /** Label for the lock control while the view is locked. Default 'Unlock the View'. */
   unlockText?: string
   /** Rendered in the toolbar before the zoom controls. */
   actions?: React.ReactNode
@@ -43,11 +43,11 @@ export interface IPreviewPanelProps extends React.HTMLProps<HTMLDivElement> {
   onStateChange?: (state: IPreviewPanelState) => void
   /** External state to apply. When set, the panel syncs to this state. */
   syncState?: IPreviewPanelState
-  /** Label for the zoom-in control. Default 'Zoom in'. */
+  /** Label for the zoom-in control. Default 'Zoom In'. */
   zoomInText?: string
-  /** Label for the zoom-out control. Default 'Zoom out'. */
+  /** Label for the zoom-out control. Default 'Zoom Out'. */
   zoomOutText?: string
-  /** Label for the reset control. Default 'Reset view'. */
+  /** Label for the reset control. Default 'Reset View'. */
   resetText?: string
 }
 
@@ -78,16 +78,16 @@ export interface IPreviewPanelDialogProps {
   showControls?: boolean
   /** Whether the inline panel starts locked. The fullscreen panel starts unlocked. Default true. */
   defaultLocked?: boolean
-  /** Label for the lock control while the view is unlocked. Default 'Lock the view'. */
+  /** Label for the lock control while the view is unlocked. Default 'Lock the View'. */
   lockText?: string
-  /** Label for the lock control while the view is locked. Default 'Unlock the view'. */
+  /** Label for the lock control while the view is locked. Default 'Unlock the View'. */
   unlockText?: string
   /** Whether to sync zoom and position between inline and dialog panels. Default true. */
   syncPanels?: boolean
-  /** Label for the zoom-in control. Default 'Zoom in'. */
+  /** Label for the zoom-in control. Default 'Zoom In'. */
   zoomInText?: string
-  /** Label for the zoom-out control. Default 'Zoom out'. */
+  /** Label for the zoom-out control. Default 'Zoom Out'. */
   zoomOutText?: string
-  /** Label for the reset control. Default 'Reset view'. */
+  /** Label for the reset control. Default 'Reset View'. */
   resetText?: string
 }

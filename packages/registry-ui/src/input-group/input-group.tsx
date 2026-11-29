@@ -17,14 +17,14 @@ const InputGroup = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutR
       // biome-ignore lint/a11y/useSemanticElements: group role is semantically correct for input grouping
       <div
         className={cn(
-          'group/input-group relative flex w-full items-center rounded-md border border-input shadow-xs outline-hidden transition-[color,background-color,border-color,box-shadow] has-disabled:cursor-not-allowed dark:bg-input/30',
+          'group/input-group relative flex w-full items-center rounded-md border border-input shadow-xs outline-hidden transition-[color,background-color,border-color,box-shadow] duration-200 ease-(--gentleduck-motion-ease) has-disabled:cursor-not-allowed dark:bg-input/30',
           'h-9 has-[>textarea]:h-auto',
           'has-[>[data-align=inline-start]]:[&>input]:ps-2',
           'has-[>[data-align=inline-end]]:[&>input]:pe-2',
           'has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>[data-align=block-start]]:[&>input]:pb-3',
           'has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-end]]:[&>input]:pt-3',
-          'has-[[data-slot=input-group-control]:focus-visible]:border-ring has-[[data-slot=input-group-control]:focus-visible]:ring-[3px] has-[[data-slot=input-group-control]:focus-visible]:ring-ring/50',
-          'has-[[data-slot][aria-invalid=true]]:border-destructive has-[[data-slot][aria-invalid=true]]:ring-destructive/20 dark:has-[[data-slot][aria-invalid=true]]:ring-destructive/40',
+          'has-[[data-slot=input-group-control]:focus-visible]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:ring-ring',
+          'has-[[data-slot][aria-invalid=true]]:border-destructive has-[[data-slot][aria-invalid=true]]:ring-destructive',
           className,
         )}
         data-slot="input-group"

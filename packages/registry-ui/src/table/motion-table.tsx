@@ -49,7 +49,10 @@ const MotionTableRow = React.forwardRef<
   return (
     <LazyMotion features={loadDomAnimation}>
       <m.tr
-        className={cn('border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted', className)}
+        className={cn(
+          'border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted',
+          className,
+        )}
         data-slot="table-row"
         ref={ref}
         initial={content.initial}

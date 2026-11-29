@@ -307,6 +307,18 @@ describe('registry-ui Sidebar', () => {
     expect(part('sidebar-gap')?.className.includes('calc(var(--sidebar-width-icon)+(--spacing(4)))')).toBe(padded)
   })
 
+  test('the container is as tall as the box it is fixed to, so a sidebar in a transformed box scrolls inside it', () => {
+    render(
+      <SidebarContext.Provider value={sidebarContextValue}>
+        <Sidebar>body</Sidebar>
+      </SidebarContext.Provider>,
+    )
+    const container = part('sidebar-container')?.className.split(' ')
+
+    expect(container).toEqual(expect.arrayContaining(['fixed', 'inset-y-0']))
+    expect(container).not.toContain('h-svh')
+  })
+
   test('its class and props land on the container, and side names the edge', () => {
     render(
       <SidebarContext.Provider value={sidebarContextValue}>
@@ -418,6 +430,18 @@ function slotOf(name: string) {
 }
 
 describe('registry-ui sidebar parts', () => {
+  test('SidebarInset renders as its child with asChild, for a page that already has its main landmark', () => {
+    render(
+      <SidebarInset asChild>
+        <div>Body</div>
+      </SidebarInset>,
+    )
+    const inset = part('sidebar-inset')
+
+    expect(inset?.tagName).toBe('DIV')
+    expect(inset?.className.split(' ')).toContain('bg-background')
+  })
+
   test.each(parts)(
     '%s names its slot, forwards its ref, merges a class and takes the direction',
     (name, Part, tag, extra) => {
@@ -437,6 +461,69 @@ describe('registry-ui sidebar parts', () => {
       expect(element?.dir).toBe('rtl')
     },
   )
+
+  test('a menu and its sub-menu each slide a highlight over their own buttons, and the menu turns both off', () => {
+    const seen = (highlight?: boolean) => {
+      render(
+        <SidebarContext.Provider value={sidebarContextValue}>
+          <SidebarMenu highlight={highlight}>
+            <SidebarMenuItem>
+              <SidebarMenuButton>Home</SidebarMenuButton>
+              <SidebarMenuSub>
+                <SidebarMenuSubItem>
+                  <SidebarMenuSubButton href="#inbox">Inbox</SidebarMenuSubButton>
+                </SidebarMenuSubItem>
+              </SidebarMenuSub>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarContext.Provider>,
+      )
+      const out = [
+        [...document.querySelectorAll('[data-slot$="-highlight"]')].map(
+          (element) =>
+            `${element.tagName} ${element.getAttribute('data-slot')} in ${element.parentElement?.getAttribute('data-slot')}`,
+        ),
+        [screen.getByRole('button', { name: 'Home' }), screen.getByRole('link', { name: 'Inbox' })].map((button) =>
+          button.className.split(' ').filter((name) => /(^|:)hover:bg-/.test(name)),
+        ),
+      ]
+      cleanup()
+      return out
+    }
+
+    expect([seen(), seen(false)]).toEqual([
+      [
+        ['LI sidebar-menu-highlight in sidebar-menu', 'LI sidebar-menu-sub-highlight in sidebar-menu-sub'],
+        [
+          ['hover:bg-transparent', 'data-open:hover:bg-transparent'],
+          ['hover:bg-transparent', 'data-open:hover:bg-transparent'],
+        ],
+      ],
+      [[], [['hover:bg-sidebar-accent', 'data-open:hover:bg-sidebar-accent'], ['hover:bg-sidebar-accent']]],
+    ])
+  })
+
+  test('a disabled menu button, sub button or action takes no pointer, so it never hovers', () => {
+    render(
+      <SidebarContext.Provider value={sidebarContextValue}>
+        <SidebarMenuButton disabled>Home</SidebarMenuButton>
+        <SidebarMenuButton variant="outline" disabled>
+          Inbox
+        </SidebarMenuButton>
+        <SidebarMenuSubButton aria-disabled href="#page">
+          Drafts
+        </SidebarMenuSubButton>
+        <SidebarGroupAction disabled>Add</SidebarGroupAction>
+        <SidebarMenuAction disabled>More</SidebarMenuAction>
+      </SidebarContext.Provider>,
+    )
+    const takesNoPointer = (label: string) => {
+      const names = screen.getByText(label).closest('[data-slot]')?.className.split(' ') ?? []
+      return names.includes('disabled:pointer-events-none') && names.includes('aria-disabled:pointer-events-none')
+    }
+
+    expect(['Home', 'Inbox', 'Drafts', 'Add', 'More'].filter((label) => !takesNoPointer(label))).toEqual([])
+  })
 
   test('an explicit dir on an item, a menu button or a sub button wins over the provider', () => {
     render(

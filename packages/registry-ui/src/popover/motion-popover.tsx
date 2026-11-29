@@ -34,7 +34,7 @@ MotionPopover.displayName = 'MotionPopover'
 const MotionPopoverContent = React.forwardRef<
   React.ComponentRef<typeof PopoverPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>
->(({ className, sideOffset = 4, children, ...props }, ref) => {
+>(({ className, sideOffset = 4, children, collisionPadding = 10, ...props }, ref) => {
   const { isOpen } = useMotionContent()
   const content = useMotionPreset(scaleIn, CONTENT_OPTIONS)
   const shouldRender = useMotionMount(isOpen)
@@ -44,7 +44,13 @@ const MotionPopoverContent = React.forwardRef<
   return (
     <LazyMotion features={loadDomAnimation}>
       <PopoverPrimitive.Portal forceMount>
-        <PopoverPrimitive.Content ref={ref} sideOffset={sideOffset} forceMount asChild {...props}>
+        <PopoverPrimitive.Content
+          ref={ref}
+          collisionPadding={collisionPadding}
+          sideOffset={sideOffset}
+          forceMount
+          asChild
+          {...props}>
           <m.div
             className={cn(popoverContentStyle, className)}
             initial={content.initial}

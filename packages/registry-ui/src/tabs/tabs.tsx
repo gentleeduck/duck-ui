@@ -3,6 +3,7 @@
 import { cn } from '@gentleduck/libs/cn'
 import type { IDirection } from '@gentleduck/primitives/direction'
 import { useDirection } from '@gentleduck/primitives/direction'
+import { Highlight } from '@gentleduck/primitives/highlight'
 import { useControllableState } from '@gentleduck/primitives/hooks/use-controllable-state'
 import { useLayoutEffect } from '@gentleduck/primitives/hooks/use-layout-effect'
 import * as React from 'react'
@@ -147,28 +148,45 @@ export function useDefaultChecked(defaultChecked: boolean | undefined, value: st
   }, [defaultChecked, setActiveItem, value])
 }
 
-export interface ITabsListProps extends Omit<React.HTMLProps<HTMLDivElement>, 'ref' | 'role'> {}
+export interface ITabsListProps extends Omit<React.HTMLProps<HTMLDivElement>, 'ref' | 'role'> {
+  /** A highlight that slides to the selected tab. Off, the selected tab draws its own fill. */
+  highlight?: boolean
+}
 
-const TabsList = React.forwardRef<HTMLDivElement, ITabsListProps>(({ className, onKeyDown, ...props }, ref) => {
-  const { orientation } = useTabs()
-  const handleKeyDown = useTabsListKeyDown(onKeyDown)
-  return (
-    <div
-      aria-orientation={orientation}
-      className={cn(
-        'inline-flex w-fit items-center justify-center gap-2 rounded-md bg-muted p-1 text-muted-foreground',
-        orientation === 'vertical' && 'h-fit flex-col items-stretch',
-        className,
-      )}
-      data-orientation={orientation}
-      onKeyDown={handleKeyDown}
-      ref={ref}
-      role="tablist"
-      {...props}
-      data-slot="tabs-list"
-    />
-  )
-})
+const TabsList = React.forwardRef<HTMLDivElement, ITabsListProps>(
+  ({ className, children, highlight = true, onKeyDown, ...props }, ref) => {
+    const { orientation } = useTabs()
+    const handleKeyDown = useTabsListKeyDown(onKeyDown)
+    return (
+      <div
+        aria-orientation={orientation}
+        className={cn(
+          'justify-center-safe inline-flex h-9 w-fit max-w-full items-center gap-0 overflow-x-auto rounded-lg bg-muted p-[3px] text-muted-foreground',
+          orientation === 'vertical' ? 'h-fit flex-col items-stretch' : 'overflow-y-hidden',
+          // The selected tab draws its own fill until the highlight is measured, so a page drawn on the server has one.
+          highlight &&
+            'relative isolate [&:has(>[data-slot=tabs-highlight][data-visible])>[data-slot=tabs-trigger]]:border-transparent [&:has(>[data-slot=tabs-highlight][data-visible])>[data-slot=tabs-trigger]]:bg-transparent [&:has(>[data-slot=tabs-highlight][data-visible])>[data-slot=tabs-trigger]]:shadow-none',
+          className,
+        )}
+        data-orientation={orientation}
+        onKeyDown={handleKeyDown}
+        ref={ref}
+        role="tablist"
+        {...props}
+        data-slot="tabs-list">
+        {highlight && (
+          <Highlight
+            active='[aria-selected="true"]'
+            className="rounded-(--gentleduck-highlight-radius) border border-transparent bg-background opacity-0 shadow-sm transition-[opacity,transform,width,height,border-radius] duration-200 ease-(--gentleduck-motion-ease) data-visible:opacity-100 data-instant:transition-none motion-reduce:transition-none dark:border-input dark:bg-input/30"
+            data-slot="tabs-highlight"
+            items='[data-slot="tabs-trigger"]'
+          />
+        )}
+        {children}
+      </div>
+    )
+  },
+)
 TabsList.displayName = 'TabsList'
 
 export interface ITabsTriggerProps extends Omit<React.HTMLProps<HTMLButtonElement>, 'ref' | 'value'> {
@@ -188,8 +206,9 @@ const TabsTrigger = React.forwardRef<HTMLButtonElement, ITabsTriggerProps>(
         aria-controls={`${tabsId}-content-${value}`}
         aria-selected={isActive}
         className={cn(
-          'relative inline-flex h-[29.04px] select-none items-center justify-center gap-2 whitespace-nowrap rounded-sm px-3 font-medium text-sm ring-offset-background transition-[color,background-color,border-color,box-shadow] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-          isActive && 'bg-background text-foreground shadow-sm',
+          "relative inline-flex h-7.5 cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-2 py-1 font-medium text-sm transition-[color,background-color,border-color,box-shadow] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [&_svg:not([class*='size-'])]:size-4",
+          isActive && 'bg-background text-foreground shadow-sm dark:border-input dark:bg-input/30 dark:text-foreground',
+          !isActive && !disabled && 'hover:text-foreground',
           disabled && 'cursor-not-allowed opacity-50',
           className,
         )}
@@ -225,6 +244,9 @@ const TabsContent = React.forwardRef<
 >(({ children, forceMount = false, renderOnce = false, className, value, ...props }, ref) => {
   const { activeItem, orientation, tabsId } = useTabs()
   const isActive = activeItem === value
+  const panelRef = React.useRef<HTMLDivElement>(null)
+  React.useImperativeHandle(ref, () => panelRef.current as HTMLDivElement)
+  const holdsFocusable = useHoldsFocusable(panelRef, isActive)
   const [hasOpened, setHasOpened] = React.useState(isActive)
   if (isActive && !hasOpened) setHasOpened(true)
   const shouldRender = forceMount || isActive || (renderOnce && hasOpened)
@@ -233,7 +255,7 @@ const TabsContent = React.forwardRef<
     <div
       aria-labelledby={`${tabsId}-trigger-${value}`}
       className={cn(
-        'shrink-0 list-none ring-offset-background focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+        'shrink-0 list-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
         orientation === 'horizontal' && 'mt-2',
         isActive ? 'opacity-100' : 'hidden opacity-0',
         className,
@@ -242,10 +264,9 @@ const TabsContent = React.forwardRef<
       data-value={value}
       aria-hidden={!isActive}
       id={`${tabsId}-content-${value}`}
-      ref={ref}
+      ref={panelRef}
       role="tabpanel"
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: a panel holding nothing focusable is still reached with Tab, as the ARIA tabs pattern asks
-      tabIndex={0}
+      tabIndex={holdsFocusable ? undefined : 0}
       {...props}
       data-slot="tabs-content">
       {shouldRender && children}
@@ -253,5 +274,29 @@ const TabsContent = React.forwardRef<
   )
 })
 TabsContent.displayName = 'TabsContent'
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'
+
+// A panel holding a control leaves the Tab stop to that control, as the ARIA tabs pattern asks, so an example with a
+// toolbar costs one press, not two. Watched, since the panel's content can mount after it.
+function useHoldsFocusable(ref: React.RefObject<HTMLDivElement | null>, active: boolean) {
+  const [holds, setHolds] = React.useState(false)
+  React.useEffect(() => {
+    const node = ref.current
+    if (!node || !active) return
+    const check = () => setHolds(node.querySelector(FOCUSABLE) !== null)
+    check()
+    const observer = new MutationObserver(check)
+    observer.observe(node, {
+      attributeFilter: ['disabled', 'href', 'tabindex'],
+      attributes: true,
+      childList: true,
+      subtree: true,
+    })
+    return () => observer.disconnect()
+  }, [ref, active])
+  return holds
+}
 
 export { Tabs, TabsContent, TabsContext, TabsList, TabsTrigger }

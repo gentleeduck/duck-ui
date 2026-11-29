@@ -9,7 +9,7 @@ import { toDirection } from '../direction/direction.libs'
 
 const Breadcrumb = React.forwardRef<HTMLElement, React.ComponentPropsWithoutRef<'nav'>>(({ dir, ...props }, ref) => {
   const direction = useDirection(toDirection(dir))
-  return <nav ref={ref} aria-label="breadcrumb" {...props} data-slot="breadcrumb" dir={direction} />
+  return <nav ref={ref} aria-label="Breadcrumb" {...props} data-slot="breadcrumb" dir={direction} />
 })
 Breadcrumb.displayName = 'Breadcrumb'
 
@@ -51,7 +51,10 @@ const BreadcrumbLink = React.forwardRef<
   const Comp = (asChild ? Slot : 'a') as React.ElementType
   return (
     <Comp
-      className={cn('transition-colors hover:text-foreground', className)}
+      className={cn(
+        'rounded-sm transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
+        className,
+      )}
       ref={ref}
       {...props}
       data-slot="breadcrumb-link"
@@ -84,7 +87,7 @@ const BreadcrumbSeparator = React.forwardRef<HTMLLIElement, React.ComponentProps
       aria-hidden="true"
       data-slot="breadcrumb-separator"
       role="presentation">
-      {children ?? <ChevronRight />}
+      {children ?? <ChevronRight aria-hidden="true" />}
     </li>
   ),
 )
@@ -95,7 +98,7 @@ const BreadcrumbEllipsis = React.forwardRef<
   React.ComponentPropsWithoutRef<'span'> & { text?: string }
 >(({ className, text = 'More', ...props }, ref) => (
   <span
-    className={cn('flex size-9 items-center justify-center', className)}
+    className={cn('flex size-5 items-center justify-center [&>svg]:size-4', className)}
     role="img"
     aria-label={text}
     ref={ref}

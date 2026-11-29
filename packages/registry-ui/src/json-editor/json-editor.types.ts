@@ -61,6 +61,8 @@ export interface IJsonEditorText {
   invalidJson?: string
   /** The refusal of a value other than an object, while `allowArray` is off. */
   notAnObject?: string
+  /** Stands where the key hints and the saved state are while the editor is read only. */
+  readOnly?: string
 }
 export type JsonEditorText = IJsonEditorText
 

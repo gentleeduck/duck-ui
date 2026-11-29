@@ -1,10 +1,10 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import * as React from 'react'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { MotionSidebar } from '../motion-sidebar'
 import { SidebarProvider, SidebarTrigger } from '../sidebar'
 
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 800)))
+const settled = (check: () => void) => waitFor(check, { timeout: 3000 })
 const part = (slot: string) => document.querySelector<HTMLElement>(`[data-slot="${slot}"]`)
 
 beforeEach(() => {
@@ -31,37 +31,36 @@ function Shell(props: React.ComponentProps<typeof MotionSidebar>) {
 describe('registry-ui MotionSidebar', () => {
   test('the widths it animates to are the provider variables, so a provider that sets them is followed', async () => {
     render(<Shell collapsible="icon" />)
-    await settle()
     fireEvent.click(screen.getByRole('button', { name: 'Toggle Sidebar' }))
-    await settle()
 
-    expect(part('sidebar-container')?.style.width).toBe('var(--sidebar-width-icon)')
-    expect(part('sidebar-gap')?.style.width).toBe('var(--sidebar-width-icon)')
+    await settled(() => {
+      expect(part('sidebar-container')?.style.width).toBe('var(--sidebar-width-icon)')
+      expect(part('sidebar-gap')?.style.width).toBe('var(--sidebar-width-icon)')
+    })
 
     fireEvent.click(screen.getByRole('button', { name: 'Toggle Sidebar' }))
-    await settle()
 
-    expect(part('sidebar-container')?.style.width).toBe('var(--sidebar-width)')
+    await settled(() => expect(part('sidebar-container')?.style.width).toBe('var(--sidebar-width)'))
   })
 
   test('offcanvas slides out by the provider width', async () => {
     render(<Shell />)
-    await settle()
     fireEvent.click(screen.getByRole('button', { name: 'Toggle Sidebar' }))
-    await settle()
 
-    expect(part('sidebar-container')?.style.left).toBe('calc(var(--sidebar-width) * -1)')
-    expect(part('sidebar-gap')?.style.width).toBe('0px')
+    await settled(() => {
+      expect(part('sidebar-container')?.style.left).toBe('calc(var(--sidebar-width) * -1)')
+      expect(part('sidebar-gap')?.style.width).toBe('0px')
+    })
   })
 
   test('floating and inset make room for their padding in the icon widths', async () => {
     render(<Shell collapsible="icon" variant="floating" />)
-    await settle()
     fireEvent.click(screen.getByRole('button', { name: 'Toggle Sidebar' }))
-    await settle()
 
-    expect(part('sidebar-container')?.style.width).toBe('calc(var(--sidebar-width-icon) + 1rem + 2px)')
-    expect(part('sidebar-gap')?.style.width).toBe('calc(var(--sidebar-width-icon) + 1rem)')
+    await settled(() => {
+      expect(part('sidebar-container')?.style.width).toBe('calc(var(--sidebar-width-icon) + 1rem + 2px)')
+      expect(part('sidebar-gap')?.style.width).toBe('calc(var(--sidebar-width-icon) + 1rem)')
+    })
     expect(part('sidebar-container')?.className.split(' ')).toContain('p-2')
   })
 
@@ -71,15 +70,14 @@ describe('registry-ui MotionSidebar', () => {
     ['right', 'rtl', 'left'],
   ] as const)('side="%s" under %s slides out by its %s edge', async (side, dir, edge) => {
     render(<Shell dir={dir} side={side} />)
-    await settle()
     fireEvent.click(screen.getByRole('button', { name: 'Toggle Sidebar' }))
-    await settle()
     const container = part('sidebar-container')
 
-    expect(container?.style.getPropertyValue(edge)).toBe('calc(var(--sidebar-width) * -1)')
+    await settled(() => expect(container?.style.getPropertyValue(edge)).toBe('calc(var(--sidebar-width) * -1)'))
     expect(container?.className.split(' ')).toEqual(
       expect.arrayContaining([`${edge}-0`, edge === 'right' ? 'border-l' : 'border-r']),
     )
+    expect(container?.className.split(' ')).not.toContain('h-svh')
   })
 
   test('collapsible="none" is a plain column that takes its props, class and ref', () => {

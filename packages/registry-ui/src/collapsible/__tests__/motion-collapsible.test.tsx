@@ -27,4 +27,19 @@ describe('registry-ui MotionCollapsibleContent', () => {
     expect(screen.getByRole('button', { name: 'Details' }).getAttribute('aria-controls')).toBe(content.id)
     expect(ref.current).toBe(content)
   })
+
+  test('keeps closed content clipped under a style of its own, and says whether it is open', () => {
+    const { container } = render(
+      <Collapsible>
+        <CollapsibleTrigger>Details</CollapsibleTrigger>
+        <MotionCollapsibleContent style={{ maxWidth: 200 }}>Three ducks</MotionCollapsibleContent>
+      </Collapsible>,
+    )
+    const content = container.querySelector('[data-slot="collapsible-content"]') as HTMLElement
+    expect([content.style.overflow, content.style.maxWidth, content.dataset.open]).toEqual(['hidden', '200px', 'false'])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }))
+
+    expect(content.dataset.open).toBe('true')
+  })
 })

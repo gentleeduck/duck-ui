@@ -10,7 +10,7 @@ import { LazyMotion, m } from 'motion/react'
 import * as React from 'react'
 import { withMotion } from '../_internal/motion-shell'
 import { Avatar, AvatarFallback, AvatarImage } from './avatar'
-import { firstTwoLetters, overflowLabel } from './avatar.libs'
+import { initialsOf, overflowLabel } from './avatar.libs'
 import type { IAvatarGroupProps } from './avatar.types'
 
 const MotionAvatar = withMotion(Avatar, scaleIn, { transition: springBouncy })
@@ -30,13 +30,13 @@ const MotionAvatarGroup = React.forwardRef<HTMLDivElement, IAvatarGroupProps>(
 
     return (
       <LazyMotion features={loadDomAnimation}>
-        <div className={cn('flex items-center -space-x-5', className)} ref={ref} {...props}>
+        <div className={cn('flex items-center -space-x-2', className)} ref={ref} {...props}>
           {visibleImgs.map((img, i) => (
             <m.div key={img.id ?? img.src ?? img.alt ?? i} initial={content.initial} animate={stagger(i)}>
-              <Avatar className="border-2 border-border">
+              <Avatar className="ring-2 ring-background">
                 <AvatarImage alt={img.alt} src={img.src} />
                 <AvatarFallback aria-label={img.alt || undefined} role={img.alt ? 'img' : undefined}>
-                  {firstTwoLetters(img.fallback ?? img.alt ?? '')}
+                  {initialsOf(img)}
                 </AvatarFallback>
               </Avatar>
             </m.div>
@@ -46,8 +46,9 @@ const MotionAvatarGroup = React.forwardRef<HTMLDivElement, IAvatarGroupProps>(
               initial={content.initial}
               animate={stagger(visibleImgs.length)}
               aria-label={getOverflowLabel(overflowCount)}
+              dir="ltr"
               role="img"
-              className="relative z-10 flex size-10 items-center justify-center rounded-full bg-primary font-medium text-primary-foreground text-sm ring-2 ring-background">
+              className="relative z-10 flex size-8 items-center justify-center rounded-full bg-muted text-muted-foreground text-sm ring-2 ring-background">
               +{overflowCount}
             </m.div>
           )}

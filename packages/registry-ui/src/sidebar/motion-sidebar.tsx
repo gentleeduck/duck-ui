@@ -1,8 +1,10 @@
 'use client'
 
 import { cn } from '@gentleduck/libs/cn'
+import { useDuckReducedMotion } from '@gentleduck/motion'
 import { loadDomAnimation } from '@gentleduck/motion/motion-features'
 import { springBouncy } from '@gentleduck/motion/transitions/springs'
+import { tweenInstant } from '@gentleduck/motion/transitions/tweens'
 import { useDirection } from '@gentleduck/primitives/direction'
 import { LazyMotion, m } from 'motion/react'
 import * as React from 'react'
@@ -32,6 +34,7 @@ const MotionSidebar = React.forwardRef<HTMLDivElement, IMotionSidebarProps>(
   ) => {
     const { isMobile, state, openMobile, setOpenMobile, open } = useSidebar()
     const direction = useDirection(toDirection(dir))
+    const reduced = useDuckReducedMotion()
     const physicalSide = getPhysicalSidebarSide(side, direction)
 
     if (collapsible === 'none') {
@@ -100,7 +103,7 @@ const MotionSidebar = React.forwardRef<HTMLDivElement, IMotionSidebarProps>(
           <m.div
             data-slot="sidebar-gap"
             animate={{ width: gapWidth }}
-            transition={springBouncy}
+            transition={reduced ? tweenInstant : springBouncy}
             className="relative bg-transparent"
           />
           <m.div
@@ -116,9 +119,9 @@ const MotionSidebar = React.forwardRef<HTMLDivElement, IMotionSidebarProps>(
                   ? { left: 0 }
                   : { right: 0 }),
             }}
-            transition={springBouncy}
+            transition={reduced ? tweenInstant : springBouncy}
             className={cn(
-              'fixed inset-y-0 z-5 hidden h-svh md:flex',
+              'fixed inset-y-0 z-5 hidden md:flex',
               physicalSide === 'right' ? 'right-0' : 'left-0',
               variant === 'floating' || variant === 'inset'
                 ? 'p-2'

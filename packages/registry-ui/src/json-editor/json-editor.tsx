@@ -3,7 +3,7 @@
 import { cn } from '@gentleduck/libs/cn'
 import { useDirection } from '@gentleduck/primitives/direction'
 import { Portal } from '@gentleduck/primitives/portal'
-import { Maximize } from 'lucide-react'
+import { Braces, Check, Lock, Maximize, X } from 'lucide-react'
 import * as React from 'react'
 import type { FieldValues } from 'react-hook-form'
 import { useController } from 'react-hook-form'
@@ -58,7 +58,7 @@ export function JsonTextareaField<TFieldValues extends FieldValues>(
     lang,
     expandMode = 'sheet',
     sheetSide,
-    sheetTitle = 'Edit JSON',
+    sheetTitle = isEditable ? 'Edit JSON' : 'View JSON',
     text: textProp,
     onExpandEditor,
     components: componentOverrides,
@@ -86,6 +86,7 @@ export function JsonTextareaField<TFieldValues extends FieldValues>(
     nullPreview: textProp?.nullPreview ?? 'NULL',
     invalidJson: textProp?.invalidJson ?? 'Enter valid JSON.',
     notAnObject: textProp?.notAnObject ?? 'Enter a JSON object.',
+    readOnly: textProp?.readOnly ?? 'Read only',
   }
 
   const id = React.useId()
@@ -217,10 +218,26 @@ export function JsonTextareaField<TFieldValues extends FieldValues>(
   }
 
   let preview = committedText.replace(/\s+/g, ' ').trim() || t.nullPreview
-  if (preview.length > 120) preview = `${preview.slice(0, 117)}...`
+  if (preview.length > 120) preview = `${preview.slice(0, 119)}…`
 
   const fieldError = fieldState.error?.message
   const describedBy = (...ids: Array<string | false>) => ids.filter(Boolean).join(' ') || undefined
+
+  // The buttons leave with the changes, so focus goes back to the text they were about.
+  const backToEditor = (action: () => void) => () => {
+    action()
+    if (mode === 'inline') document.getElementById(editorId)?.focus()
+  }
+
+  // A narrow header keeps every button on the label's row by showing only the icons. The label still names each button.
+  const actionLabel = (text: string) => <span className="@max-sm:sr-only">{text}</span>
+
+  const readOnlyNote = (
+    <span className="flex items-center gap-1.5" data-slot="json-editor-read-only">
+      <Lock aria-hidden="true" className="size-3.5" />
+      {t.readOnly}
+    </span>
+  )
 
   const inlineEditor = (
     <div className="space-y-2" data-slot="json-editor-inline">
@@ -249,8 +266,18 @@ export function JsonTextareaField<TFieldValues extends FieldValues>(
       <div
         className="flex items-center justify-between gap-2 text-muted-foreground text-xs"
         data-slot="json-editor-status">
-        <span>{t.statusHint}</span>
-        {dirty ? <span className="text-foreground">{t.unsavedChanges}</span> : <span>{t.saved}</span>}
+        {isEditable ? (
+          <>
+            <span>{t.statusHint}</span>
+            {dirty ? (
+              <span className="shrink-0 text-foreground">{t.unsavedChanges}</span>
+            ) : (
+              <span className="shrink-0">{t.saved}</span>
+            )}
+          </>
+        ) : (
+          readOnlyNote
+        )}
       </div>
 
       <FieldError data-slot="json-editor-error" id={errorId}>
@@ -265,42 +292,67 @@ export function JsonTextareaField<TFieldValues extends FieldValues>(
       data-invalid={!!(error || fieldState.error) || undefined}
       data-slot="json-editor-field"
       dir={direction}>
-      <div className="mb-1 flex items-start justify-between gap-4" data-slot="json-editor-header">
-        <div className="space-y-1">
-          <FieldLabel className="font-semibold text-base" htmlFor={editorId} id={labelId}>
+      {/* The description sits under the row, so the buttons opening beside the label never reflow it. */}
+      <div className="@container mb-1 space-y-1" data-slot="json-editor-header">
+        <div className="flex items-center justify-between gap-4">
+          <FieldLabel className="min-w-0 font-semibold text-base" htmlFor={editorId} id={labelId}>
             {label}
           </FieldLabel>
-          {description ? <FieldDescription>{description}</FieldDescription> : null}
+
+          <div className={cn('flex shrink-0 items-center gap-2', actionsClassName)} data-slot="json-editor-actions">
+            {isEditable ? (
+              <C.Button
+                disabled={draftFormatted === undefined}
+                icon={<Braces aria-hidden="true" />}
+                onClick={draftFormatted === undefined ? undefined : () => formatInline(draftFormatted)}
+                size="sm"
+                type="button"
+                variant="outline">
+                {actionLabel(t.format)}
+              </C.Button>
+            ) : null}
+
+            {expandMode !== 'none' ? (
+              <C.Button
+                icon={<Maximize aria-hidden="true" />}
+                onClick={handleExpand}
+                size="sm"
+                type="button"
+                variant="outline">
+                {actionLabel(t.full)}
+              </C.Button>
+            ) : null}
+
+            {isEditable ? (
+              // Opens from no width, so the buttons beside it glide aside. The padding is the room a focus ring draws in.
+              <div
+                className="-ms-2 grid grid-cols-[0fr] opacity-0 transition-[grid-template-columns,margin-inline-start,opacity] duration-150 ease-out data-[state=open]:ms-0 data-[state=open]:grid-cols-[1fr] data-[state=open]:opacity-100 data-[state=open]:duration-200 motion-reduce:transition-none"
+                data-slot="json-editor-pending"
+                data-state={dirty ? 'open' : 'closed'}
+                inert={!dirty}>
+                <div className="-m-0.5 flex min-w-0 gap-2 overflow-hidden p-0.5">
+                  <C.Button
+                    icon={<X aria-hidden="true" />}
+                    onClick={backToEditor(cancelInline)}
+                    size="sm"
+                    type="button"
+                    variant="outline">
+                    {actionLabel(t.cancel)}
+                  </C.Button>
+                  <C.Button
+                    icon={<Check aria-hidden="true" />}
+                    onClick={backToEditor(saveInline)}
+                    size="sm"
+                    type="button">
+                    {actionLabel(t.save)}
+                  </C.Button>
+                </div>
+              </div>
+            ) : null}
+          </div>
         </div>
 
-        <div className={cn('flex items-center gap-2', actionsClassName)} data-slot="json-editor-actions">
-          <C.Button
-            disabled={!isEditable || draftFormatted === undefined}
-            onClick={draftFormatted === undefined ? undefined : () => formatInline(draftFormatted)}
-            size="sm"
-            type="button"
-            variant="outline">
-            {t.format}
-          </C.Button>
-
-          {dirty ? (
-            <>
-              <C.Button onClick={cancelInline} size="sm" type="button" variant="outline">
-                {t.cancel}
-              </C.Button>
-              <C.Button disabled={!isEditable} onClick={saveInline} size="sm" type="button">
-                {t.save}
-              </C.Button>
-            </>
-          ) : null}
-
-          {expandMode !== 'none' ? (
-            <C.Button onClick={handleExpand} size="sm" type="button" variant="outline">
-              <Maximize aria-hidden="true" size={14} />
-              <span className="ms-2">{t.full}</span>
-            </C.Button>
-          ) : null}
-        </div>
+        {description ? <FieldDescription>{description}</FieldDescription> : null}
       </div>
 
       <div>
@@ -365,25 +417,35 @@ export function JsonTextareaField<TFieldValues extends FieldValues>(
               <FieldError errors={[fieldState.error]} id={sheetFieldErrorId} />
 
               <div className="flex items-center justify-between gap-2" data-slot="json-editor-sheet-actions">
-                <div className="text-muted-foreground text-xs">{t.sheetStatusHint}</div>
+                <div className="text-muted-foreground text-xs">{isEditable ? t.sheetStatusHint : readOnlyNote}</div>
 
                 <div className="flex items-center gap-2">
+                  {isEditable ? (
+                    <C.Button
+                      disabled={sheetFormatted === undefined}
+                      icon={<Braces aria-hidden="true" />}
+                      onClick={sheetFormatted === undefined ? undefined : () => formatSheet(sheetFormatted)}
+                      size="sm"
+                      type="button"
+                      variant="outline">
+                      {t.format}
+                    </C.Button>
+                  ) : null}
+
                   <C.Button
-                    disabled={!isEditable || sheetFormatted === undefined}
-                    onClick={sheetFormatted === undefined ? undefined : () => formatSheet(sheetFormatted)}
+                    icon={<X aria-hidden="true" />}
+                    onClick={requestCloseSheet}
                     size="sm"
                     type="button"
                     variant="outline">
-                    {t.format}
-                  </C.Button>
-
-                  <C.Button onClick={requestCloseSheet} size="sm" type="button" variant="outline">
                     {t.close}
                   </C.Button>
 
-                  <C.Button disabled={!isEditable} onClick={saveSheet} size="sm" type="button">
-                    {t.save}
-                  </C.Button>
+                  {isEditable ? (
+                    <C.Button icon={<Check aria-hidden="true" />} onClick={saveSheet} size="sm" type="button">
+                      {t.save}
+                    </C.Button>
+                  ) : null}
                 </div>
               </div>
             </div>

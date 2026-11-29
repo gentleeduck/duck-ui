@@ -17,13 +17,14 @@ const Kbd = React.forwardRef<HTMLElement, IKbdProps>(({ className, keys, childre
   return (
     <kbd
       className={cn(
-        'pointer-events-none inline-flex h-5 w-fit min-w-5 select-none items-center justify-center gap-1 rounded-sm bg-muted px-1 font-medium font-sans text-muted-foreground text-xs',
+        'pointer-events-none inline-flex h-5 w-fit min-w-5 select-none items-center justify-center gap-1 rounded-sm bg-muted px-1 font-[family-name:system-ui,sans-serif] font-medium text-muted-foreground text-xs not-italic',
         "[&_svg:not([class*='size-'])]:size-3",
         className,
       )}
       data-slot="kbd"
       dir="auto"
       ref={ref}
+      translate="no"
       {...props}>
       {children ?? label}
     </kbd>

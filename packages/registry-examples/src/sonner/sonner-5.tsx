@@ -5,7 +5,7 @@ import { SonnerUpload } from '@gentleduck/registry-ui/sonner'
 import React from 'react'
 import { toast } from 'sonner'
 
-export default function Demo() {
+export default function Sonner5() {
   const intervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null)
   const progressRef = React.useRef(0)
   const toastId = 'multi-upload'
@@ -59,7 +59,7 @@ export default function Demo() {
   }
 
   return (
-    <Button border="default" onClick={handleClick} size="sm" variant="outline">
+    <Button onClick={handleClick} size="sm" variant="outline">
       Upload 5 Files
     </Button>
   )

@@ -70,10 +70,10 @@ describe('registry-ui Table', () => {
     expect(screen.getByRole('rowheader', { name: 'Ada' }).getAttribute('scope')).toBe('row')
   })
 
-  test('a head spaces itself vertically, so a header row needs no class for it', () => {
+  test('a head sets its own height, so a header row needs no class for it', () => {
     render(<TableHead>Name</TableHead>)
 
-    expect(screen.getByText('Name').className.split(' ')).toContain('py-2')
+    expect(screen.getByText('Name').className.split(' ')).toContain('h-10')
   })
 
   test('a head or cell holding a native checkbox drops its end padding, as one with a role="checkbox" does', () => {
@@ -99,7 +99,9 @@ describe('registry-ui Table', () => {
     )
 
     expect(screen.getByTestId('table').parentElement?.getAttribute('dir')).toBe('rtl')
-    expect(screen.getByTestId('table').parentElement?.className).toBe('relative w-full overflow-auto')
+    expect(screen.getByTestId('table').parentElement?.className).toBe(
+      'relative w-full overflow-auto outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+    )
 
     rerender(
       <DirectionProvider dir="rtl">

@@ -9,7 +9,10 @@ const Table = React.forwardRef<HTMLTableElement, React.HTMLAttributes<HTMLTableE
   ({ className, dir, ...props }, ref) => {
     const direction = useDirection(toDirection(dir))
     return (
-      <div className="relative w-full overflow-auto" dir={direction}>
+      <div
+        className="relative w-full overflow-auto outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        dir={direction}
+        tabIndex={0}>
         <table className={cn('w-full caption-bottom text-sm', className)} data-slot="table" ref={ref} {...props} />
       </div>
     )
@@ -46,7 +49,10 @@ TableFooter.displayName = 'TableFooter'
 const TableRow = React.forwardRef<HTMLTableRowElement, React.HTMLAttributes<HTMLTableRowElement>>(
   ({ className, ...props }, ref) => (
     <tr
-      className={cn('border-b transition-colors hover:bg-muted/50 data-[state=selected]:bg-muted', className)}
+      className={cn(
+        'border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted',
+        className,
+      )}
       data-slot="table-row"
       ref={ref}
       {...props}
@@ -59,7 +65,7 @@ const TableHead = React.forwardRef<HTMLTableCellElement, React.ThHTMLAttributes<
   ({ className, scope = 'col', ...props }, ref) => (
     <th
       className={cn(
-        'px-4 py-2 text-start align-middle font-medium text-muted-foreground [&:has([role=checkbox])]:pe-0 [&:has([type=checkbox])]:pe-0',
+        'h-10 whitespace-nowrap px-2 text-start align-middle font-medium text-foreground [&:has([role=checkbox])]:pe-0 [&:has([type=checkbox])]:pe-0',
         className,
       )}
       data-slot="table-head"
@@ -74,7 +80,10 @@ TableHead.displayName = 'TableHead'
 const TableCell = React.forwardRef<HTMLTableCellElement, React.TdHTMLAttributes<HTMLTableCellElement>>(
   ({ className, ...props }, ref) => (
     <td
-      className={cn('p-4 align-middle [&:has([role=checkbox])]:pe-0 [&:has([type=checkbox])]:pe-0', className)}
+      className={cn(
+        'whitespace-nowrap p-2 align-middle [&:has([role=checkbox])]:pe-0 [&:has([type=checkbox])]:pe-0',
+        className,
+      )}
       data-slot="table-cell"
       ref={ref}
       {...props}

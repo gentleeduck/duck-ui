@@ -12,7 +12,10 @@ const Progress = React.forwardRef<
   const percent = getProgressPercent(value, max, min)
   return (
     <ProgressPrimitive.Root
-      className={cn('relative h-2 w-full overflow-hidden rounded-full bg-secondary', className)}
+      className={cn(
+        'relative h-1.5 w-full overflow-hidden rounded-full bg-muted forced-colors:border forced-colors:border-[CanvasText]',
+        className,
+      )}
       max={max}
       min={min}
       ref={ref}
@@ -20,7 +23,7 @@ const Progress = React.forwardRef<
       {...props}>
       <ProgressPrimitive.Indicator
         className={cn(
-          'h-full bg-primary transition-[width] duration-200 ease-(--gentleduck-motion-ease)',
+          'h-full bg-primary transition-[width] duration-200 ease-(--gentleduck-motion-ease) forced-colors:bg-[Highlight] forced-colors:forced-color-adjust-none',
           percent === null && 'animate-pulse motion-reduce:animate-none motion-reduce:opacity-50',
         )}
         style={{ width: `${percent ?? 100}%` }}

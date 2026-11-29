@@ -16,8 +16,10 @@ export interface IMotionShellProps {
   preset: IMotionPreset
   /** Optional preset transition overrides (delay, transition, direction). */
   options?: IUseMotionPresetOptions
-  /** className applied to the motion `<m.div>` wrapper. */
+  /** className applied to the motion wrapper. */
   wrapperClassName?: string
+  /** The wrapper's element: a `span` for a component that sits in a line of text, since a `div` cannot. */
+  as?: 'div' | 'span'
   /** Children rendered inside the animated wrapper. */
   children: React.ReactNode
 }
@@ -30,18 +32,20 @@ export function MotionShell({
   preset,
   options,
   wrapperClassName = DEFAULT_INLINE_WRAPPER,
+  as = 'div',
   children,
 }: IMotionShellProps) {
   const content = useMotionPreset(preset, options)
+  const Wrapper = as === 'span' ? m.span : m.div
   return (
     <LazyMotion features={loadDomAnimation}>
-      <m.div
+      <Wrapper
         className={wrapperClassName}
         initial={content.initial}
         animate={content.animate}
         transition={content.transition}>
         {children}
-      </m.div>
+      </Wrapper>
     </LazyMotion>
   )
 }
@@ -55,6 +59,7 @@ MotionShell.displayName = 'MotionShell'
  */
 export interface IWithMotionConfig {
   wrapperClassName?: string
+  as?: IMotionShellProps['as']
   /** Seconds each step of an `index` prop holds the entrance back. The `index` never reaches `Component`. */
   stagger?: number
 }
@@ -68,13 +73,15 @@ export function withMotion<TProps extends object, TRef>(
   const displayName = `Motion(${Component.displayName ?? 'Component'})`
   const wrapperClassName = typeof config === 'string' ? config : config?.wrapperClassName
   const stagger = typeof config === 'object' ? config.stagger : undefined
+  const as = typeof config === 'object' ? config.as : undefined
   const Motionised = React.forwardRef<TRef, TProps>((props, ref) => {
     const { index = 0, ...others } = props as TProps & { index?: number }
     return (
       <MotionShell
         preset={preset}
         options={stagger === undefined ? options : { ...options, delay: index * stagger }}
-        wrapperClassName={wrapperClassName}>
+        wrapperClassName={wrapperClassName}
+        as={as}>
         <Component {...((stagger === undefined ? props : others) as TProps)} ref={ref} />
       </MotionShell>
     )

@@ -1,9 +1,11 @@
 'use client'
 
 import { cn } from '@gentleduck/libs/cn'
+import { useDuckReducedMotion } from '@gentleduck/motion'
 import { loadDomAnimation } from '@gentleduck/motion/motion-features'
 import { createTooltipPreset } from '@gentleduck/motion/presets/tooltip'
 import { springBouncy } from '@gentleduck/motion/transitions/springs'
+import { tweenInstant } from '@gentleduck/motion/transitions/tweens'
 import { MotionRootContext, useMotionContent, useMotionMount, useMotionRoot } from '@gentleduck/motion/use-motion-root'
 import * as TooltipPrimitive from '@gentleduck/primitives/tooltip'
 import { LazyMotion, m } from 'motion/react'
@@ -35,6 +37,7 @@ const MotionTooltipContent = React.forwardRef<
   const { isOpen } = useMotionContent()
   const preset = React.useMemo(() => createTooltipPreset(side), [side])
   const shouldRender = useMotionMount(isOpen)
+  const reduced = useDuckReducedMotion()
 
   if (!shouldRender) return null
 
@@ -46,7 +49,7 @@ const MotionTooltipContent = React.forwardRef<
             className={cn(tooltipContentStyle, className)}
             initial={preset.initial}
             animate={isOpen ? preset.animate : { ...preset.exit, pointerEvents: 'none' }}
-            transition={springBouncy}>
+            transition={reduced ? tweenInstant : springBouncy}>
             {children}
           </m.div>
         </TooltipPrimitive.Content>

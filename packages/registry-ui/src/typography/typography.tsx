@@ -68,6 +68,7 @@ const TypographyInlineCode = React.forwardRef<HTMLElement, React.HTMLAttributes<
     <code
       ref={ref}
       data-slot="typography-inline-code"
+      translate="no"
       className={cn(typographyVariants({ level: 'inlineCode' }), className)}
       {...props}
     />

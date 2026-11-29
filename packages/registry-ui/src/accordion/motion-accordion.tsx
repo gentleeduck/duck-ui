@@ -1,13 +1,13 @@
 'use client'
 
 import { cn } from '@gentleduck/libs/cn'
-import { getStaggerDelay } from '@gentleduck/motion'
+import { getStaggerDelay, useDuckReducedMotion } from '@gentleduck/motion'
 import { loadDomAnimation } from '@gentleduck/motion/motion-features'
 import { useMotionPreset } from '@gentleduck/motion/motion-presets'
 import { heightAuto } from '@gentleduck/motion/presets/height-auto'
 import { scaleIn } from '@gentleduck/motion/presets/scale-in'
 import { springBouncy } from '@gentleduck/motion/transitions/springs'
-import { duckMotionDuration, tweenExpand } from '@gentleduck/motion/transitions/tweens'
+import { duckMotionDuration, tweenExpand, tweenInstant } from '@gentleduck/motion/transitions/tweens'
 import * as AccordionPrimitive from '@gentleduck/primitives/accordion'
 import { ChevronDown } from 'lucide-react'
 import { LazyMotion, m } from 'motion/react'
@@ -29,7 +29,7 @@ const MotionAccordionItem = React.forwardRef<
       <AccordionPrimitive.Item asChild {...props}>
         <m.div
           ref={ref}
-          className={cn('group overflow-hidden border-border border-b', className)}
+          className={cn('group border-border border-b', className)}
           initial={content.initial}
           animate={content.animate}
           transition={content.transition}>
@@ -60,39 +60,45 @@ const MotionAccordionTrigger = React.forwardRef<
   HTMLButtonElement,
   Omit<React.ComponentPropsWithoutRef<typeof AccordionPrimitive.Trigger>, 'asChild'> & {
     icon?: React.ReactNode
+    /** The heading level of the item's header, 3 by default. */
+    level?: 2 | 3 | 4 | 5 | 6
   }
->(({ className, children, icon, ...props }, ref) => {
+>(({ className, children, icon, level = 3, ...props }, ref) => {
+  const Heading = `h${level}` as const
   const { open } = AccordionPrimitive.useAccordionItemContext('MotionAccordionTrigger', undefined)
+  const reduced = useDuckReducedMotion()
   const content = useMotionPreset(scaleIn, { transition: springBouncy })
 
   return (
     <LazyMotion features={loadDomAnimation}>
-      <AccordionPrimitive.Header className="flex">
-        <AccordionPrimitive.Trigger asChild {...props}>
-          <m.button
-            ref={ref}
-            className={cn(
-              'flex w-full cursor-pointer select-none items-center justify-between py-4 font-medium font-sans text-base not-italic ring-offset-background transition-[color,background-color,border-color,box-shadow] hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-              className,
-            )}>
-            <m.span
-              initial={content.initial}
-              animate={content.animate}
-              transition={content.transition}
-              className="flex-1 text-start">
-              {children}
-            </m.span>
-            <AccordionPrimitive.Indicator asChild>
+      <AccordionPrimitive.Header asChild className="flex">
+        <Heading>
+          <AccordionPrimitive.Trigger asChild {...props}>
+            <m.button
+              ref={ref}
+              className={cn(
+                'flex w-full cursor-pointer select-none items-center justify-between rounded-md py-4 font-medium font-sans text-sm not-italic transition-[color,background-color,box-shadow] hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:no-underline',
+                className,
+              )}>
               <m.span
-                animate={{ rotate: open ? 180 : 0 }}
-                transition={tweenExpand}
-                className="ms-2 [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0"
-                data-slot="accordion-icon">
-                {icon ?? <ChevronDown />}
+                initial={content.initial}
+                animate={content.animate}
+                transition={content.transition}
+                className="flex-1 text-start">
+                {children}
               </m.span>
-            </AccordionPrimitive.Indicator>
-          </m.button>
-        </AccordionPrimitive.Trigger>
+              <AccordionPrimitive.Indicator asChild>
+                <m.span
+                  animate={{ rotate: open ? 180 : 0 }}
+                  transition={reduced ? tweenInstant : tweenExpand}
+                  className="ms-2 [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0"
+                  data-slot="accordion-icon">
+                  {icon ?? <ChevronDown aria-hidden="true" />}
+                </m.span>
+              </AccordionPrimitive.Indicator>
+            </m.button>
+          </AccordionPrimitive.Trigger>
+        </Heading>
       </AccordionPrimitive.Header>
     </LazyMotion>
   )
@@ -101,9 +107,10 @@ MotionAccordionTrigger.displayName = 'MotionAccordionTrigger'
 
 const MotionAccordionContent = React.forwardRef<
   HTMLDivElement,
-  Omit<React.ComponentPropsWithoutRef<typeof AccordionPrimitive.Content>, 'asChild' | 'forceMount'>
+  Omit<React.ComponentPropsWithoutRef<typeof AccordionPrimitive.Content>, 'asChild' | 'forceMount' | 'hiddenUntilFound'>
 >(({ className, children, ...props }, ref) => {
   const renderOnce = React.useContext(AccordionRenderOnceContext)
+  const reduced = useDuckReducedMotion()
   const { open } = AccordionPrimitive.useAccordionItemContext('MotionAccordionContent', undefined)
   const [hasOpened, setHasOpened] = React.useState(open)
   if (open && !hasOpened) setHasOpened(true)
@@ -117,13 +124,23 @@ const MotionAccordionContent = React.forwardRef<
           ref={ref}
           animate={open ? heightAuto.open : heightAuto.closed}
           initial={open ? heightAuto.open : heightAuto.closed}
-          transition={{
-            height: tweenExpand,
-            opacity: { duration: duckMotionDuration.normal, delay: open ? 0.05 : 0 },
-            filter: { duration: duckMotionDuration.normal, delay: open ? 0.05 : 0 },
-          }}
+          transition={
+            reduced
+              ? tweenInstant
+              : {
+                  height: tweenExpand,
+                  opacity: { duration: duckMotionDuration.normal, delay: open ? 0.05 : 0 },
+                  filter: { duration: duckMotionDuration.normal, delay: open ? 0.05 : 0 },
+                }
+          }
           style={{ overflow: 'hidden' }}>
-          <div className={cn('pt-0 pb-4 font-sans text-base not-italic', className)}>{children}</div>
+          <div
+            className={cn(
+              'pt-0 pb-4 font-sans text-sm not-italic [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground [&_p:not(:last-child)]:mb-4',
+              className,
+            )}>
+            {children}
+          </div>
         </m.div>
       </AccordionPrimitive.Content>
     </LazyMotion>

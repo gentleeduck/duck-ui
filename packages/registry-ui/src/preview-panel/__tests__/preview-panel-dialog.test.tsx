@@ -9,7 +9,7 @@ const frame = () => act(() => new Promise<void>((resolve) => requestAnimationFra
 describe('registry-ui PreviewPanelDialog', () => {
   test('two zoom steps in one frame both reach the shared view', async () => {
     render(<PreviewPanelDialog>body</PreviewPanelDialog>)
-    const zoomIn = screen.getByRole('button', { name: 'Zoom in' })
+    const zoomIn = screen.getByRole('button', { name: 'Zoom In' })
 
     fireEvent.click(zoomIn)
     fireEvent.click(zoomIn)
@@ -25,15 +25,15 @@ describe('registry-ui PreviewPanelDialog', () => {
       </PreviewPanelDialog>,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom In' }))
     await frame()
     fireEvent.click(screen.getByRole('button', { name: 'Expand' }))
     const dialog = screen.getByRole('dialog')
 
     expect(within(dialog).getByText('125%')).toBeTruthy()
-    expect(within(dialog).getByRole('button', { name: 'Lock the view' })).toBeTruthy()
+    expect(within(dialog).getByRole('button', { name: 'Lock the View' })).toBeTruthy()
 
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Zoom in' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Zoom In' }))
     await frame()
 
     expect(screen.getAllByText('150%')).toHaveLength(2)
@@ -41,18 +41,18 @@ describe('registry-ui PreviewPanelDialog', () => {
     const panels = Array.from(document.querySelectorAll('[data-slot="preview-panel"]'))
 
     expect(panels.map((panel) => panel.classList.contains('bg-muted'))).toEqual([true, true])
-    expect(dialog.querySelector('[data-slot="preview-panel"]')?.classList.contains('min-h-[70vh]')).toBe(true)
+    expect(dialog.querySelector('[data-slot="preview-panel"]')?.classList.contains('min-h-[70dvh]')).toBe(true)
     expect(panels[0]?.closest('.w-96')).not.toBeNull()
   })
 
   test('syncPanels={false} keeps the two views apart', async () => {
     render(<PreviewPanelDialog syncPanels={false}>body</PreviewPanelDialog>)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom In' }))
     await frame()
-    fireEvent.click(screen.getByRole('button', { name: 'Open fullscreen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open Fullscreen' }))
     const dialog = screen.getByRole('dialog')
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Zoom out' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Zoom Out' }))
     await frame()
 
     expect(within(dialog).getByText('75%')).toBeTruthy()
@@ -62,7 +62,7 @@ describe('registry-ui PreviewPanelDialog', () => {
   test('unsafeHtml renders in both panels', () => {
     render(<PreviewPanelDialog unsafeHtml="<i>raw markup</i>" />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open fullscreen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open Fullscreen' }))
 
     expect(screen.getAllByText('raw markup').map((node) => node.tagName)).toEqual(['I', 'I'])
   })

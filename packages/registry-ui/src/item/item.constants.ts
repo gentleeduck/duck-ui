@@ -1,7 +1,7 @@
 import { cva } from '@gentleduck/variants'
 
 export const itemVariants = cva(
-  'group/item flex flex-wrap items-center rounded-md border border-transparent text-sm outline-hidden transition-colors duration-100 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [a]:transition-colors [a]:hover:bg-accent/50',
+  'group/item flex w-full flex-wrap items-center rounded-md border border-transparent text-sm outline-hidden transition-colors duration-100 focus-visible:ring-2 focus-visible:ring-ring [a]:transition-colors [a]:hover:bg-muted',
   {
     defaultVariants: {
       size: 'default',
@@ -9,8 +9,8 @@ export const itemVariants = cva(
     },
     variants: {
       size: {
-        default: 'gap-4 p-4',
-        sm: 'gap-2.5 px-4 py-3',
+        default: 'gap-3.5 px-4 py-3.5',
+        sm: 'gap-2.5 px-3 py-2.5',
       },
       variant: {
         default: 'bg-transparent',
@@ -20,3 +20,6 @@ export const itemVariants = cva(
     },
   },
 )
+
+export const itemGroupHighlightStyle =
+  'rounded-md bg-muted opacity-0 transition-[opacity,transform,width,height] duration-150 ease-(--gentleduck-motion-ease) data-visible:opacity-100 data-instant:transition-opacity motion-reduce:transition-none'

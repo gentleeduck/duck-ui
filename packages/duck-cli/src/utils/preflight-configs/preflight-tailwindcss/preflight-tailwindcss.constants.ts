@@ -62,6 +62,8 @@ export const BASE_LAYER_STYLES = `@layer base {
   }
 
   html {
+    --gentleduck-motion-ease: cubic-bezier(0.4, 0, 0.2, 1);
+    color-scheme: light;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     scroll-behavior: smooth;
@@ -71,6 +73,7 @@ export const BASE_LAYER_STYLES = `@layer base {
   }
 
   html.dark {
+    color-scheme: dark;
     scrollbar-color: oklch(0.37 0.013 285.805) transparent;
   }
 

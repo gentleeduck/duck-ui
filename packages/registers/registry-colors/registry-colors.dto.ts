@@ -1,8 +1,8 @@
 import { z } from 'zod'
 
-// 34 design tokens every theme must define.
+// 36 design tokens every theme must define.
 export const THEME_CSS_VAR_KEYS = [
-  // Core (26)
+  // Core (28)
   'background',
   'foreground',
   'card',
@@ -29,6 +29,8 @@ export const THEME_CSS_VAR_KEYS = [
   'chart-5',
   'warning',
   'warning-foreground',
+  'success',
+  'success-foreground',
   // Sidebar (8)
   'sidebar',
   'sidebar-foreground',
@@ -43,6 +45,7 @@ export const THEME_CSS_VAR_KEYS = [
 export type ThemeCSSVarKey = (typeof THEME_CSS_VAR_KEYS)[number]
 
 export const THEME_NAMES = [
+  'geist',
   'zinc',
   'slate',
   'stone',

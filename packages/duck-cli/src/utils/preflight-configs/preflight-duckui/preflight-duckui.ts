@@ -193,7 +193,7 @@ export async function preflightDuckui(
   if (options.yes) {
     parseConfigOptions = duckuiPromptsSchema.parse({
       alias: options.alias || '~',
-      baseColor: options.baseColor || 'zinc',
+      baseColor: options.baseColor || 'geist',
       css: options.css || './src/styles.css',
       cssVariables: options.cssVariables ?? true,
       monorepo: resolution.monorepo,

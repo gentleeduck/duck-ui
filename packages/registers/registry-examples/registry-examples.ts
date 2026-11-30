@@ -109,7 +109,7 @@ export const registryExamples: RegistryEntry[] = [
     ['combobox', 'dropdown-menu', 'field'],
     ['@hookform/resolvers', 'react-hook-form', 'sonner', 'zod'],
   ),
-  example('collapsible', ['collapsible']),
+  example('collapsible', ['collapsible', 'direction']),
   example('input-otp', ['input-otp', 'button', 'field'], ['@hookform/resolvers', 'react-hook-form', 'sonner', 'zod']),
   example('chart', ['chart', 'card'], ['lucide-react']),
   example('navigation-menu', ['navigation-menu', 'direction']),

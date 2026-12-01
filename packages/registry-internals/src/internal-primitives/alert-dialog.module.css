@@ -1,0 +1,575 @@
+/* Base: the parts every alert dialog example shares. */
+
+.overlay {
+  --alert-dialog-duration: 200ms;
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  background: color-mix(in oklab, black 45%, transparent);
+  backdrop-filter: blur(2px);
+
+  &[data-state="open"] {
+    animation: alert-dialog-fade-in var(--alert-dialog-duration) ease-out;
+  }
+
+  &[data-state="closed"] {
+    animation: alert-dialog-fade-out 150ms ease-in forwards;
+  }
+
+  &[data-nested] {
+    background: color-mix(in oklab, black 20%, transparent);
+    backdrop-filter: none;
+  }
+}
+
+.content {
+  --alert-dialog-duration: 200ms;
+  position: fixed;
+  z-index: 50;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  gap: 1.5rem;
+  width: min(28rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  overflow-y: auto;
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow:
+    0 1px 2px color-mix(in oklab, black 6%, transparent),
+    0 24px 48px -12px color-mix(in oklab, black 28%, transparent);
+  font-size: 0.875rem;
+  translate: -50% -50%;
+  transition: scale var(--alert-dialog-duration) ease-out;
+
+  &:focus {
+    outline: none;
+  }
+
+  &[data-state="open"] {
+    animation: alert-dialog-in var(--alert-dialog-duration) cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  &[data-state="closed"] {
+    animation: alert-dialog-out 150ms ease-in forwards;
+  }
+
+  /* A dialog with another opened on top of it steps back. */
+  &[data-nested-dialog-open] {
+    scale: calc(1 - 0.04 * var(--gentleduck-dialog-nested-dialogs));
+  }
+}
+
+.header {
+  display: grid;
+  gap: 0.375rem 1rem;
+  align-items: center;
+
+  &:has(> .icon) {
+    grid-template-columns: auto 1fr;
+  }
+}
+
+.title {
+  margin: 0;
+  color: var(--foreground);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.description {
+  margin: 0;
+  color: var(--muted-foreground);
+  line-height: 1.55;
+}
+
+/* A badge holding the glyph a glyph class names, tinted for a destructive choice unless calm. */
+.icon {
+  display: grid;
+  grid-row: span 2;
+  align-self: start;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 9999px;
+  background: color-mix(in oklch, var(--destructive) 14%, transparent);
+  color: var(--destructive);
+
+  &::before {
+    content: "";
+    width: 1.25rem;
+    height: 1.25rem;
+    background: currentColor;
+    mask: var(--glyph) center / contain no-repeat;
+  }
+}
+
+.icon ~ .description {
+  grid-column: 2;
+}
+
+.calm {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.trash {
+  --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6'/%3E%3C/svg%3E");
+}
+
+.warning {
+  --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01'/%3E%3C/svg%3E");
+}
+
+.archive {
+  --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='20' height='5' x='2' y='3' rx='1'/%3E%3Cpath d='M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4'/%3E%3C/svg%3E");
+}
+
+.send {
+  --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.54 21.69a.5.5 0 0 0 .93-.03l6.5-19a.5.5 0 0 0-.63-.63l-19 6.5a.5.5 0 0 0-.03.93l7.93 3.18a2 2 0 0 1 1.11 1.11zM21.85 2.15 10.91 13.09'/%3E%3C/svg%3E");
+}
+
+.refresh {
+  --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5'/%3E%3C/svg%3E");
+}
+
+.document {
+  --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7ZM14 2v4a2 2 0 0 0 2 2h4M16 13H8M16 17H8M10 9H8'/%3E%3C/svg%3E");
+}
+
+/* Stacked on a phone with the choice on top, in a row from 30rem with the choice last. */
+.footer {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 0.5rem;
+
+  @media (min-width: 30rem) {
+    flex-direction: row;
+    justify-content: flex-end;
+  }
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 2.25rem;
+  padding: 0 1rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms;
+
+  &:hover {
+    background: var(--accent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  &:disabled:hover {
+    background: var(--background);
+  }
+}
+
+.primary {
+  border-color: transparent;
+  background: var(--primary);
+  color: var(--primary-foreground);
+
+  &:hover,
+  &:disabled:hover {
+    background: color-mix(in oklch, var(--primary) 88%, transparent);
+  }
+}
+
+.destructive {
+  border-color: transparent;
+  background: var(--destructive);
+  color: var(--destructive-foreground);
+
+  &:hover,
+  &:disabled:hover {
+    background: color-mix(in oklch, var(--destructive) 88%, black);
+  }
+}
+
+/* As registry-ui's button: the dark theme's red is too light to carry white text at full strength. */
+:global(.dark) .destructive {
+  background: color-mix(in oklch, var(--destructive) 60%, transparent);
+
+  &:hover,
+  &:disabled:hover {
+    background: color-mix(in oklch, var(--destructive) 70%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay[data-state],
+  .content[data-state] {
+    animation-duration: 1ms;
+  }
+
+  .content {
+    transition: none;
+  }
+}
+
+@keyframes alert-dialog-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes alert-dialog-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes alert-dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+@keyframes alert-dialog-out {
+  to {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+/* What sits beside a dialog: a row of buttons, a readout of its state, a note. */
+
+.demo {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  width: min(26rem, 100%);
+  color: var(--foreground);
+  font-size: 0.875rem;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.readout {
+  justify-self: stretch;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+
+  & strong {
+    color: var(--foreground);
+    font-weight: 500;
+  }
+}
+
+/* alert-dialog-async-action */
+
+.spinner {
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 9999px;
+  animation: alert-dialog-spin 700ms linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 2s;
+  }
+}
+
+@keyframes alert-dialog-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* alert-dialog-controlled */
+
+.members {
+  display: grid;
+  justify-self: stretch;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  list-style: none;
+}
+
+.member {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 0.75rem;
+
+  & + & {
+    border-top: 1px solid var(--border);
+  }
+}
+
+.avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 9999px;
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.who {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+
+  & strong {
+    color: var(--foreground);
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+}
+
+.member[data-removed] .who {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+/* alert-dialog-long-content */
+
+.terms {
+  max-height: 12rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  & p {
+    margin: 0 0 0.625rem;
+  }
+
+  & p:last-child {
+    margin: 0;
+  }
+}
+
+/* alert-dialog-nested */
+
+.field {
+  display: grid;
+  gap: 0.375rem;
+  font-weight: 500;
+
+  & input {
+    height: 2.25rem;
+    padding: 0 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--background);
+    color: var(--foreground);
+    font: inherit;
+    font-weight: 400;
+
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 1px;
+    }
+  }
+}
+
+/* alert-dialog-force-mount: kept in the page while closed, so it waits out its exit and then hides. */
+
+.kept[data-state="closed"] {
+  visibility: hidden;
+  transition: visibility 0s 150ms;
+}
+
+/* alert-dialog-container: a window the dialog portals into, its overlay covering only that window. */
+
+.window {
+  position: relative;
+  justify-self: stretch;
+  height: 20rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.windowBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.625rem 0.875rem;
+  border-bottom: 1px solid var(--border);
+  font-weight: 500;
+}
+
+.windowBody {
+  margin: 0;
+  padding: 0.875rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.contained {
+  position: absolute;
+}
+
+/* alert-dialog-events */
+
+.log {
+  display: grid;
+  align-content: start;
+  justify-self: stretch;
+  gap: 0.25rem;
+  min-height: 8.5rem;
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border-radius: 8px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+  list-style: none;
+
+  & li:first-child {
+    color: var(--foreground);
+  }
+}
+
+.logHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  justify-self: stretch;
+  font-weight: 500;
+}
+
+/* alert-dialog-motion: the card scales up out of a blur on a spring of stiffness 400 and damping 30, sampled for
+   CSS. It settles in 400ms, 2.75% past its end, and leaves smaller. */
+
+.spring {
+  --spring: linear(
+    0,
+    0.05,
+    0.166,
+    0.31,
+    0.459,
+    0.597,
+    0.716,
+    0.812,
+    0.887,
+    0.942,
+    0.98,
+    1.005,
+    1.019,
+    1.026,
+    1.028,
+    1.026,
+    1.023,
+    1.019,
+    1.015,
+    1.011,
+    1.008,
+    1.005,
+    1.003,
+    1.002,
+    1
+  );
+  --alert-dialog-duration: 400ms;
+
+  &.overlay[data-state="open"] {
+    animation-timing-function: var(--spring);
+  }
+
+  &.content[data-state="open"] {
+    animation: alert-dialog-spring-in var(--alert-dialog-duration) var(--spring);
+  }
+
+  &.content[data-state="closed"] {
+    animation: alert-dialog-spring-out calc(var(--alert-dialog-duration) / 2) ease-in forwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    --alert-dialog-duration: 2ms;
+  }
+}
+
+@keyframes alert-dialog-spring-in {
+  from {
+    opacity: 0;
+    scale: 0.95;
+    filter: blur(8px);
+  }
+}
+
+@keyframes alert-dialog-spring-out {
+  to {
+    opacity: 0;
+    scale: 0.9;
+    filter: blur(8px);
+  }
+}
+
+/* alert-dialog-as-child */
+
+.iconButton {
+  width: 2.25rem;
+  padding: 0;
+
+  &::before {
+    content: "";
+    width: 1rem;
+    height: 1rem;
+    background: currentColor;
+    mask: var(--glyph) center / contain no-repeat;
+  }
+}

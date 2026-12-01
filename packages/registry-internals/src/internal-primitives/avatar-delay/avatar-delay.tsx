@@ -11,11 +11,19 @@ export default function AvatarDelayExample() {
     <div className={styles.stack}>
       <div className={styles.row} key={key}>
         <Avatar.Root className={styles.avatar}>
-          <Avatar.Image alt="Slow" className={styles.avatarImage} src="https://example.invalid/slow.png" />
+          <Avatar.Image
+            alt="A photo that never loads"
+            className={styles.avatarImage}
+            src="https://example.invalid/slow.png"
+          />
           <Avatar.Fallback delayMs={600}>600</Avatar.Fallback>
         </Avatar.Root>
         <Avatar.Root className={styles.avatar}>
-          <Avatar.Image alt="Slow" className={styles.avatarImage} src="https://example.invalid/slow.png" />
+          <Avatar.Image
+            alt="A photo that never loads"
+            className={styles.avatarImage}
+            src="https://example.invalid/slow.png"
+          />
           <Avatar.Fallback delayMs={0}>0</Avatar.Fallback>
         </Avatar.Root>
       </div>

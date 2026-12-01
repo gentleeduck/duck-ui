@@ -13,21 +13,21 @@ export default function AvatarLoadingStatusExample() {
       <div className={styles.row}>
         <Avatar.Root className={styles.avatar}>
           <Avatar.Image
-            alt="gentleduck"
+            alt="wildduck"
             className={styles.avatarImage}
             onLoadingStatusChange={setGood}
             src="https://avatars.githubusercontent.com/u/108896341?v=4"
           />
-          <Avatar.Fallback>GD</Avatar.Fallback>
+          <Avatar.Fallback>WD</Avatar.Fallback>
         </Avatar.Root>
         <Avatar.Root className={styles.avatar}>
           <Avatar.Image
-            alt="Missing"
+            alt="Ada Lovelace"
             className={styles.avatarImage}
             onLoadingStatusChange={setBroken}
             src="https://example.invalid/missing.png"
           />
-          <Avatar.Fallback>?</Avatar.Fallback>
+          <Avatar.Fallback>AL</Avatar.Fallback>
         </Avatar.Root>
       </div>
       <p className={styles.note}>

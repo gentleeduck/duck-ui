@@ -1,23 +1,31 @@
 'use client'
 
 import * as Accordion from '@gentleduck/primitives/accordion'
-import styles from '../primitives.module.css'
+import styles from '../accordion.module.css'
 
-const SECTIONS = ['Account', 'Billing', 'Notifications']
+const SETTINGS = [
+  { body: 'Your name, email and the language the store speaks to you in.', title: 'Account', value: 'account' },
+  { body: 'The card on file and where invoices are sent.', title: 'Billing', value: 'billing' },
+  {
+    body: 'Order updates by email, and offers only if you ask for them.',
+    title: 'Notifications',
+    value: 'notifications',
+  },
+]
 
 export default function AccordionMultipleExample() {
   return (
-    <Accordion.Root className={styles.disclosure} defaultValue={['Account', 'Notifications']} type="multiple">
-      {SECTIONS.map((section) => (
-        <Accordion.Item className={styles.disclosureItem} key={section} value={section}>
-          <Accordion.Header className={styles.disclosureHeader}>
-            <Accordion.Trigger className={styles.disclosureTrigger}>
-              {section}
-              <Accordion.Indicator className={styles.chevron}>v</Accordion.Indicator>
+    <Accordion.Root className={styles.root} defaultValue={['account', 'notifications']} type="multiple">
+      {SETTINGS.map((setting) => (
+        <Accordion.Item className={styles.item} key={setting.value} value={setting.value}>
+          <Accordion.Header className={styles.header}>
+            <Accordion.Trigger className={styles.trigger}>
+              {setting.title}
+              <Accordion.Indicator className={styles.indicator} />
             </Accordion.Trigger>
           </Accordion.Header>
-          <Accordion.Content className={`${styles.disclosureContent} ${styles.animated}`}>
-            <div>Settings for {section.toLowerCase()}, open beside the others.</div>
+          <Accordion.Content className={styles.content}>
+            <div className={styles.answer}>{setting.body}</div>
           </Accordion.Content>
         </Accordion.Item>
       ))}

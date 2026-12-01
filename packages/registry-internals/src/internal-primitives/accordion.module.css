@@ -1,0 +1,445 @@
+/* Base: the parts every accordion example shares. */
+
+.root {
+  --accordion-duration: 200ms;
+  --accordion-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  display: flex;
+  flex-direction: column;
+  width: min(26rem, 100%);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--card-foreground);
+  font-size: 0.875rem;
+}
+
+.item + .item {
+  border-top: 1px solid var(--border);
+}
+
+.header {
+  display: flex;
+  margin: 0;
+  font: inherit;
+}
+
+.trigger {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 150ms;
+
+  &:hover {
+    background: var(--muted);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+
+  &[data-disabled] {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  &[data-disabled]:hover {
+    background: transparent;
+  }
+}
+
+.indicator {
+  flex-shrink: 0;
+  width: 1rem;
+  height: 1rem;
+  margin-inline-start: auto;
+  background-color: var(--muted-foreground);
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  transition: transform var(--accordion-duration) var(--accordion-ease);
+
+  &[data-state="open"] {
+    transform: rotate(180deg);
+  }
+}
+
+.content {
+  overflow: hidden;
+  color: var(--muted-foreground);
+
+  &[data-state="open"] {
+    animation: accordion-down var(--accordion-duration) var(--accordion-ease);
+  }
+
+  &[data-state="closed"] {
+    animation: accordion-up var(--accordion-duration) var(--accordion-ease);
+  }
+
+  &[data-orientation="horizontal"][data-state="open"] {
+    animation-name: accordion-right;
+  }
+
+  &[data-orientation="horizontal"][data-state="closed"] {
+    animation-name: accordion-left;
+  }
+}
+
+.answer {
+  padding: 0 1rem 1rem;
+  line-height: 1.6;
+
+  & p {
+    margin: 0;
+  }
+
+  & strong {
+    display: block;
+    color: var(--card-foreground);
+    font-weight: 500;
+  }
+}
+
+/* Horizontal: each item is a card, its trigger a spine with the label running down it. */
+.root[data-orientation="horizontal"] {
+  flex-direction: row;
+  gap: 0.5rem;
+  width: fit-content;
+  max-width: 100%;
+  height: 9.5rem;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: none;
+
+  & > .item {
+    display: flex;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card);
+  }
+
+  & .trigger {
+    flex: none;
+    padding: 0.875rem 0.625rem;
+    writing-mode: vertical-rl;
+  }
+
+  /* Vertical text read right to left starts at the bottom; the label stays at the top, as it does left to right. */
+  & .trigger:dir(rtl) {
+    direction: ltr;
+  }
+
+  /* A fixed width, so the card closing and the card opening trade the same space and the row never jumps. */
+  & .answer {
+    width: 11rem;
+    padding-block: 0.875rem;
+    padding-inline: 0.25rem 1rem;
+  }
+}
+
+.indicator[data-orientation="horizontal"] {
+  transform: rotate(-90deg);
+}
+
+.indicator[data-orientation="horizontal"][data-state="open"] {
+  transform: rotate(90deg);
+}
+
+.indicator[data-orientation="horizontal"]:dir(rtl) {
+  transform: rotate(90deg);
+}
+
+.indicator[data-orientation="horizontal"][data-state="open"]:dir(rtl) {
+  transform: rotate(-90deg);
+}
+
+/* What sits beside an accordion: buttons, a readout of its state, a note, a badge. */
+
+.demo {
+  display: grid;
+  gap: 0.75rem;
+  width: min(26rem, 100%);
+  color: var(--foreground);
+  font-size: 0.875rem;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms;
+
+  &:hover {
+    background: var(--accent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  &:disabled:hover {
+    background: var(--background);
+  }
+}
+
+.primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+
+  &:hover,
+  &:disabled:hover {
+    background: color-mix(in oklch, var(--primary) 88%, transparent);
+  }
+}
+
+.readout {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+
+  & strong {
+    color: var(--foreground);
+    font-weight: 500;
+  }
+}
+
+.note {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.badge {
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .content[data-state] {
+    animation: none;
+  }
+
+  .indicator {
+    transition: none;
+  }
+}
+
+@keyframes accordion-down {
+  from {
+    height: 0;
+  }
+  to {
+    height: var(--gentleduck-accordion-content-height);
+  }
+}
+
+@keyframes accordion-up {
+  from {
+    height: var(--gentleduck-accordion-content-height);
+  }
+  to {
+    height: 0;
+  }
+}
+
+@keyframes accordion-right {
+  from {
+    width: 0;
+  }
+  to {
+    width: var(--gentleduck-accordion-content-width);
+  }
+}
+
+@keyframes accordion-left {
+  from {
+    width: var(--gentleduck-accordion-content-width);
+  }
+  to {
+    width: 0;
+  }
+}
+
+/* accordion-not-animated */
+
+.instant[data-state] {
+  animation: none;
+}
+
+/* accordion-indicator: a plus that turns into a cross. */
+
+.plus {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E");
+
+  &[data-state="open"] {
+    transform: rotate(45deg);
+  }
+}
+
+/* accordion-styled-trigger */
+
+.styled {
+  &[data-state="closed"] {
+    color: var(--muted-foreground);
+  }
+
+  &[data-state="open"] {
+    background: var(--muted);
+    box-shadow: inset 3px 0 var(--primary);
+  }
+}
+
+/* accordion-events */
+
+.log {
+  display: grid;
+  gap: 0.25rem;
+  min-height: 8.5rem;
+  margin: 0;
+  padding: 0.625rem 0.75rem;
+  border-radius: 8px;
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+  list-style: none;
+  align-content: start;
+
+  & li:first-child {
+    color: var(--foreground);
+  }
+}
+
+.logHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 500;
+}
+
+/* accordion-force-mount: closed content stays in the page, so the item collapses it. A transition on the content
+   itself would be cut short, since the content measures itself with transitions off. */
+
+.collapse {
+  display: grid;
+  grid-template-rows: auto 0fr;
+  transition: grid-template-rows var(--accordion-duration) var(--accordion-ease);
+
+  &[data-state="open"] {
+    grid-template-rows: auto 1fr;
+  }
+
+  & > .content {
+    min-height: 0;
+    animation: none;
+  }
+
+  & > .content[data-state="closed"] {
+    visibility: hidden;
+    transition: visibility 0s var(--accordion-duration);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+
+    & > .content[data-state="closed"] {
+      transition: none;
+    }
+  }
+}
+
+/* accordion-nested */
+
+.inner {
+  width: 100%;
+  border-radius: 8px;
+  background: var(--background);
+}
+
+/* accordion-turn-around: slowed to a second, so a second press lands mid-animation. */
+
+.slow {
+  --accordion-duration: 1s;
+}
+
+/* accordion-link */
+
+.link {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+  color: var(--foreground);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--muted-foreground);
+  text-underline-offset: 4px;
+
+  &:hover {
+    text-decoration-color: currentColor;
+  }
+
+  &:focus-visible {
+    border-radius: 4px;
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* accordion-set-height: opens to the height its style sets and scrolls the rest. Only while open, or closed content
+   kept in the page would hold the height too. */
+
+.capped[data-state="open"] {
+  height: var(--gentleduck-accordion-content-height);
+  overflow-y: auto;
+
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+}

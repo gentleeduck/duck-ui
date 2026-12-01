@@ -3,31 +3,34 @@
 import { NativeAdapter } from '@gentleduck/calendar'
 import * as Calendar from '@gentleduck/primitives/calendar'
 import * as React from 'react'
-import styles from '../primitives.module.css'
+import styles from '../calendar.module.css'
 
 const adapter = new NativeAdapter()
+const format = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium' })
 
 export default function CalendarSingleExample() {
   const [picked, setPicked] = React.useState<Date | null>(null)
 
   return (
-    <div className={styles.stack}>
+    <div className={styles.demo}>
       <Calendar.Root
         adapter={adapter}
         className={styles.calendar}
+        defaultMonth={new Date(2026, 2, 1)}
         locale={{ locale: 'en-US' }}
         mode="single"
-        onSelect={(value) => setPicked(value as Date | null)}>
-        <Calendar.Nav>
-          <Calendar.PrevButton>{'<'}</Calendar.PrevButton>
-          <Calendar.Header />
-          <Calendar.NextButton>{'>'}</Calendar.NextButton>
+        onSelect={(value) => setPicked(value instanceof Date ? value : null)}>
+        <Calendar.Nav className={styles.nav}>
+          <Calendar.PrevButton className={styles.navButton} />
+          <Calendar.Header className={styles.caption} />
+          <Calendar.NextButton className={styles.navButton} />
         </Calendar.Nav>
-        <Calendar.Grid />
+        <Calendar.Viewport className={styles.viewport}>
+          <Calendar.Highlight className={styles.highlight} />
+          <Calendar.Grid className={styles.grid} />
+        </Calendar.Viewport>
       </Calendar.Root>
-      <p className={styles.note}>
-        Picked: {picked ? picked.toDateString() : 'none'}. A second press on the day clears it.
-      </p>
+      <output className={styles.status}>Picked: {picked ? format.format(picked) : 'none'}</output>
     </div>
   )
 }

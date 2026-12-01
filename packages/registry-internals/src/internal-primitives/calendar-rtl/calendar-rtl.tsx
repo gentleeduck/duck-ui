@@ -2,7 +2,7 @@
 
 import { NativeAdapter } from '@gentleduck/calendar'
 import * as Calendar from '@gentleduck/primitives/calendar'
-import styles from '../primitives.module.css'
+import styles from '../calendar.module.css'
 
 const adapter = new NativeAdapter()
 
@@ -11,14 +11,18 @@ export default function CalendarRtlExample() {
     <Calendar.Root
       adapter={adapter}
       className={styles.calendar}
-      locale={{ locale: 'ar-EG', direction: 'rtl' }}
+      defaultMonth={new Date(2026, 2, 1)}
+      locale={{ locale: 'ar-EG' }}
       mode="single">
-      <Calendar.Nav>
-        <Calendar.PrevButton>{'>'}</Calendar.PrevButton>
-        <Calendar.Header />
-        <Calendar.NextButton>{'<'}</Calendar.NextButton>
+      <Calendar.Nav className={styles.nav}>
+        <Calendar.PrevButton className={styles.navButton} />
+        <Calendar.Header className={styles.caption} />
+        <Calendar.NextButton className={styles.navButton} />
       </Calendar.Nav>
-      <Calendar.Grid />
+      <Calendar.Viewport className={styles.viewport}>
+        <Calendar.Highlight className={styles.highlight} />
+        <Calendar.Grid className={styles.grid} />
+      </Calendar.Viewport>
     </Calendar.Root>
   )
 }

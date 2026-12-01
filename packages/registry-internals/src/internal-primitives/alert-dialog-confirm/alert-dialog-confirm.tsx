@@ -1,28 +1,28 @@
 'use client'
 
 import * as AlertDialog from '@gentleduck/primitives/alert-dialog'
-import styles from './styles.module.css'
+import styles from '../alert-dialog.module.css'
 
-export default function AlertDialogConfirmInternalExample() {
+export default function AlertDialogConfirmExample() {
   return (
-    <div className={styles.frame}>
-      <p className={styles.label}>Destructive confirmation</p>
-      <AlertDialog.AlertDialog>
-        <AlertDialog.AlertDialogTrigger className={styles.trigger}>Open confirm</AlertDialog.AlertDialogTrigger>
-        <AlertDialog.AlertDialogPortal>
-          <AlertDialog.AlertDialogOverlay className={styles.overlay} />
-          <AlertDialog.AlertDialogContent className={styles.content}>
-            <AlertDialog.AlertDialogTitle className={styles.title}>Delete resource?</AlertDialog.AlertDialogTitle>
-            <AlertDialog.AlertDialogDescription className={styles.description}>
-              This action is permanent and cannot be undone.
-            </AlertDialog.AlertDialogDescription>
-            <div className={styles.actions}>
-              <AlertDialog.AlertDialogCancel className={styles.secondary}>Cancel</AlertDialog.AlertDialogCancel>
-              <AlertDialog.AlertDialogAction className={styles.danger}>Delete</AlertDialog.AlertDialogAction>
-            </div>
-          </AlertDialog.AlertDialogContent>
-        </AlertDialog.AlertDialogPortal>
-      </AlertDialog.AlertDialog>
-    </div>
+    <AlertDialog.Root>
+      <AlertDialog.Trigger className={styles.button}>Delete project</AlertDialog.Trigger>
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className={styles.overlay} />
+        <AlertDialog.Content className={styles.content}>
+          <div className={styles.header}>
+            <span aria-hidden="true" className={`${styles.icon} ${styles.trash}`} />
+            <AlertDialog.Title className={styles.title}>Delete the project?</AlertDialog.Title>
+            <AlertDialog.Description className={styles.description}>
+              Its files and deployments go with it, and this cannot be undone.
+            </AlertDialog.Description>
+          </div>
+          <div className={styles.footer}>
+            <AlertDialog.Cancel className={styles.button}>Cancel</AlertDialog.Cancel>
+            <AlertDialog.Action className={`${styles.button} ${styles.destructive}`}>Delete</AlertDialog.Action>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   )
 }

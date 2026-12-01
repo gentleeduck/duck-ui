@@ -1,31 +1,39 @@
 'use client'
 
 import * as Accordion from '@gentleduck/primitives/accordion'
-import styles from '../primitives.module.css'
+import styles from '../accordion.module.css'
 
-const FAQ = [
+const QUESTIONS = [
   {
-    value: 'shipping',
+    answer: 'Three to five working days in most regions, and the next day in the capital.',
     question: 'How long does shipping take?',
-    answer: 'Three to five working days in most regions.',
+    value: 'shipping',
   },
-  { value: 'returns', question: 'Can I return an order?', answer: 'Yes, within 30 days, in its original packaging.' },
-  { value: 'warranty', question: 'Is there a warranty?', answer: 'Every product carries a two-year warranty.' },
+  {
+    answer: 'Yes, within 30 days, unworn and in its original packaging.',
+    question: 'Can I return an order?',
+    value: 'returns',
+  },
+  {
+    answer: 'Every product carries a two-year warranty against defects.',
+    question: 'Is there a warranty?',
+    value: 'warranty',
+  },
 ]
 
 export default function AccordionSingleExample() {
   return (
-    <Accordion.Root className={styles.disclosure} collapsible defaultValue="shipping" type="single">
-      {FAQ.map((item) => (
-        <Accordion.Item className={styles.disclosureItem} key={item.value} value={item.value}>
-          <Accordion.Header className={styles.disclosureHeader}>
-            <Accordion.Trigger className={styles.disclosureTrigger}>
+    <Accordion.Root className={styles.root} type="single">
+      {QUESTIONS.map((item) => (
+        <Accordion.Item className={styles.item} key={item.value} value={item.value}>
+          <Accordion.Header className={styles.header}>
+            <Accordion.Trigger className={styles.trigger}>
               {item.question}
-              <Accordion.Indicator className={styles.chevron}>v</Accordion.Indicator>
+              <Accordion.Indicator className={styles.indicator} />
             </Accordion.Trigger>
           </Accordion.Header>
-          <Accordion.Content className={`${styles.disclosureContent} ${styles.animated}`}>
-            <div>{item.answer}</div>
+          <Accordion.Content className={styles.content}>
+            <div className={styles.answer}>{item.answer}</div>
           </Accordion.Content>
         </Accordion.Item>
       ))}

@@ -1,0 +1,698 @@
+/* Base: the parts every calendar example shares. */
+
+.demo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--foreground);
+  font-size: 0.875rem;
+}
+
+.calendar {
+  --cell: 2rem;
+  --calendar-in: 200ms;
+  --calendar-out: 150ms;
+  --calendar-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: 0 1px 2px color-mix(in oklab, black 6%, transparent);
+  width: fit-content;
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1;
+}
+
+/* The heading between the two page buttons, which sit at its edges. */
+.nav {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--cell);
+}
+
+.caption {
+  font-weight: 500;
+  user-select: none;
+}
+
+.navButton {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--cell);
+  height: var(--cell);
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 150ms;
+
+  /* One chevron drawn pointing left: the next button turns it, and right to left the previous one does instead. */
+  &::before {
+    width: 1rem;
+    height: 1rem;
+    background: currentColor;
+    content: "";
+    mask:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15 18-6-6 6-6'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
+  &[data-direction="prev"] {
+    inset-inline-start: 0;
+  }
+
+  &[data-direction="next"] {
+    inset-inline-end: 0;
+  }
+
+  &[data-direction="next"]::before,
+  &[data-direction="prev"]:dir(rtl)::before {
+    scale: -1 1;
+  }
+
+  &[data-direction="next"]:dir(rtl)::before {
+    scale: 1;
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--accent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
+/* Sized to what it shows, as NavigationMenu.Viewport is, and clipped so a month sliding past its edge stays inside. */
+.viewport {
+  --travel: 13rem;
+  isolation: isolate;
+  width: var(--gentleduck-calendar-viewport-width);
+  height: var(--gentleduck-calendar-viewport-height);
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  transition:
+    width var(--calendar-in) var(--calendar-ease),
+    height var(--calendar-in) var(--calendar-ease);
+
+  &:dir(rtl) {
+    --travel: -13rem;
+  }
+
+  & > [data-slot="calendar-viewport-content"] {
+    position: relative;
+  }
+}
+
+/* One tint that slides to the day the pointer or the keyboard is on. It lies over the days rather than under them,
+   so it shows on a range's band as well as on a bare day. */
+.highlight {
+  z-index: 2;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--foreground) 7%, transparent);
+  opacity: 0;
+  transition:
+    opacity 150ms var(--calendar-ease),
+    transform 150ms var(--calendar-ease),
+    width 150ms var(--calendar-ease),
+    height 150ms var(--calendar-ease);
+
+  &[data-visible] {
+    opacity: 1;
+  }
+
+  &[data-instant] {
+    transition: opacity 150ms var(--calendar-ease);
+  }
+}
+
+.grid {
+  display: grid;
+  gap: 0.5rem;
+
+  & [role="row"] {
+    display: flex;
+  }
+
+  /* The months share one cell, so the one leaving and the one coming overlap; the one leaving takes no height,
+     so the viewport resizes to the new one at once. */
+  & [data-slot="calendar-page"] {
+    display: flex;
+    flex-direction: column;
+    grid-area: 2 / 1;
+    gap: 0.5rem;
+    animation-duration: var(--calendar-in);
+    animation-timing-function: var(--calendar-ease);
+  }
+
+  & [data-motion^="to-"] {
+    height: 0;
+    animation-fill-mode: forwards;
+  }
+
+  & [data-motion="from-end"] {
+    animation-name: calendar-from-end;
+  }
+
+  & [data-motion="from-start"] {
+    animation-name: calendar-from-start;
+  }
+
+  & [data-motion="to-start"] {
+    animation-name: calendar-to-start;
+  }
+
+  & [data-motion="to-end"] {
+    animation-name: calendar-to-end;
+  }
+
+  & [data-slot="calendar-weekday"],
+  & [data-slot="calendar-week-number"],
+  & [data-slot="calendar-week-number-header"] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--column, var(--cell));
+    color: var(--muted-foreground);
+    font-size: 0.8rem;
+    text-decoration: none;
+    user-select: none;
+  }
+
+  & [data-slot="calendar-week-number"] {
+    height: var(--cell);
+  }
+
+  & [data-slot="calendar-day"] {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--column, var(--cell));
+    height: var(--cell);
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    /* The number turns at 50ms, when a picked day's fill is halfway in, so it never sits pale on pale. */
+    transition:
+      background-color 150ms var(--calendar-ease),
+      color 0s 50ms;
+
+    /* A picked day's fill grows in over the band, and rounds off and sinks into it as the band joins and splits. */
+    &::before {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: 8px;
+      background: var(--primary);
+      content: "";
+      opacity: 0;
+      scale: 0.8;
+      transition:
+        opacity 150ms var(--calendar-ease),
+        scale 150ms var(--calendar-ease),
+        border-radius 150ms var(--calendar-ease);
+    }
+
+    &[data-outside-month] {
+      color: var(--muted-foreground);
+    }
+
+    /* Read-only, the days it did not pick step back, so the picked ones carry the view. */
+    [data-readonly] &:not([data-selected], [data-range-middle]) {
+      color: var(--muted-foreground);
+    }
+
+    &[data-today] {
+      background: var(--accent);
+      font-weight: 600;
+    }
+
+    &[data-selected] {
+      color: var(--primary-foreground);
+    }
+
+    &[data-selected]::before {
+      border-radius: inherit;
+      opacity: 1;
+      scale: 1;
+    }
+
+    /* A range reads as one band, ends included: square where it runs on, rounded where it ends. */
+    &[data-range-start],
+    &[data-range-end] {
+      background: var(--accent);
+    }
+
+    &[data-range-start]:not([data-range-end]) {
+      border-start-end-radius: 0;
+      border-end-end-radius: 0;
+    }
+
+    &[data-range-end]:not([data-range-start]) {
+      border-start-start-radius: 0;
+      border-end-start-radius: 0;
+    }
+
+    &[data-selected] + [data-selected] {
+      border-start-start-radius: 0;
+      border-end-start-radius: 0;
+    }
+
+    &[data-selected]:has(+ [data-selected]) {
+      border-start-end-radius: 0;
+      border-end-end-radius: 0;
+    }
+
+    &[data-range-middle] {
+      border-radius: 0;
+      background: var(--accent);
+      color: var(--accent-foreground);
+    }
+
+    &[data-range-middle]:first-of-type {
+      border-start-start-radius: 8px;
+      border-end-start-radius: 8px;
+    }
+
+    &[data-range-middle]:last-of-type {
+      border-start-end-radius: 8px;
+      border-end-end-radius: 8px;
+    }
+
+    &[data-unavailable] {
+      color: var(--muted-foreground);
+      text-decoration: line-through;
+    }
+
+    &[aria-disabled="true"] {
+      color: var(--muted-foreground);
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+
+    /* A preview's band runs through a day too near its start, so only the number of a day out of reach fades. */
+    &[data-out-of-reach] {
+      color: color-mix(in oklab, var(--muted-foreground) 50%, transparent);
+      opacity: 1;
+    }
+
+    &[data-hidden] {
+      visibility: hidden;
+    }
+  }
+
+  &[data-readonly] [data-slot="calendar-day"] {
+    cursor: default;
+  }
+}
+
+.status {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The width an example is given, which its calendars lay out by: in a docs preview that is the preview's, not the
+   window's. */
+.room {
+  container-type: inline-size;
+  width: 100%;
+}
+
+/* Range: two months, each named over its own grid, side by side or one over the other on a phone. The page buttons
+   lie over the first row of names, at the calendar's edges. */
+
+.paged {
+  position: relative;
+}
+
+/* Over the months, which come after it and would take its presses. */
+.pager {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0.75rem;
+  top: 0.75rem;
+  height: var(--cell);
+}
+
+.months {
+  display: flex;
+  gap: 1rem;
+
+  @container (width < 31rem) {
+    flex-direction: column;
+  }
+}
+
+.month {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+
+  & > .caption {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--cell);
+  }
+}
+
+/* Views: every view takes the days' width, so the calendar keeps its size from one to the next; a 36px day gives a
+   month name such as September room in a third of it. */
+
+.views {
+  --cell: 2.25rem;
+}
+
+.switcher {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--muted);
+}
+
+.segment {
+  flex: 1 1 0;
+  height: 1.75rem;
+  padding: 0 0.625rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 150ms,
+    color 150ms,
+    box-shadow 150ms;
+
+  &[data-state="active"] {
+    background: var(--card);
+    box-shadow: 0 1px 2px color-mix(in oklab, black 10%, transparent);
+    color: var(--card-foreground);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+}
+
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: calc(7 * var(--cell));
+
+  & [role="row"] {
+    display: flex;
+    gap: 6px;
+  }
+
+  & [role="gridcell"] {
+    position: relative;
+    flex: 1 1 0;
+    height: 3rem;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &[data-current] {
+      font-weight: 600;
+    }
+
+    &[aria-selected="true"] {
+      background: var(--primary);
+      color: var(--primary-foreground);
+    }
+  }
+}
+
+/* Only the view the heading picked shows. */
+.calendar:not([data-view="years"]) [data-slot="calendar-year-view"],
+.calendar:not([data-view="months"]) [data-slot="calendar-month-view"],
+.calendar:not([data-view="days"]) [data-slot="calendar-grid"] {
+  display: none;
+}
+
+/* Controlled: the buttons that set the calendar from outside. */
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.button,
+.dateButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.25rem;
+  padding: 0 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms;
+
+  &:hover {
+    background: var(--accent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Invalid: the frame and the selection drawn in the destructive colour, with the reason under it. */
+
+.calendar:has([data-slot="calendar-grid"][data-invalid]) {
+  border-color: var(--destructive);
+}
+
+.grid [data-slot="calendar-day"][data-invalid] {
+  &[data-selected] {
+    color: var(--destructive-foreground);
+  }
+
+  &[data-selected]::before {
+    background: var(--destructive);
+  }
+
+  &[data-range-middle] {
+    background: color-mix(in oklch, var(--destructive) 12%, transparent);
+    color: color-mix(in oklab, var(--destructive) 80%, var(--foreground));
+  }
+}
+
+.error {
+  margin: 0;
+  color: var(--destructive);
+  font-size: 0.8125rem;
+}
+
+/* Events: a dot under the number of a day with something on, drawn on the day's own colour when it is picked. */
+
+.grid [data-slot="calendar-day"][data-event]::after {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--ring);
+  content: "";
+  translate: -50% 0;
+}
+
+.grid [data-slot="calendar-day"][data-event][data-selected]::after {
+  background: var(--primary-foreground);
+}
+
+/* In popover: a date button that opens the calendar. */
+
+.dateButton {
+  justify-content: flex-start;
+  width: 15rem;
+  padding: 0 0.75rem;
+  font-weight: 400;
+}
+
+.dateIcon {
+  width: 1rem;
+  height: 1rem;
+  background: var(--muted-foreground);
+  mask:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='18' height='18' x='3' y='4' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+
+.placeholder {
+  color: var(--muted-foreground);
+}
+
+.popover {
+  --calendar-in: 200ms;
+  --calendar-out: 150ms;
+  --calendar-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 50;
+  outline: none;
+  transform-origin: var(--gentleduck-popper-transform-origin);
+
+  & .calendar {
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: 0 14px 36px color-mix(in oklab, var(--foreground) 16%, transparent);
+  }
+
+  &[data-state="open"] {
+    animation: calendar-pop-in var(--calendar-in) var(--calendar-ease);
+  }
+
+  &[data-state="closed"] {
+    animation: calendar-pop-out var(--calendar-out) var(--calendar-ease) forwards;
+  }
+}
+
+/* Calendar systems and weekday names: calendars side by side, each named under it. */
+
+.systems {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.system {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+/* A long weekday name, such as Wednesday, needs a column wider than a day is tall. Seven of them pass a phone's
+   width, so there each name turns to read upward over a day-wide column. */
+.wide {
+  --column: 4.75rem;
+
+  @container (width < 35rem) {
+    --column: var(--cell);
+
+    & [data-slot="calendar-weekday"] {
+      justify-content: flex-start;
+      padding-block: 0.25rem;
+      writing-mode: vertical-rl;
+      rotate: 180deg;
+    }
+  }
+}
+
+/* The keyboard's ring on a day, or on a month or a year, with a gap of the card's colour inside it. */
+.grid [data-slot="calendar-day"]:focus-visible,
+.view [role="gridcell"]:focus-visible {
+  z-index: 1;
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  box-shadow:
+    0 0 0 2px var(--card),
+    0 0 0 4px var(--ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .viewport,
+  .highlight,
+  .grid [data-slot="calendar-day"],
+  .grid [data-slot="calendar-day"]::before {
+    transition: none;
+  }
+
+  .grid [data-slot="calendar-page"],
+  .popover[data-state] {
+    animation: none;
+  }
+}
+
+@keyframes calendar-from-end {
+  from {
+    opacity: 0;
+    translate: var(--travel) 0;
+  }
+}
+
+@keyframes calendar-from-start {
+  from {
+    opacity: 0;
+    translate: calc(-1 * var(--travel)) 0;
+  }
+}
+
+@keyframes calendar-to-start {
+  to {
+    opacity: 0;
+    translate: calc(-1 * var(--travel)) 0;
+  }
+}
+
+@keyframes calendar-to-end {
+  to {
+    opacity: 0;
+    translate: var(--travel) 0;
+  }
+}
+
+@keyframes calendar-pop-in {
+  from {
+    opacity: 0;
+    scale: 0.95;
+  }
+}
+
+@keyframes calendar-pop-out {
+  to {
+    opacity: 0;
+    scale: 0.95;
+  }
+}

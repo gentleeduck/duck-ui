@@ -2,43 +2,39 @@
 
 import * as Accordion from '@gentleduck/primitives/accordion'
 import * as React from 'react'
-import styles from '../primitives.module.css'
+import styles from '../accordion.module.css'
+
+const SECTIONS = [
+  { body: 'Free plan, renewed on the first of each month.', title: 'Plan', value: 'plan' },
+  { body: '1,204 of 5,000 requests this month.', title: 'Usage', value: 'usage' },
+  { body: 'Three invoices, the last one paid on 1 November.', title: 'Invoices', value: 'invoices' },
+]
 
 export default function AccordionDisabledExample() {
-  const [locked, setLocked] = React.useState(false)
+  const [disabled, setDisabled] = React.useState(true)
 
   return (
-    <div className={styles.stack}>
-      <Accordion.Root className={styles.disclosure} collapsible disabled={locked} type="single">
-        <Accordion.Item className={styles.disclosureItem} value="plan">
-          <Accordion.Header className={styles.disclosureHeader}>
-            <Accordion.Trigger className={styles.disclosureTrigger}>Plan</Accordion.Trigger>
-          </Accordion.Header>
-          <Accordion.Content className={styles.disclosureContent}>
-            <div>Free plan, renewed monthly.</div>
-          </Accordion.Content>
-        </Accordion.Item>
-        <Accordion.Item className={styles.disclosureItem} disabled value="sso">
-          <Accordion.Header className={styles.disclosureHeader}>
-            <Accordion.Trigger className={styles.disclosureTrigger}>Single sign-on (Enterprise only)</Accordion.Trigger>
-          </Accordion.Header>
-          <Accordion.Content className={styles.disclosureContent}>
-            <div>Connect your identity provider.</div>
-          </Accordion.Content>
-        </Accordion.Item>
-        <Accordion.Item className={styles.disclosureItem} value="usage">
-          <Accordion.Header className={styles.disclosureHeader}>
-            <Accordion.Trigger className={styles.disclosureTrigger}>Usage</Accordion.Trigger>
-          </Accordion.Header>
-          <Accordion.Content className={styles.disclosureContent}>
-            <div>1,204 of 5,000 requests this month.</div>
-          </Accordion.Content>
-        </Accordion.Item>
+    <div className={styles.demo}>
+      <Accordion.Root className={styles.root} defaultValue="plan" disabled={disabled} type="single">
+        {SECTIONS.map((section) => (
+          <Accordion.Item className={styles.item} key={section.value} value={section.value}>
+            <Accordion.Header className={styles.header}>
+              <Accordion.Trigger className={styles.trigger}>
+                {section.title}
+                <Accordion.Indicator className={styles.indicator} />
+              </Accordion.Trigger>
+            </Accordion.Header>
+            <Accordion.Content className={styles.content}>
+              <div className={styles.answer}>{section.body}</div>
+            </Accordion.Content>
+          </Accordion.Item>
+        ))}
       </Accordion.Root>
-      <button className={styles.button} onClick={() => setLocked((value) => !value)} type="button">
-        {locked ? 'Unlock every item' : 'Disable every item'}
-      </button>
-      <p className={styles.note}>The arrow keys pass over a disabled trigger.</p>
+      <div className={styles.toolbar}>
+        <button className={styles.button} onClick={() => setDisabled((value) => !value)} type="button">
+          {disabled ? 'Enable the accordion' : 'Disable the accordion'}
+        </button>
+      </div>
     </div>
   )
 }

@@ -93,6 +93,7 @@
 }
 
 .content {
+  z-index: 50;
   min-width: 12rem;
   max-width: 22rem;
   border-radius: 12px;
@@ -173,12 +174,14 @@
 
 .overlay {
   position: fixed;
+  z-index: 50;
   inset: 0;
   background: color-mix(in oklab, black 40%, transparent);
 }
 
 .dialog {
   position: fixed;
+  z-index: 50;
   top: 50%;
   left: 50%;
   width: min(26rem, calc(100vw - 2rem));
@@ -195,6 +198,7 @@
 
 .sheet {
   position: fixed;
+  z-index: 50;
   inset-block: 0;
   inset-inline-end: 0;
   width: min(22rem, 90vw);
@@ -224,74 +228,6 @@
   gap: 0.5rem;
 }
 
-.disclosure {
-  width: min(26rem, 100%);
-  border-radius: 12px;
-  border: 1px solid var(--border);
-}
-
-.disclosure[data-orientation="horizontal"] {
-  display: flex;
-  width: auto;
-}
-
-.disclosureItem + .disclosureItem {
-  border-top: 1px solid var(--border);
-}
-
-.disclosure[data-orientation="horizontal"] .disclosureItem + .disclosureItem {
-  border-top: 0;
-  border-inline-start: 1px solid var(--border);
-}
-
-.disclosureHeader {
-  margin: 0;
-  display: flex;
-}
-
-.disclosureTrigger {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  padding: 0.75rem 1rem;
-  font: inherit;
-  font-weight: 500;
-  text-align: start;
-  cursor: pointer;
-}
-
-.disclosureTrigger:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.disclosureTrigger:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-}
-
-.chevron {
-  transition: transform 200ms ease;
-}
-
-[data-state="open"] > .chevron {
-  transform: rotate(180deg);
-}
-
-.disclosureContent {
-  overflow: hidden;
-  color: var(--muted-foreground);
-}
-
-.disclosureContent > div {
-  padding: 0 1rem 0.75rem;
-}
-
 .collapse {
   display: grid;
   grid-template-rows: 0fr;
@@ -304,14 +240,6 @@
 
 .collapse > div {
   overflow: hidden;
-}
-
-.animated[data-state="open"] {
-  animation: slide-down 250ms ease-out;
-}
-
-.animated[data-state="closed"] {
-  animation: slide-up 200ms ease-in;
 }
 
 .toggle {
@@ -656,152 +584,6 @@
   cursor: not-allowed;
 }
 
-.calendar {
-  display: inline-flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--foreground);
-  padding: 0.75rem;
-  font-size: 0.85rem;
-}
-
-.months {
-  display: flex;
-  gap: 1rem;
-}
-
-.calendar [data-slot="calendar-nav"] {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  font-weight: 600;
-}
-
-.calendar [data-slot="calendar-nav-button"],
-.calendar [data-slot="calendar-view-trigger"] {
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--card);
-  color: inherit;
-  padding: 0.2rem 0.55rem;
-  font: inherit;
-  cursor: pointer;
-}
-
-.calendar [data-slot="calendar-nav-button"]:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.calendar [data-slot="calendar-view-trigger"][data-state="active"] {
-  background: var(--muted);
-}
-
-.calendar [role="row"] {
-  display: flex;
-}
-
-.calendar [data-slot="calendar-day"],
-.calendar [data-slot="calendar-weekday"],
-.calendar [data-slot="calendar-week-number"],
-.calendar [data-slot="calendar-week-number-header"] {
-  display: inline-grid;
-  width: 2.2rem;
-  height: 2.2rem;
-  place-items: center;
-  text-decoration: none;
-}
-
-.calendar [data-slot="calendar-weekday"],
-.calendar [data-slot="calendar-week-number"],
-.calendar [data-slot="calendar-week-number-header"] {
-  font-size: 0.72rem;
-  color: var(--muted-foreground);
-}
-
-.calendar [data-slot="calendar-day"] {
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.calendar [data-slot="calendar-day"]:hover {
-  background: var(--muted);
-}
-
-.calendar [data-slot="calendar-day"]:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 1px;
-}
-
-.calendar [data-outside-month] {
-  color: var(--muted-foreground);
-  opacity: 0.55;
-}
-
-.calendar [data-today] {
-  font-weight: 700;
-}
-
-.calendar [data-range-middle] {
-  border-radius: 0;
-  background: color-mix(in oklab, var(--primary) 18%, transparent);
-}
-
-.calendar [data-selected] {
-  background: var(--primary);
-  color: var(--primary-foreground);
-}
-
-.calendar [aria-disabled="true"] {
-  opacity: 0.35;
-  text-decoration: line-through;
-  cursor: not-allowed;
-}
-
-.calendar [data-unavailable] {
-  text-decoration: line-through;
-  color: var(--destructive);
-}
-
-.calendar [data-hidden] {
-  visibility: hidden;
-}
-
-.calendar [data-slot="calendar-grid"][data-invalid] [data-selected] {
-  background: var(--destructive);
-}
-
-.calendar [data-slot="calendar-month"],
-.calendar [data-slot="calendar-year"] {
-  border-radius: 6px;
-  border: 0;
-  background: none;
-  color: inherit;
-  padding: 0.4rem 0.6rem;
-  font: inherit;
-  cursor: pointer;
-}
-
-.calendar [data-slot="calendar-month"][aria-selected="true"],
-.calendar [data-slot="calendar-year"][aria-selected="true"] {
-  background: var(--primary);
-  color: var(--primary-foreground);
-}
-
-.calendar:not([data-view="years"]) [data-slot="calendar-year-view"],
-.calendar:not([data-view="months"]) [data-slot="calendar-month-view"],
-.calendar:not([data-view="days"]) [data-slot="calendar-grid"] {
-  display: none;
-}
-
 .navList {
   display: flex;
   gap: 0.25rem;
@@ -844,9 +626,18 @@
   border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--popover);
+  transform-origin: top center;
   transition:
     width 200ms ease,
     height 200ms ease;
+}
+
+.viewport[data-state="open"] {
+  animation: pop-in 150ms ease-out;
+}
+
+.viewport[data-state="closed"] {
+  animation: pop-out 120ms ease-in;
 }
 
 .relative {
@@ -958,24 +749,6 @@
   }
 }
 
-@keyframes slide-down {
-  from {
-    height: 0;
-  }
-  to {
-    height: var(--gentleduck-accordion-content-height);
-  }
-}
-
-@keyframes slide-up {
-  from {
-    height: var(--gentleduck-accordion-content-height);
-  }
-  to {
-    height: 0;
-  }
-}
-
 @keyframes indeterminate {
   from {
     transform: translateX(-100%);
@@ -987,6 +760,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .content[data-state],
+  .viewport[data-state],
   .animated[data-state],
   .fade[data-state],
   .progress[data-state] .progressIndicator,

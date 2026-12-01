@@ -38,29 +38,29 @@ const statuses: Status[] = [
     value: 'canceled',
   },
 ]
-export default function Demo() {
+export default function Combobox3() {
   const [open, setOpen] = React.useState(false)
   const [selectedStatus, setSelectedStatus] = React.useState<Status | null>(null)
   return (
-    <div className="flex items-center space-x-4">
+    <div className="flex items-center gap-4">
       <p className="text-muted-foreground text-sm">Status</p>
       <Popover onOpenChange={setOpen} open={open}>
         <PopoverTrigger asChild>
-          <Button className="w-[150px] justify-start" variant="outline">
+          <Button className="w-37.5 justify-start" variant="outline">
             {selectedStatus ? selectedStatus.label : '+ Set status'}
           </Button>
         </PopoverTrigger>
-        <PopoverContent side="bottom" align="end" className="w-[210px] min-w-auto p-0">
+        <PopoverContent side="bottom" align="end" className="w-52.5 min-w-auto p-0">
           <Command>
-            <CommandInput placeholder="Change status..." />
+            <CommandInput placeholder="Change status…" />
             <CommandList>
               <CommandEmpty>No results found.</CommandEmpty>
               <CommandGroup>
                 {statuses.map((status) => (
                   <CommandItem
                     key={status.value}
-                    onSelect={(value) => {
-                      setSelectedStatus(statuses.find((priority) => priority.value === value) || null)
+                    onSelect={() => {
+                      setSelectedStatus(status)
                       setOpen(false)
                     }}
                     value={status.value}>

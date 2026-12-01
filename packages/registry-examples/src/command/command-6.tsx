@@ -3,58 +3,75 @@
 import {
   Command,
   CommandEmpty,
-  CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
-  CommandLoading,
   CommandStatus,
   useCommandSearch,
 } from '@gentleduck/registry-ui/command'
-import { User } from 'lucide-react'
 import * as React from 'react'
 
-const PEOPLE = ['Ada Lovelace', 'Alan Turing', 'Barbara Liskov', 'Edsger Dijkstra', 'Grace Hopper', 'Linus Torvalds']
+const ROW = 32
+const DRAWN = 14
+const STATIONS = Array.from({ length: 5000 }, (_, index) => `Station ${String(index + 1).padStart(4, '0')}`)
 
-function usePeople(search: string) {
-  const query = search.trim().toLowerCase()
-  const [found, setFound] = React.useState({ query: '', people: [] as string[] })
+function Stations() {
+  const search = useCommandSearch().trim().toLowerCase()
+  const rows = React.useMemo(() => STATIONS.filter((station) => station.toLowerCase().includes(search)), [search])
+  const [view, setView] = React.useState<HTMLDivElement | null>(null)
+  const [top, setTop] = React.useState(0)
+
   React.useEffect(() => {
-    const timer = setTimeout(() => {
-      setFound({ query, people: query ? PEOPLE.filter((person) => person.toLowerCase().includes(query)) : [] })
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [query])
-  return { people: found.people, loading: found.query !== query }
-}
+    if (!view) return
+    const follow = () => setTop(view.scrollTop)
+    view.addEventListener('scroll', follow, { passive: true })
+    return () => view.removeEventListener('scroll', follow)
+  }, [view])
 
-function Results() {
-  const search = useCommandSearch()
-  const { people, loading } = usePeople(search)
+  const virtual = React.useMemo(
+    () => ({
+      count: rows.length,
+      scrollToIndex: (index: number) => {
+        if (!view) return
+        const start = index * ROW
+        if (start < view.scrollTop) view.scrollTop = start
+        else if (start + ROW > view.scrollTop + view.clientHeight) view.scrollTop = start + ROW - view.clientHeight
+        setTop(view.scrollTop)
+      },
+    }),
+    [rows.length, view],
+  )
+
+  const first = Math.max(0, Math.floor(top / ROW) - 2)
+  const drawn = rows.slice(first, first + DRAWN)
+
   return (
     <>
-      {loading && <CommandLoading>Searching...</CommandLoading>}
-      <CommandStatus>{(count) => `${count} found`}</CommandStatus>
-      <CommandList>
-        {!loading && <CommandEmpty>{search.trim() ? 'No one found.' : 'Type a name to search.'}</CommandEmpty>}
-        <CommandGroup heading="People">
-          {people.map((person) => (
-            <CommandItem key={person} value={person}>
-              <User />
-              <span>{person}</span>
-            </CommandItem>
-          ))}
-        </CommandGroup>
+      <CommandList scrollRef={setView} style={{ height: rows.length * ROW, position: 'relative' }} virtual={virtual}>
+        <CommandEmpty>No station found.</CommandEmpty>
+        {drawn.map((station, offset) => (
+          <CommandItem
+            className="absolute inset-x-0"
+            index={first + offset}
+            key={station}
+            style={{ height: ROW, top: (first + offset) * ROW }}
+            value={station}>
+            {station}
+          </CommandItem>
+        ))}
       </CommandList>
+      <CommandStatus className="not-sr-only border-t px-3 py-2 text-muted-foreground text-xs">
+        {(count) => `${count.toLocaleString()} stations, ${drawn.length} drawn`}
+      </CommandStatus>
     </>
   )
 }
 
-export default function Demo() {
+export default function Command6() {
   return (
-    <Command className="h-fit w-80 border pt-0" shouldFilter={false}>
-      <CommandInput placeholder="Search people..." />
-      <Results />
+    <Command className="h-fit w-80 border" shouldFilter={false}>
+      <CommandInput placeholder="Search 5,000 stations…" />
+      <Stations />
     </Command>
   )
 }

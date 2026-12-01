@@ -1,21 +1,24 @@
 'use client'
 
-import type { Selection } from '@gentleduck/calendar'
+import { PersianAdapter } from '@gentleduck/calendar'
 import { Calendar } from '@gentleduck/registry-ui/calendar'
 import * as React from 'react'
 
-export default function Demo() {
-  const [range, setRange] = React.useState<Selection.DateRange<Date> | null>(null)
+const adapter = new PersianAdapter('en-US')
+
+export default function Calendar28() {
+  const [date, setDate] = React.useState<Date | null>(new Date())
 
   return (
     <Calendar
+      adapter={adapter}
       className="rounded-md border shadow-sm"
-      mode="range"
-      numberOfMonths={2}
-      pageBehavior="visible"
-      buttonVariant="outline"
-      selected={range}
-      onSelect={setRange}
+      locale="en-US"
+      mode="single"
+      onSelect={setDate}
+      selected={date}
+      showDropdowns
+      yearRange={{ from: 1380, to: 1430 }}
     />
   )
 }

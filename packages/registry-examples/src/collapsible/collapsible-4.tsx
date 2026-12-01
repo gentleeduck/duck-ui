@@ -1,26 +1,35 @@
 'use client'
 
-import { Collapsible, CollapsibleTrigger, MotionCollapsibleContent } from '@gentleduck/registry-ui/collapsible'
-import { ChevronsUpDown } from 'lucide-react'
+import { Button } from '@gentleduck/registry-ui/button'
+import { Checkbox } from '@gentleduck/registry-ui/checkbox'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@gentleduck/registry-ui/collapsible'
+import { Label } from '@gentleduck/registry-ui/label'
 import * as React from 'react'
 
-export default function Demo() {
-  const [isOpen, setIsOpen] = React.useState(false)
+export default function Collapsible4() {
+  const [unlocked, setUnlocked] = React.useState(false)
 
   return (
-    <Collapsible className="flex w-[350px] flex-col gap-2" onOpenChange={setIsOpen} open={isOpen}>
-      <div className="flex items-center justify-between gap-4 px-4">
-        <h4 className="font-semibold text-sm">@peduarte starred 3 repositories</h4>
-        <CollapsibleTrigger size={'icon'}>
-          <ChevronsUpDown aria-hidden="true" />
-          <span className="sr-only">Toggle</span>
-        </CollapsibleTrigger>
+    <div className="flex w-87.5 flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <Checkbox checked={unlocked} id="collapsible-4-read" onCheckedChange={(next) => setUnlocked(next === true)} />
+        <Label htmlFor="collapsible-4-read">I have read the warning</Label>
       </div>
-      <div className="rounded-md border px-4 py-2 font-mono text-sm">@gentleduck/primitives</div>
-      <MotionCollapsibleContent className="flex flex-col gap-2">
-        <div className="rounded-md border px-4 py-2 font-mono text-sm">@gentleduck/variants</div>
-        <div className="rounded-md border px-4 py-2 font-mono text-sm">@stitches/react</div>
-      </MotionCollapsibleContent>
-    </Collapsible>
+      <Collapsible>
+        <CollapsibleTrigger
+          asChild
+          onClick={(event) => {
+            if (!unlocked) event.preventDefault()
+          }}>
+          <Button variant="outline">Advanced settings</Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent forceMount>
+          <p className="mt-3 rounded-md border p-3 text-sm">
+            Kept in the page while closed, so a form inside still sends its fields.
+          </p>
+        </CollapsibleContent>
+      </Collapsible>
+      {unlocked ? null : <p className="text-muted-foreground text-sm">Tick the box to open the settings.</p>}
+    </div>
   )
 }

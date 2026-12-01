@@ -26,7 +26,7 @@ function NextStepButton() {
   )
 }
 
-export default function Demo() {
+export default function Direction1() {
   return (
     <DirectionProvider dir="rtl">
       <Card className="w-full max-w-sm">

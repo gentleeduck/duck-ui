@@ -1,23 +1,25 @@
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@gentleduck/registry-ui/accordion'
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
 
-export default function Demo() {
+const SETTINGS = [
+  { body: 'Your name, your photo and the email people see.', title: 'Profile' },
+  { body: 'What reaches you by email, and what stays in the app.', title: 'Notifications' },
+  { body: 'Two-step sign-in, and the devices signed in to your account.', title: 'Security' },
+]
+
+export default function Accordion5() {
   return (
-    <DirectionProvider dir="rtl">
-      <Accordion className="w-87.5" collapsible type="single">
-        <AccordionItem value="item-1">
-          <AccordionTrigger>هل يدعم إمكانية الوصول؟</AccordionTrigger>
-          <AccordionContent>نعم، فهو يتبع نمط التصميم المعتمد في WAI-ARIA.</AccordionContent>
+    <Accordion className="flex w-87.5 flex-col gap-2" defaultValue="Profile" type="single">
+      {SETTINGS.map((setting) => (
+        <AccordionItem
+          className="rounded-lg border px-4 transition-colors data-[state=open]:bg-muted/50"
+          key={setting.title}
+          value={setting.title}>
+          <AccordionTrigger className="text-muted-foreground hover:text-foreground hover:no-underline data-[state=open]:text-foreground">
+            {setting.title}
+          </AccordionTrigger>
+          <AccordionContent className="text-muted-foreground">{setting.body}</AccordionContent>
         </AccordionItem>
-        <AccordionItem value="item-2">
-          <AccordionTrigger>هل يأتي بتنسيق جاهز؟</AccordionTrigger>
-          <AccordionContent>نعم، يأتي بأنماط افتراضية متناسقة مع بقية المكونات.</AccordionContent>
-        </AccordionItem>
-        <AccordionItem value="item-3">
-          <AccordionTrigger>هل يدعم الحركة؟</AccordionTrigger>
-          <AccordionContent>نعم، الحركة مفعّلة افتراضيًا ويمكنك تعطيلها متى شئت.</AccordionContent>
-        </AccordionItem>
-      </Accordion>
-    </DirectionProvider>
+      ))}
+    </Accordion>
   )
 }

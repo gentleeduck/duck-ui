@@ -10,19 +10,19 @@ import {
 import { IconChartBar } from '@tabler/icons-react'
 import { RefreshCcwIcon } from 'lucide-react'
 
-export default function Demo() {
+export default function Empty3() {
   return (
-    <Empty className="h-full bg-gradient-to-b from-30% from-muted/50 to-background">
+    <Empty className="h-full bg-linear-to-b from-30% from-muted/50 to-background">
       <EmptyHeader>
         <EmptyMedia variant="icon">
-          <IconChartBar />
+          <IconChartBar aria-hidden="true" />
         </EmptyMedia>
         <EmptyTitle>No Analytics Data</EmptyTitle>
         <EmptyDescription>Once your site receives traffic, usage metrics and trends will appear here.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button size="sm" variant="outline">
-          <RefreshCcwIcon />
+          <RefreshCcwIcon aria-hidden="true" />
           Refresh
         </Button>
       </EmptyContent>

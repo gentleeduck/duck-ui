@@ -3,30 +3,33 @@
 import { Combobox, ComboboxItem } from '@gentleduck/registry-ui/combobox'
 import * as React from 'react'
 
-const frameworks = [
-  { label: 'Next.js', value: 'next.js' },
-  { label: 'SvelteKit', value: 'sveltekit' },
-  { label: 'Nuxt.js', value: 'nuxt.js' },
-  { label: 'Remix', value: 'remix' },
-  { label: 'Astro', value: 'astro' },
+const sizes = [
+  { label: 'Small', value: 's' },
+  { label: 'Medium', value: 'm' },
+  { label: 'Large', value: 'l' },
 ]
 
-export default function Demo() {
-  const [framework, setFramework] = React.useState('')
+export default function Combobox9() {
+  const [value, setValue] = React.useState('m')
+  const [open, setOpen] = React.useState(false)
+  const picked = sizes.find((size) => size.value === value)?.label ?? 'nothing'
 
   return (
     <div className="flex flex-col items-center gap-3">
       <Combobox
-        commandEmpty="No framework found."
-        commandInput={{ placeholder: 'Search framework...' }}
-        commandTriggerPlaceholder="Select framework..."
-        items={frameworks}
-        onValueChange={setFramework}
-        popoverTrigger={{ className: 'w-57.5 justify-start', variant: 'outline' }}
-        value={framework}>
+        command={{ loop: true }}
+        items={sizes}
+        onValueChange={setValue}
+        popover={{ onOpenChange: setOpen, open }}
+        popoverTrigger={{ 'aria-label': 'Size', children: 'Size' }}
+        showSelected={false}
+        value={value}
+        withSearch={false}>
         {(items) => items.map((item) => <ComboboxItem item={item} key={item.value} />)}
       </Combobox>
-      <p className="text-muted-foreground text-sm">{framework ? `Value: ${framework}` : 'Nothing picked.'}</p>
+      <p className="text-muted-foreground text-sm">
+        Picked {picked}, popover {open ? 'open' : 'closed'}.
+      </p>
     </div>
   )
 }

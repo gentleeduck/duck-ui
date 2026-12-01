@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from '@gentleduck/registry-ui/dropdown-menu'
 
-export default function Demo() {
+export default function DropdownMenu1() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -50,12 +50,12 @@ export default function Demo() {
               <DropdownMenuItem>Email</DropdownMenuItem>
               <DropdownMenuItem>Message</DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem>More...</DropdownMenuItem>
+              <DropdownMenuItem>More…</DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuItem>
             New Team
-            <DropdownMenuShortcut>⌘+T</DropdownMenuShortcut>
+            <DropdownMenuShortcut>⌘T</DropdownMenuShortcut>
           </DropdownMenuItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

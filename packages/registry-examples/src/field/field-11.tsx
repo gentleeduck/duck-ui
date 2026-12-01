@@ -1,53 +1,53 @@
 import { Checkbox } from '@gentleduck/registry-ui/checkbox'
 import {
   Field,
+  FieldContent,
   FieldDescription,
   FieldGroup,
   FieldLabel,
-  FieldSeparator,
+  FieldLegend,
   FieldSet,
+  FieldTitle,
 } from '@gentleduck/registry-ui/field'
+import { Switch } from '@gentleduck/registry-ui/switch'
 
-export default function Demo() {
+export default function Field11() {
   return (
     <div className="w-full max-w-md">
       <FieldGroup>
         <FieldSet>
-          <FieldLabel>Responses</FieldLabel>
-          <FieldDescription>
-            Get notified when ChatGPT responds to requests that take time, like research or image generation.
-          </FieldDescription>
-          <FieldGroup data-slot="checkbox-group">
-            <Field orientation="horizontal">
-              <Checkbox defaultChecked disabled id="push" />
-              <FieldLabel className="font-normal" htmlFor="push">
-                Push notifications
-              </FieldLabel>
-            </Field>
+          <FieldLegend variant="label">Notifications</FieldLegend>
+          <FieldDescription>Pick where updates reach you.</FieldDescription>
+          <FieldGroup className="gap-3">
+            <FieldLabel htmlFor="field-11-email">
+              <Field orientation="horizontal">
+                <Checkbox defaultChecked id="field-11-email" />
+                <FieldContent>
+                  <FieldTitle>Email</FieldTitle>
+                  <FieldDescription>A digest of the day&apos;s activity.</FieldDescription>
+                </FieldContent>
+              </Field>
+            </FieldLabel>
+            <FieldLabel htmlFor="field-11-push">
+              <Field orientation="horizontal">
+                <Checkbox id="field-11-push" />
+                <FieldContent>
+                  <FieldTitle>Push</FieldTitle>
+                  <FieldDescription>Mentions and replies, as they happen.</FieldDescription>
+                </FieldContent>
+              </Field>
+            </FieldLabel>
           </FieldGroup>
         </FieldSet>
-        <FieldSeparator />
-        <FieldSet>
-          <FieldLabel>Tasks</FieldLabel>
-          <FieldDescription>
-            {/* biome-ignore lint/a11y/useValidAnchor: placeholder href in demo component */}
-            Get notified when tasks you&apos;ve created have updates. <a href="#">Manage tasks</a>
-          </FieldDescription>
-          <FieldGroup data-slot="checkbox-group">
-            <Field orientation="horizontal">
-              <Checkbox id="push-tasks" />
-              <FieldLabel className="font-normal" htmlFor="push-tasks">
-                Push notifications
-              </FieldLabel>
-            </Field>
-            <Field orientation="horizontal">
-              <Checkbox id="email-tasks" />
-              <FieldLabel className="font-normal" htmlFor="email-tasks">
-                Email notifications
-              </FieldLabel>
-            </Field>
-          </FieldGroup>
-        </FieldSet>
+        <FieldLabel htmlFor="field-11-share-usage">
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldTitle>Share usage data</FieldTitle>
+              <FieldDescription>Help improve the product with anonymous usage data.</FieldDescription>
+            </FieldContent>
+            <Switch id="field-11-share-usage" />
+          </Field>
+        </FieldLabel>
       </FieldGroup>
     </div>
   )

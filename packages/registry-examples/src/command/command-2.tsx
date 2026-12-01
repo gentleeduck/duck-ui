@@ -10,69 +10,51 @@ import {
   CommandSeparator,
   CommandShortcut,
 } from '@gentleduck/registry-ui/command'
-import { useKeyCommands } from '@gentleduck/vim/react'
-
 import { Calculator, Calendar, CreditCard, Settings, Smile, User } from 'lucide-react'
 import * as React from 'react'
 
-export default function Demo() {
+export default function Command2() {
   const [open, setOpen] = React.useState(false)
-
-  useKeyCommands(
-    {
-      'mod+j': {
-        description: 'Open command menu',
-        execute: () => {
-          setOpen(true)
-        },
-        name: '⌘j',
-      },
-    },
-    { preventDefault: true },
-  )
 
   return (
     <>
       <p className="text-muted-foreground text-sm">
-        Press{' '}
-        <kbd className="pointer-events-none inline-flex h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-medium font-mono text-[10px] text-muted-foreground opacity-100">
-          <span className="text-xs">⌘</span>J
-        </kbd>
+        Press <CommandShortcut keys="mod+j" onKeysPressed={() => setOpen(true)} variant="secondary" />
       </p>
       <CommandDialog onOpenChange={setOpen} open={open}>
-        <CommandInput placeholder="Type a command or search..." />
+        <CommandInput placeholder="Type a command or search…" />
         <CommandList>
           <CommandEmpty>No results found.</CommandEmpty>
           <CommandGroup heading="Suggestions">
             <CommandItem>
-              <Calendar />
+              <Calendar aria-hidden="true" />
               <span>Calendar</span>
             </CommandItem>
             <CommandItem>
-              <Smile />
+              <Smile aria-hidden="true" />
               <span>Search Emoji</span>
             </CommandItem>
             <CommandItem>
-              <Calculator />
+              <Calculator aria-hidden="true" />
               <span>Calculator</span>
             </CommandItem>
           </CommandGroup>
           <CommandSeparator />
           <CommandGroup heading="Settings">
             <CommandItem>
-              <User />
+              <User aria-hidden="true" />
               <span>Profile</span>
-              <CommandShortcut>⌘P</CommandShortcut>
+              <CommandShortcut keys="mod+p" />
             </CommandItem>
             <CommandItem>
-              <CreditCard />
+              <CreditCard aria-hidden="true" />
               <span>Billing</span>
-              <CommandShortcut>⌘B</CommandShortcut>
+              <CommandShortcut keys="mod+b" />
             </CommandItem>
             <CommandItem>
-              <Settings />
+              <Settings aria-hidden="true" />
               <span>Settings</span>
-              <CommandShortcut>⌘S</CommandShortcut>
+              <CommandShortcut keys="mod+s" />
             </CommandItem>
           </CommandGroup>
         </CommandList>

@@ -24,7 +24,7 @@ const TASKS = [
   { id: 'launch', title: 'Launch & review', description: 'Deploy and gather feedback.' },
 ]
 
-export default function Demo() {
+export default function Drawer6() {
   const [checked, setChecked] = React.useState<Set<string>>(new Set())
 
   const toggle = (id: string) => {
@@ -40,7 +40,7 @@ export default function Demo() {
   const allDone = checked.size === TASKS.length
 
   return (
-    <Drawer shouldScaleBackground={false}>
+    <Drawer>
       <DrawerTrigger asChild>
         <Button variant="outline">Open checklist</Button>
       </DrawerTrigger>
@@ -60,10 +60,12 @@ export default function Demo() {
           </div>
           <DrawerDescription>Complete all steps before going live.</DrawerDescription>
 
-          {/* Progress bar */}
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+          <div aria-hidden="true" className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
             <div
-              className={cn('h-full rounded-full transition-all duration-500', allDone ? 'bg-green-500' : 'bg-primary')}
+              className={cn(
+                'h-full rounded-full transition-[width,background-color] duration-500 motion-reduce:transition-none',
+                allDone ? 'bg-green-500' : 'bg-primary',
+              )}
               style={{ width: `${progress}%` }}
             />
           </div>
@@ -76,6 +78,7 @@ export default function Demo() {
             const done = checked.has(task.id)
             return (
               <button
+                aria-pressed={done}
                 key={task.id}
                 type="button"
                 onClick={() => toggle(task.id)}
@@ -84,9 +87,9 @@ export default function Demo() {
                   done && 'opacity-60',
                 )}>
                 {done ? (
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-green-500" />
+                  <CheckCircle2 aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-green-500" />
                 ) : (
-                  <Circle className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
+                  <Circle aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
                 )}
                 <div>
                   <span className={cn('font-medium text-sm', done && 'line-through')}>{task.title}</span>
@@ -101,7 +104,7 @@ export default function Demo() {
           {allDone ? (
             <DrawerClose asChild>
               <Button className="bg-green-600 text-white hover:bg-green-700 dark:bg-green-600 dark:hover:bg-green-700">
-                <Sparkles className="me-2 h-4 w-4" />
+                <Sparkles aria-hidden="true" />
                 Ship it
               </Button>
             </DrawerClose>

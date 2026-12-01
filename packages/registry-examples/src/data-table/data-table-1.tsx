@@ -80,11 +80,14 @@ export const columns: ColumnDef<Payment>[] = [
     enableHiding: false,
     enableSorting: false,
     header: ({ table }) => (
-      <Checkbox
-        aria-label="Select all"
-        checked={table.getIsAllPageRowsSelected() || (table.getIsSomePageRowsSelected() && 'indeterminate')}
-        onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-      />
+      <>
+        <span className="sr-only">Select</span>
+        <Checkbox
+          aria-label="Select all"
+          checked={table.getIsAllPageRowsSelected() || (table.getIsSomePageRowsSelected() && 'indeterminate')}
+          onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+        />
+      </>
     ),
     id: 'select',
   },
@@ -101,10 +104,10 @@ export const columns: ColumnDef<Payment>[] = [
         <Button
           className="text-sm"
           onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
-          size={'sm'}
+          size="sm"
           variant="ghost">
           Email
-          <ArrowUpDown />
+          <ArrowUpDown aria-hidden="true" />
         </Button>
       )
     },
@@ -130,12 +133,12 @@ export const columns: ColumnDef<Payment>[] = [
       return (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button className="ms-auto h-8 w-8 p-0" size={'sm'} variant="ghost">
+            <Button className="ms-auto" size="icon-sm" variant="ghost">
               <span className="sr-only">Open menu</span>
               <MoreHorizontal aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent side="bottom" align="end" className="w-[170px]">
+          <DropdownMenuContent side="bottom" align="end" className="w-44">
             <DropdownMenuLabel>Actions</DropdownMenuLabel>
             <DropdownMenuItem onClick={() => navigator.clipboard.writeText(payment.id)}>
               Copy payment ID
@@ -148,11 +151,18 @@ export const columns: ColumnDef<Payment>[] = [
       )
     },
     enableHiding: false,
+    header: () => <span className="sr-only">Actions</span>,
     id: 'actions',
   },
 ]
 
-export default function Demo() {
+const SORT_ORDER: Record<string, 'ascending' | 'descending' | 'none'> = {
+  asc: 'ascending',
+  desc: 'descending',
+  false: 'none',
+}
+
+export default function DataTable1() {
   const [sorting, setSorting] = React.useState<SortingState>([])
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([])
   const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({})
@@ -181,9 +191,10 @@ export default function Demo() {
     <div className="w-full">
       <div className="flex items-center justify-between py-4">
         <Input
+          aria-label="Filter emails"
           className="max-w-sm"
           onChange={(event) => table.getColumn('email')?.setFilterValue(event.currentTarget.value)}
-          placeholder="Filter emails..."
+          placeholder="Filter emails…"
           value={(table.getColumn('email')?.getFilterValue() as string) ?? ''}
         />
         <DropdownMenu>
@@ -217,7 +228,9 @@ export default function Demo() {
               <TableRow key={headerGroup.id}>
                 {headerGroup.headers.map((header) => {
                   return (
-                    <TableHead key={header.id}>
+                    <TableHead
+                      aria-sort={header.column.getCanSort() ? SORT_ORDER[`${header.column.getIsSorted()}`] : undefined}
+                      key={header.id}>
                       {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
                     </TableHead>
                   )
@@ -244,12 +257,12 @@ export default function Demo() {
           </TableBody>
         </Table>
       </div>
-      <div className="flex items-center justify-end space-x-2 py-4">
+      <div className="flex items-center justify-end gap-2 py-4">
         <div className="flex-1 text-muted-foreground text-sm">
           {table.getFilteredSelectedRowModel().rows.length} of {table.getFilteredRowModel().rows.length} row(s)
           selected.
         </div>
-        <div className="space-x-2">
+        <div className="flex gap-2">
           <Button
             disabled={!table.getCanPreviousPage()}
             onClick={() => table.previousPage()}

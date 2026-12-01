@@ -1,28 +1,28 @@
-import { Avatar, AvatarFallback, AvatarImage } from '@gentleduck/registry-ui/avatar'
-import { HoverCard, HoverCardArrow, HoverCardContent, HoverCardTrigger } from '@gentleduck/registry-ui/hover-card'
-import { CalendarIcon } from 'lucide-react'
+'use client'
 
-export default function Demo() {
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@gentleduck/registry-ui/hover-card'
+import { Label } from '@gentleduck/registry-ui/label'
+import { Switch } from '@gentleduck/registry-ui/switch'
+import * as React from 'react'
+
+export default function HoverCard5() {
+  const [previews, setPreviews] = React.useState(true)
+
   return (
-    <HoverCard>
-      <HoverCardTrigger variant="link">@nextjs</HoverCardTrigger>
-      <HoverCardContent side="bottom" arrowPadding={8} className="w-80">
-        <div className="flex justify-between space-x-4">
-          <Avatar>
-            <AvatarImage alt="VC" src="https://github.com/gentleeduck.png" />
-            <AvatarFallback>VC</AvatarFallback>
-          </Avatar>
-          <div className="space-y-1">
-            <h4 className="font-semibold text-sm">@nextjs</h4>
-            <p className="text-sm">The React Framework — created and maintained by @vercel.</p>
-            <div className="flex items-center pt-2">
-              <CalendarIcon className="me-2 h-4 w-4 opacity-70" />
-              <span className="text-muted-foreground text-xs">Joined December 2021</span>
-            </div>
-          </div>
-        </div>
-        <HoverCardArrow />
-      </HoverCardContent>
-    </HoverCard>
+    <div className="flex flex-col items-center gap-4">
+      <div className="flex items-center gap-2">
+        <Switch checked={previews} id="hover-card-5-previews" onCheckedChange={setPreviews} />
+        <Label htmlFor="hover-card-5-previews">Link previews</Label>
+      </div>
+      <HoverCard disabled={!previews}>
+        <HoverCardTrigger href="#gentleduck" variant="link">
+          @gentleduck
+        </HoverCardTrigger>
+        <HoverCardContent side="bottom">
+          <h4 className="font-semibold text-sm">@gentleduck</h4>
+          <p className="text-sm">Accessible primitives and the components built on them.</p>
+        </HoverCardContent>
+      </HoverCard>
+    </div>
   )
 }

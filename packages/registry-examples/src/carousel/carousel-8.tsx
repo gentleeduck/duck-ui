@@ -8,28 +8,23 @@ import {
   CarouselNext,
   CarouselPrevious,
 } from '@gentleduck/registry-ui/carousel'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
 
-const ponds = ['Mill pond', 'Lake', 'Marsh', 'Canal']
-
-export default function Demo() {
+export default function Carousel8() {
   return (
-    <Carousel aria-label="Ponds" className="w-full max-w-xs" opts={{ loop: true }}>
+    <Carousel aria-label="Carousel with styled buttons" className="w-full max-w-xs">
       <CarouselContent>
-        {ponds.map((pond) => (
-          <CarouselItem key={pond}>
-            <div className="p-1">
-              <Card>
-                <CardContent className="flex aspect-video items-center justify-center p-6">
-                  <span className="font-semibold text-2xl">{pond}</span>
-                </CardContent>
-              </Card>
-            </div>
+        {[1, 2, 3, 4, 5].map((slide) => (
+          <CarouselItem key={slide}>
+            <Card>
+              <CardContent className="flex aspect-square items-center justify-center p-6">
+                <span className="font-semibold text-4xl">{slide}</span>
+              </CardContent>
+            </Card>
           </CarouselItem>
         ))}
       </CarouselContent>
-      <CarouselPrevious icon={<ChevronLeft aria-hidden="true" className="rtl:rotate-180" />} text="Previous pond" />
-      <CarouselNext icon={<ChevronRight aria-hidden="true" className="rtl:rotate-180" />} text="Next pond" />
+      <CarouselPrevious size="icon" variant="secondary" />
+      <CarouselNext size="icon" variant="secondary" />
     </Carousel>
   )
 }

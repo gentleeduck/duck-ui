@@ -1,10 +1,6 @@
 import { Button } from '@gentleduck/registry-ui/button'
 import { Inbox } from 'lucide-react'
 
-export default function Demo() {
-  return (
-    <Button aria-label="Inbox button" icon={<Inbox />} type="button">
-      Button
-    </Button>
-  )
+export default function Button15() {
+  return <Button icon={<Inbox aria-hidden="true" />}>Inbox</Button>
 }

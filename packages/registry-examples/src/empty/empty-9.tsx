@@ -1,29 +1,34 @@
-import { Button } from '@gentleduck/registry-ui/button'
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from '@gentleduck/registry-ui/empty'
-import { FolderOpen } from 'lucide-react'
+'use client'
 
-export default function Demo() {
+import { MotionButton } from '@gentleduck/registry-ui/button'
+import {
+  EmptyHeader,
+  MotionEmpty,
+  MotionEmptyContent,
+  MotionEmptyDescription,
+  MotionEmptyMedia,
+  MotionEmptyTitle,
+} from '@gentleduck/registry-ui/empty'
+import { IconInbox } from '@tabler/icons-react'
+
+export default function Empty9() {
   return (
-    <Empty className="border border-dashed">
+    <MotionEmpty>
       <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <FolderOpen aria-hidden="true" />
-        </EmptyMedia>
-        <EmptyTitle>No projects yet</EmptyTitle>
-        <EmptyDescription>
-          Create a project to get started, or <a href="#import">import one</a> from another workspace.
-        </EmptyDescription>
+        <MotionEmptyMedia variant="icon">
+          <IconInbox aria-hidden="true" />
+        </MotionEmptyMedia>
+        <MotionEmptyTitle>Your Inbox is Empty</MotionEmptyTitle>
+        <MotionEmptyDescription>
+          No messages waiting for you. New conversations will show up here when someone reaches out.
+        </MotionEmptyDescription>
       </EmptyHeader>
-      <EmptyContent>
-        <Button size="sm">Create project</Button>
-      </EmptyContent>
-    </Empty>
+      <MotionEmptyContent>
+        <div className="flex gap-2">
+          <MotionButton>Compose Message</MotionButton>
+          <MotionButton variant="outline">View Archived</MotionButton>
+        </div>
+      </MotionEmptyContent>
+    </MotionEmpty>
   )
 }

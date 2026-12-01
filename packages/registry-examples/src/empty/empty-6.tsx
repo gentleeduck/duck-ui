@@ -3,7 +3,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@gentleduck/regist
 import { Kbd } from '@gentleduck/registry-ui/kbd'
 import { SearchIcon } from 'lucide-react'
 
-export default function Demo() {
+export default function Empty6() {
   return (
     <Empty>
       <EmptyHeader>
@@ -14,17 +14,16 @@ export default function Demo() {
       </EmptyHeader>
       <EmptyContent>
         <InputGroup className="sm:w-3/4">
-          <InputGroupInput placeholder="Search for something else..." />
+          <InputGroupInput aria-label="Search" placeholder="Search for something else…" />
           <InputGroupAddon>
-            <SearchIcon />
+            <SearchIcon aria-hidden="true" />
           </InputGroupAddon>
           <InputGroupAddon align="inline-end">
             <Kbd>/</Kbd>
           </InputGroupAddon>
         </InputGroup>
         <EmptyDescription>
-          {/* biome-ignore lint/a11y/useValidAnchor: placeholder href in demo component */}
-          Still stuck? <a href="#">Browse all categories</a>
+          Still stuck? <a href="#categories">Browse all categories</a>
         </EmptyDescription>
       </EmptyContent>
     </Empty>

@@ -5,33 +5,33 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@gentleduck/registry-ui/dropdown-menu'
-import { Label } from '@gentleduck/registry-ui/label'
-import { Switch } from '@gentleduck/registry-ui/switch'
-import * as React from 'react'
 
-export default function Demo() {
-  const [locked, setLocked] = React.useState(false)
-
+export default function DropdownMenu10() {
   return (
-    <div className="flex flex-col items-center gap-4">
-      <div className="flex items-center gap-2">
-        <Switch checked={locked} id="lock-actions" onCheckedChange={setLocked} />
-        <Label htmlFor="lock-actions">Lock the actions</Label>
-      </div>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild disabled={locked}>
-          <Button variant="outline">Actions</Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent>
-          <DropdownMenuItem>Archive</DropdownMenuItem>
-          <DropdownMenuItem>Move to folder</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <p className="max-w-64 text-center text-muted-foreground text-sm">
-        The page still scrolls and takes clicks while the menu is open.
-      </p>
-    </div>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline">Account</Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <DropdownMenuItem asChild>
+          <a href="#account-profile">Profile</a>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <a href="#account-billing">Billing</a>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild disabled>
+          <a href="#account-team">Team</a>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem asChild>
+          <a href="https://github.com/gentleeduck/gentleduck" rel="noreferrer" target="_blank">
+            Source
+          </a>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

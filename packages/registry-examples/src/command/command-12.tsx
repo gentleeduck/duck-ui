@@ -1,34 +1,59 @@
 'use client'
 
-import { Button } from '@gentleduck/registry-ui/button'
 import {
+  Command,
   CommandEmpty,
+  CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
-  MotionCommandDialog,
+  CommandSeparator,
+  CommandShortcut,
 } from '@gentleduck/registry-ui/command'
-import * as React from 'react'
+import { DirectionProvider } from '@gentleduck/registry-ui/direction'
+import { Calculator, Calendar, CreditCard, Settings, Smile, User } from 'lucide-react'
 
-export default function Demo() {
-  const [open, setOpen] = React.useState(false)
-
+export default function Command12() {
   return (
-    <>
-      <Button onClick={() => setOpen(true)} variant="outline">
-        Open the animated palette
-      </Button>
-      <MotionCommandDialog onOpenChange={setOpen} open={open}>
-        <CommandInput placeholder="Search..." />
+    <DirectionProvider dir="rtl">
+      <Command className="h-fit w-80 border">
+        <CommandInput placeholder="اكتب أمرًا أو ابحث…" />
         <CommandList>
-          <CommandEmpty>No results.</CommandEmpty>
-          {['New file', 'New folder', 'Open recent'].map((action) => (
-            <CommandItem key={action} onSelect={() => setOpen(false)}>
-              {action}
+          <CommandEmpty>لا توجد نتائج.</CommandEmpty>
+          <CommandGroup heading="اقتراحات">
+            <CommandItem>
+              <Calendar aria-hidden="true" />
+              <span>التقويم</span>
             </CommandItem>
-          ))}
+            <CommandItem>
+              <Smile aria-hidden="true" />
+              <span>البحث عن رموز تعبيرية</span>
+            </CommandItem>
+            <CommandItem disabled>
+              <Calculator aria-hidden="true" />
+              <span>الآلة الحاسبة</span>
+            </CommandItem>
+          </CommandGroup>
+          <CommandSeparator />
+          <CommandGroup heading="الإعدادات">
+            <CommandItem>
+              <User aria-hidden="true" />
+              <span>الملف الشخصي</span>
+              <CommandShortcut keys="mod+p" />
+            </CommandItem>
+            <CommandItem>
+              <CreditCard aria-hidden="true" />
+              <span>الفوترة</span>
+              <CommandShortcut keys="mod+b" />
+            </CommandItem>
+            <CommandItem>
+              <Settings aria-hidden="true" />
+              <span>الإعدادات</span>
+              <CommandShortcut keys="mod+s" />
+            </CommandItem>
+          </CommandGroup>
         </CommandList>
-      </MotionCommandDialog>
-    </>
+      </Command>
+    </DirectionProvider>
   )
 }

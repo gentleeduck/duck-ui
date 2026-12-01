@@ -1,18 +1,15 @@
-'use client'
+import { AspectRatio } from '@gentleduck/registry-ui/aspect-ratio'
+import { Clapperboard } from 'lucide-react'
 
-import { MotionAspectRatio } from '@gentleduck/registry-ui/aspect-ratio'
-import Image from 'next/image'
-
-export default function Demo() {
+export default function AspectRatio3() {
   return (
-    <MotionAspectRatio className="rounded-lg bg-muted" ratio={'16/9'}>
-      <Image
-        alt="Photo by Drew Beamer"
-        className="rounded-lg object-cover dark:grayscale"
-        height={450}
-        src="https://plus.unsplash.com/premium_photo-1672116453000-c31b150f48ef?q=80&w=1170&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D"
-        width={800}
-      />
-    </MotionAspectRatio>
+    <AspectRatio
+      className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-4 text-center text-muted-foreground text-sm"
+      ratio={16 / 9}>
+      <div>
+        <Clapperboard aria-hidden="true" className="size-6" />
+        The video appears here once it has processed.
+      </div>
+    </AspectRatio>
   )
 }

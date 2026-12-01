@@ -14,31 +14,31 @@ import {
 import { Button } from '@gentleduck/registry-ui/button'
 import * as React from 'react'
 
-export default function Demo() {
-  const undo = React.useRef<HTMLButtonElement>(null)
+export default function AlertDialog7() {
+  const panel = React.useRef<HTMLDivElement>(null)
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-col items-center gap-4">
       <AlertDialog>
         <AlertDialogTrigger asChild>
-          <Button variant="destructive">Remove member</Button>
+          <Button variant="outline">Ask in the dark panel</Button>
         </AlertDialogTrigger>
-        <AlertDialogContent finalFocus={undo}>
+        <AlertDialogContent container={panel}>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove Sam from the team?</AlertDialogTitle>
+            <AlertDialogTitle>Archive the project?</AlertDialogTitle>
             <AlertDialogDescription>
-              On close, focus moves to Undo instead of back to this button.
+              The question portals into the panel below and takes its dark theme.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction>Remove</AlertDialogAction>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction>Archive</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <Button ref={undo} variant="outline">
-        Undo
-      </Button>
+      <div className="dark rounded-md border bg-background p-4 text-foreground text-sm" ref={panel}>
+        <p>The alert dialog renders inside this element.</p>
+      </div>
     </div>
   )
 }

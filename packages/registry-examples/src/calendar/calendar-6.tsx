@@ -1,55 +1,31 @@
 'use client'
 
-import { Button } from '@gentleduck/registry-ui/button'
+import type { Selection } from '@gentleduck/calendar'
 import { Calendar } from '@gentleduck/registry-ui/calendar'
-import { Input } from '@gentleduck/registry-ui/input'
-import { Label } from '@gentleduck/registry-ui/label'
-import { Popover, PopoverContent, PopoverTrigger } from '@gentleduck/registry-ui/popover'
-import { ChevronDownIcon } from 'lucide-react'
 import * as React from 'react'
 
-export default function Demo() {
-  const [open, setOpen] = React.useState(false)
-  const [date, setDate] = React.useState<Date | null>(null)
+export default function Calendar6() {
+  const today = new Date()
+  const initialFrom = new Date(today.getFullYear(), 0, 12)
+  const initialTo = new Date(today.getFullYear(), 1, 11)
+
+  const [dateRange, setDateRange] = React.useState<Selection.DateRange<Date> | null>({
+    from: initialFrom,
+    to: initialTo,
+  })
 
   return (
-    <div className="flex gap-4">
-      <div className="flex flex-col gap-3">
-        <Label className="px-1" htmlFor="date-picker">
-          Date
-        </Label>
-        <Popover onOpenChange={setOpen} open={open}>
-          <PopoverTrigger asChild>
-            <Button className="w-34 justify-between font-normal" id="date-picker" variant="outline">
-              {date ? date.toLocaleDateString() : 'Select date'}
-              <ChevronDownIcon aria-hidden="true" />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent side="top" align="start" className="w-auto p-0">
-            <Calendar
-              showDropdowns={false}
-              mode="single"
-              onSelect={(date) => {
-                setDate(date)
-                requestAnimationFrame(() => setOpen(false))
-              }}
-              selected={date}
-            />
-          </PopoverContent>
-        </Popover>
-      </div>
-      <div className="flex flex-col gap-3">
-        <Label className="px-1" htmlFor="time-picker">
-          Time
-        </Label>
-        <Input
-          className="appearance-none bg-background [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none"
-          defaultValue="10:30:00"
-          id="time-picker"
-          step="1"
-          type="time"
-        />
-      </div>
+    <div className="@container flex w-full justify-center">
+      <Calendar
+        className="rounded-md border shadow-sm"
+        mode="range"
+        defaultMonth={dateRange?.from}
+        numberOfMonths={2}
+        selected={dateRange}
+        onSelect={setDateRange}
+        disabled={(date) => date > new Date() || date < new Date('1900-01-01')}
+        showDropdowns={false}
+      />
     </div>
   )
 }

@@ -1,63 +1,54 @@
-'use client'
+import { Button } from '@gentleduck/registry-ui/button'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@gentleduck/registry-ui/card'
+import { DirectionProvider } from '@gentleduck/registry-ui/direction'
+import { Input } from '@gentleduck/registry-ui/input'
+import { Label } from '@gentleduck/registry-ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@gentleduck/registry-ui/select'
 
-import { MotionButton } from '@gentleduck/registry-ui/button'
-import {
-  CardDescription,
-  CardTitle,
-  MotionCard,
-  MotionCardContent,
-  MotionCardFooter,
-  MotionCardHeader,
-} from '@gentleduck/registry-ui/card'
-import { MotionInput } from '@gentleduck/registry-ui/input'
-import { MotionLabel } from '@gentleduck/registry-ui/label'
-import {
-  MotionSelect,
-  MotionSelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@gentleduck/registry-ui/select'
-
-export default function Demo() {
+export default function Card4() {
   return (
-    <MotionCard className="w-[350px]">
-      <MotionCardHeader>
-        <CardTitle>Create project</CardTitle>
-        <CardDescription>Deploy your new project in one-click.</CardDescription>
-      </MotionCardHeader>
-      <MotionCardContent>
-        <form>
-          <div className="grid w-full items-center gap-4">
-            <div className="flex flex-col space-y-1.5">
-              <MotionLabel htmlFor="name" index={0}>
-                Name
-              </MotionLabel>
-              <MotionInput id="name" placeholder="Name of your project" index={1} />
+    <DirectionProvider dir="rtl">
+      <Card className="w-87.5">
+        <CardHeader>
+          <CardTitle>إنشاء مشروع</CardTitle>
+          <CardDescription>انشر مشروعك الجديد بنقرة واحدة.</CardDescription>
+        </CardHeader>
+
+        <CardContent>
+          <form onSubmit={(event) => event.preventDefault()}>
+            <div className="grid w-full items-center gap-4">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="card-rtl-name">الاسم</Label>
+                <Input id="card-rtl-name" placeholder="اسم مشروعك" />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="card-rtl-type">نوع المشروع</Label>
+
+                <Select>
+                  <SelectTrigger id="card-rtl-type" className="w-full">
+                    <SelectValue placeholder="اختر نوع المشروع" />
+                  </SelectTrigger>
+
+                  <SelectContent>
+                    <SelectItem value="landing">صفحة هبوط</SelectItem>
+                    <SelectItem value="dashboard">لوحة تحكم</SelectItem>
+                    <SelectItem value="ecommerce">متجر إلكتروني</SelectItem>
+                    <SelectItem value="portfolio">معرض أعمال</SelectItem>
+                    <SelectItem value="blog">مدونة</SelectItem>
+                    <SelectItem value="mobile-app">تطبيق جوال</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-            <div className="flex flex-col space-y-1.5">
-              <MotionLabel htmlFor="framework" index={2}>
-                Framework
-              </MotionLabel>
-              <MotionSelect>
-                <SelectTrigger id="framework" className="w-full">
-                  <SelectValue placeholder="Select" />
-                </SelectTrigger>
-                <MotionSelectContent>
-                  <SelectItem value="next">Next.js</SelectItem>
-                  <SelectItem value="sveltekit">SvelteKit</SelectItem>
-                  <SelectItem value="astro">Astro</SelectItem>
-                  <SelectItem value="nuxt">Nuxt.js</SelectItem>
-                </MotionSelectContent>
-              </MotionSelect>
-            </div>
-          </div>
-        </form>
-      </MotionCardContent>
-      <MotionCardFooter className="flex">
-        <MotionButton variant="outline">Cancel</MotionButton>
-        <MotionButton>Deploy</MotionButton>
-      </MotionCardFooter>
-    </MotionCard>
+          </form>
+        </CardContent>
+
+        <CardFooter>
+          <Button variant="outline">إلغاء</Button>
+          <Button>نشر</Button>
+        </CardFooter>
+      </Card>
+    </DirectionProvider>
   )
 }

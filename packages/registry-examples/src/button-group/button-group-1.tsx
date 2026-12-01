@@ -28,14 +28,14 @@ import {
 } from 'lucide-react'
 import * as React from 'react'
 
-export default function Demo() {
+export default function ButtonGroup1() {
   const [label, setLabel] = React.useState('personal')
 
   return (
     <ButtonGroup>
       <ButtonGroup className="hidden sm:flex">
         <Button aria-label="Go Back" size="icon" variant="outline">
-          <ArrowLeftIcon />
+          <ArrowLeftIcon aria-hidden="true" className="rtl:rotate-180" />
         </Button>
       </ButtonGroup>
       <ButtonGroup>
@@ -47,38 +47,38 @@ export default function Demo() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button aria-label="More Options" size="icon" variant="outline">
-              <MoreHorizontalIcon />
+              <MoreHorizontalIcon aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="bottom" align="end" className="w-52">
             <DropdownMenuGroup>
               <DropdownMenuItem>
-                <MailCheckIcon />
+                <MailCheckIcon aria-hidden="true" />
                 Mark as Read
               </DropdownMenuItem>
               <DropdownMenuItem>
-                <ArchiveIcon />
+                <ArchiveIcon aria-hidden="true" />
                 Archive
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem>
-                <ClockIcon />
+                <ClockIcon aria-hidden="true" />
                 Snooze
               </DropdownMenuItem>
               <DropdownMenuItem>
-                <CalendarPlusIcon />
+                <CalendarPlusIcon aria-hidden="true" />
                 Add to Calendar
               </DropdownMenuItem>
               <DropdownMenuItem>
-                <ListFilterPlusIcon />
+                <ListFilterPlusIcon aria-hidden="true" />
                 Add to List
               </DropdownMenuItem>
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
-                  <TagIcon />
-                  Label As...
+                  <TagIcon aria-hidden="true" />
+                  Label As…
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
                   <DropdownMenuRadioGroup onValueChange={setLabel} value={label}>
@@ -92,7 +92,7 @@ export default function Demo() {
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem variant="destructive">
-                <Trash2Icon />
+                <Trash2Icon aria-hidden="true" />
                 Trash
               </DropdownMenuItem>
             </DropdownMenuGroup>

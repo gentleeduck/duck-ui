@@ -1,48 +1,30 @@
 'use client'
 
-import {
-  type ChartConfig,
-  ChartContainer,
-  ChartLegend,
-  ChartLegendContent,
-  ChartTooltip,
-  ChartTooltipContent,
-} from '@gentleduck/registry-ui/chart'
-import { Monitor, Smartphone } from 'lucide-react'
-import { Bar, BarChart, CartesianGrid, XAxis } from 'recharts'
+import { type ChartConfig, ChartContainer, ChartLegend, ChartLegendContent } from '@gentleduck/registry-ui/chart'
+import { Pie, PieChart } from 'recharts'
 
-const data = [
-  { browser: 'chrome', desktop: 186, mobile: 80 },
-  { browser: 'safari', desktop: 305, mobile: 200 },
-  { browser: 'firefox', desktop: 237, mobile: 120 },
+const chartData = [
+  { browser: 'chrome', fill: 'var(--color-chrome)', visitors: 275 },
+  { browser: 'safari', fill: 'var(--color-safari)', visitors: 200 },
+  { browser: 'firefox', fill: 'var(--color-firefox)', visitors: 187 },
+  { browser: 'edge', fill: 'var(--color-edge)', visitors: 173 },
 ]
 
-const config = {
-  chrome: { label: 'Chrome' },
-  desktop: { color: 'var(--chart-1)', icon: Monitor, label: 'Desktop' },
-  firefox: { label: 'Firefox' },
-  mobile: { color: 'var(--chart-2)', icon: Smartphone, label: 'Mobile' },
-  safari: { label: 'Safari' },
+const chartConfig = {
+  chrome: { color: 'var(--chart-1)', label: 'Chrome' },
+  edge: { color: 'var(--chart-4)', label: 'Edge' },
+  firefox: { color: 'var(--chart-3)', label: 'Firefox' },
+  safari: { color: 'var(--chart-2)', label: 'Safari' },
+  visitors: { label: 'Visitors' },
 } satisfies ChartConfig
 
-export default function Demo() {
+export default function Chart10() {
   return (
-    <ChartContainer className="h-[220px] w-full max-w-md" config={config}>
-      <BarChart accessibilityLayer data={data}>
-        <CartesianGrid vertical={false} />
-        <XAxis
-          axisLine={false}
-          dataKey="browser"
-          tickFormatter={(value) => config[value as keyof typeof config].label}
-          tickLine={false}
-        />
-        <ChartTooltip
-          content={<ChartTooltipContent hideIndicator labelClassName="text-primary" labelKey="browser" />}
-        />
-        <ChartLegend content={<ChartLegendContent hideIcon />} />
-        <Bar dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-        <Bar dataKey="mobile" fill="var(--color-mobile)" radius={4} />
-      </BarChart>
+    <ChartContainer aria-label="Visitors by browser" className="mx-auto aspect-square h-72" config={chartConfig}>
+      <PieChart>
+        <Pie data={chartData} dataKey="visitors" nameKey="browser" />
+        <ChartLegend content={<ChartLegendContent nameKey="browser" verticalAlign="top" />} verticalAlign="top" />
+      </PieChart>
     </ChartContainer>
   )
 }

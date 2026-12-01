@@ -1,7 +1,6 @@
-import { Button } from '@gentleduck/registry-ui/button'
+import { Checkbox } from '@gentleduck/registry-ui/checkbox'
 import {
   Field,
-  FieldContent,
   FieldDescription,
   FieldGroup,
   FieldLabel,
@@ -9,50 +8,47 @@ import {
   FieldSeparator,
   FieldSet,
 } from '@gentleduck/registry-ui/field'
-import { Input } from '@gentleduck/registry-ui/input'
-import { Textarea } from '@gentleduck/registry-ui/textarea'
 
-export default function Demo() {
+export default function Field12() {
   return (
-    <div className="w-full max-w-4xl">
-      <form>
+    <div className="w-full max-w-md">
+      <FieldGroup>
         <FieldSet>
-          <FieldLegend>Profile</FieldLegend>
-          <FieldDescription>Fill in your profile information.</FieldDescription>
-          <FieldSeparator />
-          <FieldGroup>
-            <Field orientation="responsive">
-              <FieldContent>
-                <FieldLabel htmlFor="name">Name</FieldLabel>
-                <FieldDescription>Provide your full name for identification</FieldDescription>
-              </FieldContent>
-              <Input id="name" placeholder="Evil Rabbit" required />
-            </Field>
-            <FieldSeparator />
-            <Field orientation="responsive">
-              <FieldContent>
-                <FieldLabel htmlFor="message">Message</FieldLabel>
-                <FieldDescription>
-                  You can write your message here. Keep it short, preferably under 100 characters.
-                </FieldDescription>
-              </FieldContent>
-              <Textarea
-                className="min-h-[100px] resize-none sm:min-w-[300px]"
-                id="message"
-                placeholder="Hello, world!"
-                required
-              />
-            </Field>
-            <FieldSeparator />
-            <Field orientation="responsive">
-              <Button type="submit">Submit</Button>
-              <Button type="button" variant="outline">
-                Cancel
-              </Button>
+          <FieldLegend variant="label">Responses</FieldLegend>
+          <FieldDescription>
+            Get notified when a request that takes time, like research or image generation, is done.
+          </FieldDescription>
+          <FieldGroup data-slot="checkbox-group">
+            <Field orientation="horizontal">
+              <Checkbox defaultChecked disabled id="field-12-push" />
+              <FieldLabel className="font-normal" htmlFor="field-12-push">
+                Push notifications
+              </FieldLabel>
             </Field>
           </FieldGroup>
         </FieldSet>
-      </form>
+        <FieldSeparator />
+        <FieldSet>
+          <FieldLegend variant="label">Tasks</FieldLegend>
+          <FieldDescription>
+            Get notified when tasks you&apos;ve created have updates. <a href="#tasks">Manage tasks</a>
+          </FieldDescription>
+          <FieldGroup data-slot="checkbox-group">
+            <Field orientation="horizontal">
+              <Checkbox id="field-12-push-tasks" />
+              <FieldLabel className="font-normal" htmlFor="field-12-push-tasks">
+                Push notifications
+              </FieldLabel>
+            </Field>
+            <Field orientation="horizontal">
+              <Checkbox id="field-12-email-tasks" />
+              <FieldLabel className="font-normal" htmlFor="field-12-email-tasks">
+                Email notifications
+              </FieldLabel>
+            </Field>
+          </FieldGroup>
+        </FieldSet>
+      </FieldGroup>
     </div>
   )
 }

@@ -2,71 +2,48 @@
 
 import { Button } from '@gentleduck/registry-ui/button'
 import { ButtonGroup } from '@gentleduck/registry-ui/button-group'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@gentleduck/registry-ui/dropdown-menu'
-import {
-  AlertTriangleIcon,
-  CheckIcon,
-  ChevronDownIcon,
-  CopyIcon,
-  ShareIcon,
-  TrashIcon,
-  UserRoundXIcon,
-  VolumeOffIcon,
-} from 'lucide-react'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@gentleduck/registry-ui/input-group'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@gentleduck/registry-ui/tooltip'
+import { AudioLinesIcon, PlusIcon } from 'lucide-react'
+import * as React from 'react'
 
-export default function Demo() {
+export default function ButtonGroup9() {
+  const [voiceEnabled, setVoiceEnabled] = React.useState(false)
+
   return (
-    <ButtonGroup>
-      <Button variant="outline">Follow</Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button aria-label="More options" className="!ps-2" variant="outline">
-            <ChevronDownIcon aria-hidden="true" />
+    <TooltipProvider>
+      <ButtonGroup className="[--radius:9999rem]">
+        <ButtonGroup>
+          <Button aria-label="Add" size="icon" variant="outline">
+            <PlusIcon aria-hidden="true" />
           </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent side="bottom" align="end" className="[--radius:1rem]">
-          <DropdownMenuGroup>
-            <DropdownMenuItem>
-              <VolumeOffIcon />
-              Mute Conversation
-            </DropdownMenuItem>
-            <DropdownMenuItem>
-              <CheckIcon />
-              Mark as Read
-            </DropdownMenuItem>
-            <DropdownMenuItem>
-              <AlertTriangleIcon />
-              Report Conversation
-            </DropdownMenuItem>
-            <DropdownMenuItem>
-              <UserRoundXIcon />
-              Block User
-            </DropdownMenuItem>
-            <DropdownMenuItem>
-              <ShareIcon />
-              Share Conversation
-            </DropdownMenuItem>
-            <DropdownMenuItem>
-              <CopyIcon />
-              Copy Conversation
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuItem variant="destructive">
-              <TrashIcon />
-              Delete Conversation
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </ButtonGroup>
+        </ButtonGroup>
+        <ButtonGroup>
+          <InputGroup>
+            <InputGroupInput
+              aria-label="Message"
+              disabled={voiceEnabled}
+              placeholder={voiceEnabled ? 'Record and send audio…' : 'Send a message…'}
+            />
+            <InputGroupAddon align="inline-end">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <InputGroupButton
+                    aria-label="Voice Mode"
+                    aria-pressed={voiceEnabled}
+                    className="data-[active=true]:bg-warning/50 data-[active=true]:text-foreground dark:data-[active=true]:bg-warning/40"
+                    data-active={voiceEnabled}
+                    onClick={() => setVoiceEnabled(!voiceEnabled)}
+                    size="icon-xs">
+                    <AudioLinesIcon aria-hidden="true" />
+                  </InputGroupButton>
+                </TooltipTrigger>
+                <TooltipContent>Voice Mode</TooltipContent>
+              </Tooltip>
+            </InputGroupAddon>
+          </InputGroup>
+        </ButtonGroup>
+      </ButtonGroup>
+    </TooltipProvider>
   )
 }

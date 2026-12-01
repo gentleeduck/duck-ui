@@ -10,7 +10,7 @@ const COMMANDS = [
   ['pnpm', 'pnpm add @gentleduck/primitives'],
 ] as const
 
-export default function Demo() {
+export default function Direction3() {
   return (
     <DirectionProvider dir="rtl">
       <Card className="w-full max-w-md">

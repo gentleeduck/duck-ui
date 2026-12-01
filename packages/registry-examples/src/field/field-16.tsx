@@ -9,7 +9,7 @@ const rules = [
   { message: 'Include a number.', test: (value: string) => /\d/.test(value) },
 ]
 
-export default function Demo() {
+export default function Field16() {
   const [password, setPassword] = React.useState('duck')
   const errors = rules.filter((rule) => !rule.test(password))
   const invalid = errors.length > 0
@@ -18,10 +18,10 @@ export default function Demo() {
     <div className="w-full max-w-md">
       <FieldGroup>
         <Field data-invalid={invalid}>
-          <FieldLabel htmlFor="password-v3n">Password</FieldLabel>
+          <FieldLabel htmlFor="field-16-password">Password</FieldLabel>
           <Input
             aria-invalid={invalid}
-            id="password-v3n"
+            id="field-16-password"
             onChange={(event) => setPassword(event.target.value)}
             type="password"
             value={password}

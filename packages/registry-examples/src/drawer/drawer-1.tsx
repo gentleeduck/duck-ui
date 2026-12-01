@@ -1,3 +1,5 @@
+'use client'
+
 import { Button } from '@gentleduck/registry-ui/button'
 import {
   Drawer,
@@ -13,23 +15,13 @@ import { Minus, Plus } from 'lucide-react'
 import * as React from 'react'
 import { Bar, BarChart } from 'recharts'
 
-function generateRandomGoals(count: number, minGoal: number = 100, maxGoal: number = 500): { goal: number }[] {
-  const goals: { goal: number }[] = []
-  for (let i = 0; i < count; i++) {
-    goals.push({
-      goal: Math.floor(Math.random() * (maxGoal - minGoal + 1)) + minGoal,
-    })
-  }
-  return goals
-}
+const HISTORY = [400, 300, 200, 300, 200, 278, 189, 239, 300, 200, 278, 189, 349].map((goal) => ({ goal }))
 
-const data = generateRandomGoals(20)
-
-export default function Demo() {
+export default function Drawer1() {
   const [goal, setGoal] = React.useState(350)
 
-  function onClick(adjustment: number) {
-    setGoal(Math.max(200, Math.min(400, goal + adjustment)))
+  function adjust(by: number) {
+    setGoal((current) => Math.max(200, Math.min(400, current + by)))
   }
 
   return (
@@ -43,42 +35,50 @@ export default function Demo() {
             <DrawerTitle>Move Goal</DrawerTitle>
             <DrawerDescription>Set your daily activity goal.</DrawerDescription>
           </DrawerHeader>
-          <div className="p-4 pb-0">
-            <div className="flex items-center justify-center space-x-2">
-              <Button className="h-8 w-8" disabled={goal <= 200} onClick={() => onClick(-10)} variant="outline">
-                <Minus aria-hidden="true" className="h-4 w-4" />
+          <div className="p-4">
+            <div className="flex items-center justify-center gap-2">
+              <Button
+                className="shrink-0 rounded-full"
+                disabled={goal <= 200}
+                onClick={() => adjust(-10)}
+                size="icon-sm"
+                variant="outline">
+                <Minus aria-hidden="true" />
                 <span className="sr-only">Decrease</span>
               </Button>
               <div className="flex-1 text-center">
-                <div className="font-bold text-7xl tracking-tighter">{goal}</div>
-                <div className="text-[0.70rem] text-muted-foreground uppercase">Calories/day</div>
+                <div aria-live="polite" className="font-bold text-7xl tracking-tighter">
+                  {goal}
+                </div>
+                <div className="text-muted-foreground text-xs uppercase">Calories/day</div>
               </div>
-              <Button className="h-8 w-8" disabled={goal >= 400} onClick={() => onClick(10)} variant="outline">
+              <Button
+                className="shrink-0 rounded-full"
+                disabled={goal >= 400}
+                onClick={() => adjust(10)}
+                size="icon-sm"
+                variant="outline">
                 <Plus aria-hidden="true" />
                 <span className="sr-only">Increase</span>
               </Button>
             </div>
-            <div className="mt-3 h-[120px]">
-              <BarChart data={data} height={120} width={320}>
-                <Bar
-                  dataKey="goal"
-                  style={
-                    {
-                      fill: 'var(--foreground)',
-                      opacity: 0.9,
-                    } as React.CSSProperties
-                  }
-                />
+            <div className="mt-3 h-30">
+              <BarChart data={HISTORY} height={120} width={320}>
+                <Bar dataKey="goal" style={{ fill: 'var(--foreground)', opacity: 0.9 }} />
               </BarChart>
             </div>
           </div>
-          <DrawerFooter>
-            <Button>Submit</Button>
+        </div>
+        <DrawerFooter className="px-0">
+          <div className="mx-auto flex w-full max-w-sm flex-col gap-2 px-4">
+            <DrawerClose asChild>
+              <Button>Submit</Button>
+            </DrawerClose>
             <DrawerClose asChild>
               <Button variant="outline">Cancel</Button>
             </DrawerClose>
-          </DrawerFooter>
-        </div>
+          </div>
+        </DrawerFooter>
       </DrawerContent>
     </Drawer>
   )

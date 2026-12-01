@@ -1,4 +1,5 @@
 'use client'
+
 import { useMediaQuery } from '@gentleduck/hooks/use-media-query'
 import {
   Breadcrumb,
@@ -26,27 +27,24 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@gentleduck/registry-ui/dropdown-menu'
-import Link from 'next/link'
 import * as React from 'react'
 
 const items: { href?: string; label: string }[] = [
-  { href: '#', label: 'Home' },
-  { href: '#', label: 'Documentation' },
-  { href: '#', label: 'Building Your Application' },
-  { href: '#', label: 'Data Fetching' },
-  { label: 'Caching and Revalidating' },
+  { href: '/', label: 'Home' },
+  { href: '/www/introduction', label: 'Docs' },
+  { href: '/duck-ui', label: 'Duck UI' },
+  { label: 'Breadcrumb' },
 ]
 const ITEMS_TO_DISPLAY = 3
-export default function Demo() {
+
+export default function Breadcrumb6() {
   const [open, setOpen] = React.useState(false)
   const isDesktop = useMediaQuery('(min-width: 768px)')
   return (
-    <Breadcrumb>
+    <Breadcrumb aria-label="Responsive breadcrumb">
       <BreadcrumbList>
         <BreadcrumbItem>
-          <BreadcrumbLink asChild>
-            <Link href={items[0]?.href ?? '/'}>{items[0]?.label}</Link>
-          </BreadcrumbLink>
+          <BreadcrumbLink href={items[0]?.href}>{items[0]?.label}</BreadcrumbLink>
         </BreadcrumbItem>
         <BreadcrumbSeparator />
         {items.length > ITEMS_TO_DISPLAY ? (
@@ -54,32 +52,32 @@ export default function Demo() {
             <BreadcrumbItem>
               {isDesktop ? (
                 <DropdownMenu onOpenChange={setOpen} open={open}>
-                  <DropdownMenuTrigger aria-label="Toggle menu" className="flex items-center gap-1">
-                    <BreadcrumbEllipsis className="size-4" />
+                  <DropdownMenuTrigger className="relative flex items-center rounded-sm ring-offset-background transition-colors after:absolute after:-inset-1 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+                    <BreadcrumbEllipsis className="size-4" text="Show hidden pages" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent side="bottom" align="start">
                     {items.slice(1, -2).map((item) => (
                       <DropdownMenuItem asChild key={item.label}>
-                        <Link href={item.href ? item.href : '#'}>{item.label}</Link>
+                        <a href={item.href}>{item.label}</a>
                       </DropdownMenuItem>
                     ))}
                   </DropdownMenuContent>
                 </DropdownMenu>
               ) : (
                 <Drawer onOpenChange={setOpen} open={open}>
-                  <DrawerTrigger aria-label="Toggle Menu">
-                    <BreadcrumbEllipsis className="h-4 w-4" />
+                  <DrawerTrigger className="relative flex items-center rounded-sm ring-offset-background transition-colors after:absolute after:-inset-1 hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2">
+                    <BreadcrumbEllipsis className="size-4" text="Show hidden pages" />
                   </DrawerTrigger>
                   <DrawerContent>
-                    <DrawerHeader className="text-start">
-                      <DrawerTitle>Navigate to</DrawerTitle>
-                      <DrawerDescription>Select a page to navigate to.</DrawerDescription>
+                    <DrawerHeader>
+                      <DrawerTitle>Hidden pages</DrawerTitle>
+                      <DrawerDescription>The pages between Home and Duck UI.</DrawerDescription>
                     </DrawerHeader>
                     <div className="grid gap-1 px-4">
                       {items.slice(1, -2).map((item) => (
-                        <Link className="py-1 text-sm" href={item.href ? item.href : '#'} key={item.label}>
+                        <a className="py-1 text-sm" href={item.href} key={item.label}>
                           {item.label}
-                        </Link>
+                        </a>
                       ))}
                     </div>
                     <DrawerFooter className="pt-4">
@@ -98,8 +96,8 @@ export default function Demo() {
           <React.Fragment key={item.label}>
             <BreadcrumbItem>
               {item.href ? (
-                <BreadcrumbLink asChild className="max-w-20 truncate md:max-w-none">
-                  <Link href={item.href}>{item.label}</Link>
+                <BreadcrumbLink className="max-w-20 truncate md:max-w-none" href={item.href}>
+                  {item.label}
                 </BreadcrumbLink>
               ) : (
                 <BreadcrumbPage className="max-w-20 truncate md:max-w-none">{item.label}</BreadcrumbPage>

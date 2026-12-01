@@ -11,22 +11,7 @@ const formSchema = z.object({
   about: z.string().min(20, 'About must be at least 20 characters.').max(180, 'About must be at most 180 characters.'),
 })
 
-function toFieldErrors(errors: unknown[]) {
-  return errors
-    .map((error) => {
-      if (typeof error === 'string') {
-        return { message: error }
-      }
-      if (error && typeof error === 'object' && 'message' in error) {
-        const message = (error as { message?: unknown }).message
-        return { message: typeof message === 'string' ? message : undefined }
-      }
-      return undefined
-    })
-    .filter((error): error is { message: string | undefined } => Boolean(error))
-}
-
-export default function FormTanStackTextarea() {
+export default function FormTanstackTextarea() {
   const form = useForm({
     defaultValues: {
       about: '',
@@ -34,7 +19,7 @@ export default function FormTanStackTextarea() {
     onSubmit: async ({ value }) => {
       toast.success('Profile summary saved', {
         description: (
-          <pre className="mt-2 max-w-[560px] overflow-x-auto rounded-md border bg-muted p-4 text-xs">
+          <pre className="mt-2 max-w-140 overflow-x-auto rounded-md border bg-muted p-4 text-xs">
             {JSON.stringify(value, null, 2)}
           </pre>
         ),
@@ -54,10 +39,8 @@ export default function FormTanStackTextarea() {
         form.handleSubmit()
       }}>
       <FieldGroup>
-        <form.Field
-          name="about"
-          // biome-ignore lint/correctness/noChildrenProp: TanStack Form API requires children prop
-          children={(field) => {
+        <form.Field name="about">
+          {(field) => {
             const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
             return (
               <Field data-invalid={isInvalid}>
@@ -69,17 +52,17 @@ export default function FormTanStackTextarea() {
                   onBlur={field.handleBlur}
                   onChange={(event) => field.handleChange(event.target.value)}
                   aria-invalid={isInvalid}
-                  className="min-h-[120px]"
-                  placeholder="I'm a software engineer..."
+                  className="min-h-30"
+                  placeholder="I'm a software engineer…"
                 />
                 <FieldDescription>
                   Tell us more about yourself. This will be used to help us personalize your experience.
                 </FieldDescription>
-                {isInvalid && <FieldError errors={toFieldErrors(field.state.meta.errors)} />}
+                {isInvalid && <FieldError errors={field.state.meta.errors} />}
               </Field>
             )
           }}
-        />
+        </form.Field>
       </FieldGroup>
 
       <Button type="submit">Submit</Button>

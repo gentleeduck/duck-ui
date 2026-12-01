@@ -1,10 +1,6 @@
 import { Button } from '@gentleduck/registry-ui/button'
-import { ChevronsRight } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 
-export default function Demo() {
-  return (
-    <Button aria-label="Inbox button with 23 notifications" secondIcon={<ChevronsRight />} type="button">
-      Button
-    </Button>
-  )
+export default function Button17() {
+  return <Button secondIcon={<ArrowRight aria-hidden="true" className="rtl:rotate-180" />}>Continue</Button>
 }

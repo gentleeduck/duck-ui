@@ -1,64 +1,107 @@
 'use client'
 
-import { MotionButton } from '@gentleduck/registry-ui/button'
-import { ButtonGroup, MotionButtonGroup } from '@gentleduck/registry-ui/button-group'
-import { MotionSelect, MotionSelectContent, SelectItem, SelectTrigger } from '@gentleduck/registry-ui/select'
-import { ArrowRightIcon } from 'lucide-react'
+import { Button } from '@gentleduck/registry-ui/button'
+import { ButtonGroup } from '@gentleduck/registry-ui/button-group'
+import { DirectionProvider } from '@gentleduck/registry-ui/direction'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from '@gentleduck/registry-ui/dropdown-menu'
+import {
+  ArchiveIcon,
+  ArrowLeftIcon,
+  CalendarPlusIcon,
+  ClockIcon,
+  ListFilterPlusIcon,
+  MailCheckIcon,
+  MoreHorizontalIcon,
+  TagIcon,
+  Trash2Icon,
+} from 'lucide-react'
 import * as React from 'react'
 
-const CURRENCIES = [
-  { label: 'US Dollar', value: '$' },
-  { label: 'Euro', value: '€' },
-  { label: 'British Pound', value: '£' },
-]
-
-export default function Demo() {
-  const [from, setFrom] = React.useState('$')
-  const [to, setTo] = React.useState('€')
-  const [amount, setAmount] = React.useState('£')
+export default function ButtonGroup13() {
+  const [label, setLabel] = React.useState('personal')
 
   return (
-    <MotionButtonGroup>
+    <DirectionProvider dir="rtl">
       <ButtonGroup>
-        <MotionSelect onValueChange={setFrom} value={from}>
-          <SelectTrigger className="w-[70px] font-mono">{from}</SelectTrigger>
-          <MotionSelectContent className="min-w-24">
-            {CURRENCIES.map((c) => (
-              <SelectItem key={`from-${c.value}`} value={c.value}>
-                {c.value} <span className="text-muted-foreground">{c.label}</span>
-              </SelectItem>
-            ))}
-          </MotionSelectContent>
-        </MotionSelect>
-
-        <MotionSelect onValueChange={setTo} value={to}>
-          <SelectTrigger className="w-[70px] font-mono">{to}</SelectTrigger>
-          <MotionSelectContent className="min-w-24">
-            {CURRENCIES.map((c) => (
-              <SelectItem key={`to-${c.value}`} value={c.value}>
-                {c.value} <span className="text-muted-foreground">{c.label}</span>
-              </SelectItem>
-            ))}
-          </MotionSelectContent>
-        </MotionSelect>
-
-        <MotionSelect onValueChange={setAmount} value={amount}>
-          <SelectTrigger className="w-[70px] font-mono">{amount}</SelectTrigger>
-          <MotionSelectContent className="min-w-24">
-            {CURRENCIES.map((c) => (
-              <SelectItem key={`amount-${c.value}`} value={c.value}>
-                {c.value} <span className="text-muted-foreground">{c.label}</span>
-              </SelectItem>
-            ))}
-          </MotionSelectContent>
-        </MotionSelect>
+        <ButtonGroup className="hidden sm:flex">
+          <Button aria-label="رجوع" size="icon" variant="outline">
+            <ArrowLeftIcon aria-hidden="true" className="rtl:rotate-180" />
+          </Button>
+        </ButtonGroup>
+        <ButtonGroup>
+          <Button variant="outline">أرشفة</Button>
+          <Button variant="outline">إبلاغ</Button>
+        </ButtonGroup>
+        <ButtonGroup>
+          <Button variant="outline">تأجيل</Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button aria-label="خيارات إضافية" size="icon" variant="outline">
+                <MoreHorizontalIcon aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="bottom" align="end" className="w-52">
+              <DropdownMenuGroup>
+                <DropdownMenuItem>
+                  <MailCheckIcon aria-hidden="true" />
+                  تحديد كمقروء
+                </DropdownMenuItem>
+                <DropdownMenuItem>
+                  <ArchiveIcon aria-hidden="true" />
+                  أرشفة
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuItem>
+                  <ClockIcon aria-hidden="true" />
+                  تأجيل
+                </DropdownMenuItem>
+                <DropdownMenuItem>
+                  <CalendarPlusIcon aria-hidden="true" />
+                  إضافة إلى التقويم
+                </DropdownMenuItem>
+                <DropdownMenuItem>
+                  <ListFilterPlusIcon aria-hidden="true" />
+                  إضافة إلى القائمة
+                </DropdownMenuItem>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <TagIcon aria-hidden="true" />
+                    تصنيف
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    <DropdownMenuRadioGroup onValueChange={setLabel} value={label}>
+                      <DropdownMenuRadioItem value="personal">شخصي</DropdownMenuRadioItem>
+                      <DropdownMenuRadioItem value="work">عمل</DropdownMenuRadioItem>
+                      <DropdownMenuRadioItem value="other">أخرى</DropdownMenuRadioItem>
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuItem variant="destructive">
+                  <Trash2Icon aria-hidden="true" />
+                  حذف
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </ButtonGroup>
       </ButtonGroup>
-
-      <ButtonGroup>
-        <MotionButton aria-label="Send" size="icon" variant="outline">
-          <ArrowRightIcon />
-        </MotionButton>
-      </ButtonGroup>
-    </MotionButtonGroup>
+    </DirectionProvider>
   )
 }

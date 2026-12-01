@@ -4,35 +4,36 @@ import {
   FieldDescription,
   FieldGroup,
   FieldLabel,
+  FieldLegend,
   FieldSet,
   FieldTitle,
 } from '@gentleduck/registry-ui/field'
 import { RadioGroup, RadioGroupItem } from '@gentleduck/registry-ui/radio-group'
 
-export default function Demo() {
+export default function Field10() {
   return (
     <div className="w-full max-w-md">
       <FieldGroup>
         <FieldSet>
-          <FieldLabel htmlFor="compute-environment-p8w">Compute Environment</FieldLabel>
+          <FieldLegend variant="label">Compute Environment</FieldLegend>
           <FieldDescription>Select the compute environment for your cluster.</FieldDescription>
           <RadioGroup defaultValue="kubernetes">
-            <FieldLabel htmlFor="kubernetes-r2h">
+            <FieldLabel htmlFor="field-10-kubernetes">
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldTitle>Kubernetes</FieldTitle>
                   <FieldDescription>Run GPU workloads on a K8s configured cluster.</FieldDescription>
                 </FieldContent>
-                <RadioGroupItem id="kubernetes-r2h" value="kubernetes" />
+                <RadioGroupItem id="field-10-kubernetes" value="kubernetes" />
               </Field>
             </FieldLabel>
-            <FieldLabel htmlFor="vm-z4k">
+            <FieldLabel htmlFor="field-10-vm">
               <Field orientation="horizontal">
                 <FieldContent>
                   <FieldTitle>Virtual Machine</FieldTitle>
                   <FieldDescription>Access a VM configured cluster to run GPU workloads.</FieldDescription>
                 </FieldContent>
-                <RadioGroupItem id="vm-z4k" value="vm" />
+                <RadioGroupItem id="field-10-vm" value="vm" />
               </Field>
             </FieldLabel>
           </RadioGroup>

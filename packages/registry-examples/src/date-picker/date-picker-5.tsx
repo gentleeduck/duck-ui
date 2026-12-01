@@ -21,7 +21,7 @@ function formatDate(date: Date | undefined) {
   })
 }
 
-export default function Demo() {
+export default function DatePicker5() {
   const [open, setOpen] = React.useState(false)
   const [value, setValue] = React.useState('In 2 days')
   const [date, setDate] = React.useState<Date | undefined>(parseDate(value) || undefined)
@@ -29,24 +29,24 @@ export default function Demo() {
 
   return (
     <div className="flex flex-col gap-3">
-      <Label className="px-1" htmlFor="date">
+      <Label className="px-1" htmlFor="date-picker-5-date">
         Schedule Date
       </Label>
       <div className="relative flex gap-2">
         <Input
           className="bg-background pe-10"
-          id="date"
-          onChange={(e) => {
-            setValue(e.currentTarget.value)
-            const date = parseDate(e.currentTarget.value)
+          id="date-picker-5-date"
+          onChange={(event) => {
+            setValue(event.currentTarget.value)
+            const date = parseDate(event.currentTarget.value)
             if (date) {
               setDate(date)
               setMonth(date)
             }
           }}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') {
-              e.preventDefault()
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown') {
+              event.preventDefault()
               setOpen(true)
             }
           }}
@@ -55,11 +55,8 @@ export default function Demo() {
         />
         <Popover onOpenChange={setOpen} open={open}>
           <PopoverTrigger asChild>
-            <Button
-              className="absolute end-1 top-1/2 h-fit w-2 -translate-y-1/2 p-1 px-1.5 [&_svg]:w-4"
-              id="date-picker"
-              variant="default">
-              <CalendarIcon />
+            <Button className="absolute end-1 top-1/2 -translate-y-1/2" size="icon-sm" variant="default">
+              <CalendarIcon aria-hidden="true" />
               <span className="sr-only">Select date</span>
             </Button>
           </PopoverTrigger>

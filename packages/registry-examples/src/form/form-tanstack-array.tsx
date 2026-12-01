@@ -27,22 +27,7 @@ const formSchema = z.object({
     .max(5, 'You can add up to 5 email addresses.'),
 })
 
-function toFieldErrors(errors: unknown[]) {
-  return errors
-    .map((error) => {
-      if (typeof error === 'string') {
-        return { message: error }
-      }
-      if (error && typeof error === 'object' && 'message' in error) {
-        const message = (error as { message?: unknown }).message
-        return { message: typeof message === 'string' ? message : undefined }
-      }
-      return undefined
-    })
-    .filter((error): error is { message: string | undefined } => Boolean(error))
-}
-
-export default function FormTanStackArray() {
+export default function FormTanstackArray() {
   const form = useForm({
     defaultValues: {
       emails: [{ address: '' }],
@@ -50,7 +35,7 @@ export default function FormTanStackArray() {
     onSubmit: async ({ value }) => {
       toast.success('Email list saved', {
         description: (
-          <pre className="mt-2 max-w-[560px] overflow-x-auto rounded-md border bg-muted p-4 text-xs">
+          <pre className="mt-2 max-w-140 overflow-x-auto rounded-md border bg-muted p-4 text-xs">
             {JSON.stringify(value, null, 2)}
           </pre>
         ),
@@ -69,11 +54,8 @@ export default function FormTanStackArray() {
         event.preventDefault()
         form.handleSubmit()
       }}>
-      <form.Field
-        name="emails"
-        mode="array"
-        // biome-ignore lint/correctness/noChildrenProp: TanStack Form API uses children prop for render callback
-        children={(field) => (
+      <form.Field name="emails" mode="array">
+        {(field) => (
           <FieldSet className="gap-4">
             <FieldLegend variant="label">Email Addresses</FieldLegend>
             <FieldDescription>Add up to 5 email addresses where we can contact you.</FieldDescription>
@@ -81,23 +63,22 @@ export default function FormTanStackArray() {
             <FieldGroup className="gap-4">
               {field.state.value.map((_, index) => (
                 <form.Field
-                  // Type-safe path strings are verbose in examples; keep this ergonomic.
-                  name={`emails[${index}].address` as never}
+                  name={`emails[${index}].address`}
                   // biome-ignore lint/suspicious/noArrayIndexKey: dynamic form array items have no stable ID
-                  key={index}
-                  // biome-ignore lint/correctness/noChildrenProp: TanStack Form API uses children prop for render callback
-                  children={(subField) => {
+                  key={index}>
+                  {(subField) => {
                     const isSubFieldInvalid = subField.state.meta.isTouched && !subField.state.meta.isValid
                     return (
                       <Field orientation="horizontal" data-invalid={isSubFieldInvalid}>
                         <FieldContent>
                           <InputGroup>
                             <InputGroupInput
+                              aria-label={`Email ${index + 1}`}
                               id={`form-tanstack-array-email-${index}`}
                               name={subField.name}
                               value={subField.state.value}
                               onBlur={subField.handleBlur}
-                              onChange={(event) => subField.handleChange(event.target.value as never)}
+                              onChange={(event) => subField.handleChange(event.target.value)}
                               aria-invalid={isSubFieldInvalid}
                               autoComplete="email"
                               placeholder="name@example.com"
@@ -116,12 +97,12 @@ export default function FormTanStackArray() {
                               </InputGroupAddon>
                             )}
                           </InputGroup>
-                          {isSubFieldInvalid && <FieldError errors={toFieldErrors(subField.state.meta.errors)} />}
+                          {isSubFieldInvalid && <FieldError errors={subField.state.meta.errors} />}
                         </FieldContent>
                       </Field>
                     )
                   }}
-                />
+                </form.Field>
               ))}
             </FieldGroup>
 
@@ -130,7 +111,7 @@ export default function FormTanStackArray() {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => field.pushValue({ address: '' } as never)}
+                onClick={() => field.pushValue({ address: '' })}
                 disabled={field.state.value.length >= 5}>
                 Add Email Address
               </Button>
@@ -138,7 +119,7 @@ export default function FormTanStackArray() {
             </div>
           </FieldSet>
         )}
-      />
+      </form.Field>
     </form>
   )
 }

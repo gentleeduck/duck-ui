@@ -1,48 +1,23 @@
-'use client'
-
 import { Button } from '@gentleduck/registry-ui/button'
-import { ButtonGroup } from '@gentleduck/registry-ui/button-group'
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@gentleduck/registry-ui/input-group'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@gentleduck/registry-ui/tooltip'
-import { AudioLinesIcon, PlusIcon } from 'lucide-react'
-import * as React from 'react'
+import { ButtonGroup, ButtonGroupText } from '@gentleduck/registry-ui/button-group'
+import { Input } from '@gentleduck/registry-ui/input'
+import { Label } from '@gentleduck/registry-ui/label'
 
-export default function Demo() {
-  const [voiceEnabled, setVoiceEnabled] = React.useState(false)
-
+export default function ButtonGroup8() {
   return (
-    <TooltipProvider>
-      <ButtonGroup className="[--radius:9999rem]">
-        <ButtonGroup>
-          <Button aria-label="Add" size="icon" variant="outline">
-            <PlusIcon aria-hidden="true" />
-          </Button>
-        </ButtonGroup>
-        <ButtonGroup>
-          <InputGroup>
-            <InputGroupInput
-              disabled={voiceEnabled}
-              placeholder={voiceEnabled ? 'Record and send audio...' : 'Send a message...'}
-            />
-            <InputGroupAddon align="inline-end">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <InputGroupButton
-                    aria-label="Voice Mode"
-                    aria-pressed={voiceEnabled}
-                    className="data-[active=true]:bg-orange-100 data-[active=true]:text-orange-700 dark:data-[active=true]:bg-orange-800 dark:data-[active=true]:text-orange-100"
-                    data-active={voiceEnabled}
-                    onClick={() => setVoiceEnabled(!voiceEnabled)}
-                    size="icon-xs">
-                    <AudioLinesIcon aria-hidden="true" />
-                  </InputGroupButton>
-                </TooltipTrigger>
-                <TooltipContent>Voice Mode</TooltipContent>
-              </Tooltip>
-            </InputGroupAddon>
-          </InputGroup>
-        </ButtonGroup>
+    <div className="flex flex-col gap-4">
+      <ButtonGroup>
+        <ButtonGroupText>https://</ButtonGroupText>
+        <Input aria-label="Site address" placeholder="duck.example" />
+        <ButtonGroupText>.com</ButtonGroupText>
       </ButtonGroup>
-    </TooltipProvider>
+      <ButtonGroup>
+        <ButtonGroupText asChild>
+          <Label htmlFor="pond-name">Pond</Label>
+        </ButtonGroupText>
+        <Input id="pond-name" placeholder="Mill pond" />
+        <Button variant="outline">Save</Button>
+      </ButtonGroup>
+    </div>
   )
 }

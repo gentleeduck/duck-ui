@@ -15,7 +15,7 @@ import { Slider } from '@gentleduck/registry-ui/slider'
 import { ToggleGroup, ToggleGroupItem } from '@gentleduck/registry-ui/toggle-group'
 import * as React from 'react'
 
-export default function Demo() {
+export default function Direction2() {
   const [dir, setDir] = React.useState<IDirection.Kind>('rtl')
 
   return (

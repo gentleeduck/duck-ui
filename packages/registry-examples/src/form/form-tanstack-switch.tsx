@@ -18,22 +18,7 @@ const formSchema = z.object({
   twoFactor: z.boolean(),
 })
 
-function toFieldErrors(errors: unknown[]) {
-  return errors
-    .map((error) => {
-      if (typeof error === 'string') {
-        return { message: error }
-      }
-      if (error && typeof error === 'object' && 'message' in error) {
-        const message = (error as { message?: unknown }).message
-        return { message: typeof message === 'string' ? message : undefined }
-      }
-      return undefined
-    })
-    .filter((error): error is { message: string | undefined } => Boolean(error))
-}
-
-export default function FormTanStackSwitch() {
+export default function FormTanstackSwitch() {
   const form = useForm({
     defaultValues: {
       twoFactor: true,
@@ -41,7 +26,7 @@ export default function FormTanStackSwitch() {
     onSubmit: async ({ value }) => {
       toast.success('Security settings updated', {
         description: (
-          <pre className="mt-2 max-w-[420px] overflow-x-auto rounded-md border bg-muted p-4 text-xs">
+          <pre className="mt-2 max-w-105 overflow-x-auto rounded-md border bg-muted p-4 text-xs">
             {JSON.stringify(value, null, 2)}
           </pre>
         ),
@@ -61,17 +46,15 @@ export default function FormTanStackSwitch() {
         form.handleSubmit()
       }}>
       <FieldGroup>
-        <form.Field
-          name="twoFactor"
-          // biome-ignore lint/correctness/noChildrenProp: TanStack Form API requires children prop
-          children={(field) => {
+        <form.Field name="twoFactor">
+          {(field) => {
             const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
             return (
               <Field orientation="horizontal" data-invalid={isInvalid}>
                 <FieldContent>
                   <FieldLabel htmlFor="form-tanstack-switch-twoFactor">Multi-factor authentication</FieldLabel>
                   <FieldDescription>Enable multi-factor authentication to secure your account.</FieldDescription>
-                  {isInvalid && <FieldError errors={toFieldErrors(field.state.meta.errors)} />}
+                  {isInvalid && <FieldError errors={field.state.meta.errors} />}
                 </FieldContent>
                 <Switch
                   id="form-tanstack-switch-twoFactor"
@@ -83,7 +66,7 @@ export default function FormTanStackSwitch() {
               </Field>
             )
           }}
-        />
+        </form.Field>
       </FieldGroup>
 
       <Button type="submit">Submit</Button>

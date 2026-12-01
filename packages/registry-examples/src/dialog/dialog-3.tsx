@@ -1,3 +1,5 @@
+'use client'
+
 import { Button } from '@gentleduck/registry-ui/button'
 import {
   Dialog,
@@ -9,43 +11,28 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@gentleduck/registry-ui/dialog'
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
-import { Input } from '@gentleduck/registry-ui/input'
-import { Label } from '@gentleduck/registry-ui/label'
+import { Pencil } from 'lucide-react'
 
-export default function Demo() {
+export default function Dialog3() {
   return (
-    <DirectionProvider dir="rtl">
-      <Dialog>
-        <form onSubmit={(e) => e.preventDefault()}>
-          <DialogTrigger asChild>
-            <Button variant={'outline'}>فتح النافذة</Button>
-          </DialogTrigger>
-          <DialogContent className="sm:max-w-[425px]" closeText="إغلاق">
-            <DialogHeader>
-              <DialogTitle>تعديل الملف الشخصي</DialogTitle>
-              <DialogDescription>عدّل بيانات ملفك الشخصي هنا، ثم اضغط على حفظ عند الانتهاء.</DialogDescription>
-            </DialogHeader>
-
-            <div className="grid gap-4">
-              <div className="grid gap-3">
-                <Label htmlFor="name-1">الاسم</Label>
-                <Input defaultValue="أحمد خالد" id="name-1" name="name" />
-              </div>
-              <div className="grid gap-3">
-                <Label htmlFor="username-1">اسم المستخدم</Label>
-                <Input defaultValue="ahmad_khaled" id="username-1" name="username" />
-              </div>
-            </div>
-            <DialogFooter>
-              <DialogClose asChild>
-                <Button variant={'outline'}>إلغاء</Button>
-              </DialogClose>
-              <Button type="submit">حفظ التغييرات</Button>
-            </DialogFooter>
-          </DialogContent>
-        </form>
-      </Dialog>
-    </DirectionProvider>
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button className="data-[state=open]:bg-accent" variant="outline">
+          <Pencil aria-hidden="true" />
+          Edit profile
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Edit profile</DialogTitle>
+          <DialogDescription>The Edit profile button stays highlighted while this dialog is open.</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline">Close</Button>
+          </DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

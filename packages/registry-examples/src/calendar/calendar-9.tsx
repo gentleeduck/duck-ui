@@ -1,21 +1,17 @@
 'use client'
 
 import { Calendar } from '@gentleduck/registry-ui/calendar'
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
 import * as React from 'react'
 
-export default function Demo() {
-  const [date, setDate] = React.useState<Date | null>(new Date())
+export default function Calendar9() {
+  const [dates, setDates] = React.useState<Date[]>([])
 
   return (
-    <DirectionProvider dir="rtl">
-      <Calendar
-        className="rounded-md border shadow-sm"
-        locale="ar-SA"
-        mode="single"
-        onSelect={setDate}
-        selected={date}
-      />
-    </DirectionProvider>
+    <div className="space-y-4">
+      <Calendar className="rounded-md border shadow-sm" mode="multi" selected={dates} onSelect={setDates} />
+      <p className="text-muted-foreground text-sm">
+        {dates.length} date{dates.length !== 1 ? 's' : ''} selected
+      </p>
+    </div>
   )
 }

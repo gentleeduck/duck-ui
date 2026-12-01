@@ -6,21 +6,20 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from '@gentleduck/registry-ui/breadcrumb'
-import Link from 'next/link'
 
-export default function Demo() {
+export default function Breadcrumb5() {
   return (
-    <Breadcrumb>
+    <Breadcrumb aria-label="Breadcrumb with a custom link">
       <BreadcrumbList>
         <BreadcrumbItem>
           <BreadcrumbLink asChild>
-            <Link href="/">Home</Link>
+            <a href="/">Home</a>
           </BreadcrumbLink>
         </BreadcrumbItem>
         <BreadcrumbSeparator />
         <BreadcrumbItem>
           <BreadcrumbLink asChild>
-            <Link href="/components">Components</Link>
+            <a href="/duck-ui">Duck UI</a>
           </BreadcrumbLink>
         </BreadcrumbItem>
         <BreadcrumbSeparator />

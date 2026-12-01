@@ -7,19 +7,19 @@ import { Popover, PopoverContent, PopoverTrigger } from '@gentleduck/registry-ui
 import { ChevronDownIcon, XIcon } from 'lucide-react'
 import * as React from 'react'
 
-export default function Demo() {
+export default function DatePicker2() {
   const [open, setOpen] = React.useState(false)
-  const [date, setDate] = React.useState<Date | undefined>(new Date())
+  const [date, setDate] = React.useState<Date | null>(() => new Date())
 
   return (
     <div className="flex flex-col gap-3">
-      <Label className="px-1" htmlFor="date-preselected">
+      <Label className="px-1" htmlFor="date-picker-2-date">
         Event date
       </Label>
       <div className="flex items-center gap-2">
         <Popover onOpenChange={setOpen} open={open}>
           <PopoverTrigger asChild>
-            <Button className="w-48 justify-between font-normal" id="date-preselected" variant="outline">
+            <Button className="w-48 justify-between font-normal" id="date-picker-2-date" variant="outline">
               {date ? date.toLocaleDateString() : 'Select date'}
               <ChevronDownIcon aria-hidden="true" />
             </Button>
@@ -29,18 +29,18 @@ export default function Demo() {
               showDropdowns={false}
               mode="single"
               onSelect={(date) => {
-                setDate(date ?? undefined)
+                setDate(date)
                 requestAnimationFrame(() => setOpen(false))
               }}
               selected={date}
             />
           </PopoverContent>
         </Popover>
-        {date && (
-          <Button variant="ghost" size="icon" aria-label="Clear date" onClick={() => setDate(undefined)}>
-            <XIcon className="size-4" />
+        {date ? (
+          <Button aria-label="Clear date" onClick={() => setDate(null)} size="icon" variant="ghost">
+            <XIcon aria-hidden="true" />
           </Button>
-        )}
+        ) : null}
       </div>
     </div>
   )

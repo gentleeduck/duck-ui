@@ -1,22 +1,18 @@
 import { Badge } from '@gentleduck/registry-ui/badge'
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
-import { BadgeCheckIcon, ClockIcon } from 'lucide-react'
 
-export default function Demo() {
+export default function Badge9() {
   return (
-    <DirectionProvider dir="rtl">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge>جديد</Badge>
-        <Badge variant="secondary">
-          <BadgeCheckIcon aria-hidden="true" className="size-3.5" />
-          موثّق
-        </Badge>
-        <Badge variant="outline">
-          <ClockIcon aria-hidden="true" className="size-3.5" />
-          قيد المراجعة
-        </Badge>
-        <Badge variant="destructive">مرفوض</Badge>
+    <div className="flex flex-col items-center gap-4">
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <Badge variant="destructive-soft">Overdue</Badge>
+        <Badge variant="warning-soft">Low stock</Badge>
+        <Badge variant="success-soft">Paid</Badge>
       </div>
-    </DirectionProvider>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <Badge size="sm">Small</Badge>
+        <Badge>Default</Badge>
+        <Badge size="lg">Large</Badge>
+      </div>
+    </div>
   )
 }

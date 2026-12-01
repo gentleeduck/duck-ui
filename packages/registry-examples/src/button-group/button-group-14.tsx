@@ -1,22 +1,20 @@
 import { Button } from '@gentleduck/registry-ui/button'
-import { ButtonGroup, ButtonGroupText } from '@gentleduck/registry-ui/button-group'
-import { Input } from '@gentleduck/registry-ui/input'
-import { Label } from '@gentleduck/registry-ui/label'
+import { ButtonGroup, ButtonGroupSeparator } from '@gentleduck/registry-ui/button-group'
 
-export default function Demo() {
+export default function ButtonGroup14() {
   return (
-    <div className="flex flex-col gap-4">
-      <ButtonGroup>
-        <ButtonGroupText>https://</ButtonGroupText>
-        <Input aria-label="Site address" placeholder="duck.example" />
-        <ButtonGroupText>.com</ButtonGroupText>
+    <div className="flex flex-wrap items-start gap-6">
+      <ButtonGroup aria-label="Text alignment" orientation="horizontal">
+        <Button variant="secondary">Left</Button>
+        <ButtonGroupSeparator orientation="vertical" />
+        <Button variant="secondary">Center</Button>
+        <ButtonGroupSeparator orientation="vertical" />
+        <Button variant="secondary">Right</Button>
       </ButtonGroup>
-      <ButtonGroup>
-        <ButtonGroupText asChild>
-          <Label htmlFor="pond-name">Pond</Label>
-        </ButtonGroupText>
-        <Input id="pond-name" placeholder="Mill pond" />
-        <Button variant="outline">Save</Button>
+      <ButtonGroup aria-label="Layer order" orientation="vertical">
+        <Button variant="secondary">Bring forward</Button>
+        <ButtonGroupSeparator orientation="horizontal" />
+        <Button variant="secondary">Send backward</Button>
       </ButtonGroup>
     </div>
   )

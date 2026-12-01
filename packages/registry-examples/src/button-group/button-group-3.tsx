@@ -4,7 +4,7 @@ import { Button } from '@gentleduck/registry-ui/button'
 import { ButtonGroup } from '@gentleduck/registry-ui/button-group'
 import { PlusIcon } from 'lucide-react'
 
-export default function Demo() {
+export default function ButtonGroup3() {
   return (
     <div className="flex flex-col items-start gap-8">
       <ButtonGroup>

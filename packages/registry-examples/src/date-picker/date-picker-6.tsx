@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@gentleduck/registry-ui
 import { zodResolver } from '@hookform/resolvers/zod'
 import { format } from 'date-fns'
 import { CalendarIcon } from 'lucide-react'
+import * as React from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -18,7 +19,8 @@ const FormSchema = z.object({
   }),
 })
 
-export default function Demo() {
+export default function DatePicker6() {
+  const [open, setOpen] = React.useState(false)
   const form = useForm<z.infer<typeof FormSchema>>({
     resolver: zodResolver(FormSchema),
   })
@@ -26,7 +28,7 @@ export default function Demo() {
   function onSubmit(data: z.infer<typeof FormSchema>) {
     toast('You submitted the following values', {
       description: (
-        <pre className="mt-2 w-[320px] rounded-md bg-neutral-950 p-4">
+        <pre className="mt-2 w-80 rounded-md bg-neutral-950 p-4">
           <code className="text-white">{JSON.stringify(data, null, 2)}</code>
         </pre>
       ),
@@ -34,7 +36,7 @@ export default function Demo() {
   }
 
   return (
-    <form className="space-y-8" onSubmit={form.handleSubmit(onSubmit)}>
+    <form className="w-full max-w-sm space-y-8" onSubmit={form.handleSubmit(onSubmit)}>
       <FieldGroup>
         <Controller
           control={form.control}
@@ -42,26 +44,26 @@ export default function Demo() {
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
               <FieldLabel htmlFor="form-rhf-date-picker-dob">Date of birth</FieldLabel>
-              <Popover>
+              <Popover onOpenChange={setOpen} open={open}>
                 <PopoverTrigger asChild>
                   <Button
                     id="form-rhf-date-picker-dob"
-                    className={cn(
-                      'w-60 px-2 text-start font-normal [&_svg]:w-4',
-                      !field.value && 'text-muted-foreground',
-                    )}
+                    className={cn('justify-between font-normal', !field.value && 'text-muted-foreground')}
                     variant="outline"
                     aria-invalid={fieldState.invalid}>
-                    {field.value ? format(field.value, 'PPP') : <span>Pick a date</span>}
-                    <CalendarIcon className="ms-auto opacity-50" />
+                    {field.value ? format(field.value, 'PPP') : 'Pick a date'}
+                    <CalendarIcon aria-hidden="true" className="opacity-50" />
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent side="bottom" align="start" className="min-w-auto p-0">
+                <PopoverContent align="start" className="w-auto p-0">
                   <Calendar
-                    showDropdowns={false}
+                    yearRange={{ from: 1900, to: new Date().getFullYear() }}
                     disabled={(date) => date > new Date() || date < new Date('1900-01-01')}
                     mode="single"
-                    onSelect={field.onChange}
+                    onSelect={(date) => {
+                      field.onChange(date)
+                      requestAnimationFrame(() => setOpen(false))
+                    }}
                     selected={field.value}
                   />
                 </PopoverContent>

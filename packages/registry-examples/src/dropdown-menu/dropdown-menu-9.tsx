@@ -2,48 +2,56 @@
 
 import { Button } from '@gentleduck/registry-ui/button'
 import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@gentleduck/registry-ui/dialog'
+import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@gentleduck/registry-ui/dropdown-menu'
 import * as React from 'react'
 
-export default function Demo() {
-  const [open, setOpen] = React.useState(false)
-  const [pinned, setPinned] = React.useState(false)
-  const [last, setLast] = React.useState('nothing yet')
+export default function DropdownMenu9() {
+  const actionsRef = React.useRef<HTMLButtonElement>(null)
+  const [deleting, setDeleting] = React.useState(false)
 
   return (
-    <div className="flex flex-col items-center gap-3">
-      <DropdownMenu onOpenChange={setOpen} open={open}>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline">File</Button>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild ref={actionsRef}>
+          <Button variant="outline">Actions</Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-56">
-          <DropdownMenuItem onSelect={() => setLast('rename')}>
-            Rename
-            <DropdownMenuShortcut keys="mod+shift+r" onKeysPressed={() => setLast('rename, from its keys')} />
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => setLast('export')}>
-            Export
-            <DropdownMenuShortcut keys="mod+shift+e" onKeysPressed={() => setLast('export, from its keys')} />
-          </DropdownMenuItem>
-          <DropdownMenuCheckboxItem checked={pinned} closeOnSelect={false} onCheckedChange={setPinned}>
-            Pin to sidebar
-          </DropdownMenuCheckboxItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => setLast('delete')} variant="destructive">
+        <DropdownMenuContent>
+          <DropdownMenuItem>Rename</DropdownMenuItem>
+          <DropdownMenuItem>Duplicate</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setDeleting(true)} variant="destructive">
             Delete
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <p className="text-muted-foreground text-sm">
-        Menu {open ? 'open' : 'closed'}, {pinned ? 'pinned' : 'not pinned'}, last: {last}
-      </p>
-    </div>
+      <Dialog onOpenChange={setDeleting} open={deleting}>
+        <DialogContent finalFocus={actionsRef}>
+          <DialogHeader>
+            <DialogTitle>Delete the report?</DialogTitle>
+            <DialogDescription>It is removed for everyone on the team.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline">Cancel</Button>
+            </DialogClose>
+            <DialogClose asChild>
+              <Button variant="destructive">Delete</Button>
+            </DialogClose>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

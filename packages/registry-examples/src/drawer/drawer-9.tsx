@@ -12,45 +12,75 @@ import {
   DrawerTrigger,
 } from '@gentleduck/registry-ui/drawer'
 
-const PARAGRAPHS = Array.from({ length: 10 }, (_, index) => index + 1)
+const TERMS = [
+  {
+    heading: 'Your account',
+    text: 'You need an account to use the service, and you are responsible for what happens under it.',
+  },
+  {
+    heading: 'Your content',
+    text: 'What you upload stays yours. You give us the right to store and show it only so the service works.',
+  },
+  { heading: 'Fair use', text: 'Do not use the service to send spam, break the law, or get around its limits.' },
+  {
+    heading: 'Payment',
+    text: 'Paid plans are billed each month in advance, and the price shown at checkout is the price you pay.',
+  },
+  {
+    heading: 'Cancelling',
+    text: 'Cancel at any time from your settings. The plan runs to the end of the month you paid for.',
+  },
+  { heading: 'Refunds', text: 'A plan cancelled within fourteen days of its first payment is refunded in full.' },
+  {
+    heading: 'Changes to the service',
+    text: 'Features change over time. We tell you a month ahead before removing one you pay for.',
+  },
+  { heading: 'Downtime', text: 'We aim to keep the service running, but cannot promise it will never go down.' },
+  { heading: 'Your data', text: 'You can export everything you stored at any time, in a format other tools can read.' },
+  {
+    heading: 'Closing your account',
+    text: 'Deleting your account removes your data within thirty days, backups included.',
+  },
+  {
+    heading: 'Our liability',
+    text: 'If something goes wrong, we are liable for no more than what you paid us in the last year.',
+  },
+  {
+    heading: 'Changes to these terms',
+    text: 'We email you before the terms change. Using the service after that means you accept them.',
+  },
+]
 
-const DRAWER_SIDES = ['top', 'right', 'bottom', 'left'] as const
-
-export default function Demo() {
+export default function Drawer9() {
   return (
-    <div className="flex flex-wrap gap-2">
-      {DRAWER_SIDES.map((side) => (
-        <Drawer key={side} direction={side === 'bottom' ? undefined : (side as 'top' | 'right' | 'left')}>
-          <DrawerTrigger asChild>
-            <Button className="capitalize" variant="outline">
-              {side}
-            </Button>
-          </DrawerTrigger>
-          <DrawerContent className="data-[vaul-drawer-direction=bottom]:max-h-[50vh] data-[vaul-drawer-direction=top]:max-h-[50vh]">
-            <DrawerHeader>
-              <DrawerTitle>Move Goal</DrawerTitle>
-              <DrawerDescription>Set your daily activity goal.</DrawerDescription>
-            </DrawerHeader>
-            <div className="no-scrollbar overflow-y-auto px-4">
-              {PARAGRAPHS.map((section) => (
-                <p className="mb-4 leading-normal" key={section}>
-                  Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et
-                  dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut
-                  aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum
-                  dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui
-                  officia deserunt mollit anim id est laborum.
-                </p>
-              ))}
-            </div>
-            <DrawerFooter>
-              <Button>Submit</Button>
-              <DrawerClose asChild>
-                <Button variant="outline">Cancel</Button>
-              </DrawerClose>
-            </DrawerFooter>
-          </DrawerContent>
-        </Drawer>
-      ))}
-    </div>
+    <Drawer direction="right">
+      <DrawerTrigger asChild>
+        <Button variant="outline">Open Right Drawer</Button>
+      </DrawerTrigger>
+      <DrawerContent>
+        <DrawerHeader>
+          <DrawerTitle>Terms of Service</DrawerTitle>
+          <DrawerDescription>Scroll through the content below.</DrawerDescription>
+        </DrawerHeader>
+        <div className="no-scrollbar flex-1 overflow-y-auto px-4 pb-4">
+          {TERMS.map((term, index) => (
+            <p className="mb-4 text-sm leading-normal" key={term.heading}>
+              <strong>
+                {index + 1}. {term.heading}.
+              </strong>{' '}
+              {term.text}
+            </p>
+          ))}
+        </div>
+        <DrawerFooter>
+          <DrawerClose asChild>
+            <Button>Accept</Button>
+          </DrawerClose>
+          <DrawerClose asChild>
+            <Button variant="outline">Decline</Button>
+          </DrawerClose>
+        </DrawerFooter>
+      </DrawerContent>
+    </Drawer>
   )
 }

@@ -50,7 +50,7 @@ const formSchema = z.object({
 
 type FormValues = z.infer<typeof formSchema>
 
-export default function FormRHFComplex() {
+export default function FormRhfComplex() {
   const form = useForm<FormValues>({
     defaultValues: {
       description: '',
@@ -66,7 +66,7 @@ export default function FormRHFComplex() {
   function onSubmit(values: FormValues) {
     toast.success('Form submitted', {
       description: (
-        <pre className="mt-2 max-w-[640px] overflow-x-auto rounded-md border bg-muted p-4 text-xs">
+        <pre className="mt-2 max-w-160 overflow-x-auto rounded-md border bg-muted p-4 text-xs">
           {JSON.stringify(values, null, 2)}
         </pre>
       ),
@@ -81,10 +81,10 @@ export default function FormRHFComplex() {
           name="title"
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
-              <FieldLabel htmlFor={field.name}>Bug Title</FieldLabel>
+              <FieldLabel htmlFor="form-rhf-complex-title">Bug Title</FieldLabel>
               <Input
                 {...field}
-                id={field.name}
+                id="form-rhf-complex-title"
                 aria-invalid={fieldState.invalid}
                 placeholder="Search input clears itself"
               />
@@ -99,12 +99,12 @@ export default function FormRHFComplex() {
           name="description"
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
-              <FieldLabel htmlFor={field.name}>Description</FieldLabel>
+              <FieldLabel htmlFor="form-rhf-complex-description">Description</FieldLabel>
               <Textarea
                 {...field}
-                id={field.name}
+                id="form-rhf-complex-description"
                 aria-invalid={fieldState.invalid}
-                className="min-h-[120px]"
+                className="min-h-30"
                 placeholder="Add reproduction steps and expected behavior."
               />
               <FieldDescription>Include steps, expected output, and actual output.</FieldDescription>
@@ -124,10 +124,7 @@ export default function FormRHFComplex() {
                 {fieldState.invalid && fieldState.error && <FieldError errors={[fieldState.error]} />}
               </FieldContent>
               <Select name={field.name} value={field.value} onValueChange={field.onChange}>
-                <SelectTrigger
-                  id="form-rhf-complex-language"
-                  aria-invalid={fieldState.invalid}
-                  className="min-w-[180px]">
+                <SelectTrigger id="form-rhf-complex-language" aria-invalid={fieldState.invalid} className="min-w-45">
                   <SelectValue placeholder="Select" />
                 </SelectTrigger>
                 <SelectContent position="item-aligned">

@@ -1,28 +1,23 @@
-'use client'
-
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@gentleduck/registry-ui/accordion'
-import * as React from 'react'
+import { DirectionProvider } from '@gentleduck/registry-ui/direction'
 
-function Report({ name }: { name: string }) {
-  const [loadedAt] = React.useState(() => new Date().toLocaleTimeString())
+export default function Accordion10() {
   return (
-    <p>
-      The {name} report, built at {loadedAt}. It is not built until first opened, and kept after.
-    </p>
-  )
-}
-
-export default function Demo() {
-  return (
-    <Accordion className="w-[350px]" collapsible renderOnce type="single">
-      {['Sales', 'Traffic'].map((name) => (
-        <AccordionItem key={name} value={name}>
-          <AccordionTrigger>{name}</AccordionTrigger>
-          <AccordionContent>
-            <Report name={name.toLowerCase()} />
-          </AccordionContent>
+    <DirectionProvider dir="rtl">
+      <Accordion className="w-87.5" lang="ar" type="single">
+        <AccordionItem value="item-1">
+          <AccordionTrigger>هل يدعم إمكانية الوصول؟</AccordionTrigger>
+          <AccordionContent>نعم، فهو يتبع نمط التصميم المعتمد في WAI-ARIA.</AccordionContent>
         </AccordionItem>
-      ))}
-    </Accordion>
+        <AccordionItem value="item-2">
+          <AccordionTrigger>هل يأتي بتنسيق جاهز؟</AccordionTrigger>
+          <AccordionContent>نعم، يأتي بأنماط افتراضية متناسقة مع بقية المكونات.</AccordionContent>
+        </AccordionItem>
+        <AccordionItem value="item-3">
+          <AccordionTrigger>هل يدعم الحركة؟</AccordionTrigger>
+          <AccordionContent>نعم، الحركة مفعّلة افتراضيًا ويمكنك تعطيلها متى شئت.</AccordionContent>
+        </AccordionItem>
+      </Accordion>
+    </DirectionProvider>
   )
 }

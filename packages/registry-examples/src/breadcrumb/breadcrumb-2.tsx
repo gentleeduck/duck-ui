@@ -7,27 +7,22 @@ import {
   BreadcrumbSeparator,
 } from '@gentleduck/registry-ui/breadcrumb'
 import { SlashIcon } from 'lucide-react'
-import Link from 'next/link'
 
-export default function Demo() {
+export default function Breadcrumb2() {
   return (
-    <Breadcrumb>
+    <Breadcrumb aria-label="Breadcrumb with a custom separator">
       <BreadcrumbList>
         <BreadcrumbItem>
-          <BreadcrumbLink asChild>
-            <Link href="/">Home</Link>
-          </BreadcrumbLink>
+          <BreadcrumbLink href="/">Home</BreadcrumbLink>
         </BreadcrumbItem>
         <BreadcrumbSeparator>
-          <SlashIcon />
+          <SlashIcon aria-hidden="true" />
         </BreadcrumbSeparator>
         <BreadcrumbItem>
-          <BreadcrumbLink asChild>
-            <Link href="/components">Components</Link>
-          </BreadcrumbLink>
+          <BreadcrumbLink href="/duck-ui">Duck UI</BreadcrumbLink>
         </BreadcrumbItem>
         <BreadcrumbSeparator>
-          <SlashIcon />
+          <SlashIcon aria-hidden="true" />
         </BreadcrumbSeparator>
         <BreadcrumbItem>
           <BreadcrumbPage>Breadcrumb</BreadcrumbPage>

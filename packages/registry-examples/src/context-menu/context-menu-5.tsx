@@ -2,34 +2,44 @@
 
 import {
   ContextMenu,
+  ContextMenuCheckboxItem,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
   ContextMenuTrigger,
 } from '@gentleduck/registry-ui/context-menu'
-import { Label } from '@gentleduck/registry-ui/label'
-import { Switch } from '@gentleduck/registry-ui/switch'
 import * as React from 'react'
 
-export default function Demo() {
-  const [custom, setCustom] = React.useState(true)
+export default function ContextMenu5() {
+  const [open, setOpen] = React.useState(false)
+  const [snap, setSnap] = React.useState(true)
+  const [last, setLast] = React.useState('nothing yet')
 
   return (
-    <div className="flex flex-col items-center gap-4">
-      <div className="flex items-center gap-2">
-        <Switch checked={custom} id="custom-menu-switch" onCheckedChange={setCustom} />
-        <Label htmlFor="custom-menu-switch">Custom menu: {custom ? 'on' : 'off, the browser menu shows'}</Label>
-      </div>
-      <ContextMenu modal={false}>
-        <ContextMenuTrigger
-          className="flex h-[150px] w-[300px] items-center justify-center rounded-md border border-dashed text-sm data-[disabled]:opacity-60"
-          disabled={!custom}>
-          Right click here, then scroll the page
+    <div className="flex flex-col items-center gap-3">
+      <ContextMenu onOpenChange={setOpen} open={open}>
+        <ContextMenuTrigger className="flex h-37.5 w-75 items-center justify-center rounded-md border border-dashed text-sm">
+          Right-click the canvas
         </ContextMenuTrigger>
-        <ContextMenuContent className="w-48">
-          <ContextMenuItem>Open link</ContextMenuItem>
-          <ContextMenuItem>Copy link</ContextMenuItem>
+        <ContextMenuContent className="w-60">
+          <ContextMenuItem onSelect={() => setLast('duplicate')}>
+            Duplicate
+            <ContextMenuShortcut keys="mod+shift+d" onKeysPressed={() => setLast('duplicate, from its keys')} />
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => setLast('group')}>
+            Group
+            <ContextMenuShortcut keys="mod+shift+g" onKeysPressed={() => setLast('group, from its keys')} />
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuCheckboxItem checked={snap} closeOnSelect={false} onCheckedChange={setSnap}>
+            Snap to grid
+          </ContextMenuCheckboxItem>
         </ContextMenuContent>
       </ContextMenu>
+      <p className="text-muted-foreground text-sm">
+        Menu {open ? 'open' : 'closed'}, snap {snap ? 'on' : 'off'}, last: {last}
+      </p>
     </div>
   )
 }

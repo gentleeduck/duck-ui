@@ -1,9 +1,5 @@
 import { Button } from '@gentleduck/registry-ui/button'
 
-export default function Demo() {
-  return (
-    <Button aria-label="Inbox button" type="button" variant={'link'}>
-      Button
-    </Button>
-  )
+export default function Button6() {
+  return <Button variant="outline">Export</Button>
 }

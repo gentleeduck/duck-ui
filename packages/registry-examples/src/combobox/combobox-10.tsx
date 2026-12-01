@@ -1,41 +1,26 @@
 'use client'
 
-import { Combobox, ComboboxGroup, ComboboxItem } from '@gentleduck/registry-ui/combobox'
-import { PlusCircle } from 'lucide-react'
+import { Combobox, ComboboxItem } from '@gentleduck/registry-ui/combobox'
 
-const statuses = [
-  { label: 'Backlog', value: 'backlog' },
-  { label: 'Todo', value: 'todo' },
-  { label: 'In progress', value: 'in-progress' },
-  { label: 'Done', value: 'done' },
-  { label: 'Canceled', value: 'canceled' },
+const toppings = [
+  { label: 'Cheese', value: 'cheese' },
+  { label: 'Mushroom', value: 'mushroom' },
+  { label: 'Olive', value: 'olive' },
 ]
 
-export default function Demo() {
+export default function Combobox10() {
   return (
     <Combobox
-      commandInput={{ placeholder: 'Status' }}
-      commandTriggerPlaceholder=""
-      defaultValue={['todo', 'in-progress']}
-      items={statuses}
-      popoverContent={{ className: 'w-50' }}
-      popoverTrigger={{
-        children: (
-          <>
-            <PlusCircle aria-hidden="true" />
-            Status
-          </>
-        ),
-        size: 'sm',
-      }}
+      commandTriggerPlaceholder="Toppings"
+      defaultValue={['mushroom']}
+      items={toppings}
+      popoverTrigger={{ 'aria-label': 'Toppings' }}
       type="multiple">
-      {(items) => (
-        <ComboboxGroup heading="Status">
-          {items.map((item) => (
-            <ComboboxItem item={item} key={item.value} />
-          ))}
-        </ComboboxGroup>
-      )}
+      {(items) =>
+        items.map((item) => (
+          <ComboboxItem checked={item.value === 'cheese' ? true : undefined} item={item} key={item.value} />
+        ))
+      }
     </Combobox>
   )
 }

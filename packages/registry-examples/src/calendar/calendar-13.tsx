@@ -1,42 +1,39 @@
 'use client'
 
-import type { Selection } from '@gentleduck/calendar'
 import { Calendar } from '@gentleduck/registry-ui/calendar'
 import * as React from 'react'
 
-export default function Demo() {
-  const [ranges, setRanges] = React.useState<Selection.DateRange<Date>[]>([])
+const BOOKED_DAYS = [3, 4, 10, 11, 17, 24, 25]
+
+function thisMonthsBooked() {
+  const now = new Date()
+  return BOOKED_DAYS.map((day) => new Date(now.getFullYear(), now.getMonth(), day))
+}
+
+export default function Calendar13() {
+  const [booked] = React.useState(thisMonthsBooked)
+  const [date, setDate] = React.useState<Date | null>(null)
 
   return (
-    <div className="space-y-4">
-      <Calendar
-        className="rounded-md border shadow-sm"
-        mode="multi-range"
-        selected={ranges}
-        onSelect={setRanges}
-        showDropdowns={false}
-      />
-      <div className="space-y-1 px-1">
-        <p className="font-medium text-sm">
-          {ranges.filter((r) => r.to !== null).length} range
-          {ranges.filter((r) => r.to !== null).length !== 1 ? 's' : ''} selected
-        </p>
-        {ranges
-          .filter((r) => r.to !== null)
-          .map((r, i) => (
-            <div key={r.from.getTime()} className="flex items-center gap-2 text-muted-foreground text-sm">
-              <span>
-                {r.from.toLocaleDateString()} - {r.to?.toLocaleDateString()}
-              </span>
-              <button
-                type="button"
-                className="text-destructive text-xs hover:underline"
-                onClick={() => setRanges((prev) => prev.filter((_, j) => j !== i))}>
-                remove
-              </button>
-            </div>
-          ))}
-      </div>
-    </div>
+    <Calendar
+      className="rounded-md border shadow-sm"
+      mode="single"
+      selected={date}
+      onSelect={setDate}
+      unavailable={booked}
+      showDropdowns={false}
+      renderFooter={() => (
+        <div className="flex items-center gap-4 px-0 pt-2 text-muted-foreground text-xs">
+          <div className="flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-primary" />
+            Available
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-muted-foreground/30" />
+            <span className="line-through">Booked</span>
+          </div>
+        </div>
+      )}
+    />
   )
 }

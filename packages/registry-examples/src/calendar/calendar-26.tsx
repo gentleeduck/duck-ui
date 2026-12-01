@@ -1,23 +1,24 @@
 'use client'
 
+import { HebrewAdapter } from '@gentleduck/calendar'
 import { Calendar } from '@gentleduck/registry-ui/calendar'
 import * as React from 'react'
 
-export default function Demo() {
+const adapter = new HebrewAdapter('en-US')
+
+export default function Calendar26() {
   const [date, setDate] = React.useState<Date | null>(new Date())
 
   return (
     <Calendar
+      adapter={adapter}
       className="rounded-md border shadow-sm"
+      locale="en-US"
       mode="single"
-      selected={date}
       onSelect={setDate}
-      weekStartDay={1}
-      showWeekNumber
-      fixedWeeks
-      showOutsideDays={false}
-      showDropdowns={false}
-      renderWeekday={(day, index) => <span className={index >= 5 ? 'text-destructive' : undefined}>{day}</span>}
+      selected={date}
+      showDropdowns
+      yearRange={{ from: 5750, to: 5810 }}
     />
   )
 }

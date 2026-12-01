@@ -25,22 +25,7 @@ const formSchema = z.object({
   tasks: z.array(z.string()).min(1, 'You have to select at least one item.'),
 })
 
-function toFieldErrors(errors: unknown[]) {
-  return errors
-    .map((error) => {
-      if (typeof error === 'string') {
-        return { message: error }
-      }
-      if (error && typeof error === 'object' && 'message' in error) {
-        const message = (error as { message?: unknown }).message
-        return { message: typeof message === 'string' ? message : undefined }
-      }
-      return undefined
-    })
-    .filter((error): error is { message: string | undefined } => Boolean(error))
-}
-
-export default function FormTanStackCheckbox() {
+export default function FormTanstackCheckbox() {
   const form = useForm({
     defaultValues: {
       tasks: ['recents'] as string[],
@@ -48,7 +33,7 @@ export default function FormTanStackCheckbox() {
     onSubmit: async ({ value }) => {
       toast.success('Sidebar preferences saved', {
         description: (
-          <pre className="mt-2 max-w-[480px] overflow-x-auto rounded-md border bg-muted p-4 text-xs">
+          <pre className="mt-2 max-w-120 overflow-x-auto rounded-md border bg-muted p-4 text-xs">
             {JSON.stringify(value, null, 2)}
           </pre>
         ),
@@ -67,11 +52,8 @@ export default function FormTanStackCheckbox() {
         event.preventDefault()
         form.handleSubmit()
       }}>
-      <form.Field
-        name="tasks"
-        mode="array"
-        // biome-ignore lint/correctness/noChildrenProp: TanStack Form API requires children prop
-        children={(field) => {
+      <form.Field name="tasks" mode="array">
+        {(field) => {
           const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
           return (
             <FieldSet>
@@ -103,11 +85,11 @@ export default function FormTanStackCheckbox() {
                   </Field>
                 ))}
               </FieldGroup>
-              {isInvalid && <FieldError errors={toFieldErrors(field.state.meta.errors)} />}
+              {isInvalid && <FieldError errors={field.state.meta.errors} />}
             </FieldSet>
           )
         }}
-      />
+      </form.Field>
 
       <Button type="submit">Submit</Button>
     </form>

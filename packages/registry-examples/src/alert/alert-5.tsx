@@ -1,21 +1,19 @@
-'use client'
+import { Alert, AlertDescription, AlertTitle } from '@gentleduck/registry-ui/alert'
+import { CircleAlertIcon } from 'lucide-react'
 
-import { MotionAlert, MotionAlertDescription, MotionAlertTitle } from '@gentleduck/registry-ui/alert'
-import { AlertCircle, Terminal } from 'lucide-react'
-
-export default function Demo() {
+export default function Alert5() {
   return (
-    <div className="flex w-full max-w-md flex-col gap-4">
-      <MotionAlert>
-        <Terminal aria-hidden="true" className="h-4 w-4" />
-        <MotionAlertTitle>Heads up!</MotionAlertTitle>
-        <MotionAlertDescription>You can add components to your app using the cli.</MotionAlertDescription>
-      </MotionAlert>
-      <MotionAlert variant="destructive">
-        <AlertCircle aria-hidden="true" className="h-4 w-4" />
-        <MotionAlertTitle>Error</MotionAlertTitle>
-        <MotionAlertDescription>Your session has expired. Please log in again.</MotionAlertDescription>
-      </MotionAlert>
-    </div>
+    <Alert className="max-w-xl" variant="destructive">
+      <CircleAlertIcon aria-hidden="true" />
+      <AlertTitle>Unable to process your payment</AlertTitle>
+      <AlertDescription>
+        <p>Your bank declined the charge. Before you try again:</p>
+        <ul className="mt-2 list-inside list-disc">
+          <li>Check the card number and expiry date</li>
+          <li>Make sure the card has enough funds</li>
+          <li>Confirm your billing address</li>
+        </ul>
+      </AlertDescription>
+    </Alert>
   )
 }

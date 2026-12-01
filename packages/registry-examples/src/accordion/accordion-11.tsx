@@ -1,27 +1,27 @@
 'use client'
 
 import {
-  Accordion,
+  MotionAccordion,
   MotionAccordionContent,
   MotionAccordionItem,
   MotionAccordionTrigger,
 } from '@gentleduck/registry-ui/accordion'
 
-const questions = [
-  { answer: 'Within three working days.', question: 'When does it ship?', value: 'ship' },
-  { answer: 'Free within thirty days.', question: 'Can I return it?', value: 'return' },
-  { answer: 'Two years on every part.', question: 'Is there a warranty?', value: 'warranty' },
+const RELEASES = [
+  { notes: 'Search across every workspace, and exports twice as fast.', version: 'Version 2.4' },
+  { notes: 'Dark mode follows your system setting.', version: 'Version 2.3' },
+  { notes: 'Shared links can expire after a time you choose.', version: 'Version 2.2' },
 ]
 
-export default function Demo() {
+export default function Accordion11() {
   return (
-    <Accordion className="w-[350px]" collapsible type="single">
-      {questions.map((item, place) => (
-        <MotionAccordionItem index={questions.length - 1 - place} key={item.value} value={item.value}>
-          <MotionAccordionTrigger>{item.question}</MotionAccordionTrigger>
-          <MotionAccordionContent>{item.answer}</MotionAccordionContent>
+    <MotionAccordion className="w-87.5" defaultValue="Version 2.4" type="single">
+      {RELEASES.map((release) => (
+        <MotionAccordionItem key={release.version} value={release.version}>
+          <MotionAccordionTrigger>{release.version}</MotionAccordionTrigger>
+          <MotionAccordionContent>{release.notes}</MotionAccordionContent>
         </MotionAccordionItem>
       ))}
-    </Accordion>
+    </MotionAccordion>
   )
 }

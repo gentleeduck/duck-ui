@@ -1,40 +1,40 @@
 'use client'
 
 import {
+  AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
+  AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
-  MotionAlertDialog,
-  MotionAlertDialogContent,
 } from '@gentleduck/registry-ui/alert-dialog'
-import { MotionButton } from '@gentleduck/registry-ui/button'
+import { Button } from '@gentleduck/registry-ui/button'
+import { Trash2 } from 'lucide-react'
 
-export default function Demo() {
+export default function AlertDialog4() {
   return (
-    <MotionAlertDialog>
+    <AlertDialog>
       <AlertDialogTrigger asChild>
-        <MotionButton variant="outline">Open</MotionButton>
+        <Button variant="destructive" className="data-[state=open]:ring-2 data-[state=open]:ring-destructive/50">
+          <Trash2 aria-hidden="true" />
+          Delete account
+        </Button>
       </AlertDialogTrigger>
-      <MotionAlertDialogContent>
+      <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+          <AlertDialogTitle>Are you sure?</AlertDialogTitle>
           <AlertDialogDescription>
-            This action cannot be undone This will permanently delete your account and remove your data from our servers
+            This action cannot be undone. The trigger button is highlighted while this dialog is open.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel asChild>
-            <MotionButton variant="outline">Cancel</MotionButton>
-          </AlertDialogCancel>
-          <AlertDialogAction asChild>
-            <MotionButton>Continue</MotionButton>
-          </AlertDialogAction>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction>Delete</AlertDialogAction>
         </AlertDialogFooter>
-      </MotionAlertDialogContent>
-    </MotionAlertDialog>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }

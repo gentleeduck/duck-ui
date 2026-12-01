@@ -37,21 +37,26 @@ const frameworks = [
   },
 ]
 
-export default function Demo() {
+export default function Combobox1() {
   const [open, setOpen] = React.useState(false)
   const [value, setValue] = React.useState('')
 
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger asChild>
-        <Button aria-expanded={open} className="w-[230px] justify-between" role="combobox" variant="outline">
-          {value ? frameworks.find((framework) => framework.value === value)?.label : 'Select framework...'}
-          <ChevronsUpDown className="opacity-50" />
+        <Button
+          aria-label="Framework"
+          aria-expanded={open}
+          className="w-57.5 justify-between"
+          role="combobox"
+          variant="outline">
+          {value ? frameworks.find((framework) => framework.value === value)?.label : 'Select framework…'}
+          <ChevronsUpDown aria-hidden="true" className="opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-[230px] min-w-auto p-0">
+      <PopoverContent className="w-57.5 min-w-auto rounded-xl p-0">
         <Command>
-          <CommandInput className="h-9" placeholder="Search framework..." />
+          <CommandInput placeholder="Search framework…" />
           <CommandList>
             <CommandEmpty>No framework found.</CommandEmpty>
             <CommandGroup>
@@ -64,7 +69,10 @@ export default function Demo() {
                   }}
                   value={framework.value}>
                   {framework.label}
-                  <Check className={cn('ms-auto', value === framework.value ? 'opacity-100' : 'opacity-0')} />
+                  <Check
+                    aria-hidden="true"
+                    className={cn('ms-auto', value === framework.value ? 'opacity-100' : 'opacity-0')}
+                  />
                 </CommandItem>
               ))}
             </CommandGroup>

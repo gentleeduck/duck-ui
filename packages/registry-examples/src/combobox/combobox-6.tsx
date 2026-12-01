@@ -37,7 +37,7 @@ const FormSchema = z.object({
   }),
 })
 
-export default function Demo() {
+export default function Combobox6() {
   const [open, setOpen] = useState(false)
   const form = useForm<z.infer<typeof FormSchema>>({
     resolver: zodResolver(FormSchema),
@@ -46,7 +46,7 @@ export default function Demo() {
   function onSubmit(data: z.infer<typeof FormSchema>) {
     toast('You submitted the following values', {
       description: (
-        <pre className="mt-2 w-[320px] rounded-md bg-neutral-950 p-4">
+        <pre className="mt-2 w-80 rounded-md bg-neutral-950 p-4">
           <code className="text-white">{JSON.stringify(data, null, 2)}</code>
         </pre>
       ),
@@ -54,18 +54,20 @@ export default function Demo() {
   }
 
   return (
-    <form className="w-full space-y-6" onSubmit={form.handleSubmit(onSubmit)}>
+    <form className="w-full max-w-100 space-y-6" onSubmit={form.handleSubmit(onSubmit)}>
       <FieldGroup>
         <Controller
           control={form.control}
           name="language"
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
-              <FieldLabel htmlFor="form-rhf-combobox-language">Language</FieldLabel>
+              <FieldLabel htmlFor="form-rhf-combobox-language" id="form-rhf-combobox-language-label">
+                Language
+              </FieldLabel>
               <Popover onOpenChange={setOpen} open={open}>
                 <PopoverTrigger asChild>
                   <Button
-                    className={cn('w-[400px] justify-between', !field.value && 'text-muted-foreground')}
+                    className={cn('justify-between', !field.value && 'text-muted-foreground')}
                     id="form-rhf-combobox-language"
                     role="combobox"
                     aria-expanded={open}
@@ -74,14 +76,16 @@ export default function Demo() {
                     {field.value
                       ? languages.find((language) => language.value === field.value)?.label
                       : 'Select language'}
-                    <ChevronsUpDown className="opacity-50" />
+                    <ChevronsUpDown aria-hidden="true" className="opacity-50" />
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-[400px] min-w-auto p-0 [&>div]:max-w-full">
+                <PopoverContent
+                  aria-labelledby="form-rhf-combobox-language-label"
+                  className="w-(--gentleduck-popover-trigger-width) min-w-auto p-0">
                   <Command>
-                    <CommandInput className="h-9" placeholder="Search framework..." />
+                    <CommandInput placeholder="Search language…" />
                     <CommandList>
-                      <CommandEmpty>No framework found.</CommandEmpty>
+                      <CommandEmpty>No language found.</CommandEmpty>
                       <CommandGroup>
                         {languages.map((language) => (
                           <CommandItem
@@ -93,6 +97,7 @@ export default function Demo() {
                             value={language.label}>
                             {language.label}
                             <Check
+                              aria-hidden="true"
                               className={cn('ms-auto', language.value === field.value ? 'opacity-100' : 'opacity-0')}
                             />
                           </CommandItem>

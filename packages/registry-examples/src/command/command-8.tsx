@@ -1,49 +1,44 @@
 'use client'
 
+import { Button } from '@gentleduck/registry-ui/button'
 import {
-  Command,
+  CommandDialog,
   CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
-  CommandSeparator,
   CommandShortcut,
 } from '@gentleduck/registry-ui/command'
 import * as React from 'react'
 
-export default function Demo() {
-  const [ran, setRan] = React.useState('nothing yet')
+export default function Command8() {
+  const [open, setOpen] = React.useState(false)
 
   return (
-    <div className="flex w-80 flex-col gap-2">
-      <Command className="h-fit border pt-0" defaultValue="paste" disablePointerSelection loop vimBindings={false}>
-        <CommandInput placeholder="Try history or clipboard..." />
+    <>
+      <Button onClick={() => setOpen(true)} variant="outline">
+        Open the small palette
+      </Button>
+      <CommandDialog
+        contentClassName="lg:w-110"
+        description="Jump to a page"
+        onOpenChange={setOpen}
+        open={open}
+        title="Quick jump">
+        <CommandInput placeholder="Where to?" />
         <CommandList>
-          <CommandEmpty>No action found.</CommandEmpty>
-          <CommandGroup forceMount heading="Pinned">
-            <CommandItem keywords={['history', 'back']} onSelect={setRan} value="undo">
-              Undo
-              <CommandShortcut keys="mod+shift+u" onKeysPressed={() => setRan('undo, from its shortcut')}>
-                ⇧⌘U
-              </CommandShortcut>
+          <CommandEmpty>Nothing matches.</CommandEmpty>
+          <CommandGroup heading="Pages">
+            <CommandItem onSelect={() => setOpen(false)}>
+              Inbox <CommandShortcut keys="mod+i" />
             </CommandItem>
-          </CommandGroup>
-          <CommandSeparator />
-          <CommandGroup heading="Edit">
-            <CommandItem keywords={['clipboard']} onSelect={setRan} value="copy">
-              Copy
-            </CommandItem>
-            <CommandItem keywords={['clipboard']} onSelect={setRan} value="paste">
-              Paste
-            </CommandItem>
-            <CommandItem keywords={['clipboard']} onSelect={setRan} value="cut">
-              Cut
+            <CommandItem onSelect={() => setOpen(false)}>
+              Drafts <CommandShortcut keys="mod+d" variant="secondary" />
             </CommandItem>
           </CommandGroup>
         </CommandList>
-      </Command>
-      <p className="text-muted-foreground text-sm">Ran: {ran}</p>
-    </div>
+      </CommandDialog>
+    </>
   )
 }

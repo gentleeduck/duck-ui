@@ -1,27 +1,23 @@
 'use client'
 
-import { HebrewAdapter } from '@gentleduck/calendar'
+import type { Selection } from '@gentleduck/calendar'
 import { Calendar } from '@gentleduck/registry-ui/calendar'
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
 import * as React from 'react'
 
-const adapter = new HebrewAdapter()
-
-export default function Demo() {
-  const [date, setDate] = React.useState<Date | null>(new Date())
+export default function Calendar20() {
+  const [range, setRange] = React.useState<Selection.DateRange<Date> | null>(null)
 
   return (
-    <DirectionProvider dir="rtl">
+    <div className="@container flex w-full justify-center">
       <Calendar
-        adapter={adapter}
         className="rounded-md border shadow-sm"
-        locale="he-IL"
-        mode="single"
-        onSelect={setDate}
-        selected={date}
-        showDropdowns
-        yearRange={{ from: 5750, to: 5810 }}
+        mode="range"
+        numberOfMonths={2}
+        pageBehavior="visible"
+        buttonVariant="outline"
+        selected={range}
+        onSelect={setRange}
       />
-    </DirectionProvider>
+    </div>
   )
 }

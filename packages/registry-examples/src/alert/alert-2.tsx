@@ -1,30 +1,26 @@
 import { Alert, AlertDescription, AlertTitle } from '@gentleduck/registry-ui/alert'
-import { AlertCircleIcon, CheckCircle2Icon, PopcornIcon } from 'lucide-react'
+import { InfoIcon } from 'lucide-react'
 
-export default function Demo() {
+export default function Alert2() {
   return (
-    <div className="grid w-full max-w-xl items-start gap-4">
-      <Alert>
-        <CheckCircle2Icon aria-hidden="true" />
-        <AlertTitle>Success! Your changes have been saved</AlertTitle>
-        <AlertDescription>This is an alert with icon, title and description.</AlertDescription>
-      </Alert>
-      <Alert>
-        <PopcornIcon aria-hidden="true" />
-        <AlertTitle>This Alert has a title and an icon. No description.</AlertTitle>
-      </Alert>
-      <Alert variant="destructive">
-        <AlertCircleIcon aria-hidden="true" />
-        <AlertTitle>Unable to process your payment.</AlertTitle>
-        <AlertDescription>
-          <p>Please verify your billing information and try again.</p>
-          <ul className="list-inside list-disc text-sm">
-            <li>Check your card details</li>
-            <li>Ensure sufficient funds</li>
-            <li>Verify billing address</li>
-          </ul>
-        </AlertDescription>
-      </Alert>
-    </div>
+    <Alert className="max-w-xl">
+      <InfoIcon aria-hidden="true" />
+      <AlertTitle>Set up Tailwind CSS v4 first</AlertTitle>
+      <AlertDescription>
+        <p>The components are styled with Tailwind, so your project needs it before you add one:</p>
+        <ul className="mt-2 list-inside list-disc">
+          <li>Install tailwindcss and the plugin for your bundler</li>
+          <li>Import tailwindcss at the top of your main CSS file</li>
+          <li>Restart the dev server</li>
+        </ul>
+        <p>
+          The{' '}
+          <a className="font-medium underline underline-offset-4" href="https://tailwindcss.com/docs/installation">
+            Tailwind install guide
+          </a>{' '}
+          has the steps for each framework.
+        </p>
+      </AlertDescription>
+    </Alert>
   )
 }

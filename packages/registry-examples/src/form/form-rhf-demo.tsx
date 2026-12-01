@@ -22,7 +22,7 @@ const formSchema = z.object({
 
 type FormValues = z.infer<typeof formSchema>
 
-export default function FormRHFDemo() {
+export default function FormRhfDemo() {
   const form = useForm<FormValues>({
     defaultValues: {
       description: '',
@@ -34,7 +34,7 @@ export default function FormRHFDemo() {
   function onSubmit(values: FormValues) {
     toast.success('Form submitted successfully', {
       description: (
-        <pre className="mt-2 max-w-[520px] overflow-x-auto rounded-md border bg-muted p-4 text-xs">
+        <pre className="mt-2 max-w-130 overflow-x-auto rounded-md border bg-muted p-4 text-xs">
           {JSON.stringify(values, null, 2)}
         </pre>
       ),
@@ -49,10 +49,10 @@ export default function FormRHFDemo() {
           name="title"
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
-              <FieldLabel htmlFor={field.name}>Bug Title</FieldLabel>
+              <FieldLabel htmlFor="form-rhf-demo-title">Bug Title</FieldLabel>
               <Input
                 {...field}
-                id={field.name}
+                id="form-rhf-demo-title"
                 aria-invalid={fieldState.invalid}
                 autoComplete="off"
                 placeholder="Login button not working on mobile"
@@ -68,13 +68,13 @@ export default function FormRHFDemo() {
           name="description"
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
-              <FieldLabel htmlFor={field.name}>Description</FieldLabel>
+              <FieldLabel htmlFor="form-rhf-demo-description">Description</FieldLabel>
               <Textarea
                 {...field}
-                id={field.name}
+                id="form-rhf-demo-description"
                 aria-invalid={fieldState.invalid}
-                className="min-h-[120px]"
-                placeholder="Describe the issue and expected behavior..."
+                className="min-h-30"
+                placeholder="Describe the issue and expected behavior…"
               />
               <FieldDescription>Add enough detail for someone else to reproduce the bug.</FieldDescription>
               {fieldState.invalid && fieldState.error && <FieldError errors={[fieldState.error]} />}

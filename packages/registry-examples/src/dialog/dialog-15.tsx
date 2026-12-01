@@ -1,5 +1,3 @@
-'use client'
-
 import { Button } from '@gentleduck/registry-ui/button'
 import {
   Dialog,
@@ -9,34 +7,26 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from '@gentleduck/registry-ui/dialog'
-import * as React from 'react'
 
-export default function Demo() {
-  const [shown, setShown] = React.useState(false)
-
+export default function Dialog15() {
   return (
-    <>
-      <Button onClick={() => setShown(true)} variant="outline">
-        Show what is new
-      </Button>
-      {shown && (
-        <Dialog defaultOpen onOpenChange={(open) => !open && setShown(false)}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>What is new</DialogTitle>
-              <DialogDescription>
-                defaultOpen opens the dialog as it mounts, with no trigger of its own.
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <DialogClose asChild>
-                <Button>Got it</Button>
-              </DialogClose>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
-    </>
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button variant="outline">Open with a blurred backdrop</Button>
+      </DialogTrigger>
+      <DialogContent overlayClassName="bg-background/60 backdrop-blur-sm">
+        <DialogHeader>
+          <DialogTitle>Share this board</DialogTitle>
+          <DialogDescription>Anyone with the link can view it.</DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button>Done</Button>
+          </DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

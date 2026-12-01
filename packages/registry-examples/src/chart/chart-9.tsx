@@ -1,66 +1,30 @@
 'use client'
 
-import {
-  type ChartConfig,
-  ChartContainer,
-  ChartLegend,
-  ChartLegendContent,
-  ChartTooltip,
-  ChartTooltipContent,
-} from '@gentleduck/registry-ui/chart'
-import { Bird, Feather } from 'lucide-react'
-import { Bar, BarChart, CartesianGrid, XAxis } from 'recharts'
+import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from '@gentleduck/registry-ui/chart'
+import { CartesianGrid, Line, LineChart, XAxis } from 'recharts'
 
 const chartData = [
-  { mallard: 42, month: 'January', swan: 6 },
-  { mallard: 38, month: 'February', swan: 4 },
-  { mallard: 51, month: 'March', swan: 0 },
-  { mallard: 64, month: 'April', swan: 3 },
+  { month: 'January', visitors: 186 },
+  { month: 'February', visitors: 305 },
+  { month: 'March', visitors: 237 },
+  { month: 'April', visitors: 273 },
+  { month: 'May', visitors: 209 },
 ]
 
-const chartConfig = {
-  mallard: {
-    color: '#2563eb',
-    icon: Bird,
-    label: 'Mallards',
-  },
-  swan: {
-    icon: Feather,
-    label: 'Swans',
-    theme: { dark: '#e2e8f0', light: '#64748b' },
-  },
-} satisfies ChartConfig
+const chartConfig = { visitors: { color: 'var(--chart-1)', label: 'Visitors' } } satisfies ChartConfig
 
-export default function Demo() {
+export default function Chart9() {
   return (
-    <ChartContainer className="min-h-[200px] w-full" config={chartConfig}>
-      <BarChart accessibilityLayer data={chartData}>
+    <ChartContainer aria-label="Visitors by month" className="h-64 w-full max-w-md" config={chartConfig}>
+      <LineChart accessibilityLayer data={chartData} margin={{ left: 12, right: 12 }}>
         <CartesianGrid vertical={false} />
-        <XAxis
-          axisLine={false}
-          dataKey="month"
-          tickFormatter={(value) => value.slice(0, 3)}
-          tickLine={false}
-          tickMargin={10}
-        />
+        <XAxis axisLine={false} dataKey="month" tickFormatter={(value: string) => value.slice(0, 3)} tickLine={false} />
         <ChartTooltip
-          content={
-            <ChartTooltipContent
-              formatter={(value, name) => (
-                <span className="flex w-full justify-between gap-4">
-                  <span className="text-muted-foreground">{chartConfig[name as keyof typeof chartConfig].label}</span>
-                  <span className="font-medium font-mono tabular-nums">
-                    {value} {value === 1 ? 'bird' : 'birds'}
-                  </span>
-                </span>
-              )}
-            />
-          }
+          content={<ChartTooltipContent color="var(--chart-2)" hideLabel indicator="dashed" />}
+          cursor={false}
         />
-        <ChartLegend content={<ChartLegendContent />} verticalAlign="top" />
-        <Bar dataKey="mallard" fill="var(--color-mallard)" radius={4} stackId="ponds" />
-        <Bar dataKey="swan" fill="var(--color-swan)" radius={4} stackId="ponds" />
-      </BarChart>
+        <Line dataKey="visitors" dot={false} stroke="var(--color-visitors)" strokeWidth={2} type="monotone" />
+      </LineChart>
     </ChartContainer>
   )
 }

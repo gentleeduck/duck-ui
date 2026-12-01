@@ -7,9 +7,9 @@ import { MotionPopover, MotionPopoverContent, PopoverTrigger } from '@gentleduck
 import { ChevronDownIcon } from 'lucide-react'
 import * as React from 'react'
 
-export default function Demo() {
+export default function DatePicker8() {
   const [open, setOpen] = React.useState(false)
-  const [date, setDate] = React.useState<Date | undefined>(undefined)
+  const [date, setDate] = React.useState<Date | null>(null)
 
   return (
     <div className="flex flex-col gap-3">
@@ -23,11 +23,11 @@ export default function Demo() {
             <ChevronDownIcon aria-hidden="true" />
           </MotionButton>
         </PopoverTrigger>
-        <MotionPopoverContent side="top" align="start" className="w-auto p-0">
+        <MotionPopoverContent align="start" className="w-auto p-0">
           <MotionCalendar
             mode="single"
-            onSelect={(d) => {
-              setDate(d ?? undefined)
+            onSelect={(date) => {
+              setDate(date)
               requestAnimationFrame(() => setOpen(false))
             }}
             selected={date}

@@ -1,40 +1,107 @@
 'use client'
 
+import { Button } from '@gentleduck/registry-ui/button'
 import { Checkbox } from '@gentleduck/registry-ui/checkbox'
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
-import { Label } from '@gentleduck/registry-ui/label'
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from '@gentleduck/registry-ui/field'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { Controller, useForm } from 'react-hook-form'
+import { toast } from 'sonner'
+import { z } from 'zod'
 
-export default function Demo() {
+const items = [
+  {
+    id: 'recents',
+    label: 'Recents',
+  },
+  {
+    id: 'home',
+    label: 'Home',
+  },
+  {
+    id: 'applications',
+    label: 'Applications',
+  },
+  {
+    id: 'desktop',
+    label: 'Desktop',
+  },
+  {
+    id: 'downloads',
+    label: 'Downloads',
+  },
+  {
+    id: 'documents',
+    label: 'Documents',
+  },
+] as const
+
+const FormSchema = z.object({
+  items: z.array(z.string()).refine((value) => value.some((item) => item), {
+    message: 'You have to select at least one item.',
+  }),
+})
+
+export default function Checkbox9() {
+  const form = useForm<z.infer<typeof FormSchema>>({
+    defaultValues: {
+      items: ['recents', 'home'],
+    },
+    resolver: zodResolver(FormSchema),
+  })
+
+  function onSubmit(data: z.infer<typeof FormSchema>) {
+    toast('You submitted the following values', {
+      description: (
+        <pre className="mt-2 w-80 rounded-md bg-neutral-950 p-4">
+          <code className="text-white">{JSON.stringify(data, null, 2)}</code>
+        </pre>
+      ),
+    })
+  }
+
   return (
-    <DirectionProvider dir="rtl">
-      <div className="flex flex-col gap-6">
-        <div className="flex items-center gap-3">
-          <Checkbox id="terms-rtl" />
-          <Label htmlFor="terms-rtl">أوافق على الشروط والأحكام</Label>
-        </div>
-        <div className="flex items-start gap-3">
-          <Checkbox defaultChecked id="terms-rtl-2" />
-          <div className="grid gap-2">
-            <Label htmlFor="terms-rtl-2">أوافق على الشروط والأحكام</Label>
-            <p className="text-muted-foreground text-sm">بتحديد هذا المربع، فإنك توافق على الشروط والأحكام.</p>
-          </div>
-        </div>
-        <div className="flex items-start gap-3">
-          <Checkbox disabled id="notifications-rtl" />
-          <Label htmlFor="notifications-rtl">تفعيل الإشعارات</Label>
-        </div>
-        <Label className="flex items-start gap-3 rounded-lg border p-3 hover:bg-accent/50 has-checked:border-blue-600 has-checked:bg-blue-50 dark:has-checked:border-blue-900 dark:has-checked:bg-blue-950">
-          <Checkbox
-            className="text-white checked:border-blue-600 checked:bg-blue-600 dark:checked:border-blue-700 dark:checked:bg-blue-700"
-            defaultChecked
-            id="notifications-rtl-2"
-          />
-          <div className="grid gap-1.5 font-normal">
-            <p className="font-medium text-sm leading-none">تفعيل الإشعارات</p>
-            <p className="text-muted-foreground text-sm">يمكنك تفعيل الإشعارات أو إيقافها في أي وقت.</p>
-          </div>
-        </Label>
-      </div>
-    </DirectionProvider>
+    <form className="space-y-8" onSubmit={form.handleSubmit(onSubmit)}>
+      <Controller
+        control={form.control}
+        name="items"
+        render={({ field, fieldState }) => (
+          <FieldSet>
+            <FieldLegend variant="label">Sidebar</FieldLegend>
+            <FieldDescription>Select the items you want to display in the sidebar.</FieldDescription>
+            <FieldGroup data-slot="checkbox-group">
+              {items.map((item) => (
+                <Field orientation="horizontal" key={item.id} data-invalid={fieldState.invalid}>
+                  <Checkbox
+                    id={`checkbox-9-${item.id}`}
+                    name={field.name}
+                    aria-invalid={fieldState.invalid}
+                    checked={field.value.includes(item.id)}
+                    onCheckedChange={(checked) => {
+                      const nextValue = checked
+                        ? [...field.value, item.id]
+                        : field.value.filter((value) => value !== item.id)
+                      field.onChange(nextValue)
+                    }}
+                  />
+                  <FieldLabel className="font-normal text-sm" htmlFor={`checkbox-9-${item.id}`}>
+                    {item.label}
+                  </FieldLabel>
+                </Field>
+              ))}
+            </FieldGroup>
+            {fieldState.invalid && fieldState.error && <FieldError errors={[fieldState.error]} />}
+          </FieldSet>
+        )}
+      />
+      <Button type="submit">Submit</Button>
+    </form>
   )
 }

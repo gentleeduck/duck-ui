@@ -19,22 +19,7 @@ const formSchema = z.object({
     .max(32, 'Bug title must be at most 32 characters.'),
 })
 
-function toFieldErrors(errors: unknown[]) {
-  return errors
-    .map((error) => {
-      if (typeof error === 'string') {
-        return { message: error }
-      }
-      if (error && typeof error === 'object' && 'message' in error) {
-        const message = (error as { message?: unknown }).message
-        return { message: typeof message === 'string' ? message : undefined }
-      }
-      return undefined
-    })
-    .filter((error): error is { message: string | undefined } => Boolean(error))
-}
-
-export default function FormTanStackDemo() {
+export default function FormTanstackDemo() {
   const form = useForm({
     defaultValues: {
       description: '',
@@ -43,7 +28,7 @@ export default function FormTanStackDemo() {
     onSubmit: async ({ value }) => {
       toast.success('Form submitted successfully', {
         description: (
-          <pre className="mt-2 max-w-[520px] overflow-x-auto rounded-md border bg-muted p-4 text-xs">
+          <pre className="mt-2 max-w-130 overflow-x-auto rounded-md border bg-muted p-4 text-xs">
             {JSON.stringify(value, null, 2)}
           </pre>
         ),
@@ -63,16 +48,14 @@ export default function FormTanStackDemo() {
         form.handleSubmit()
       }}>
       <FieldGroup>
-        <form.Field
-          name="title"
-          // biome-ignore lint/correctness/noChildrenProp: TanStack Form API requires children prop
-          children={(field) => {
+        <form.Field name="title">
+          {(field) => {
             const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
             return (
               <Field data-invalid={isInvalid}>
-                <FieldLabel htmlFor={field.name}>Bug Title</FieldLabel>
+                <FieldLabel htmlFor="form-tanstack-demo-title">Bug Title</FieldLabel>
                 <Input
-                  id={field.name}
+                  id="form-tanstack-demo-title"
                   name={field.name}
                   value={field.state.value}
                   onBlur={field.handleBlur}
@@ -82,36 +65,34 @@ export default function FormTanStackDemo() {
                   placeholder="Login button not working on mobile"
                 />
                 <FieldDescription>Provide a concise title for your bug report.</FieldDescription>
-                {isInvalid && <FieldError errors={toFieldErrors(field.state.meta.errors)} />}
+                {isInvalid && <FieldError errors={field.state.meta.errors} />}
               </Field>
             )
           }}
-        />
+        </form.Field>
 
-        <form.Field
-          name="description"
-          // biome-ignore lint/correctness/noChildrenProp: TanStack Form API requires children prop
-          children={(field) => {
+        <form.Field name="description">
+          {(field) => {
             const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
             return (
               <Field data-invalid={isInvalid}>
-                <FieldLabel htmlFor={field.name}>Description</FieldLabel>
+                <FieldLabel htmlFor="form-tanstack-demo-description">Description</FieldLabel>
                 <Textarea
-                  id={field.name}
+                  id="form-tanstack-demo-description"
                   name={field.name}
                   value={field.state.value}
                   onBlur={field.handleBlur}
                   onChange={(event) => field.handleChange(event.target.value)}
                   aria-invalid={isInvalid}
-                  className="min-h-[120px]"
-                  placeholder="Describe the issue and expected behavior..."
+                  className="min-h-30"
+                  placeholder="Describe the issue and expected behavior…"
                 />
                 <FieldDescription>Add enough detail for someone else to reproduce the bug.</FieldDescription>
-                {isInvalid && <FieldError errors={toFieldErrors(field.state.meta.errors)} />}
+                {isInvalid && <FieldError errors={field.state.meta.errors} />}
               </Field>
             )
           }}
-        />
+        </form.Field>
       </FieldGroup>
 
       <Button type="submit">Submit</Button>

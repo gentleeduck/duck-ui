@@ -1,9 +1,5 @@
 import { Badge } from '@gentleduck/registry-ui/badge'
 
-export default function Demo() {
-  return (
-    <Badge aria-label="Badge" size={'default'} variant={'default'}>
-      Badge
-    </Badge>
-  )
+export default function Badge1() {
+  return <Badge>New</Badge>
 }

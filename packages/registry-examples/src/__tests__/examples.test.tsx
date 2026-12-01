@@ -1,6 +1,6 @@
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import type * as React from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -23,6 +23,25 @@ describe('registry examples', () => {
         /* @vite-ignore */ path.join(ROOT, file)
       )
       expect(() => render(<Example />)).not.toThrow()
+    })
+  }
+})
+
+describe('sliding highlight examples', () => {
+  const toggling = examples.filter((file) => readFileSync(path.join(ROOT, file), 'utf8').includes('highlight={'))
+
+  it('finds them', () => {
+    expect(toggling.length).toBeGreaterThan(0)
+  })
+
+  for (const file of toggling) {
+    it(`${file} turns the highlight off with the same switch, on to begin with`, async () => {
+      const { default: Example }: { default: React.ComponentType } = await import(
+        /* @vite-ignore */ path.join(ROOT, file)
+      )
+      render(<Example />)
+
+      expect(screen.queryByRole('switch', { checked: true, name: 'Sliding highlight' })).not.toBeNull()
     })
   }
 })

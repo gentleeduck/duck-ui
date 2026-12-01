@@ -9,28 +9,35 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from '@gentleduck/registry-ui/alert-dialog'
 import { Button } from '@gentleduck/registry-ui/button'
-import { Input } from '@gentleduck/registry-ui/input'
+import * as React from 'react'
 
-export default function Demo() {
+export default function AlertDialog8() {
+  const [attempt, setAttempt] = React.useState(0)
+  const leave = React.useRef<HTMLButtonElement>(null)
+
   return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        <Button variant="destructive">Delete repository</Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent className="data-[state=closed]:hidden" forceMount>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Type the name to confirm</AlertDialogTitle>
-          <AlertDialogDescription>forceMount keeps what you typed if you cancel and come back.</AlertDialogDescription>
-        </AlertDialogHeader>
-        <Input placeholder="gentleduck/duck-ui" />
-        <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction>Delete</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <>
+      <Button onClick={() => setAttempt((count) => count + 1)} ref={leave} variant="outline">
+        Leave the editor
+      </Button>
+      {attempt > 0 && (
+        <AlertDialog defaultOpen key={attempt}>
+          <AlertDialogContent finalFocus={leave}>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
+              <AlertDialogDescription>
+                defaultOpen asks as soon as the question mounts, here once you try to leave.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Stay</AlertDialogCancel>
+              <AlertDialogAction>Leave</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+    </>
   )
 }

@@ -1,25 +1,42 @@
 'use client'
 
-import { MotionCombobox, MotionComboboxItem } from '@gentleduck/registry-ui/combobox'
+import { Combobox, ComboboxGroup, ComboboxItem } from '@gentleduck/registry-ui/combobox'
+import { PlusCircle } from 'lucide-react'
 
-const frameworks = [
-  { label: 'Next.js', value: 'next.js' },
-  { label: 'SvelteKit', value: 'sveltekit' },
-  { label: 'Nuxt.js', value: 'nuxt.js' },
-  { label: 'Remix', value: 'remix' },
-  { label: 'Astro', value: 'astro' },
+const statuses = [
+  { label: 'Backlog', value: 'backlog' },
+  { label: 'Todo', value: 'todo' },
+  { label: 'In progress', value: 'in-progress' },
+  { label: 'Done', value: 'done' },
+  { label: 'Canceled', value: 'canceled' },
 ]
 
-export default function Demo() {
+export default function Combobox8() {
   return (
-    <MotionCombobox
-      commandEmpty="No framework found."
-      commandInput={{ placeholder: 'Search framework...' }}
-      commandTriggerPlaceholder="Select frameworks..."
-      items={frameworks}
-      popoverTrigger={{ className: 'min-w-57.5 justify-start', variant: 'outline' }}
+    <Combobox
+      commandInput={{ placeholder: 'Status' }}
+      commandTriggerPlaceholder=""
+      defaultValue={['todo', 'in-progress']}
+      items={statuses}
+      popoverContent={{ align: 'start', className: 'w-50' }}
+      popoverTrigger={{
+        'aria-label': 'Status',
+        children: (
+          <>
+            <PlusCircle aria-hidden="true" />
+            Status
+          </>
+        ),
+        size: 'sm',
+      }}
       type="multiple">
-      {(items) => items.map((item, index) => <MotionComboboxItem index={index} item={item} key={item.value} />)}
-    </MotionCombobox>
+      {(items) => (
+        <ComboboxGroup heading="Status">
+          {items.map((item) => (
+            <ComboboxItem item={item} key={item.value} />
+          ))}
+        </ComboboxGroup>
+      )}
+    </Combobox>
   )
 }

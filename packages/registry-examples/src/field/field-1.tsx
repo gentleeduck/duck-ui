@@ -13,29 +13,29 @@ import { Input } from '@gentleduck/registry-ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@gentleduck/registry-ui/select'
 import { Textarea } from '@gentleduck/registry-ui/textarea'
 
-export default function Demo() {
+export default function Field1() {
   return (
     <div className="w-full max-w-md">
-      <form>
+      <form onSubmit={(event) => event.preventDefault()}>
         <FieldGroup>
           <FieldSet>
             <FieldLegend>Payment Method</FieldLegend>
             <FieldDescription>All transactions are secure and encrypted</FieldDescription>
             <FieldGroup>
               <Field>
-                <FieldLabel htmlFor="checkout-7j9-card-name-43j">Name on Card</FieldLabel>
-                <Input id="checkout-7j9-card-name-43j" placeholder="Evil Rabbit" required />
+                <FieldLabel htmlFor="field-1-card-name">Name on Card</FieldLabel>
+                <Input id="field-1-card-name" placeholder="Evil Rabbit" required />
               </Field>
               <Field>
-                <FieldLabel htmlFor="checkout-7j9-card-number-uw1">Card Number</FieldLabel>
-                <Input id="checkout-7j9-card-number-uw1" placeholder="1234 5678 9012 3456" required />
+                <FieldLabel htmlFor="field-1-card-number">Card Number</FieldLabel>
+                <Input id="field-1-card-number" placeholder="1234 5678 9012 3456" required />
                 <FieldDescription>Enter your 16-digit card number</FieldDescription>
               </Field>
               <div className="grid grid-cols-3 gap-4">
                 <Field>
-                  <FieldLabel htmlFor="checkout-exp-month-ts6">Month</FieldLabel>
-                  <Select defaultValue="">
-                    <SelectTrigger id="checkout-exp-month-ts6">
+                  <FieldLabel htmlFor="field-1-exp-month">Month</FieldLabel>
+                  <Select>
+                    <SelectTrigger id="field-1-exp-month">
                       <SelectValue placeholder="MM" />
                     </SelectTrigger>
                     <SelectContent>
@@ -55,24 +55,24 @@ export default function Demo() {
                   </Select>
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="checkout-7j9-exp-year-f59">Year</FieldLabel>
-                  <Select defaultValue="">
-                    <SelectTrigger id="checkout-7j9-exp-year-f59">
+                  <FieldLabel htmlFor="field-1-exp-year">Year</FieldLabel>
+                  <Select>
+                    <SelectTrigger id="field-1-exp-year">
                       <SelectValue placeholder="YYYY" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="2024">2024</SelectItem>
-                      <SelectItem value="2025">2025</SelectItem>
                       <SelectItem value="2026">2026</SelectItem>
                       <SelectItem value="2027">2027</SelectItem>
                       <SelectItem value="2028">2028</SelectItem>
                       <SelectItem value="2029">2029</SelectItem>
+                      <SelectItem value="2030">2030</SelectItem>
+                      <SelectItem value="2031">2031</SelectItem>
                     </SelectContent>
                   </Select>
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor="checkout-7j9-cvv">CVV</FieldLabel>
-                  <Input id="checkout-7j9-cvv" placeholder="123" required />
+                  <FieldLabel htmlFor="field-1-cvv">CVV</FieldLabel>
+                  <Input id="field-1-cvv" placeholder="123" required />
                 </Field>
               </div>
             </FieldGroup>
@@ -83,8 +83,8 @@ export default function Demo() {
             <FieldDescription>The billing address associated with your payment method</FieldDescription>
             <FieldGroup>
               <Field orientation="horizontal">
-                <Checkbox defaultChecked id="checkout-7j9-same-as-shipping-wgm" />
-                <FieldLabel className="font-normal" htmlFor="checkout-7j9-same-as-shipping-wgm">
+                <Checkbox defaultChecked id="field-1-same-as-shipping" />
+                <FieldLabel className="font-normal" htmlFor="field-1-same-as-shipping">
                   Same as shipping address
                 </FieldLabel>
               </Field>
@@ -93,12 +93,8 @@ export default function Demo() {
           <FieldSet>
             <FieldGroup>
               <Field>
-                <FieldLabel htmlFor="checkout-7j9-optional-comments">Comments</FieldLabel>
-                <Textarea
-                  className="resize-none"
-                  id="checkout-7j9-optional-comments"
-                  placeholder="Add any additional comments"
-                />
+                <FieldLabel htmlFor="field-1-comments">Comments</FieldLabel>
+                <Textarea className="resize-none" id="field-1-comments" placeholder="Add any additional comments" />
               </Field>
             </FieldGroup>
           </FieldSet>

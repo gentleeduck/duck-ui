@@ -3,7 +3,7 @@
 import { Button } from '@gentleduck/registry-ui/button'
 import { ButtonGroup, ButtonGroupSeparator } from '@gentleduck/registry-ui/button-group'
 
-export default function Demo() {
+export default function ButtonGroup5() {
   return (
     <ButtonGroup>
       <Button size="sm" variant="secondary">

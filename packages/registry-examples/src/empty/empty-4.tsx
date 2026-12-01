@@ -9,7 +9,7 @@ import {
   EmptyTitle,
 } from '@gentleduck/registry-ui/empty'
 
-export default function Demo() {
+export default function Empty4() {
   return (
     <Empty>
       <EmptyHeader>

@@ -1,10 +1,21 @@
-import { Button } from '@gentleduck/registry-ui/button'
-import { Inbox } from 'lucide-react'
+'use client'
 
-export default function Demo() {
+import { Button } from '@gentleduck/registry-ui/button'
+import { Save } from 'lucide-react'
+import * as React from 'react'
+
+export default function Button16() {
+  const [loading, setLoading] = React.useState(false)
+
+  React.useEffect(() => {
+    if (!loading) return
+    const timer = setTimeout(() => setLoading(false), 2000)
+    return () => clearTimeout(timer)
+  }, [loading])
+
   return (
-    <Button aria-busy="true" aria-label="Loading inbox button" icon={<Inbox />} loading={true} type="button">
-      <span>Button</span>
+    <Button icon={<Save aria-hidden="true" />} loading={loading} onClick={() => setLoading(true)}>
+      Save
     </Button>
   )
 }

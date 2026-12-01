@@ -20,14 +20,7 @@ function formatDate(date: Date | undefined) {
   })
 }
 
-function isValidDate(date: Date | undefined) {
-  if (!date) {
-    return false
-  }
-  return !Number.isNaN(date.getTime())
-}
-
-export default function Demo() {
+export default function DatePicker3() {
   const [open, setOpen] = React.useState(false)
   const [date, setDate] = React.useState<Date | undefined>(new Date('2025-06-01'))
   const [month, setMonth] = React.useState<Date | undefined>(date)
@@ -35,24 +28,24 @@ export default function Demo() {
 
   return (
     <div className="flex flex-col gap-3">
-      <Label className="px-1" htmlFor="date">
+      <Label className="px-1" htmlFor="date-picker-3-date">
         Subscription Date
       </Label>
       <div className="relative flex gap-2">
         <Input
           className="bg-background pe-10"
-          id="date"
-          onChange={(e) => {
-            const date = new Date(e.currentTarget.value)
-            setValue(e.currentTarget.value)
-            if (isValidDate(date)) {
+          id="date-picker-3-date"
+          onChange={(event) => {
+            const date = new Date(event.currentTarget.value)
+            setValue(event.currentTarget.value)
+            if (!Number.isNaN(date.getTime())) {
               setDate(date)
               setMonth(date)
             }
           }}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') {
-              e.preventDefault()
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown') {
+              event.preventDefault()
               setOpen(true)
             }
           }}
@@ -61,11 +54,8 @@ export default function Demo() {
         />
         <Popover onOpenChange={setOpen} open={open}>
           <PopoverTrigger asChild>
-            <Button
-              className="absolute end-1 top-1/2 h-fit w-2 -translate-y-1/2 p-1 px-1.5 [&_svg]:w-4"
-              id="date-picker"
-              variant="ghost">
-              <CalendarIcon />
+            <Button className="absolute end-1 top-1/2 -translate-y-1/2" size="icon-sm" variant="ghost">
+              <CalendarIcon aria-hidden="true" />
               <span className="sr-only">Select date</span>
             </Button>
           </PopoverTrigger>

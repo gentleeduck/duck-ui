@@ -2,106 +2,37 @@
 
 import { Button } from '@gentleduck/registry-ui/button'
 import { ButtonGroup } from '@gentleduck/registry-ui/button-group'
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from '@gentleduck/registry-ui/dropdown-menu'
-import {
-  ArchiveIcon,
-  ArrowRightIcon,
-  CalendarPlusIcon,
-  ClockIcon,
-  ListFilterPlusIcon,
-  MailCheckIcon,
-  MoreHorizontalIcon,
-  TagIcon,
-  Trash2Icon,
-} from 'lucide-react'
-import * as React from 'react'
+import { Label } from '@gentleduck/registry-ui/label'
+import { Popover, PopoverContent, PopoverTrigger } from '@gentleduck/registry-ui/popover'
+import { Separator } from '@gentleduck/registry-ui/separator'
+import { Textarea } from '@gentleduck/registry-ui/textarea'
+import { BotIcon, ChevronDownIcon } from 'lucide-react'
 
-export default function Demo() {
-  const [label, setLabel] = React.useState('personal')
-
+export default function ButtonGroup12() {
   return (
-    <DirectionProvider dir="rtl">
-      <ButtonGroup>
-        <ButtonGroup className="hidden sm:flex">
-          <Button aria-label="رجوع" size="icon" variant="outline">
-            <ArrowRightIcon />
+    <ButtonGroup>
+      <Button variant="outline">
+        <BotIcon aria-hidden="true" />
+        Copilot
+      </Button>
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button aria-label="Agent tasks" size="icon" variant="outline">
+            <ChevronDownIcon aria-hidden="true" />
           </Button>
-        </ButtonGroup>
-        <ButtonGroup>
-          <Button variant="outline">أرشفة</Button>
-          <Button variant="outline">إبلاغ</Button>
-        </ButtonGroup>
-        <ButtonGroup>
-          <Button variant="outline">تأجيل</Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button aria-label="خيارات إضافية" size="icon" variant="outline">
-                <MoreHorizontalIcon />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="bottom" align="end" className="w-52">
-              <DropdownMenuGroup>
-                <DropdownMenuItem>
-                  <MailCheckIcon />
-                  تحديد كمقروء
-                </DropdownMenuItem>
-                <DropdownMenuItem>
-                  <ArchiveIcon />
-                  أرشفة
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuItem>
-                  <ClockIcon />
-                  تأجيل
-                </DropdownMenuItem>
-                <DropdownMenuItem>
-                  <CalendarPlusIcon />
-                  إضافة إلى التقويم
-                </DropdownMenuItem>
-                <DropdownMenuItem>
-                  <ListFilterPlusIcon />
-                  إضافة إلى القائمة
-                </DropdownMenuItem>
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>
-                    <TagIcon />
-                    تصنيف
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent>
-                    <DropdownMenuRadioGroup onValueChange={setLabel} value={label}>
-                      <DropdownMenuRadioItem value="personal">شخصي</DropdownMenuRadioItem>
-                      <DropdownMenuRadioItem value="work">عمل</DropdownMenuRadioItem>
-                      <DropdownMenuRadioItem value="other">أخرى</DropdownMenuRadioItem>
-                    </DropdownMenuRadioGroup>
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuItem variant="destructive">
-                  <Trash2Icon />
-                  حذف
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </ButtonGroup>
-      </ButtonGroup>
-    </DirectionProvider>
+        </PopoverTrigger>
+        <PopoverContent align="end" className="w-80 rounded-xl p-0" side="bottom">
+          <p className="px-4 py-3 font-medium text-sm">Agent tasks</p>
+          <Separator />
+          <div className="grid gap-2 p-4 text-sm">
+            <Label htmlFor="copilot-task">Start a new task with Copilot</Label>
+            <Textarea className="resize-none" id="copilot-task" placeholder="Describe your task in natural language." />
+            <p className="text-muted-foreground">
+              Copilot works in the background and opens a pull request for your review.
+            </p>
+          </div>
+        </PopoverContent>
+      </Popover>
+    </ButtonGroup>
   )
 }

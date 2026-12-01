@@ -30,7 +30,7 @@ const formSchema = z.object({
 
 type FormValues = z.infer<typeof formSchema>
 
-export default function FormRHFArray() {
+export default function FormRhfArray() {
   const form = useForm<FormValues>({
     defaultValues: {
       emails: [{ address: '' }],
@@ -46,7 +46,7 @@ export default function FormRHFArray() {
   function onSubmit(values: FormValues) {
     toast.success('Email list saved', {
       description: (
-        <pre className="mt-2 max-w-[560px] overflow-x-auto rounded-md border bg-muted p-4 text-xs">
+        <pre className="mt-2 max-w-140 overflow-x-auto rounded-md border bg-muted p-4 text-xs">
           {JSON.stringify(values, null, 2)}
         </pre>
       ),
@@ -70,6 +70,7 @@ export default function FormRHFArray() {
                   <FieldContent>
                     <InputGroup>
                       <InputGroupInput
+                        aria-label={`Email ${index + 1}`}
                         {...field}
                         id={`form-rhf-array-email-${index}`}
                         aria-invalid={fieldState.invalid}

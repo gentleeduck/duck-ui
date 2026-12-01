@@ -1,34 +1,37 @@
 'use client'
 
-import { Avatar, AvatarFallback, AvatarGroup, AvatarImage } from '@gentleduck/registry-ui/avatar'
-import * as React from 'react'
+import { AvatarFallback, AvatarImage, MotionAvatar, MotionAvatarGroup } from '@gentleduck/registry-ui/avatar'
 
-const team = [
-  { alt: 'Ana', id: 'ana', src: 'https://avatars.githubusercontent.com/u/108896341?v=4' },
-  { alt: 'Bruno', id: 'bruno' },
-  { alt: 'Carla', id: 'carla' },
-  { alt: 'Diego', id: 'diego' },
-  { alt: 'Elena', id: 'elena' },
-]
-
-export default function Demo() {
-  const [status, setStatus] = React.useState('idle')
-
+export default function Avatar5() {
   return (
-    <div className="flex flex-col items-center gap-6">
-      <div className="flex items-center gap-3">
-        <Avatar className="size-14">
-          <AvatarImage
-            alt="gentleduck"
-            onLoadingStatusChange={setStatus}
-            sizes="56px"
-            srcSet="https://avatars.githubusercontent.com/u/108896341?v=4&s=56 1x, https://avatars.githubusercontent.com/u/108896341?v=4&s=112 2x"
-          />
-          <AvatarFallback>GD</AvatarFallback>
-        </Avatar>
-        <span className="text-muted-foreground text-sm">srcSet alone, status: {status}</span>
-      </div>
-      <AvatarGroup getOverflowLabel={(count) => `${count} personas más`} imgs={team} maxVisible={3} />
+    <div className="flex flex-row flex-wrap items-center gap-12">
+      <MotionAvatar>
+        <AvatarImage alt="gentleduck" src="https://github.com/gentleeduck.png" />
+        <AvatarFallback>GD</AvatarFallback>
+      </MotionAvatar>
+      <MotionAvatar className="rounded-lg">
+        <AvatarImage alt="wildduck" src="https://avatars.githubusercontent.com/u/108896341?v=4" />
+        <AvatarFallback>WD</AvatarFallback>
+      </MotionAvatar>
+      <MotionAvatarGroup
+        imgs={[
+          {
+            id: '1',
+            src: 'https://github.com/gentleeduck.png',
+            alt: 'gentleduck',
+            fallback: 'GD',
+          },
+          { id: '2', src: 'https://avatars.githubusercontent.com/u/108896341?v=4', alt: 'wildduck', fallback: 'WD' },
+          {
+            id: '3',
+            src: 'https://raw.githubusercontent.com/wildduck2/duck-starter-kit/15fbc61fb02cd21a873108b380ca12fe31f50099/apps/document-client/public/placeholder2.webp',
+            alt: 'Guest',
+          },
+          { id: '4', alt: 'Jane Doe' },
+          { id: '5', alt: 'Max Klein' },
+        ]}
+        maxVisible={3}
+      />
     </div>
   )
 }

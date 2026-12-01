@@ -26,7 +26,7 @@ import { MoreHorizontal } from 'lucide-react'
 import * as React from 'react'
 
 const labels = ['feature', 'bug', 'enhancement', 'documentation', 'design', 'question', 'maintenance']
-export default function Demo() {
+export default function Combobox4() {
   const [label, setLabel] = React.useState('feature')
   const [open, setOpen] = React.useState(false)
   return (
@@ -37,33 +37,33 @@ export default function Demo() {
       </p>
       <DropdownMenu onOpenChange={setOpen} open={open}>
         <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="ghost">
+          <Button aria-label="More actions" size="sm" variant="ghost">
             <MoreHorizontal aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" align="end" className="w-[200px]">
+        <DropdownMenuContent side="top" align="end" className="w-50">
           <DropdownMenuLabel>Actions</DropdownMenuLabel>
           <DropdownMenuGroup>
-            <DropdownMenuItem>Assign to...</DropdownMenuItem>
-            <DropdownMenuItem>Set due date...</DropdownMenuItem>
+            <DropdownMenuItem>Assign to…</DropdownMenuItem>
+            <DropdownMenuItem>Set due date…</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>Apply label</DropdownMenuSubTrigger>
               <DropdownMenuSubContent className="p-0">
                 <Command>
-                  <CommandInput autoFocus={true} className="h-9" placeholder="Filter label..." />
+                  <CommandInput autoFocus placeholder="Filter label…" />
                   <CommandList>
                     <CommandEmpty>No label found.</CommandEmpty>
                     <CommandGroup>
-                      {labels.map((label) => (
+                      {labels.map((name) => (
                         <CommandItem
-                          key={label}
+                          key={name}
                           onSelect={(value) => {
                             setLabel(value)
                             setOpen(false)
                           }}
-                          value={label}>
-                          {label}
+                          value={name}>
+                          {name}
                         </CommandItem>
                       ))}
                     </CommandGroup>
@@ -72,9 +72,9 @@ export default function Demo() {
               </DropdownMenuSubContent>
             </DropdownMenuSub>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="text-red-600">
+            <DropdownMenuItem variant="destructive">
               Delete
-              <DropdownMenuShortcut>⌘⌫</DropdownMenuShortcut>
+              <DropdownMenuShortcut keys="mod+backspace" />
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>

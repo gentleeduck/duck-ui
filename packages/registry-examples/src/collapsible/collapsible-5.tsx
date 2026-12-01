@@ -1,24 +1,42 @@
 'use client'
 
 import { Button } from '@gentleduck/registry-ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@gentleduck/registry-ui/collapsible'
-import { ChevronsUpDown } from 'lucide-react'
+import { Collapsible, CollapsibleContent, useCollapsible } from '@gentleduck/registry-ui/collapsible'
 
-export default function Demo() {
+const CHANGES = [
+  'The date picker opens in Safari again.',
+  'A menu keeps its place when the page scrolls.',
+  'A dialog hands focus back to what opened it.',
+]
+
+function ShowChanges() {
+  const { open, contentId, onOpenChange } = useCollapsible()
+
   return (
-    <Collapsible className="w-80 space-y-2" defaultOpen>
-      <div className="flex items-center justify-between">
-        <h4 className="font-semibold text-sm">Release notes</h4>
-        <CollapsibleTrigger asChild>
-          <Button size="sm" variant="ghost">
-            <ChevronsUpDown className="h-4 w-4" />
-            <span className="sr-only">Toggle release notes</span>
-          </Button>
-        </CollapsibleTrigger>
+    <Button
+      aria-controls={contentId}
+      aria-expanded={open}
+      onClick={() => onOpenChange(!open)}
+      size="sm"
+      variant="outline">
+      {open ? 'Hide changes' : 'Show changes'}
+    </Button>
+  )
+}
+
+export default function Collapsible5() {
+  return (
+    <Collapsible className="flex w-87.5 flex-col gap-3 rounded-md border p-4">
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-medium text-sm">Version 2.4.0</p>
+        <ShowChanges />
       </div>
-      <CollapsibleContent className="space-y-1 text-muted-foreground text-sm">
-        <p>Command takes a fuzzy filter and a result limit.</p>
-        <p>Calendar pages every month it shows.</p>
+      <CollapsibleContent>
+        <ul className="flex list-disc flex-col gap-1 ps-5 text-muted-foreground text-sm">
+          {CHANGES.map((change) => (
+            <li key={change}>{change}</li>
+          ))}
+        </ul>
       </CollapsibleContent>
     </Collapsible>
   )

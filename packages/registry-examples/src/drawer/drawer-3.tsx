@@ -1,3 +1,5 @@
+'use client'
+
 import { useMediaQuery } from '@gentleduck/hooks/use-media-query'
 
 import { cn } from '@gentleduck/libs/cn'
@@ -24,9 +26,13 @@ import { Input } from '@gentleduck/registry-ui/input'
 import { Label } from '@gentleduck/registry-ui/label'
 import * as React from 'react'
 
-export default function Demo() {
+export default function Drawer3() {
   const [open, setOpen] = React.useState(false)
   const isDesktop = useMediaQuery('(min-width: 768px)')
+  const save = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setOpen(false)
+  }
 
   if (isDesktop) {
     return (
@@ -34,19 +40,19 @@ export default function Demo() {
         <DialogTrigger asChild>
           <Button variant="outline">Edit Profile</Button>
         </DialogTrigger>
-        <DialogContent className="sm:max-w-[425px]">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Edit profile</DialogTitle>
             <DialogDescription>Make changes to your profile here. Click save when you're done.</DialogDescription>
           </DialogHeader>
-          <ProfileForm />
+          <ProfileForm onSubmit={save} />
         </DialogContent>
       </Dialog>
     )
   }
 
   return (
-    <Drawer onOpenChange={setOpen} open={open} shouldScaleBackground={false}>
+    <Drawer onOpenChange={setOpen} open={open}>
       <DrawerTrigger asChild>
         <Button variant="outline">Edit Profile</Button>
       </DrawerTrigger>
@@ -55,8 +61,8 @@ export default function Demo() {
           <DrawerTitle>Edit profile</DrawerTitle>
           <DrawerDescription>Make changes to your profile here. Click save when you're done.</DrawerDescription>
         </DrawerHeader>
-        <ProfileForm className="px-4" />
-        <DrawerFooter className="pt-2">
+        <ProfileForm className="px-4 pb-4" onSubmit={save} />
+        <DrawerFooter>
           <DrawerClose asChild>
             <Button variant="outline">Cancel</Button>
           </DrawerClose>
@@ -66,16 +72,16 @@ export default function Demo() {
   )
 }
 
-function ProfileForm({ className }: React.ComponentProps<'form'>) {
+function ProfileForm({ className, onSubmit }: React.ComponentProps<'form'>) {
   return (
-    <form className={cn('grid items-start gap-4', className)}>
+    <form className={cn('grid items-start gap-4', className)} onSubmit={onSubmit}>
       <div className="grid gap-2">
-        <Label htmlFor="email">Email</Label>
-        <Input defaultValue="wildduck@example.com" id="email" type="email" />
+        <Label htmlFor="drawer-3-email">Email</Label>
+        <Input autoComplete="email" defaultValue="wildduck@example.com" id="drawer-3-email" type="email" />
       </div>
       <div className="grid gap-2">
-        <Label htmlFor="username">Username</Label>
-        <Input defaultValue="@wildduck" id="username" />
+        <Label htmlFor="drawer-3-username">Username</Label>
+        <Input defaultValue="@wildduck" id="drawer-3-username" />
       </div>
       <Button type="submit">Save changes</Button>
     </form>

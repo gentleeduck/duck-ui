@@ -1,18 +1,26 @@
 import { Badge } from '@gentleduck/registry-ui/badge'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@gentleduck/registry-ui/tooltip'
-import { Info } from 'lucide-react'
+import { BadgeCheckIcon } from 'lucide-react'
 
-export default function Demo() {
+export default function Badge8() {
   return (
-    <TooltipProvider>
-      <Tooltip>
-        <TooltipTrigger>
-          <Badge aria-label="Badge" className="rounded-full" size="icon" variant="outline">
-            <Info aria-hidden="true" />
-          </Badge>
-        </TooltipTrigger>
-        <TooltipContent>Info Badge</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+    <div className="flex items-center gap-4">
+      <Badge variant="secondary">
+        <BadgeCheckIcon aria-hidden="true" />
+        Verified
+      </Badge>
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Badge asChild size="icon" variant="secondary">
+              <button aria-label="Verified" type="button">
+                <BadgeCheckIcon aria-hidden="true" />
+              </button>
+            </Badge>
+          </TooltipTrigger>
+          <TooltipContent>Verified account</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    </div>
   )
 }

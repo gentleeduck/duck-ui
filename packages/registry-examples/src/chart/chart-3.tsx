@@ -23,9 +23,9 @@ const chartConfig = {
   },
 } satisfies ChartConfig
 
-export default function Demo() {
+export default function Chart3() {
   return (
-    <ChartContainer className="min-h-[200px] w-full" config={chartConfig}>
+    <ChartContainer aria-label="Desktop and mobile visitors by month" className="min-h-50 w-full" config={chartConfig}>
       <BarChart data={chartData}>
         <CartesianGrid vertical={false} />
         <Bar dataKey="desktop" fill="var(--color-desktop)" radius={4} />

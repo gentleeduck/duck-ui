@@ -7,18 +7,18 @@ import { Popover, PopoverContent, PopoverTrigger } from '@gentleduck/registry-ui
 import { ChevronDownIcon } from 'lucide-react'
 import * as React from 'react'
 
-export default function Demo() {
+export default function DatePicker1() {
   const [open, setOpen] = React.useState(false)
-  const [date, setDate] = React.useState<Date | undefined>(undefined)
+  const [date, setDate] = React.useState<Date | null>(null)
 
   return (
     <div className="flex flex-col gap-3">
-      <Label className="px-1" htmlFor="date">
+      <Label className="px-1" htmlFor="date-picker-1-date">
         Date of birth
       </Label>
       <Popover onOpenChange={setOpen} open={open}>
         <PopoverTrigger asChild>
-          <Button className="w-48 justify-between font-normal" id="date" variant="outline">
+          <Button className="w-48 justify-between font-normal" id="date-picker-1-date" variant="outline">
             {date ? date.toLocaleDateString() : 'Select date'}
             <ChevronDownIcon aria-hidden="true" />
           </Button>
@@ -28,7 +28,7 @@ export default function Demo() {
             showDropdowns={false}
             mode="single"
             onSelect={(date) => {
-              setDate(date ?? undefined)
+              setDate(date)
               requestAnimationFrame(() => setOpen(false))
             }}
             selected={date}

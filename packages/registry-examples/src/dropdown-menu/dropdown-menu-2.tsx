@@ -11,7 +11,7 @@ import {
 } from '@gentleduck/registry-ui/dropdown-menu'
 import * as React from 'react'
 
-export default function Demo() {
+export default function DropdownMenu2() {
   const [showStatusBar, setShowStatusBar] = React.useState(true)
   const [showActivityBar, setShowActivityBar] = React.useState(false)
   const [showPanel, setShowPanel] = React.useState(false)

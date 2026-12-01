@@ -10,7 +10,7 @@ import {
   CommandItem,
   CommandList,
 } from '@gentleduck/registry-ui/command'
-import { Drawer, DrawerContent, DrawerTrigger } from '@gentleduck/registry-ui/drawer'
+import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from '@gentleduck/registry-ui/drawer'
 import { Popover, PopoverContent, PopoverTrigger } from '@gentleduck/registry-ui/popover'
 import * as React from 'react'
 
@@ -42,7 +42,7 @@ const statuses: Status[] = [
   },
 ]
 
-export default function Demo() {
+export default function Combobox5() {
   const [open, setOpen] = React.useState(false)
   const isDesktop = useMediaQuery('(min-width: 768px)')
   const [selectedStatus, setSelectedStatus] = React.useState<Status | null>(null)
@@ -51,11 +51,11 @@ export default function Demo() {
     return (
       <Popover onOpenChange={setOpen} open={open}>
         <PopoverTrigger asChild>
-          <Button className="w-[200px] justify-start" variant="outline">
+          <Button className="w-50 justify-start" variant="outline">
             {selectedStatus ? selectedStatus.label : '+ Set status'}
           </Button>
         </PopoverTrigger>
-        <PopoverContent side="bottom" align="start" className="w-[200px] min-w-auto p-0">
+        <PopoverContent side="bottom" align="start" className="w-50 min-w-auto p-0">
           <StatusList setOpen={setOpen} setSelectedStatus={setSelectedStatus} />
         </PopoverContent>
       </Popover>
@@ -65,11 +65,12 @@ export default function Demo() {
   return (
     <Drawer onOpenChange={setOpen} open={open}>
       <DrawerTrigger asChild>
-        <Button className="w-[200px] justify-start" variant="outline">
+        <Button className="w-50 justify-start" variant="outline">
           {selectedStatus ? selectedStatus.label : '+ Set status'}
         </Button>
       </DrawerTrigger>
       <DrawerContent>
+        <DrawerTitle className="sr-only">Set status</DrawerTitle>
         <div className="mt-4 border-t">
           <StatusList setOpen={setOpen} setSelectedStatus={setSelectedStatus} />
         </div>
@@ -83,19 +84,19 @@ function StatusList({
   setSelectedStatus,
 }: {
   setOpen: (open: boolean) => void
-  setSelectedStatus: (status: Status | null) => void
+  setSelectedStatus: (status: Status) => void
 }) {
   return (
     <Command>
-      <CommandInput placeholder="Filter status..." />
+      <CommandInput placeholder="Filter status…" />
       <CommandList>
         <CommandEmpty>No results found.</CommandEmpty>
         <CommandGroup>
           {statuses.map((status) => (
             <CommandItem
               key={status.value}
-              onSelect={(value) => {
-                setSelectedStatus(statuses.find((priority) => priority.value === value) || null)
+              onSelect={() => {
+                setSelectedStatus(status)
                 setOpen(false)
               }}
               value={status.value}>

@@ -1,24 +1,32 @@
 'use client'
 
-import { HebrewAdapter } from '@gentleduck/calendar'
+import { Button } from '@gentleduck/registry-ui/button'
 import { Calendar } from '@gentleduck/registry-ui/calendar'
 import * as React from 'react'
 
-const adapter = new HebrewAdapter('en-US')
-
-export default function Demo() {
-  const [date, setDate] = React.useState<Date | null>(new Date())
+export default function Calendar21() {
+  const [date, setDate] = React.useState(new Date())
+  const [editing, setEditing] = React.useState(false)
 
   return (
-    <Calendar
-      adapter={adapter}
-      className="rounded-md border shadow-sm"
-      locale="en-US"
-      mode="single"
-      onSelect={setDate}
-      selected={date}
-      showDropdowns
-      yearRange={{ from: 5750, to: 5810 }}
-    />
+    <div className="flex flex-col items-start gap-3">
+      <Button aria-expanded={editing} onClick={() => setEditing((open) => !open)} variant="outline">
+        Due {date.toLocaleDateString()}
+      </Button>
+      {editing && (
+        <Calendar
+          className="rounded-md border shadow-sm"
+          mode="single"
+          defaultMonth={date}
+          selected={date}
+          onSelect={(picked) => {
+            if (picked) setDate(picked)
+            setEditing(false)
+          }}
+          onDismiss={() => setEditing(false)}
+          showDropdowns={false}
+        />
+      )}
+    </div>
   )
 }

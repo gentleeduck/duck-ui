@@ -1,45 +1,26 @@
 'use client'
 
-import { Button } from '@gentleduck/registry-ui/button'
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-  useCollapsible,
-} from '@gentleduck/registry-ui/collapsible'
+import { Collapsible, CollapsibleTrigger, MotionCollapsibleContent } from '@gentleduck/registry-ui/collapsible'
+import { ChevronsUpDown } from 'lucide-react'
+import * as React from 'react'
 
-function Actions() {
-  const { contentRef, onOpenChange, triggerRef, wrapperRef } = useCollapsible()
+export default function Collapsible8() {
+  const [isOpen, setIsOpen] = React.useState(false)
 
   return (
-    <div className="flex flex-wrap gap-2">
-      <Button
-        onClick={() => {
-          onOpenChange(true)
-          requestAnimationFrame(() => contentRef.current?.scrollIntoView({ block: 'nearest' }))
-        }}
-        size="sm"
-        variant="outline">
-        Show the notes
-      </Button>
-      <Button onClick={() => triggerRef.current?.focus()} size="sm" variant="outline">
-        Focus the toggle
-      </Button>
-      <Button onClick={() => wrapperRef.current?.scrollIntoView({ block: 'nearest' })} size="sm" variant="outline">
-        Scroll to the section
-      </Button>
-    </div>
-  )
-}
-
-export default function Demo() {
-  return (
-    <Collapsible className="flex w-[350px] flex-col gap-3 rounded-md border p-3">
-      <Actions />
-      <CollapsibleTrigger className="text-start font-medium">Release notes</CollapsibleTrigger>
-      <CollapsibleContent className="text-muted-foreground text-sm">
-        Fixed the date picker in Safari, and the calendar keeps its tab stop.
-      </CollapsibleContent>
+    <Collapsible className="w-87.5" onOpenChange={setIsOpen} open={isOpen}>
+      <div className="flex items-center justify-between gap-4 px-4">
+        <p className="font-semibold text-sm">@peduarte starred 3 repositories</p>
+        <CollapsibleTrigger size="icon">
+          <ChevronsUpDown aria-hidden="true" />
+          <span className="sr-only">Show or hide repositories</span>
+        </CollapsibleTrigger>
+      </div>
+      <div className="rounded-md border px-4 py-2 font-mono text-sm">@gentleduck/primitives</div>
+      <MotionCollapsibleContent className="flex flex-col gap-2">
+        <div className="rounded-md border px-4 py-2 font-mono text-sm">@gentleduck/variants</div>
+        <div className="rounded-md border px-4 py-2 font-mono text-sm">@stitches/react</div>
+      </MotionCollapsibleContent>
     </Collapsible>
   )
 }

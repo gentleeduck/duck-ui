@@ -4,7 +4,7 @@ import { Button } from '@gentleduck/registry-ui/button'
 import { ButtonGroup } from '@gentleduck/registry-ui/button-group'
 import { ArrowLeftIcon, ArrowRightIcon } from 'lucide-react'
 
-export default function Demo() {
+export default function ButtonGroup4() {
   return (
     <ButtonGroup>
       <ButtonGroup>
@@ -26,10 +26,10 @@ export default function Demo() {
       </ButtonGroup>
       <ButtonGroup>
         <Button aria-label="Previous" size="icon-sm" variant="outline">
-          <ArrowLeftIcon />
+          <ArrowLeftIcon aria-hidden="true" className="rtl:rotate-180" />
         </Button>
         <Button aria-label="Next" size="icon-sm" variant="outline">
-          <ArrowRightIcon />
+          <ArrowRightIcon aria-hidden="true" className="rtl:rotate-180" />
         </Button>
       </ButtonGroup>
     </ButtonGroup>

@@ -11,7 +11,7 @@ import {
 } from '@gentleduck/registry-ui/alert-dialog'
 import { Button } from '@gentleduck/registry-ui/button'
 
-export default function Demo() {
+export default function AlertDialog1() {
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
@@ -21,7 +21,8 @@ export default function Demo() {
         <AlertDialogHeader>
           <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
           <AlertDialogDescription>
-            This action cannot be undone This will permanently delete your account and remove your data from our servers
+            This action cannot be undone. This will permanently delete your account and remove your data from our
+            servers.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

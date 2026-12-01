@@ -5,32 +5,19 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@gentleduck/registry-ui/dropdown-menu'
 
-export default function Demo() {
+export default function DropdownMenu12() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline">Account</Button>
+        <Button variant="outline">Placed with offsets</Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent>
-        <DropdownMenuItem asChild>
-          <a href="#account-profile">Profile</a>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <a href="#account-billing">Billing</a>
-        </DropdownMenuItem>
-        <DropdownMenuItem asChild disabled>
-          <a href="#account-team">Team</a>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem asChild>
-          <a href="https://github.com/gentleeduck/gentleduck" rel="noreferrer" target="_blank">
-            Source
-          </a>
-        </DropdownMenuItem>
+      <DropdownMenuContent align="start" alignOffset={12} avoidCollisions collisionPadding={24} sideOffset={12}>
+        <DropdownMenuItem>Twelve pixels below</DropdownMenuItem>
+        <DropdownMenuItem>And twelve along</DropdownMenuItem>
+        <DropdownMenuItem>Kept 24px off the viewport edge</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

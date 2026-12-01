@@ -11,7 +11,7 @@ function Arrow({ dir }: { dir?: string }) {
   )
 }
 
-export default function Demo() {
+export default function Direction4() {
   return (
     <div className="flex flex-col items-center gap-3">
       <DirectionProvider dir="rtl">

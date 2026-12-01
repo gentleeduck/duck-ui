@@ -115,91 +115,83 @@ const chartConfig = {
   },
 } satisfies ChartConfig
 
-export default function Demo() {
-  const [activeChart, setActiveChart] = React.useState<keyof typeof chartConfig>('desktop')
+const SERIES = ['desktop', 'mobile'] as const
 
-  const total = React.useMemo(
-    () => ({
-      desktop: chartData.reduce((acc, curr) => acc + curr.desktop, 0),
-      mobile: chartData.reduce((acc, curr) => acc + curr.mobile, 0),
-    }),
-    [],
-  )
+const total = {
+  desktop: chartData.reduce((sum, day) => sum + day.desktop, 0),
+  mobile: chartData.reduce((sum, day) => sum + day.mobile, 0),
+}
+
+export default function Chart1() {
+  const [activeChart, setActiveChart] = React.useState<(typeof SERIES)[number]>('desktop')
 
   return (
-    <div>
-      <Card className="rounded-sm border-none">
-        <CardHeader className="flex flex-col items-stretch space-y-0 border-b p-0 sm:flex-row">
-          <div className="flex flex-1 flex-col justify-center gap-1 px-6 py-5 sm:py-6">
-            <CardTitle>Bar Chart - Interactive</CardTitle>
-            <CardDescription>Showing total visitors for the last 3 months</CardDescription>
-          </div>
-          <div className="flex">
-            {['desktop', 'mobile'].map((key) => {
-              const chart = key as keyof typeof chartConfig
-              return (
-                <button
-                  aria-pressed={activeChart === chart}
-                  className="relative z-30 flex flex-1 flex-col justify-center gap-1 border-t px-6 py-4 text-start even:border-s data-[active=true]:bg-muted/50 sm:border-s sm:border-t-0 sm:px-8 sm:py-6"
-                  data-active={activeChart === chart}
-                  key={chart}
-                  onClick={() => setActiveChart(chart)}
-                  type="button">
-                  <span className="text-muted-foreground text-xs">{chartConfig[chart].label}</span>
-                  <span className="font-bold text-lg leading-none sm:text-3xl">
-                    {total[key as keyof typeof total].toLocaleString()}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </CardHeader>
-        <CardContent className="px-2 sm:p-6">
-          <ChartContainer className="aspect-auto h-[250px] w-full" config={chartConfig}>
-            <BarChart
-              data={chartData}
-              margin={{
-                left: 12,
-                right: 12,
-              }}>
-              <CartesianGrid vertical={false} />
-              <XAxis
-                axisLine={false}
-                dataKey="date"
-                minTickGap={32}
-                tickFormatter={(value) => {
-                  const date = new Date(value)
-                  return date.toLocaleDateString('en-US', {
-                    day: 'numeric',
-                    month: 'short',
-                  })
-                }}
-                tickLine={false}
-                tickMargin={8}
-              />
-              <ChartTooltip
-                content={
-                  <ChartTooltipContent
-                    className="w-[150px]"
-                    labelFormatter={(value) => {
-                      return new Date(value).toLocaleDateString('en-US', {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                      })
-                    }}
-                    nameKey="views"
-                  />
-                }
-              />
-              <Bar
-                dataKey={activeChart}
-                fill={`${'color' in chartConfig[activeChart] ? chartConfig[activeChart].color : ''}`}
-              />
-            </BarChart>
-          </ChartContainer>
-        </CardContent>
-      </Card>
-    </div>
+    <Card className="@container/card w-full gap-0 rounded-sm border-none py-0">
+      <CardHeader className="flex @lg/card:flex-row flex-col items-stretch border-b p-0 [.border-b]:pb-0">
+        <div className="flex flex-1 flex-col justify-center gap-1 px-6 @lg/card:py-6 py-5">
+          <CardTitle>Bar Chart - Interactive</CardTitle>
+          <CardDescription>Showing total visitors for the last 3 months</CardDescription>
+        </div>
+        <div className="flex">
+          {SERIES.map((chart) => (
+            <button
+              aria-pressed={activeChart === chart}
+              className="relative z-30 flex flex-1 flex-col justify-center gap-1 @lg/card:border-s border-t @lg/card:border-t-0 @lg/card:px-8 px-6 @lg/card:py-6 py-4 text-start even:border-s focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid focus-visible:-outline-offset-2 data-[active=true]:bg-muted/50"
+              data-active={activeChart === chart}
+              key={chart}
+              onClick={() => setActiveChart(chart)}
+              type="button">
+              <span className="text-muted-foreground text-xs">{chartConfig[chart].label}</span>
+              <span className="font-bold @lg/card:text-3xl text-lg leading-none">{total[chart].toLocaleString()}</span>
+            </button>
+          ))}
+        </div>
+      </CardHeader>
+      <CardContent className="@lg/card:p-6 px-2 py-4">
+        <ChartContainer
+          aria-label="Desktop and mobile page views by day"
+          className="aspect-auto h-64 w-full"
+          config={chartConfig}>
+          <BarChart
+            data={chartData}
+            margin={{
+              left: 12,
+              right: 12,
+            }}>
+            <CartesianGrid vertical={false} />
+            <XAxis
+              axisLine={false}
+              dataKey="date"
+              minTickGap={32}
+              tickFormatter={(value) => {
+                const date = new Date(value)
+                return date.toLocaleDateString('en-US', {
+                  day: 'numeric',
+                  month: 'short',
+                })
+              }}
+              tickLine={false}
+              tickMargin={8}
+            />
+            <ChartTooltip
+              content={
+                <ChartTooltipContent
+                  className="w-40"
+                  labelFormatter={(value) => {
+                    return new Date(value).toLocaleDateString('en-US', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    })
+                  }}
+                  nameKey="views"
+                />
+              }
+            />
+            <Bar dataKey={activeChart} fill={`var(--color-${activeChart})`} />
+          </BarChart>
+        </ChartContainer>
+      </CardContent>
+    </Card>
   )
 }

@@ -3,17 +3,44 @@
 import { Calendar } from '@gentleduck/registry-ui/calendar'
 import * as React from 'react'
 
-export default function Demo() {
-  const [date, setDate] = React.useState<Date | null>(new Date())
+const BOOKED_IN_DAYS = [3, 4, 5, 10, 11]
+
+function soonBooked() {
+  const now = new Date()
+  return BOOKED_IN_DAYS.map((days) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days).toDateString())
+}
+
+export default function Calendar14() {
+  const [booked] = React.useState(soonBooked)
+  const [today] = React.useState(() => new Date())
+  const [selected, setSelected] = React.useState<Date | null>(null)
 
   return (
-    <Calendar
-      className="rounded-md border shadow-sm [--gentleduck-calendar-cell:--spacing(12)]"
-      mode="single"
-      selected={date}
-      onSelect={setDate}
-      fixedWeeks
-      showDropdowns={false}
-    />
+    <div className="space-y-4">
+      <Calendar
+        className="rounded-md border shadow-sm"
+        mode="single"
+        selected={selected}
+        onSelect={setSelected}
+        disabled={(date) => booked.includes(date.toDateString())}
+        fromDate={today}
+        fixedWeeks
+      />
+      {selected ? (
+        <div className="rounded-md border bg-muted/50 p-3 text-sm">
+          <p className="font-medium">Booking confirmed</p>
+          <p className="text-muted-foreground">
+            {selected.toLocaleDateString('en-US', {
+              weekday: 'long',
+              month: 'long',
+              day: 'numeric',
+              year: 'numeric',
+            })}
+          </p>
+        </div>
+      ) : (
+        <p className="text-muted-foreground text-sm">Select an available date to book</p>
+      )}
+    </div>
   )
 }

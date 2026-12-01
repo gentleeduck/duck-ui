@@ -1,3 +1,5 @@
+'use client'
+
 import { Button } from '@gentleduck/registry-ui/button'
 import {
   Drawer,
@@ -9,76 +11,36 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from '@gentleduck/registry-ui/drawer'
-import { Minus, Plus } from 'lucide-react'
-import * as React from 'react'
-import { Bar, BarChart } from 'recharts'
+import { Label } from '@gentleduck/registry-ui/label'
+import { Textarea } from '@gentleduck/registry-ui/textarea'
 
-function generateRandomGoals(count: number, minGoal: number = 100, maxGoal: number = 500): { goal: number }[] {
-  const goals: { goal: number }[] = []
-  for (let i = 0; i < count; i++) {
-    goals.push({
-      goal: Math.floor(Math.random() * (maxGoal - minGoal + 1)) + minGoal,
-    })
-  }
-  return goals
-}
-
-const data = generateRandomGoals(20)
-
-export default function Demo() {
-  const [goal, setGoal] = React.useState(350)
-
-  function onClick(adjustment: number) {
-    setGoal(Math.max(200, Math.min(400, goal + adjustment)))
-  }
-
+export default function Drawer2() {
   return (
-    <Drawer shouldScaleBackground={false}>
+    <Drawer>
       <DrawerTrigger asChild>
         <Button variant="outline">Open Drawer</Button>
       </DrawerTrigger>
       <DrawerContent>
         <div className="mx-auto w-full max-w-sm">
           <DrawerHeader>
-            <DrawerTitle>Move Goal</DrawerTitle>
-            <DrawerDescription>Set your daily activity goal.</DrawerDescription>
+            <DrawerTitle>Report a problem</DrawerTitle>
+            <DrawerDescription>Tell us what went wrong and we will look into it.</DrawerDescription>
           </DrawerHeader>
-          <div className="p-4 pb-0">
-            <div className="flex items-center justify-center space-x-2">
-              <Button className="h-8 w-8" disabled={goal <= 200} onClick={() => onClick(-10)} variant="outline">
-                <Minus aria-hidden="true" className="h-4 w-4" />
-                <span className="sr-only">Decrease</span>
-              </Button>
-              <div className="flex-1 text-center">
-                <div className="font-bold text-7xl tracking-tighter">{goal}</div>
-                <div className="text-[0.70rem] text-muted-foreground uppercase">Calories/day</div>
-              </div>
-              <Button className="h-8 w-8" disabled={goal >= 400} onClick={() => onClick(10)} variant="outline">
-                <Plus aria-hidden="true" className="h-4 w-4" />
-                <span className="sr-only">Increase</span>
-              </Button>
-            </div>
-            <div className="mt-3 h-[120px]">
-              <BarChart data={data} height={120} width={320}>
-                <Bar
-                  dataKey="goal"
-                  style={
-                    {
-                      fill: 'var(--foreground)',
-                      opacity: 0.9,
-                    } as React.CSSProperties
-                  }
-                />
-              </BarChart>
-            </div>
+          <div className="grid gap-2 px-4 pb-4">
+            <Label htmlFor="drawer-2-problem">What happened</Label>
+            <Textarea id="drawer-2-problem" placeholder="The export button does nothing on the reports page." />
           </div>
-          <DrawerFooter>
-            <Button>Submit</Button>
+        </div>
+        <DrawerFooter className="px-0">
+          <div className="mx-auto flex w-full max-w-sm flex-col gap-2 px-4">
+            <DrawerClose asChild>
+              <Button>Submit</Button>
+            </DrawerClose>
             <DrawerClose asChild>
               <Button variant="outline">Cancel</Button>
             </DrawerClose>
-          </DrawerFooter>
-        </div>
+          </div>
+        </DrawerFooter>
       </DrawerContent>
     </Drawer>
   )

@@ -1,34 +1,29 @@
 'use client'
 
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-  useCollapsible,
-} from '@gentleduck/registry-ui/collapsible'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@gentleduck/registry-ui/collapsible'
+import { DirectionProvider } from '@gentleduck/registry-ui/direction'
+import { ChevronsUpDown } from 'lucide-react'
+import * as React from 'react'
 
-function Status() {
-  const { open, contentId, onOpenChange } = useCollapsible()
-  return (
-    <div className="flex items-center justify-between gap-2 text-sm">
-      <span>
-        {open ? 'Open' : 'Closed'}, controlling #{contentId}
-      </span>
-      <button className="underline" onClick={() => onOpenChange(!open)} type="button">
-        Toggle from inside
-      </button>
-    </div>
-  )
-}
+export default function Collapsible7() {
+  const [isOpen, setIsOpen] = React.useState(false)
 
-export default function Demo() {
   return (
-    <Collapsible className="flex w-[350px] flex-col gap-2 rounded-md border p-3">
-      <Status />
-      <CollapsibleTrigger className="text-start font-medium">Release notes</CollapsibleTrigger>
-      <CollapsibleContent className="text-muted-foreground text-sm">
-        Fixed the date picker in Safari.
-      </CollapsibleContent>
-    </Collapsible>
+    <DirectionProvider dir="rtl">
+      <Collapsible className="w-87.5" onOpenChange={setIsOpen} open={isOpen}>
+        <div className="flex items-center justify-between gap-4 px-4">
+          <p className="font-semibold text-sm">أضاف أحمد نجمة إلى 3 مستودعات</p>
+          <CollapsibleTrigger size="icon">
+            <ChevronsUpDown aria-hidden="true" />
+            <span className="sr-only">إظهار المستودعات أو إخفاؤها</span>
+          </CollapsibleTrigger>
+        </div>
+        <div className="rounded-md border px-4 py-2 font-mono text-sm">gentleeduck/duck-ui</div>
+        <CollapsibleContent className="flex flex-col gap-2">
+          <div className="rounded-md border px-4 py-2 font-mono text-sm">gentleeduck/duck-vim</div>
+          <div className="rounded-md border px-4 py-2 font-mono text-sm">gentleeduck/duck-mc</div>
+        </CollapsibleContent>
+      </Collapsible>
+    </DirectionProvider>
   )
 }

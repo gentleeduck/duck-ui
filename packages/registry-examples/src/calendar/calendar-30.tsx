@@ -1,33 +1,26 @@
 'use client'
 
-import type { Selection } from '@gentleduck/calendar'
 import { Calendar } from '@gentleduck/registry-ui/calendar'
-import { Label } from '@gentleduck/registry-ui/label'
-import { Switch } from '@gentleduck/registry-ui/switch'
 import * as React from 'react'
 
-export default function Demo() {
-  const today = new Date()
-  const [stay, setStay] = React.useState<Selection.DateRange<Date> | null>({
-    from: new Date(today.getFullYear(), today.getMonth(), 8),
-    to: new Date(today.getFullYear(), today.getMonth(), 12),
-  })
-  const [locked, setLocked] = React.useState(true)
+export default function Calendar30() {
+  const [date, setDate] = React.useState<Date | null>(null)
+  const invalid = date === null
+  const message = React.useId()
 
   return (
-    <div className="flex flex-col items-start gap-3">
-      <div className="flex items-center gap-2">
-        <Switch id="stay-locked" checked={locked} onCheckedChange={setLocked} />
-        <Label htmlFor="stay-locked">Booking confirmed</Label>
-      </div>
+    <div className="flex flex-col items-center gap-2">
       <Calendar
+        aria-describedby={message}
         className="rounded-md border shadow-sm"
-        mode="range"
-        selected={stay}
-        onSelect={setStay}
-        readOnly={locked}
-        showDropdowns={false}
+        invalid={invalid}
+        mode="single"
+        onSelect={setDate}
+        selected={date}
       />
+      <p className={invalid ? 'text-destructive text-sm' : 'text-sm'} id={message} role={invalid ? 'alert' : undefined}>
+        {invalid ? 'Pick a delivery date to continue.' : `Delivery on ${date.toLocaleDateString()}`}
+      </p>
     </div>
   )
 }

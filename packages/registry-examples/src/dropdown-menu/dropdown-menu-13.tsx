@@ -3,40 +3,33 @@
 import { Button } from '@gentleduck/registry-ui/button'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@gentleduck/registry-ui/dropdown-menu'
-import { Copy, Scissors } from 'lucide-react'
+import * as React from 'react'
 
-export default function Demo() {
+export default function DropdownMenu13() {
+  const [shown, setShown] = React.useState({ comments: true, history: false })
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline">Edit</Button>
+        <Button variant="outline">Panels</Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-52">
-        <DropdownMenuLabel inset>Clipboard</DropdownMenuLabel>
-        <DropdownMenuItem textValue="Cut">
-          <Scissors aria-hidden="true" /> Cut
-        </DropdownMenuItem>
-        <DropdownMenuItem textValue="Copy">
-          <Copy aria-hidden="true" /> Copy
-        </DropdownMenuItem>
-        <DropdownMenuItem inset>Paste</DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuSub defaultOpen>
-          <DropdownMenuSubTrigger inset>Paste special</DropdownMenuSubTrigger>
-          <DropdownMenuSubContent alignOffset={-4} sideOffset={6}>
-            <DropdownMenuItem>Values only</DropdownMenuItem>
-            <DropdownMenuItem>Formatting only</DropdownMenuItem>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+      <DropdownMenuContent
+        className="data-[state=closed]:invisible data-[state=closed]:fill-mode-forwards data-[state=closed]:[transition:visibility_0s_var(--tw-animation-duration)]"
+        forceMount>
+        <DropdownMenuCheckboxItem
+          checked={shown.comments}
+          onCheckedChange={(comments) => setShown((value) => ({ ...value, comments }))}>
+          Comments
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem
+          checked={shown.history}
+          onCheckedChange={(history) => setShown((value) => ({ ...value, history }))}>
+          History
+        </DropdownMenuCheckboxItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

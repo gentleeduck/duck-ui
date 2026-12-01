@@ -31,30 +31,11 @@ const formSchema = z.object({
 
 type FormValues = z.infer<typeof formSchema>
 
-function hasMessage(error: unknown): error is { message: unknown } {
-  return typeof error === 'object' && error !== null && 'message' in error
-}
-
 function isPlan(value: string): value is FormValues['plan'] {
   return value === 'free' || value === 'pro' || value === 'enterprise'
 }
 
-function toFieldErrors(errors: unknown[]) {
-  return errors
-    .map((error) => {
-      if (typeof error === 'string') {
-        return { message: error }
-      }
-      if (hasMessage(error)) {
-        const message = error.message
-        return { message: typeof message === 'string' ? message : undefined }
-      }
-      return undefined
-    })
-    .filter((error): error is { message: string | undefined } => Boolean(error))
-}
-
-export default function FormTanStackRadioGroup() {
+export default function FormTanstackRadioGroup() {
   const defaultValues: FormValues = {
     plan: 'free',
   }
@@ -64,7 +45,7 @@ export default function FormTanStackRadioGroup() {
     onSubmit: async ({ value }) => {
       toast.success('Plan updated', {
         description: (
-          <pre className="mt-2 max-w-[480px] overflow-x-auto rounded-md border bg-muted p-4 text-xs">
+          <pre className="mt-2 max-w-120 overflow-x-auto rounded-md border bg-muted p-4 text-xs">
             {JSON.stringify(value, null, 2)}
           </pre>
         ),
@@ -84,10 +65,8 @@ export default function FormTanStackRadioGroup() {
         form.handleSubmit()
       }}>
       <FieldGroup>
-        <form.Field
-          name="plan"
-          // biome-ignore lint/correctness/noChildrenProp: TanStack Form API requires children prop
-          children={(field) => {
+        <form.Field name="plan">
+          {(field) => {
             const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
             return (
               <FieldSet>
@@ -117,11 +96,11 @@ export default function FormTanStackRadioGroup() {
                     </FieldLabel>
                   ))}
                 </RadioGroup>
-                {isInvalid && <FieldError errors={toFieldErrors(field.state.meta.errors)} />}
+                {isInvalid && <FieldError errors={field.state.meta.errors} />}
               </FieldSet>
             )
           }}
-        />
+        </form.Field>
       </FieldGroup>
 
       <Button type="submit">Submit</Button>

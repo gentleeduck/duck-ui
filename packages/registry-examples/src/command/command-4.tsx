@@ -3,54 +3,40 @@
 import {
   Command,
   CommandEmpty,
-  CommandGroup,
   CommandInput,
+  CommandItem,
   CommandList,
-  CommandSeparator,
-  CommandShortcut,
-  MotionCommandItem,
+  CommandStatus,
+  fuzzyFilter,
 } from '@gentleduck/registry-ui/command'
-import { Calculator, Calendar, CreditCard, Settings, Smile, User } from 'lucide-react'
 
-export default function Demo() {
+const DISHES = [
+  'Apple pie',
+  'Applesauce',
+  'Banana bread',
+  'Café au lait',
+  'Carrot cake',
+  'Crème brûlée',
+  'Green apple sorbet',
+  'Pineapple upside-down cake',
+  'Tarte Tatin',
+]
+
+export default function Command4() {
   return (
-    <Command className="h-fit w-80 border pt-0">
-      <CommandInput placeholder="Type a command or search..." />
+    <Command className="h-fit w-80 border" filter={fuzzyFilter} limit={4}>
+      <CommandInput placeholder="Try apl, creme or cafe…" />
       <CommandList>
-        <CommandEmpty>No results found.</CommandEmpty>
-        <CommandGroup heading="Suggestions">
-          <MotionCommandItem index={0}>
-            <Calendar />
-            <span>Calendar</span>
-          </MotionCommandItem>
-          <MotionCommandItem index={1}>
-            <Smile />
-            <span>Search Emoji</span>
-          </MotionCommandItem>
-          <MotionCommandItem index={2} disabled>
-            <Calculator />
-            <span>Calculator</span>
-          </MotionCommandItem>
-        </CommandGroup>
-        <CommandSeparator />
-        <CommandGroup heading="Settings">
-          <MotionCommandItem index={3}>
-            <User />
-            <span>Profile</span>
-            <CommandShortcut>⌘P</CommandShortcut>
-          </MotionCommandItem>
-          <MotionCommandItem index={4}>
-            <CreditCard />
-            <span>Billing</span>
-            <CommandShortcut>⌘B</CommandShortcut>
-          </MotionCommandItem>
-          <MotionCommandItem index={5}>
-            <Settings />
-            <span>Settings</span>
-            <CommandShortcut>⌘S</CommandShortcut>
-          </MotionCommandItem>
-        </CommandGroup>
+        <CommandEmpty>No dish found.</CommandEmpty>
+        {DISHES.map((dish) => (
+          <CommandItem key={dish} value={dish}>
+            {dish}
+          </CommandItem>
+        ))}
       </CommandList>
+      <CommandStatus className="not-sr-only border-t px-3 py-2 text-muted-foreground text-xs">
+        {(count) => `${count} shown, the best four at most`}
+      </CommandStatus>
     </Command>
   )
 }

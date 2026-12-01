@@ -11,39 +11,26 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@gentleduck/registry-ui/alert-dialog'
-import { Button, buttonVariants } from '@gentleduck/registry-ui/button'
-import * as React from 'react'
+import { Button } from '@gentleduck/registry-ui/button'
+import { Input } from '@gentleduck/registry-ui/input'
 
-const deleteProject = () => new Promise((resolve) => setTimeout(resolve, 1200))
-
-export default function Demo() {
-  const [open, setOpen] = React.useState(false)
-  const [deleting, setDeleting] = React.useState(false)
-
+export default function AlertDialog6() {
   return (
-    <AlertDialog open={open} onOpenChange={(next) => !deleting && setOpen(next)}>
+    <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button variant="destructive">Delete project</Button>
+        <Button variant="destructive">Delete repository</Button>
       </AlertDialogTrigger>
-      <AlertDialogContent>
+      <AlertDialogContent
+        className="data-[state=closed]:invisible data-[state=closed]:fill-mode-forwards data-[state=closed]:[transition:visibility_0s_var(--tw-animation-duration)]"
+        forceMount>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete the project?</AlertDialogTitle>
-          <AlertDialogDescription>The dialog stays open until the project is gone.</AlertDialogDescription>
+          <AlertDialogTitle>Type the name to confirm</AlertDialogTitle>
+          <AlertDialogDescription>forceMount keeps what you typed if you cancel and come back.</AlertDialogDescription>
         </AlertDialogHeader>
+        <Input placeholder="gentleduck/duck-ui" />
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
-          <AlertDialogAction
-            className={buttonVariants({ variant: 'destructive' })}
-            disabled={deleting}
-            onClick={async (event) => {
-              event.preventDefault()
-              setDeleting(true)
-              await deleteProject()
-              setDeleting(false)
-              setOpen(false)
-            }}>
-            {deleting ? 'Deleting...' : 'Delete'}
-          </AlertDialogAction>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction>Delete</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

@@ -1,50 +1,52 @@
 'use client'
 
-import { MotionButton } from '@gentleduck/registry-ui/button'
+import { Button } from '@gentleduck/registry-ui/button'
 import {
+  Dialog,
   DialogClose,
+  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
-  MotionDialog,
-  MotionDialogContent,
 } from '@gentleduck/registry-ui/dialog'
 import { Input } from '@gentleduck/registry-ui/input'
 import { Label } from '@gentleduck/registry-ui/label'
+import * as React from 'react'
 
-export default function Demo() {
+export default function Dialog5() {
+  const nameRef = React.useRef<HTMLInputElement>(null)
+  const shareRef = React.useRef<HTMLButtonElement>(null)
+
   return (
-    <MotionDialog>
-      <form onSubmit={(e) => e.preventDefault()}>
+    <div className="flex gap-2">
+      <Dialog>
         <DialogTrigger asChild>
-          <MotionButton variant={'outline'}>Open Dialog</MotionButton>
+          <Button variant="outline">Rename</Button>
         </DialogTrigger>
-        <MotionDialogContent className="sm:max-w-[425px]">
+        <DialogContent className="sm:max-w-sm" finalFocus={shareRef} hideClose initialFocus={nameRef}>
           <DialogHeader>
-            <DialogTitle>Edit profile</DialogTitle>
-            <DialogDescription>Make changes to your profile here. Click save when you&apos;re done.</DialogDescription>
+            <DialogTitle>Rename the project</DialogTitle>
+            <DialogDescription>The name field takes focus, and Share takes it back once you close.</DialogDescription>
           </DialogHeader>
-
-          <div className="grid gap-4">
-            <div className="grid gap-3">
-              <Label htmlFor="name-5">Name</Label>
-              <Input defaultValue="Pedro Duarte" id="name-5" name="name" />
-            </div>
-            <div className="grid gap-3">
-              <Label htmlFor="username-5">Username</Label>
-              <Input defaultValue="@peduarte" id="username-5" name="username" />
-            </div>
+          <div className="grid gap-2">
+            <Label htmlFor="project-name">Name</Label>
+            <Input defaultValue="Mill pond" id="project-name" ref={nameRef} />
           </div>
           <DialogFooter>
             <DialogClose asChild>
-              <MotionButton variant={'outline'}>Cancel</MotionButton>
+              <Button variant="outline">Cancel</Button>
             </DialogClose>
-            <MotionButton type="submit">Save changes</MotionButton>
+            <DialogClose asChild>
+              <Button>Save</Button>
+            </DialogClose>
           </DialogFooter>
-        </MotionDialogContent>
-      </form>
-    </MotionDialog>
+        </DialogContent>
+      </Dialog>
+      <Button ref={shareRef} variant="secondary">
+        Share
+      </Button>
+    </div>
   )
 }

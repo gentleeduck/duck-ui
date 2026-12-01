@@ -1,29 +1,35 @@
 'use client'
 
-import { Avatar, AvatarFallback, AvatarImage } from '@gentleduck/registry-ui/avatar'
-import { HoverCardTrigger, MotionHoverCard, MotionHoverCardContent } from '@gentleduck/registry-ui/hover-card'
-import { CalendarIcon } from 'lucide-react'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@gentleduck/registry-ui/hover-card'
+import * as React from 'react'
 
-export default function Demo() {
+const USERS = [
+  { handle: '@quick', note: 'Opens at once and closes as soon as you leave.', openDelay: 0, closeDelay: 0 },
+  { handle: '@patient', note: 'Waits a second to open and lingers a second after.', openDelay: 1000, closeDelay: 1000 },
+] as const
+
+export default function HoverCard4() {
+  const [open, setOpen] = React.useState<string | null>(null)
+
   return (
-    <MotionHoverCard>
-      <HoverCardTrigger variant={'link'}>@nextjs</HoverCardTrigger>
-      <MotionHoverCardContent className="w-80">
-        <div className="flex justify-between space-x-4">
-          <Avatar>
-            <AvatarImage alt="VC" src="https://github.com/gentleeduck.png" />
-            <AvatarFallback>VC</AvatarFallback>
-          </Avatar>
-          <div className="space-y-1">
-            <h4 className="font-semibold text-sm">@nextjs</h4>
-            <p className="text-sm">The React Framework -- created and maintained by @vercel.</p>
-            <div className="flex items-center pt-2">
-              <CalendarIcon className="me-2 h-4 w-4 opacity-70" />{' '}
-              <span className="text-muted-foreground text-xs">Joined December 2021</span>
-            </div>
-          </div>
-        </div>
-      </MotionHoverCardContent>
-    </MotionHoverCard>
+    <div className="flex flex-col items-center gap-4">
+      <div className="flex gap-6">
+        {USERS.map((user) => (
+          <HoverCard
+            closeDelay={user.closeDelay}
+            key={user.handle}
+            onOpenChange={(next) =>
+              setOpen((current) => (next ? user.handle : current === user.handle ? null : current))
+            }
+            openDelay={user.openDelay}>
+            <HoverCardTrigger href={`#${user.handle.slice(1)}`} variant="link">
+              {user.handle}
+            </HoverCardTrigger>
+            <HoverCardContent className="w-64 text-sm">{user.note}</HoverCardContent>
+          </HoverCard>
+        ))}
+      </div>
+      <p className="text-muted-foreground text-sm">Open: {open ?? 'none'}</p>
+    </div>
   )
 }

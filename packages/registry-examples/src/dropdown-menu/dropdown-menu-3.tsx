@@ -12,7 +12,7 @@ import {
 } from '@gentleduck/registry-ui/dropdown-menu'
 import * as React from 'react'
 
-export default function Demo() {
+export default function DropdownMenu3() {
   const [position, setPosition] = React.useState('bottom')
 
   return (
@@ -23,7 +23,7 @@ export default function Demo() {
       <DropdownMenuContent className="w-56">
         <DropdownMenuLabel>Panel Position</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuRadioGroup defaultValue="top" onValueChange={setPosition} value={position}>
+        <DropdownMenuRadioGroup onValueChange={setPosition} value={position}>
           <DropdownMenuRadioItem value="top">Top</DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="bottom">Bottom</DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="right">Right</DropdownMenuRadioItem>

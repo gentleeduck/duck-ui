@@ -8,23 +8,37 @@ import {
   CarouselNext,
   CarouselPrevious,
 } from '@gentleduck/registry-ui/carousel'
+import { DirectionProvider } from '@gentleduck/registry-ui/direction'
 
-export default function Demo() {
+const slides = [
+  { number: '١', title: 'الشريحة الأولى' },
+  { number: '٢', title: 'الشريحة الثانية' },
+  { number: '٣', title: 'الشريحة الثالثة' },
+  { number: '٤', title: 'الشريحة الرابعة' },
+  { number: '٥', title: 'الشريحة الخامسة' },
+]
+
+export default function Carousel9() {
   return (
-    <Carousel className="w-full max-w-xs">
-      <CarouselContent>
-        {[1, 2, 3, 4, 5].map((slide) => (
-          <CarouselItem key={slide}>
-            <Card>
-              <CardContent className="flex aspect-square items-center justify-center p-6">
-                <span className="font-semibold text-4xl">{slide}</span>
-              </CardContent>
-            </Card>
-          </CarouselItem>
-        ))}
-      </CarouselContent>
-      <CarouselPrevious size="icon-sm" variant="secondary" />
-      <CarouselNext size="icon-sm" variant="secondary" />
-    </Carousel>
+    <DirectionProvider dir="rtl">
+      <Carousel aria-label="عرض الشرائح" className="w-full max-w-xs">
+        <CarouselContent>
+          {slides.map((slide) => (
+            <CarouselItem key={slide.number}>
+              <div className="p-1">
+                <Card>
+                  <CardContent className="flex aspect-square flex-col items-center justify-center gap-2 p-6">
+                    <span className="font-semibold text-4xl">{slide.number}</span>
+                    <span className="text-muted-foreground text-sm">{slide.title}</span>
+                  </CardContent>
+                </Card>
+              </div>
+            </CarouselItem>
+          ))}
+        </CarouselContent>
+        <CarouselPrevious text="الشريحة السابقة" />
+        <CarouselNext text="الشريحة التالية" />
+      </Carousel>
+    </DirectionProvider>
   )
 }

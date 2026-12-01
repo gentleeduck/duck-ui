@@ -1,3 +1,5 @@
+'use client'
+
 import {
   AlertDialog,
   AlertDialogAction,
@@ -9,33 +11,47 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@gentleduck/registry-ui/alert-dialog'
-import { Button } from '@gentleduck/registry-ui/button'
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
+import { Button, buttonVariants } from '@gentleduck/registry-ui/button'
+import { Input } from '@gentleduck/registry-ui/input'
+import { Label } from '@gentleduck/registry-ui/label'
+import * as React from 'react'
 
-export default function Demo() {
+const PROJECT = 'duck-pond'
+
+export default function AlertDialog2() {
+  const field = React.useRef<HTMLInputElement>(null)
+  const [typed, setTyped] = React.useState('')
+
   return (
-    <DirectionProvider dir="rtl">
-      <AlertDialog>
-        <AlertDialogTrigger asChild>
-          <Button variant="outline">حذف الحساب</Button>
-        </AlertDialogTrigger>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>هل أنت متأكد تمامًا؟</AlertDialogTitle>
-            <AlertDialogDescription>
-              لا يمكن التراجع عن هذا الإجراء. سيؤدي ذلك إلى حذف حسابك نهائيًا وإزالة بياناتك من خوادمنا.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel asChild>
-              <Button variant="outline">إلغاء</Button>
-            </AlertDialogCancel>
-            <AlertDialogAction asChild>
-              <Button>متابعة</Button>
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </DirectionProvider>
+    <AlertDialog onOpenChange={() => setTyped('')}>
+      <AlertDialogTrigger asChild>
+        <Button variant="destructive">Delete project</Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent initialFocus={field}>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete {PROJECT}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This removes the project and its deployments. Type its name to confirm.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <div className="grid gap-2">
+          <Label htmlFor="project-name">Project name</Label>
+          <Input
+            autoComplete="off"
+            id="project-name"
+            onChange={(event) => setTyped(event.target.value)}
+            placeholder={PROJECT}
+            ref={field}
+            value={typed}
+          />
+        </div>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction className={buttonVariants({ variant: 'destructive' })} disabled={typed !== PROJECT}>
+            Delete
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }

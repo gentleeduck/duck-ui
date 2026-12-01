@@ -13,35 +13,41 @@ import {
   DropdownMenuTrigger,
 } from '@gentleduck/registry-ui/dropdown-menu'
 import { ChevronDownIcon, SlashIcon } from 'lucide-react'
-import Link from 'next/link'
 
-export default function Demo() {
+const products = [
+  { href: '/duck-primitives', label: 'Duck Primitives' },
+  { href: '/duck-motion', label: 'Duck Motion' },
+  { href: '/duck-iam', label: 'Duck IAM' },
+  { href: '/duck-upload', label: 'Duck Upload' },
+]
+
+export default function Breadcrumb3() {
   return (
-    <Breadcrumb>
+    <Breadcrumb aria-label="Breadcrumb with a dropdown">
       <BreadcrumbList>
         <BreadcrumbItem>
-          <BreadcrumbLink asChild>
-            <Link href="/">Home</Link>
-          </BreadcrumbLink>
+          <BreadcrumbLink href="/">Home</BreadcrumbLink>
         </BreadcrumbItem>
         <BreadcrumbSeparator>
-          <SlashIcon />
+          <SlashIcon aria-hidden="true" />
         </BreadcrumbSeparator>
         <BreadcrumbItem>
           <DropdownMenu>
-            <DropdownMenuTrigger className="flex items-center gap-1 [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0">
-              Components
+            <DropdownMenuTrigger className="flex items-center gap-1 rounded-sm ring-offset-background transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 [&_svg:not([class*='size-'])]:size-3.5 [&_svg]:pointer-events-none [&_svg]:shrink-0">
+              Duck UI
               <ChevronDownIcon aria-hidden="true" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent side="top" align="start">
-              <DropdownMenuItem>Documentation</DropdownMenuItem>
-              <DropdownMenuItem>Themes</DropdownMenuItem>
-              <DropdownMenuItem>GitHub</DropdownMenuItem>
+            <DropdownMenuContent align="start">
+              {products.map((product) => (
+                <DropdownMenuItem asChild key={product.href}>
+                  <a href={product.href}>{product.label}</a>
+                </DropdownMenuItem>
+              ))}
             </DropdownMenuContent>
           </DropdownMenu>
         </BreadcrumbItem>
         <BreadcrumbSeparator>
-          <SlashIcon />
+          <SlashIcon aria-hidden="true" />
         </BreadcrumbSeparator>
         <BreadcrumbItem>
           <BreadcrumbPage>Breadcrumb</BreadcrumbPage>

@@ -1,29 +1,45 @@
 'use client'
 
 import { Button } from '@gentleduck/registry-ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@gentleduck/registry-ui/collapsible'
-import * as React from 'react'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  useCollapsible,
+} from '@gentleduck/registry-ui/collapsible'
 
-export default function Demo() {
-  const [unlocked, setUnlocked] = React.useState(false)
+function Actions() {
+  const { contentRef, onOpenChange, triggerRef, wrapperRef } = useCollapsible()
 
   return (
-    <div className="flex w-[350px] flex-col gap-3">
-      <label className="flex items-center gap-2 text-sm">
-        <input checked={unlocked} onChange={(event) => setUnlocked(event.target.checked)} type="checkbox" />I have read
-        the warning
-      </label>
-      <Collapsible>
-        <CollapsibleTrigger asChild onClick={(event) => unlocked || event.preventDefault()}>
-          <Button variant="outline">Advanced settings</Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent className="mt-2 rounded-md border p-3 text-sm data-[state=closed]:hidden" forceMount>
-          Kept in the page while closed, so a search of the page or a form inside still sees it.
-        </CollapsibleContent>
-      </Collapsible>
-      <p className="text-muted-foreground text-sm">
-        The trigger's onClick prevents the toggle until the box is ticked.
-      </p>
+    <div className="flex flex-wrap gap-2">
+      <Button
+        onClick={() => {
+          onOpenChange(true)
+          requestAnimationFrame(() => contentRef.current?.scrollIntoView({ block: 'nearest' }))
+        }}
+        size="sm"
+        variant="outline">
+        Show the notes
+      </Button>
+      <Button onClick={() => triggerRef.current?.focus({ focusVisible: true })} size="sm" variant="outline">
+        Focus the toggle
+      </Button>
+      <Button onClick={() => wrapperRef.current?.scrollIntoView({ block: 'center' })} size="sm" variant="outline">
+        Scroll to the section
+      </Button>
     </div>
+  )
+}
+
+export default function Collapsible6() {
+  return (
+    <Collapsible className="flex w-87.5 flex-col gap-3 rounded-md border p-3">
+      <Actions />
+      <CollapsibleTrigger className="justify-start font-medium">Release notes</CollapsibleTrigger>
+      <CollapsibleContent className="text-muted-foreground text-sm">
+        Fixed the date picker in Safari, and the calendar keeps its tab stop.
+      </CollapsibleContent>
+    </Collapsible>
   )
 }

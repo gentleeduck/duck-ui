@@ -2,7 +2,8 @@ import { cn } from '@gentleduck/libs/cn'
 import { Button } from '@gentleduck/registry-ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@gentleduck/registry-ui/card'
 import { Switch } from '@gentleduck/registry-ui/switch'
-import { BellRing, Check } from 'lucide-react'
+import { BellRing, Check, Undo2 } from 'lucide-react'
+import * as React from 'react'
 
 const notifications = [
   {
@@ -19,41 +20,42 @@ const notifications = [
   },
 ]
 
-type CardProps = React.ComponentProps<typeof Card>
+export default function Card2() {
+  const [unread, setUnread] = React.useState(true)
 
-export default function Demo({ className, ...props }: CardProps) {
   return (
-    <Card className={cn('w-[380px]', className)} {...props}>
+    <Card className="w-95">
       <CardHeader>
         <CardTitle>Notifications</CardTitle>
-        <CardDescription>You have 3 unread messages.</CardDescription>
+        <CardDescription>
+          {unread ? `You have ${notifications.length} unread messages.` : 'You are all caught up.'}
+        </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
-        <div className="flex items-center space-x-4 rounded-md border p-4">
-          <BellRing />
+        <div className="flex items-center gap-4 rounded-md border p-4">
+          <BellRing aria-hidden="true" />
           <div className="flex-1 space-y-1">
             <p className="font-medium text-sm leading-none">Push Notifications</p>
             <p className="text-muted-foreground text-sm">Send notifications to device.</p>
           </div>
-          <Switch />
+          <Switch aria-label="Push notifications" />
         </div>
-        <div>
+        <ul className="grid gap-4">
           {notifications.map((notification) => (
-            <div
-              className="mb-4 grid grid-cols-[25px_1fr] items-start pb-4 last:mb-0 last:pb-0"
-              key={notification.title}>
-              <span className="flex h-2 w-2 translate-y-1 rounded-full bg-sky-500" />
+            <li className="flex items-start gap-4" key={notification.title}>
+              <span className={cn('mt-1 size-2 shrink-0 rounded-full bg-sky-500', !unread && 'invisible')} />
               <div className="space-y-1">
                 <p className="font-medium text-sm leading-none">{notification.title}</p>
                 <p className="text-muted-foreground text-sm">{notification.description}</p>
               </div>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       </CardContent>
       <CardFooter>
-        <Button className="w-full">
-          <Check aria-hidden="true" /> Mark all as read
+        <Button className="w-full" onClick={() => setUnread(!unread)}>
+          {unread ? <Check aria-hidden="true" /> : <Undo2 aria-hidden="true" />}
+          {unread ? 'Mark all as read' : 'Mark all as unread'}
         </Button>
       </CardFooter>
     </Card>

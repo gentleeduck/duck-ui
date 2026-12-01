@@ -1,13 +1,13 @@
 import { Field, FieldDescription, FieldLabel } from '@gentleduck/registry-ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@gentleduck/registry-ui/select'
 
-export default function Demo() {
+export default function Field4() {
   return (
     <div className="w-full max-w-md">
       <Field>
-        <FieldLabel>Department</FieldLabel>
+        <FieldLabel htmlFor="field-4-department">Department</FieldLabel>
         <Select>
-          <SelectTrigger>
+          <SelectTrigger id="field-4-department">
             <SelectValue placeholder="Choose department" />
           </SelectTrigger>
           <SelectContent>

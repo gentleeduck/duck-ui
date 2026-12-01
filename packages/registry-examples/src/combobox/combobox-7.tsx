@@ -1,67 +1,32 @@
 'use client'
 
-import { cn } from '@gentleduck/libs/cn'
-import { Button } from '@gentleduck/registry-ui/button'
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from '@gentleduck/registry-ui/command'
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
-import { Popover, PopoverContent, PopoverTrigger } from '@gentleduck/registry-ui/popover'
-import { Check, ChevronsUpDown } from 'lucide-react'
+import { Combobox, ComboboxItem } from '@gentleduck/registry-ui/combobox'
 import * as React from 'react'
 
-const options = [
-  { label: 'صفحة هبوط', value: 'landing' },
-  { label: 'لوحة تحكم', value: 'dashboard' },
-  { label: 'متجر إلكتروني', value: 'ecommerce' },
-  { label: 'مدونة', value: 'blog' },
-  { label: 'معرض أعمال', value: 'portfolio' },
-  { label: 'نظام حجوزات', value: 'booking' },
+const frameworks = [
+  { label: 'Next.js', value: 'next.js' },
+  { label: 'SvelteKit', value: 'sveltekit' },
+  { label: 'Nuxt.js', value: 'nuxt.js' },
+  { label: 'Remix', value: 'remix' },
+  { label: 'Astro', value: 'astro' },
 ]
 
-export default function Demo() {
-  const [open, setOpen] = React.useState(false)
-  const [value, setValue] = React.useState('')
-
-  const selectedLabel = value ? options.find((option) => option.value === value)?.label : undefined
+export default function Combobox7() {
+  const [framework, setFramework] = React.useState('')
 
   return (
-    <DirectionProvider dir="rtl">
-      <Popover onOpenChange={setOpen} open={open}>
-        <PopoverTrigger asChild>
-          <Button aria-expanded={open} className="w-57.5 justify-between" role="combobox" variant="outline">
-            {selectedLabel ?? 'اختر نوع المشروع...'}
-            <ChevronsUpDown className="opacity-50" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-57.5 min-w-auto p-0">
-          <Command>
-            <CommandInput className="h-9" placeholder="ابحث عن نوع المشروع..." />
-            <CommandList>
-              <CommandEmpty>لم يتم العثور على نتائج.</CommandEmpty>
-              <CommandGroup>
-                {options.map((option) => (
-                  <CommandItem
-                    key={option.value}
-                    onSelect={(currentValue) => {
-                      setValue(currentValue === value ? '' : currentValue)
-                      setOpen(false)
-                    }}
-                    value={option.value}>
-                    {option.label}
-                    <Check className={cn('ms-auto', value === option.value ? 'opacity-100' : 'opacity-0')} />
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
-    </DirectionProvider>
+    <div className="flex flex-col items-center gap-3">
+      <Combobox
+        commandEmpty="No framework found."
+        commandInput={{ placeholder: 'Search framework…' }}
+        commandTriggerPlaceholder="Select framework…"
+        items={frameworks}
+        onValueChange={setFramework}
+        popoverTrigger={{ 'aria-label': 'Framework', className: 'w-57.5' }}
+        value={framework}>
+        {(items) => items.map((item) => <ComboboxItem item={item} key={item.value} />)}
+      </Combobox>
+      <p className="text-muted-foreground text-sm">{framework ? `Value: ${framework}` : 'Nothing picked.'}</p>
+    </div>
   )
 }

@@ -1,88 +1,33 @@
+'use client'
+
 import { Button } from '@gentleduck/registry-ui/button'
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
 import {
   Drawer,
-  DrawerClose,
   DrawerContent,
   DrawerDescription,
-  DrawerFooter,
   DrawerHeader,
   DrawerTitle,
   DrawerTrigger,
 } from '@gentleduck/registry-ui/drawer'
-import { Minus, Plus } from 'lucide-react'
-import * as React from 'react'
-import { Bar, BarChart } from 'recharts'
+import { Menu } from 'lucide-react'
 
-function generateRandomGoals(count: number, minGoal: number = 100, maxGoal: number = 500): { goal: number }[] {
-  const goals: { goal: number }[] = []
-  for (let i = 0; i < count; i++) {
-    goals.push({
-      goal: Math.floor(Math.random() * (maxGoal - minGoal + 1)) + minGoal,
-    })
-  }
-  return goals
-}
-
-const data = generateRandomGoals(20)
-
-export default function Demo() {
-  const [goal, setGoal] = React.useState(350)
-
-  function onClick(adjustment: number) {
-    setGoal(Math.max(200, Math.min(400, goal + adjustment)))
-  }
-
+export default function Drawer7() {
   return (
-    <DirectionProvider dir="rtl">
-      <Drawer shouldScaleBackground={false}>
-        <DrawerTrigger asChild>
-          <Button variant="outline">فتح الدرج</Button>
-        </DrawerTrigger>
-        <DrawerContent>
-          <div className="mx-auto w-full max-w-sm">
-            <DrawerHeader>
-              <DrawerTitle>هدفك اليومي</DrawerTitle>
-              <DrawerDescription>حدّد هدف نشاطك اليومي.</DrawerDescription>
-            </DrawerHeader>
-            <div className="p-4 pb-0">
-              <div className="flex items-center justify-center gap-2">
-                <Button className="h-8 w-8" disabled={goal <= 200} onClick={() => onClick(-10)} variant="outline">
-                  <Minus aria-hidden="true" className="size-4" />
-                  <span className="sr-only">تقليل</span>
-                </Button>
-                <div className="flex-1 text-center">
-                  <div className="font-bold text-7xl tracking-tighter">{goal}</div>
-                  <div className="text-[0.70rem] text-muted-foreground">سعرة حرارية في اليوم</div>
-                </div>
-                <Button className="h-8 w-8" disabled={goal >= 400} onClick={() => onClick(10)} variant="outline">
-                  <Plus aria-hidden="true" />
-                  <span className="sr-only">زيادة</span>
-                </Button>
-              </div>
-              <div className="mt-3 h-[120px]">
-                <BarChart data={data} height={120} width={320}>
-                  <Bar
-                    dataKey="goal"
-                    style={
-                      {
-                        fill: 'var(--foreground)',
-                        opacity: 0.9,
-                      } as React.CSSProperties
-                    }
-                  />
-                </BarChart>
-              </div>
-            </div>
-            <DrawerFooter>
-              <Button>إرسال</Button>
-              <DrawerClose asChild>
-                <Button variant="outline">إلغاء</Button>
-              </DrawerClose>
-            </DrawerFooter>
-          </div>
-        </DrawerContent>
-      </Drawer>
-    </DirectionProvider>
+    <Drawer>
+      <DrawerTrigger asChild>
+        <Button
+          variant="outline"
+          className="data-[state=open]:bg-accent data-[state=open]:text-accent-foreground data-[state=open]:ring-2 data-[state=open]:ring-ring">
+          <Menu aria-hidden="true" />
+          Open drawer
+        </Button>
+      </DrawerTrigger>
+      <DrawerContent>
+        <DrawerHeader>
+          <DrawerTitle>Drawer</DrawerTitle>
+          <DrawerDescription>The trigger stays active while the drawer is open.</DrawerDescription>
+        </DrawerHeader>
+      </DrawerContent>
+    </Drawer>
   )
 }

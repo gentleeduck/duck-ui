@@ -1,7 +1,7 @@
 import { CheckboxWithLabel } from '@gentleduck/registry-ui/checkbox'
 import { toast } from 'sonner'
 
-export default function Demo() {
+export default function Checkbox4() {
   return (
     <CheckboxWithLabel
       checkbox={{
@@ -9,7 +9,7 @@ export default function Demo() {
         onCheckedChange: (state) => toast.info(`Checkbox ${state ? 'checked' : 'unchecked'}`),
       }}
       label={{ children: 'I agree to the terms and conditions' }}
-      id="termss"
+      id="checkbox-4-terms"
     />
   )
 }

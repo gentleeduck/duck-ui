@@ -1,54 +1,29 @@
-import { Checkbox } from '@gentleduck/registry-ui/checkbox'
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldGroup,
-  FieldLabel,
-  FieldLegend,
-  FieldSet,
-  FieldTitle,
-} from '@gentleduck/registry-ui/field'
-import { Switch } from '@gentleduck/registry-ui/switch'
+'use client'
 
-export default function Demo() {
+import { Button } from '@gentleduck/registry-ui/button'
+import { Field, FieldLabel, MotionFieldError } from '@gentleduck/registry-ui/field'
+import { Input } from '@gentleduck/registry-ui/input'
+import * as React from 'react'
+
+export default function Field15() {
+  const [error, setError] = React.useState<string | null>(null)
+
   return (
-    <div className="w-full max-w-md">
-      <FieldGroup>
-        <FieldSet>
-          <FieldLegend variant="label">Notifications</FieldLegend>
-          <FieldDescription>Pick where updates reach you.</FieldDescription>
-          <FieldGroup className="gap-3">
-            <FieldLabel htmlFor="notify-email-c7q">
-              <Field orientation="horizontal">
-                <Checkbox defaultChecked id="notify-email-c7q" />
-                <FieldContent>
-                  <FieldTitle>Email</FieldTitle>
-                  <FieldDescription>A digest of the day&apos;s activity.</FieldDescription>
-                </FieldContent>
-              </Field>
-            </FieldLabel>
-            <FieldLabel htmlFor="notify-push-m2d">
-              <Field orientation="horizontal">
-                <Checkbox id="notify-push-m2d" />
-                <FieldContent>
-                  <FieldTitle>Push</FieldTitle>
-                  <FieldDescription>Mentions and replies, as they happen.</FieldDescription>
-                </FieldContent>
-              </Field>
-            </FieldLabel>
-          </FieldGroup>
-        </FieldSet>
-        <FieldLabel htmlFor="share-usage-k8v">
-          <Field orientation="horizontal">
-            <FieldContent>
-              <FieldTitle>Share usage data</FieldTitle>
-              <FieldDescription>Help improve the product with anonymous usage data.</FieldDescription>
-            </FieldContent>
-            <Switch id="share-usage-k8v" />
-          </Field>
-        </FieldLabel>
-      </FieldGroup>
-    </div>
+    <form
+      className="flex w-75 flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        const value = String(new FormData(event.currentTarget).get('username'))
+        setError(value.length < 3 ? 'Use at least three characters.' : null)
+      }}>
+      <Field data-invalid={error ? true : undefined}>
+        <FieldLabel htmlFor="field-15-username">Username</FieldLabel>
+        <Input aria-invalid={error ? true : undefined} id="field-15-username" name="username" />
+        {error ? <MotionFieldError errors={[{ message: error }]} key={error} /> : null}
+      </Field>
+      <Button className="self-start" type="submit">
+        Check
+      </Button>
+    </form>
   )
 }

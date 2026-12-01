@@ -15,22 +15,7 @@ const formSchema = z.object({
     .regex(/^[a-zA-Z0-9_]+$/, 'Only letters, numbers, and underscores are allowed.'),
 })
 
-function toFieldErrors(errors: unknown[]) {
-  return errors
-    .map((error) => {
-      if (typeof error === 'string') {
-        return { message: error }
-      }
-      if (error && typeof error === 'object' && 'message' in error) {
-        const message = (error as { message?: unknown }).message
-        return { message: typeof message === 'string' ? message : undefined }
-      }
-      return undefined
-    })
-    .filter((error): error is { message: string | undefined } => Boolean(error))
-}
-
-export default function FormTanStackInput() {
+export default function FormTanstackInput() {
   const form = useForm({
     defaultValues: {
       username: '',
@@ -38,7 +23,7 @@ export default function FormTanStackInput() {
     onSubmit: async ({ value }) => {
       toast.success('Username saved', {
         description: (
-          <pre className="mt-2 max-w-[480px] overflow-x-auto rounded-md border bg-muted p-4 text-xs">
+          <pre className="mt-2 max-w-120 overflow-x-auto rounded-md border bg-muted p-4 text-xs">
             {JSON.stringify(value, null, 2)}
           </pre>
         ),
@@ -58,10 +43,8 @@ export default function FormTanStackInput() {
         form.handleSubmit()
       }}>
       <FieldGroup>
-        <form.Field
-          name="username"
-          // biome-ignore lint/correctness/noChildrenProp: TanStack Form API requires children prop
-          children={(field) => {
+        <form.Field name="username">
+          {(field) => {
             const isInvalid = field.state.meta.isTouched && !field.state.meta.isValid
             return (
               <Field data-invalid={isInvalid}>
@@ -80,11 +63,11 @@ export default function FormTanStackInput() {
                   This is your public display name. Must be between 3 and 10 characters. Must only contain letters,
                   numbers, and underscores.
                 </FieldDescription>
-                {isInvalid && <FieldError errors={toFieldErrors(field.state.meta.errors)} />}
+                {isInvalid && <FieldError errors={field.state.meta.errors} />}
               </Field>
             )
           }}
-        />
+        </form.Field>
       </FieldGroup>
 
       <Button type="submit">Submit</Button>

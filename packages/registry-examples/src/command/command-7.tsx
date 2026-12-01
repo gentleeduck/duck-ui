@@ -3,40 +3,45 @@
 import {
   Command,
   CommandEmpty,
+  CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
-  CommandStatus,
-  fuzzyFilter,
+  CommandSeparator,
+  CommandShortcut,
 } from '@gentleduck/registry-ui/command'
+import * as React from 'react'
 
-const DISHES = [
-  'Apple pie',
-  'Applesauce',
-  'Banana bread',
-  'Café au lait',
-  'Carrot cake',
-  'Crème brûlée',
-  'Green apple sorbet',
-  'Pineapple upside-down cake',
-  'Tarte Tatin',
-]
+export default function Command7() {
+  const [ran, setRan] = React.useState('nothing yet')
 
-export default function Demo() {
   return (
-    <Command className="h-fit w-80 border pt-0" filter={fuzzyFilter} limit={4}>
-      <CommandInput placeholder="Try apl, creme or cafe..." />
-      <CommandList>
-        <CommandEmpty>No dish found.</CommandEmpty>
-        {DISHES.map((dish) => (
-          <CommandItem key={dish} value={dish}>
-            {dish}
-          </CommandItem>
-        ))}
-      </CommandList>
-      <CommandStatus className="not-sr-only border-t px-3 py-2 text-muted-foreground text-xs">
-        {(count) => `${count} shown, the best four at most`}
-      </CommandStatus>
-    </Command>
+    <div className="flex w-80 flex-col gap-2">
+      <Command className="h-fit border" defaultValue="paste" disablePointerSelection loop vimBindings={false}>
+        <CommandInput placeholder="Try history or clipboard…" />
+        <CommandList>
+          <CommandEmpty>No action found.</CommandEmpty>
+          <CommandGroup forceMount heading="Pinned">
+            <CommandItem keywords={['history', 'back']} onSelect={setRan} value="undo">
+              Undo
+              <CommandShortcut keys="mod+shift+u" onKeysPressed={() => setRan('undo, from its shortcut')} />
+            </CommandItem>
+          </CommandGroup>
+          <CommandSeparator />
+          <CommandGroup heading="Edit">
+            <CommandItem keywords={['clipboard']} onSelect={setRan} value="copy">
+              Copy
+            </CommandItem>
+            <CommandItem keywords={['clipboard']} onSelect={setRan} value="paste">
+              Paste
+            </CommandItem>
+            <CommandItem keywords={['clipboard']} onSelect={setRan} value="cut">
+              Cut
+            </CommandItem>
+          </CommandGroup>
+        </CommandList>
+      </Command>
+      <p className="text-muted-foreground text-sm">Ran: {ran}</p>
+    </div>
   )
 }

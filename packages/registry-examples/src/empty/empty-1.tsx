@@ -10,12 +10,12 @@ import {
 import { IconInbox } from '@tabler/icons-react'
 import { ArrowUpRightIcon } from 'lucide-react'
 
-export default function Demo() {
+export default function Empty1() {
   return (
     <Empty>
       <EmptyHeader>
         <EmptyMedia variant="icon">
-          <IconInbox />
+          <IconInbox aria-hidden="true" />
         </EmptyMedia>
         <EmptyTitle>Your Inbox is Empty</EmptyTitle>
         <EmptyDescription>
@@ -29,9 +29,8 @@ export default function Demo() {
         </div>
       </EmptyContent>
       <Button asChild className="text-muted-foreground" size="sm" variant="link">
-        {/* biome-ignore lint/a11y/useValidAnchor: placeholder href in demo component */}
-        <a href="#">
-          Manage Preferences <ArrowUpRightIcon />
+        <a href="#preferences">
+          Manage Preferences <ArrowUpRightIcon aria-hidden="true" />
         </a>
       </Button>
     </Empty>

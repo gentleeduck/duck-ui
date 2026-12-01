@@ -1,30 +1,30 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@gentleduck/registry-ui/avatar'
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@gentleduck/registry-ui/hover-card'
-import { CalendarIcon } from 'lucide-react'
 
-export default function Demo() {
+export default function HoverCard2() {
   return (
-    <DirectionProvider dir="rtl">
-      <HoverCard>
-        <HoverCardTrigger variant={'link'}>Next.js</HoverCardTrigger>
-        <HoverCardContent className="w-80">
-          <div className="flex justify-between gap-4">
-            <Avatar>
-              <AvatarImage alt="Next.js" src="https://github.com/gentleeduck.png" />
-              <AvatarFallback>NJ</AvatarFallback>
-            </Avatar>
-            <div className="space-y-1">
-              <h4 className="font-semibold text-sm">Next.js</h4>
-              <p className="text-sm">إطار عمل React من تطوير Vercel وصيانتها.</p>
-              <div className="flex items-center gap-2 pt-2">
-                <CalendarIcon aria-hidden="true" className="size-4 opacity-70" />
-                <span className="text-muted-foreground text-xs">انضمّ في ديسمبر 2021</span>
-              </div>
-            </div>
+    <HoverCard>
+      <HoverCardTrigger asChild>
+        <a
+          href="https://github.com/gentleeduck"
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-medium text-sm underline-offset-4 hover:underline data-[state=open]:bg-accent data-[state=open]:text-accent-foreground data-[state=open]:no-underline">
+          @gentleduck
+        </a>
+      </HoverCardTrigger>
+      <HoverCardContent className="w-72">
+        <div className="flex gap-3">
+          <Avatar className="size-10">
+            <AvatarImage alt="gentleduck" src="https://github.com/gentleeduck.png" />
+            <AvatarFallback>GD</AvatarFallback>
+          </Avatar>
+          <div className="space-y-1">
+            <h4 className="font-semibold text-sm">gentleduck</h4>
+            <p className="text-muted-foreground text-sm">The trigger link is highlighted while hovering this card.</p>
           </div>
-        </HoverCardContent>
-      </HoverCard>
-    </DirectionProvider>
+        </div>
+      </HoverCardContent>
+    </HoverCard>
   )
 }

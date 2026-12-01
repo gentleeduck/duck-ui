@@ -10,13 +10,13 @@ const adapter = new NativeAdapter()
 const PRESETS = [
   { label: 'Today', days: 0 },
   { label: 'Tomorrow', days: 1 },
-  { label: '3 days', days: 3 },
-  { label: '1 week', days: 7 },
-  { label: '2 weeks', days: 14 },
-  { label: '1 month', days: 30 },
+  { label: 'In 3 days', days: 3 },
+  { label: 'In a week', days: 7 },
+  { label: 'In 2 weeks', days: 14 },
+  { label: 'In a month', days: 30 },
 ]
 
-export default function Demo() {
+export default function Calendar17() {
   const [date, setDate] = React.useState<Date | null>(new Date())
   const [month, setMonth] = React.useState<Date>(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
 

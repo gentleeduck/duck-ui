@@ -1,21 +1,21 @@
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@gentleduck/registry-ui/accordion'
 
-export default function Demo() {
+export default function Accordion2() {
   return (
-    <Accordion className="w-[350px]" collapsible defaultValue="item-1" type="single">
-      <AccordionItem value="item-1">
-        <AccordionTrigger>Is it accessible?</AccordionTrigger>
-        <AccordionContent>Yes. It adheres to the WAI-ARIA design pattern.</AccordionContent>
-      </AccordionItem>
-      <AccordionItem value="item-2">
-        <AccordionTrigger>Is it styled?</AccordionTrigger>
+    <Accordion className="w-87.5" defaultValue="details" type="single">
+      <AccordionItem value="details">
+        <AccordionTrigger>Product details</AccordionTrigger>
         <AccordionContent>
-          Yes. It comes with default styles that matches the other components&apos; aesthetic.
+          A relaxed overshirt in heavyweight cotton twill, with two chest pockets and horn buttons.
         </AccordionContent>
       </AccordionItem>
-      <AccordionItem value="item-3">
-        <AccordionTrigger>Is it animated?</AccordionTrigger>
-        <AccordionContent>Yes. It&apos;s animated by default, but you can disable it if you prefer.</AccordionContent>
+      <AccordionItem value="care">
+        <AccordionTrigger>Materials and care</AccordionTrigger>
+        <AccordionContent>Organic cotton. Wash cold and hang to dry.</AccordionContent>
+      </AccordionItem>
+      <AccordionItem value="shipping">
+        <AccordionTrigger>Shipping and returns</AccordionTrigger>
+        <AccordionContent>Free shipping over $100, and free returns within 30 days.</AccordionContent>
       </AccordionItem>
     </Accordion>
   )

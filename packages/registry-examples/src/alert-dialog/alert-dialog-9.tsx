@@ -1,5 +1,3 @@
-'use client'
-
 import {
   AlertDialog,
   AlertDialogAction,
@@ -12,33 +10,32 @@ import {
   AlertDialogTrigger,
 } from '@gentleduck/registry-ui/alert-dialog'
 import { Button } from '@gentleduck/registry-ui/button'
-import * as React from 'react'
+import { DirectionProvider } from '@gentleduck/registry-ui/direction'
 
-export default function Demo() {
-  const panel = React.useRef<HTMLDivElement>(null)
-
+export default function AlertDialog9() {
   return (
-    <div className="flex flex-col items-center gap-4">
+    <DirectionProvider dir="rtl">
       <AlertDialog>
         <AlertDialogTrigger asChild>
-          <Button variant="outline">Ask in the dark panel</Button>
+          <Button variant="outline">حذف الحساب</Button>
         </AlertDialogTrigger>
-        <AlertDialogContent container={panel}>
+        <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Archive the project?</AlertDialogTitle>
+            <AlertDialogTitle>هل أنت متأكد تمامًا؟</AlertDialogTitle>
             <AlertDialogDescription>
-              The question portals into the panel below and takes its dark theme.
+              لا يمكن التراجع عن هذا الإجراء. سيؤدي ذلك إلى حذف حسابك نهائيًا وإزالة بياناتك من خوادمنا.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Keep it</AlertDialogCancel>
-            <AlertDialogAction>Archive</AlertDialogAction>
+            <AlertDialogCancel asChild>
+              <Button variant="outline">إلغاء</Button>
+            </AlertDialogCancel>
+            <AlertDialogAction asChild>
+              <Button>متابعة</Button>
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <div className="dark rounded-md border bg-background p-4 text-foreground text-sm" ref={panel}>
-        The alert dialog renders inside this element.
-      </div>
-    </div>
+    </DirectionProvider>
   )
 }

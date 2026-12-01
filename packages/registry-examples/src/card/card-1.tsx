@@ -4,24 +4,24 @@ import { Input } from '@gentleduck/registry-ui/input'
 import { Label } from '@gentleduck/registry-ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@gentleduck/registry-ui/select'
 
-export default function Demo() {
+export default function Card1() {
   return (
-    <Card className="w-[350px]">
+    <Card className="w-87.5">
       <CardHeader>
         <CardTitle>Create project</CardTitle>
         <CardDescription>Deploy your new project in one-click.</CardDescription>
       </CardHeader>
       <CardContent>
-        <form>
+        <form id="card-1-form" onSubmit={(event) => event.preventDefault()}>
           <div className="grid w-full items-center gap-4">
-            <div className="flex flex-col space-y-1.5">
-              <Label htmlFor="name">Name</Label>
-              <Input id="name" placeholder="Name of your project" />
+            <div className="grid gap-1.5">
+              <Label htmlFor="card-1-name">Name</Label>
+              <Input id="card-1-name" placeholder="Name of your project" />
             </div>
-            <div className="flex flex-col space-y-1.5">
-              <Label htmlFor="framework">Framework</Label>
+            <div className="grid gap-1.5">
+              <Label htmlFor="card-1-framework">Framework</Label>
               <Select>
-                <SelectTrigger id="framework" className="w-full">
+                <SelectTrigger id="card-1-framework" className="w-full">
                   <SelectValue placeholder="Select" />
                 </SelectTrigger>
                 <SelectContent>
@@ -35,9 +35,11 @@ export default function Demo() {
           </div>
         </form>
       </CardContent>
-      <CardFooter className="flex">
+      <CardFooter>
         <Button variant="outline">Cancel</Button>
-        <Button>Deploy</Button>
+        <Button form="card-1-form" type="submit">
+          Deploy
+        </Button>
       </CardFooter>
     </Card>
   )

@@ -97,7 +97,7 @@ function Tree({ item }: { item: TreeItem }) {
   return (
     <SidebarMenuItem>
       <Collapsible
-        className="group/collapsible [&[data-state=open]>button>svg:first-child]:rotate-90"
+        className="group/collapsible [&[data-open=true]>button>svg:first-child]:rotate-90"
         defaultOpen={name === 'components' || name === 'ui'}>
         <CollapsibleTrigger asChild>
           <SidebarMenuButton>

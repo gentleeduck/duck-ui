@@ -10,7 +10,7 @@ const SRC = path.resolve(import.meta.dirname, '../../../registry-examples/src')
 const PART = /from\s*['"]@gentleduck\/registry-ui\/([^/'"]+)/g
 // The host app provides these, so no example declares them.
 const HOST_PACKAGES = new Set(['react', 'react-dom', 'next'])
-const PACKAGE = /from\s*['"]((?:@[^/'"]+\/)?[^./'"@][^/'"]*)[^'"]*['"]/g
+const PACKAGE = /(?:^|\s)(?:import|export)\b[^'"]*?\bfrom\s*['"]((?:@[^/'"]+\/)?[^./'"@][^/'"]*)[^'"]*['"]/gm
 
 const byName = new Map(registryUi.map((entry) => [entry.name, entry]))
 

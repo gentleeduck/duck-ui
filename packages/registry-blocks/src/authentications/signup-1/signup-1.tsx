@@ -7,7 +7,6 @@ import { Input } from '@gentleduck/registry-ui/input'
 import { Label } from '@gentleduck/registry-ui/label'
 import { Separator } from '@gentleduck/registry-ui/separator'
 import { Upload } from 'lucide-react'
-import Image from 'next/image'
 import type React from 'react'
 import { icons } from './signup-1.constants'
 
@@ -23,7 +22,7 @@ export default function Signup1({ className }: { className?: string }) {
           '--color-accent': '#535353',
           '--color-destructive': '#AC0F42',
           '--color-destructive-foreground': '#FEF2F6',
-          '--color-muted': '#8C8C96',
+          '--color-muted': '#71717A',
           '--color-primary': '#2854d0',
           '--font-sans': '"Inter", sans-serif',
           fontFamily: 'var(--font-sans)',
@@ -141,8 +140,16 @@ export default function Signup1({ className }: { className?: string }) {
         className="hidden h-full flex-col gap-4 overflow-hidden px-16 pe-0 pt-16 lg:flex xl:ps-22 xl:pt-18"
         id="right-side">
         <div className="relative h-full w-full">
-          <Image alt="" className="hidden object-cover object-left-top dark:block" fill src="/login.jpg" />
-          <Image alt="" className="block object-cover object-left-top dark:hidden" fill src="/login-light.jpg" />
+          <img
+            alt=""
+            className="absolute inset-0 hidden size-full object-cover object-left-top dark:block"
+            src="/login.jpg"
+          />
+          <img
+            alt=""
+            className="absolute inset-0 block size-full object-cover object-left-top dark:hidden"
+            src="/login-light.jpg"
+          />
         </div>
       </div>
     </div>

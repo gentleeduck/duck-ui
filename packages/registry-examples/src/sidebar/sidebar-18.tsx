@@ -1,54 +1,61 @@
 'use client'
 
+import { Button } from '@gentleduck/registry-ui/button'
 import {
   Sidebar,
   SidebarContent,
   SidebarGroup,
-  SidebarGroupContent,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
+  useSidebar,
 } from '@gentleduck/registry-ui/sidebar'
-import { Bell, Lock, Palette, User } from 'lucide-react'
-import * as React from 'react'
 
-const SECTIONS = [
-  { description: 'Your name, photo and email address.', icon: User, title: 'Profile' },
-  { description: 'Which events reach you, and where.', icon: Bell, title: 'Notifications' },
-  { description: 'Theme, density and the language of the interface.', icon: Palette, title: 'Appearance' },
-  { description: 'Your password and the devices signed in.', icon: Lock, title: 'Security' },
-]
-
-export default function Demo() {
-  const [current, setCurrent] = React.useState(SECTIONS[0])
-
+function Controls() {
+  const { open, setOpen, toggleSidebar, isMobile, openMobile, setOpenMobile } = useSidebar()
   return (
-    <SidebarProvider className="min-h-0 p-6">
-      <div className="flex w-full max-w-2xl overflow-hidden rounded-lg border">
-        <Sidebar className="w-44 border-e" collapsible="none">
+    <div className="flex flex-col gap-2 p-4 text-sm">
+      <div className="flex gap-2">
+        <Button onClick={toggleSidebar} size="sm" variant="outline">
+          Toggle
+        </Button>
+        <Button onClick={() => setOpen(true)} size="sm" variant="outline">
+          Open
+        </Button>
+        <Button onClick={() => setOpenMobile(!openMobile)} size="sm" variant="outline">
+          Mobile sheet
+        </Button>
+      </div>
+      <p className="text-muted-foreground">
+        {isMobile
+          ? `On a phone, the sheet is ${openMobile ? 'open' : 'closed'}.`
+          : `The sidebar is ${open ? 'open' : 'closed'}.`}
+      </p>
+    </div>
+  )
+}
+
+export default function Sidebar18() {
+  // The transform holds the sidebar's fixed panel inside the example instead of the page.
+  return (
+    <div className="relative flex h-full w-full overflow-hidden [transform:translateZ(0)]">
+      <SidebarProvider className="min-h-0">
+        <Sidebar collapsible="offcanvas">
           <SidebarContent>
             <SidebarGroup>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {SECTIONS.map((section) => (
-                    <SidebarMenuItem key={section.title}>
-                      <SidebarMenuButton isActive={section === current} onClick={() => setCurrent(section)}>
-                        <section.icon aria-hidden="true" />
-                        <span>{section.title}</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
-                  ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
+              <SidebarMenu>
+                {['Inbox', 'Sent', 'Archive'].map((folder) => (
+                  <SidebarMenuItem key={folder}>
+                    <SidebarMenuButton>{folder}</SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
             </SidebarGroup>
           </SidebarContent>
         </Sidebar>
-        <section className="grid flex-1 content-start gap-1 p-6">
-          <h3 className="font-semibold">{current.title}</h3>
-          <p className="text-muted-foreground text-sm">{current.description}</p>
-        </section>
-      </div>
-    </SidebarProvider>
+        <Controls />
+      </SidebarProvider>
+    </div>
   )
 }

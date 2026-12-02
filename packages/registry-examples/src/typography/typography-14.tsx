@@ -1,5 +1,5 @@
-import { TypographyMuted } from '@gentleduck/registry-ui/typography'
+import { TypographySmall } from '@gentleduck/registry-ui/typography'
 
-export default function Demo() {
-  return <TypographyMuted>Enter your email address.</TypographyMuted>
+export default function Typography14() {
+  return <TypographySmall>Email address</TypographySmall>
 }

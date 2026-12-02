@@ -1,37 +1,37 @@
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@gentleduck/registry-ui/input-group'
 import { AtSignIcon, CheckCircleIcon, GlobeIcon, LinkIcon, PackageIcon, PhoneIcon } from 'lucide-react'
 
-export default function Demo() {
+export default function InputGroup2() {
   return (
     <div className="grid w-full max-w-sm gap-6">
       <InputGroup>
-        <InputGroupInput placeholder="+1 (555) 000-0000" type="tel" />
+        <InputGroupInput aria-label="Phone number" placeholder="+1 (555) 000-0000" type="tel" />
         <InputGroupAddon>
-          <PhoneIcon />
+          <PhoneIcon aria-hidden="true" />
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
-        <InputGroupInput placeholder="Enter tracking number" />
+        <InputGroupInput aria-label="Tracking number" placeholder="Enter tracking number" />
         <InputGroupAddon>
-          <PackageIcon />
+          <PackageIcon aria-hidden="true" />
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
-        <InputGroupInput placeholder="Look up domain" />
+        <InputGroupInput aria-label="Domain" placeholder="Look up domain" />
         <InputGroupAddon>
-          <GlobeIcon />
+          <GlobeIcon aria-hidden="true" />
         </InputGroupAddon>
         <InputGroupAddon align="inline-end">
-          <CheckCircleIcon />
+          <CheckCircleIcon aria-hidden="true" />
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
-        <InputGroupInput placeholder="username" />
+        <InputGroupInput aria-label="Username" placeholder="username" />
         <InputGroupAddon>
-          <AtSignIcon />
+          <AtSignIcon aria-hidden="true" />
         </InputGroupAddon>
         <InputGroupAddon align="inline-end">
-          <LinkIcon />
+          <LinkIcon aria-hidden="true" />
         </InputGroupAddon>
       </InputGroup>
     </div>

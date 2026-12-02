@@ -11,7 +11,7 @@ import {
   TypographyTr,
 } from '@gentleduck/registry-ui/typography'
 
-export default function Demo() {
+export default function Typography1() {
   return (
     <div>
       <TypographyH1>The Joke Tax Chronicles</TypographyH1>

@@ -1,43 +1,21 @@
-'use client'
-
+import { DirectionProvider } from '@gentleduck/registry-ui/direction'
 import { ToggleGroup, ToggleGroupItem } from '@gentleduck/registry-ui/toggle-group'
-import * as React from 'react'
+import { Bold, Italic, Underline } from 'lucide-react'
 
-const days = [
-  ['mon', 'M', 'Monday'],
-  ['tue', 'T', 'Tuesday'],
-  ['wed', 'W', 'Wednesday'],
-  ['thu', 'T', 'Thursday'],
-  ['fri', 'F', 'Friday'],
-  ['sat', 'S', 'Saturday'],
-  ['sun', 'S', 'Sunday'],
-] as const
-
-const list = new Intl.ListFormat('en', { type: 'conjunction' })
-
-export default function Demo() {
-  const [picked, setPicked] = React.useState<string[]>(['mon', 'wed', 'fri'])
-  const names = days.filter(([value]) => picked.includes(value)).map(([, , name]) => name)
-
+export default function ToggleGroup12() {
   return (
-    <div className="grid gap-3">
-      <ToggleGroup
-        aria-label="Repeat on"
-        className="justify-start"
-        onValueChange={setPicked}
-        size="sm"
-        type="multiple"
-        value={picked}
-        variant="outline">
-        {days.map(([value, letter, name]) => (
-          <ToggleGroupItem aria-label={name} className="w-9" key={value} value={value}>
-            {letter}
-          </ToggleGroupItem>
-        ))}
+    <DirectionProvider dir="rtl">
+      <ToggleGroup aria-label="تنسيق النص" type="multiple" variant="outline">
+        <ToggleGroupItem aria-label="غامق" value="bold">
+          <Bold aria-hidden="true" />
+        </ToggleGroupItem>
+        <ToggleGroupItem aria-label="مائل" value="italic">
+          <Italic aria-hidden="true" />
+        </ToggleGroupItem>
+        <ToggleGroupItem aria-label="تسطير" value="underline">
+          <Underline aria-hidden="true" />
+        </ToggleGroupItem>
       </ToggleGroup>
-      <p aria-live="polite" className="text-muted-foreground text-sm">
-        {names.length > 0 ? `Repeats every ${list.format(names)}.` : 'Does not repeat.'}
-      </p>
-    </div>
+    </DirectionProvider>
   )
 }

@@ -1,52 +1,85 @@
+'use client'
+
+import { Button } from '@gentleduck/registry-ui/button'
 import {
-  MotionTable,
-  MotionTableRow,
+  Table,
   TableBody,
   TableCaption,
   TableCell,
-  TableFooter,
   TableHead,
   TableHeader,
+  TableRow,
 } from '@gentleduck/registry-ui/table'
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
+import * as React from 'react'
 
-const invoices = [
-  { invoice: 'INV101', paymentMethod: 'Apple Pay', paymentStatus: 'Unpaid', totalAmount: '$180.00' },
-  { invoice: 'INV102', paymentMethod: 'Credit Card', paymentStatus: 'Paid', totalAmount: '$720.00' },
-  { invoice: 'INV103', paymentMethod: 'PayPal', paymentStatus: 'Pending', totalAmount: '$95.00' },
-  { invoice: 'INV104', paymentMethod: 'Bank Transfer', paymentStatus: 'Paid', totalAmount: '$1,250.00' },
-  { invoice: 'INV105', paymentMethod: 'Debit Card', paymentStatus: 'Unpaid', totalAmount: '$430.00' },
-  { invoice: 'INV106', paymentMethod: 'Apple Pay', paymentStatus: 'Pending', totalAmount: '$610.00' },
-  { invoice: 'INV107', paymentMethod: 'Google Pay', paymentStatus: 'Paid', totalAmount: '$390.00' },
+type Key = 'city' | 'population' | 'area'
+
+const cities = [
+  { area: 1572, city: 'London', population: 8_866_000 },
+  { area: 105, city: 'Paris', population: 2_103_000 },
+  { area: 891, city: 'Berlin', population: 3_878_000 },
+  { area: 1302, city: 'Madrid', population: 3_332_000 },
 ]
 
-export default function Demo() {
+const COLUMNS: { key: Key; label: string; numeric?: boolean }[] = [
+  { key: 'city', label: 'City' },
+  { key: 'population', label: 'Population', numeric: true },
+  { key: 'area', label: 'Area (km2)', numeric: true },
+]
+
+export default function Table3() {
+  const [sort, setSort] = React.useState<{ key: Key; direction: 'ascending' | 'descending' }>({
+    direction: 'ascending',
+    key: 'city',
+  })
+  const rows = [...cities].sort((a, b) => {
+    const order = a[sort.key] < b[sort.key] ? -1 : a[sort.key] > b[sort.key] ? 1 : 0
+    return sort.direction === 'ascending' ? order : -order
+  })
+
   return (
-    <MotionTable>
-      <TableCaption>A list of your recent invoices.</TableCaption>
+    <Table>
+      <TableCaption>European capitals. Sort by any column.</TableCaption>
       <TableHeader>
-        <MotionTableRow index={0}>
-          <TableHead className="w-[100px]">Invoice</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead>Method</TableHead>
-          <TableHead className="text-end">Amount</TableHead>
-        </MotionTableRow>
+        <TableRow>
+          {COLUMNS.map(({ key, label, numeric }) => {
+            const active = sort.key === key
+            const Icon = !active ? ArrowUpDown : sort.direction === 'ascending' ? ArrowUp : ArrowDown
+            return (
+              <TableHead
+                aria-sort={active ? sort.direction : 'none'}
+                className={numeric ? 'text-end' : undefined}
+                key={key}>
+                <Button
+                  className="-mx-1.5"
+                  onClick={() =>
+                    setSort({
+                      direction: active && sort.direction === 'ascending' ? 'descending' : 'ascending',
+                      key,
+                    })
+                  }
+                  size="sm"
+                  variant="ghost">
+                  {label}
+                  <Icon aria-hidden="true" />
+                </Button>
+              </TableHead>
+            )
+          })}
+        </TableRow>
       </TableHeader>
       <TableBody>
-        {invoices.map((invoice, i) => (
-          <MotionTableRow key={invoice.invoice} className="[&_td]:py-2" index={i + 1}>
-            <TableCell className="font-medium">{invoice.invoice}</TableCell>
-            <TableCell>{invoice.paymentStatus}</TableCell>
-            <TableCell>{invoice.paymentMethod}</TableCell>
-            <TableCell className="text-end">{invoice.totalAmount}</TableCell>
-          </MotionTableRow>
+        {rows.map((row) => (
+          <TableRow key={row.city}>
+            <TableHead className="font-medium text-foreground" scope="row">
+              {row.city}
+            </TableHead>
+            <TableCell className="text-end tabular-nums">{row.population.toLocaleString('en')}</TableCell>
+            <TableCell className="text-end tabular-nums">{row.area.toLocaleString('en')}</TableCell>
+          </TableRow>
         ))}
       </TableBody>
-      <TableFooter>
-        <MotionTableRow className="[&_td]:py-2" index={invoices.length + 1}>
-          <TableCell colSpan={3}>Total</TableCell>
-          <TableCell className="text-end">$2,500.00</TableCell>
-        </MotionTableRow>
-      </TableFooter>
-    </MotionTable>
+    </Table>
   )
 }

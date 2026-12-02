@@ -1,25 +1,23 @@
-'use client'
+import { DirectionProvider } from '@gentleduck/registry-ui/direction'
+import { PreviewPanel } from '@gentleduck/registry-ui/preview-panel'
 
-import { ZoomControls } from '@gentleduck/registry-ui/preview-panel'
-import * as React from 'react'
-
-export default function Demo() {
-  const [zoom, setZoom] = React.useState(1)
-  const [locked, setLocked] = React.useState(false)
-
+export default function PreviewPanel11() {
   return (
-    <div className="flex flex-col items-center gap-3">
-      <div className="flex h-40 w-72 items-center justify-center overflow-hidden rounded-md border">
-        <div className="size-16 rounded-md bg-primary transition-transform" style={{ transform: `scale(${zoom})` }} />
-      </div>
-      <ZoomControls
-        locked={locked}
-        onReset={() => setZoom(1)}
-        onToggleLock={() => setLocked((value) => !value)}
-        onZoomIn={() => locked || setZoom((value) => Math.min(3, value + 0.25))}
-        onZoomOut={() => locked || setZoom((value) => Math.max(0.25, value - 0.25))}
-        zoom={zoom}
-      />
-    </div>
+    <DirectionProvider dir="rtl">
+      <PreviewPanel
+        className="rounded-lg border bg-card"
+        lockText="قفل العرض"
+        maxHeight="400px"
+        resetText="إعادة الضبط"
+        unlockText="فتح قفل العرض"
+        zoomInText="تكبير"
+        zoomOutText="تصغير">
+        <div className="flex flex-col items-center gap-4 p-8">
+          <div className="size-24 rounded-full bg-primary/20" />
+          <h3 className="font-semibold text-lg">تحريك وتكبير</h3>
+          <p className="text-muted-foreground text-sm">افتح قفل العرض للسحب والتمرير، أو استخدم أدوات التحكم.</p>
+        </div>
+      </PreviewPanel>
+    </DirectionProvider>
   )
 }

@@ -1,29 +1,23 @@
 'use client'
 
-import { MotionToggle } from '@gentleduck/registry-ui/toggle'
-import { AlignLeft, Bold, Italic, Star, Underline } from 'lucide-react'
+import { Input } from '@gentleduck/registry-ui/input'
+import { Label } from '@gentleduck/registry-ui/label'
+import { Toggle } from '@gentleduck/registry-ui/toggle'
+import { Eye, EyeOff } from 'lucide-react'
+import * as React from 'react'
 
-export default function Demo() {
+export default function Toggle9() {
+  const [shown, setShown] = React.useState(false)
+
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <MotionToggle aria-label="Toggle bold" variant="outline">
-        <Bold />
-      </MotionToggle>
-      <MotionToggle aria-label="Toggle italic" variant="outline">
-        <Italic />
-        Italic
-      </MotionToggle>
-      <MotionToggle aria-label="Toggle underline" variant="outline">
-        <Underline />
-        Underline
-      </MotionToggle>
-      <MotionToggle aria-label="Toggle align" variant="outline" size="lg">
-        <AlignLeft />
-        Align Left
-      </MotionToggle>
-      <MotionToggle aria-label="Toggle favorite" variant="outline" size="sm">
-        <Star />
-      </MotionToggle>
+    <div className="grid w-full max-w-sm gap-1.5">
+      <Label htmlFor="toggle-password">Password</Label>
+      <div className="flex gap-2">
+        <Input autoComplete="current-password" id="toggle-password" type={shown ? 'text' : 'password'} />
+        <Toggle aria-label="Show password" onPressedChange={setShown} pressed={shown} variant="outline">
+          {shown ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+        </Toggle>
+      </div>
     </div>
   )
 }

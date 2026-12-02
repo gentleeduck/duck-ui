@@ -11,7 +11,7 @@ import {
   PopoverTrigger,
 } from '@gentleduck/registry-ui/popover'
 
-export default function Demo() {
+export default function Popover1() {
   return (
     <Popover>
       <PopoverTrigger asChild>

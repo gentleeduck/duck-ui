@@ -1,24 +1,35 @@
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
 import { ScrollArea } from '@gentleduck/registry-ui/scroll-area'
-import { Separator } from '@gentleduck/registry-ui/separator'
-import * as React from 'react'
 
-const tags = Array.from({ length: 50 }).map((_, i, a) => `v1.2.0-beta.${a.length - i}`)
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const regions = ['North', 'South', 'East', 'West', 'Central', 'Coastal', 'Highlands', 'Islands', 'Metro', 'Rural']
 
-export default function Demo() {
+export default function ScrollArea3() {
   return (
-    <DirectionProvider dir="rtl">
-      <ScrollArea className="h-72 w-48 rounded-md border">
-        <div className="p-4">
-          <h4 className="mb-4 font-medium text-sm leading-none">الإصدارات</h4>
-          {tags.map((tag) => (
-            <React.Fragment key={tag}>
-              <div className="text-sm">{tag}</div>
-              <Separator className="my-2" />
-            </React.Fragment>
+    <ScrollArea className="h-64 w-80 rounded-md border">
+      <table className="w-max border-collapse text-sm">
+        <thead>
+          <tr>
+            <th className="sticky top-0 bg-background px-3 py-2 text-start font-medium">Region</th>
+            {months.map((month) => (
+              <th className="sticky top-0 bg-background px-3 py-2 text-end font-medium" key={month}>
+                {month}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {regions.map((region, row) => (
+            <tr className="border-t" key={region}>
+              <td className="px-3 py-2">{region}</td>
+              {months.map((month, column) => (
+                <td className="px-3 py-2 text-end tabular-nums" key={month}>
+                  {((row + 3) * (column + 7) * 37) % 900}
+                </td>
+              ))}
+            </tr>
           ))}
-        </div>
-      </ScrollArea>
-    </DirectionProvider>
+        </tbody>
+      </table>
+    </ScrollArea>
   )
 }

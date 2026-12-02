@@ -14,7 +14,7 @@ const FormSchema = z.object({
   }),
 })
 
-export default function Demo() {
+export default function InputOtp6() {
   const form = useForm<z.infer<typeof FormSchema>>({
     defaultValues: {
       pin: '',
@@ -25,7 +25,7 @@ export default function Demo() {
   function onSubmit(data: z.infer<typeof FormSchema>) {
     toast('You submitted the following values', {
       description: (
-        <pre className="mt-2 w-[320px] rounded-md bg-neutral-950 p-4">
+        <pre className="mt-2 w-80 rounded-md bg-neutral-950 p-4">
           <code className="text-white">{JSON.stringify(data, null, 2)}</code>
         </pre>
       ),
@@ -40,9 +40,9 @@ export default function Demo() {
           name="pin"
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
-              <FieldLabel id="form-rhf-input-otp-pin">One-Time Password</FieldLabel>
+              <FieldLabel id="input-otp-6-label">One-Time Password</FieldLabel>
               <InputOTP
-                aria-labelledby="form-rhf-input-otp-pin"
+                aria-labelledby="input-otp-6-label"
                 autoSubmit
                 maxLength={6}
                 value={field.value}

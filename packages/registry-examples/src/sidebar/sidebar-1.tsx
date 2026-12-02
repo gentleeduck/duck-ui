@@ -221,8 +221,8 @@ function NavMain({
       <SidebarGroupLabel>Platform</SidebarGroupLabel>
       <SidebarMenu>
         {items.map((item) => (
-          <Collapsible key={item.title} defaultOpen={item.isActive} className="group/collapsible">
-            <SidebarMenuItem>
+          <SidebarMenuItem key={item.title}>
+            <Collapsible defaultOpen={item.isActive} className="group/collapsible">
               <CollapsibleTrigger asChild>
                 <SidebarMenuButton tooltip={item.title}>
                   {item.icon && <item.icon aria-hidden="true" />}
@@ -231,7 +231,7 @@ function NavMain({
                       <span>{item.title}</span>
                       <ChevronRight
                         aria-hidden="true"
-                        className="ms-auto transition-transform duration-200 group-data-[open=true]/collapsible:rotate-90"
+                        className="ms-auto transition-transform duration-200 group-data-[open=true]/collapsible:rotate-90 rtl:rotate-180"
                       />{' '}
                     </>
                   )}
@@ -250,8 +250,8 @@ function NavMain({
                   ))}
                 </SidebarMenuSub>
               </CollapsibleContent>
-            </SidebarMenuItem>
-          </Collapsible>
+            </Collapsible>
+          </SidebarMenuItem>
         ))}
       </SidebarMenu>
     </SidebarGroup>
@@ -409,10 +409,10 @@ function NavUser({
   )
 }
 
-export default function Demo() {
+export default function Sidebar1() {
   return (
     <div className="relative flex h-full w-full overflow-hidden [transform:translateZ(0)]">
-      <SidebarProvider>
+      <SidebarProvider className="min-h-0">
         <Sidebar collapsible="icon">
           <SidebarHeader>
             <TeamSwitcher teams={data.teams} />
@@ -426,19 +426,21 @@ export default function Demo() {
           </SidebarFooter>
           <SidebarRail />
         </Sidebar>
-        <SidebarInset>
-          <header className="flex h-16 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
-            <div className="flex items-center gap-2 px-4">
-              <SidebarTrigger className="-ms-1" />
+        <SidebarInset asChild>
+          <div>
+            <header className="flex h-16 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
+              <div className="flex items-center gap-2 px-4">
+                <SidebarTrigger className="-ms-1" />
+              </div>
+            </header>
+            <div className="flex flex-1 flex-col gap-4 p-4">
+              <div className="grid auto-rows-min gap-4 md:grid-cols-3">
+                <div className="aspect-video rounded-xl bg-muted/50" />
+                <div className="aspect-video rounded-xl bg-muted/50" />
+                <div className="aspect-video rounded-xl bg-muted/50" />
+              </div>
+              <div className="min-h-[100vh] flex-1 rounded-xl bg-muted/50 md:min-h-min" />
             </div>
-          </header>
-          <div className="flex flex-1 flex-col gap-4 p-4">
-            <div className="grid auto-rows-min gap-4 md:grid-cols-3">
-              <div className="aspect-video rounded-xl bg-muted/50" />
-              <div className="aspect-video rounded-xl bg-muted/50" />
-              <div className="aspect-video rounded-xl bg-muted/50" />
-            </div>
-            <div className="min-h-[100vh] flex-1 rounded-xl bg-muted/50 md:min-h-min" />
           </div>
         </SidebarInset>
       </SidebarProvider>

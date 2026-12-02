@@ -1,16 +1,16 @@
-import { Badge } from '@gentleduck/registry-ui/badge'
+import { Button } from '@gentleduck/registry-ui/button'
 import { ScrollArea } from '@gentleduck/registry-ui/scroll-area'
 
-const topics = ['Design', 'Engineering', 'Product', 'Research', 'Marketing', 'Sales', 'Support', 'Finance', 'Legal']
+const releases = Array.from({ length: 20 }, (_, i) => `v1.${20 - i}.0`)
 
-export default function Demo() {
+export default function ScrollArea7() {
   return (
-    <ScrollArea className="w-72" viewportClassName="scrollbar-none snap-x">
-      <div className="flex w-max gap-2 py-1">
-        {topics.map((topic) => (
-          <Badge className="snap-start" key={topic} variant="secondary">
-            {topic}
-          </Badge>
+    <ScrollArea className="h-56 w-48 rounded-md border" focusable={false}>
+      <div className="flex flex-col p-2">
+        {releases.map((release) => (
+          <Button className="justify-start" key={release} size="sm" variant="ghost">
+            {release}
+          </Button>
         ))}
       </div>
     </ScrollArea>

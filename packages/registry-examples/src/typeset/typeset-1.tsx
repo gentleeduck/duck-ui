@@ -1,6 +1,6 @@
 import { Typeset } from '@gentleduck/registry-ui/typeset'
 
-export default function Demo() {
+export default function Typeset1() {
   return (
     <Typeset className="w-full max-w-xl">
       <h2>Ship the source, not a black box</h2>

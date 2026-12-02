@@ -1,33 +1,18 @@
-'use client'
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from '@gentleduck/registry-ui/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@gentleduck/registry-ui/select'
 
-export default function Demo() {
+export default function Select4() {
   return (
-    <DirectionProvider dir="rtl">
-      <Select>
-        <SelectTrigger className="w-[180px]">
-          <SelectValue placeholder="اختر فاكهة" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectGroup>
-            <SelectLabel>الفواكه</SelectLabel>
-            <SelectItem value="apple">تفاح</SelectItem>
-            <SelectItem value="banana">موز</SelectItem>
-            <SelectItem value="blueberry">توت أزرق</SelectItem>
-            <SelectItem value="grapes">عنب</SelectItem>
-            <SelectItem value="pineapple">أناناس</SelectItem>
-          </SelectGroup>
-        </SelectContent>
-      </Select>
-    </DirectionProvider>
+    <Select defaultValue="m">
+      <SelectTrigger aria-label="T-shirt size" className="w-[160px]">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent position="item-aligned">
+        <SelectItem value="xs">Extra small</SelectItem>
+        <SelectItem value="s">Small</SelectItem>
+        <SelectItem value="m">Medium</SelectItem>
+        <SelectItem value="l">Large</SelectItem>
+        <SelectItem value="xl">Extra large</SelectItem>
+      </SelectContent>
+    </Select>
   )
 }

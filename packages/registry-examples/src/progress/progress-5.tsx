@@ -1,34 +1,20 @@
 'use client'
 
-import { Button } from '@gentleduck/registry-ui/button'
+import { DirectionProvider } from '@gentleduck/registry-ui/direction'
 import { Progress } from '@gentleduck/registry-ui/progress'
 import * as React from 'react'
 
-const STEPS = 5
+export default function Progress5() {
+  const [progress, setProgress] = React.useState(13)
 
-export default function Demo() {
-  const [step, setStep] = React.useState(1)
+  React.useEffect(() => {
+    const timer = setTimeout(() => setProgress(66), 500)
+    return () => clearTimeout(timer)
+  }, [])
 
   return (
-    <div className="flex w-[60%] flex-col gap-3">
-      <p className="font-medium text-sm">
-        Step {step} of {STEPS}
-      </p>
-      <Progress
-        aria-label="Setup"
-        getValueLabel={(value, max) => `Step ${value} of ${max}`}
-        max={STEPS}
-        min={1}
-        value={step}
-      />
-      <div className="flex gap-2">
-        <Button disabled={step === 1} onClick={() => setStep((at) => at - 1)} size="sm" variant="outline">
-          Back
-        </Button>
-        <Button disabled={step === STEPS} onClick={() => setStep((at) => at + 1)} size="sm">
-          Next
-        </Button>
-      </div>
-    </div>
+    <DirectionProvider dir="rtl">
+      <Progress aria-label="Loading progress" className="w-[60%]" value={progress} />
+    </DirectionProvider>
   )
 }

@@ -54,7 +54,7 @@ const invoices = [
   },
 ]
 
-export default function Demo() {
+export default function Table1() {
   return (
     <Table>
       <TableCaption>A list of your recent invoices.</TableCaption>

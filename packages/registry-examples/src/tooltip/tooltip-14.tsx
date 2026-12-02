@@ -1,27 +1,20 @@
 'use client'
 
 import { Button } from '@gentleduck/registry-ui/button'
-import { Tooltip, TooltipArrow, TooltipContent, TooltipProvider, TooltipTrigger } from '@gentleduck/registry-ui/tooltip'
+import { MotionTooltip, MotionTooltipContent, TooltipProvider, TooltipTrigger } from '@gentleduck/registry-ui/tooltip'
 
-export default function Demo() {
+export default function Tooltip14() {
   return (
-    <TooltipProvider delayDuration={200}>
-      <Tooltip>
+    <TooltipProvider>
+      <MotionTooltip>
         <TooltipTrigger asChild>
-          <Button variant="outline">Pinned tip</Button>
+          <Button variant="outline">Hover</Button>
         </TooltipTrigger>
-        <TooltipContent
-          align="start"
-          alignOffset={4}
-          avoidCollisions
-          collisionPadding={12}
-          onEscapeKeyDown={(event) => event.preventDefault()}
-          onPointerDownOutside={(event) => event.preventDefault()}
-          sideOffset={10}>
-          Escape and a press outside leave this open.
-          <TooltipArrow height={8} width={16} />
-        </TooltipContent>
-      </Tooltip>
+
+        <MotionTooltipContent>
+          <p>Add to library</p>
+        </MotionTooltipContent>
+      </MotionTooltip>
     </TooltipProvider>
   )
 }

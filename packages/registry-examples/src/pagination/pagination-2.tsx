@@ -1,46 +1,40 @@
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
+'use client'
+
 import {
   Pagination,
   PaginationContent,
-  PaginationEllipsis,
+  PaginationFirstTrigger,
   PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
+  PaginationLastTrigger,
+  PaginationNextTrigger,
+  PaginationPages,
+  PaginationPreviousTrigger,
 } from '@gentleduck/registry-ui/pagination'
+import * as React from 'react'
 
-export default function Demo() {
+export default function Pagination2() {
+  const [page, setPage] = React.useState(6)
+
   return (
-    <DirectionProvider dir="rtl">
-      <Pagination aria-label="التنقل بين الصفحات">
-        <PaginationContent>
+    <div className="flex flex-col items-center gap-3">
+      <Pagination aria-label="Pages, tracked" onPageChange={setPage} page={page} pageCount={20}>
+        <PaginationContent className="flex-wrap justify-center">
           <PaginationItem>
-            <PaginationPrevious aria-label="الانتقال إلى الصفحة السابقة" href="#" text="السابق" />
+            <PaginationFirstTrigger />
           </PaginationItem>
-
           <PaginationItem>
-            <PaginationLink href="#">١</PaginationLink>
+            <PaginationPreviousTrigger />
           </PaginationItem>
-
+          <PaginationPages />
           <PaginationItem>
-            <PaginationLink href="#" isActive>
-              ٢
-            </PaginationLink>
+            <PaginationNextTrigger />
           </PaginationItem>
-
           <PaginationItem>
-            <PaginationLink href="#">٣</PaginationLink>
-          </PaginationItem>
-
-          <PaginationItem>
-            <PaginationEllipsis text="صفحات أخرى" />
-          </PaginationItem>
-
-          <PaginationItem>
-            <PaginationNext aria-label="الانتقال إلى الصفحة التالية" href="#" text="التالي" />
+            <PaginationLastTrigger />
           </PaginationItem>
         </PaginationContent>
       </Pagination>
-    </DirectionProvider>
+      <p className="text-muted-foreground text-sm">Page {page} of 20</p>
+    </div>
   )
 }

@@ -2,46 +2,25 @@
 
 import { Button } from '@gentleduck/registry-ui/button'
 import { Input } from '@gentleduck/registry-ui/input'
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from '@gentleduck/registry-ui/sheet'
-import * as React from 'react'
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@gentleduck/registry-ui/sheet'
 
-export default function Demo() {
-  const search = React.useRef<HTMLInputElement>(null)
-  const after = React.useRef<HTMLButtonElement>(null)
-
+export default function Sheet11() {
   return (
-    <div className="flex items-center gap-2">
-      <Sheet>
-        <SheetTrigger asChild>
-          <Button variant="outline">Search from the top</Button>
-        </SheetTrigger>
-        <SheetContent finalFocus={after} initialFocus={search} side="top">
-          <SheetHeader>
-            <SheetTitle>Search</SheetTitle>
-            <SheetDescription>Focus starts in the field and lands on Results once closed.</SheetDescription>
-          </SheetHeader>
-          <div className="px-4">
-            <Input placeholder="Search the docs" ref={search} />
-          </div>
-          <SheetFooter>
-            <SheetClose asChild>
-              <Button>Search</Button>
-            </SheetClose>
-          </SheetFooter>
-        </SheetContent>
-      </Sheet>
-      <Button ref={after} variant="outline">
-        Results
-      </Button>
-    </div>
+    <Sheet>
+      <SheetTrigger asChild>
+        <Button variant="outline">Search</Button>
+      </SheetTrigger>
+      <SheetContent
+        aria-describedby={undefined}
+        className="data-[state=closed]:invisible data-[state=closed]:fill-mode-forwards data-[state=closed]:[transition:visibility_0s_var(--tw-animation-duration)]"
+        forceMount>
+        <SheetHeader>
+          <SheetTitle>Search</SheetTitle>
+        </SheetHeader>
+        <div className="px-4">
+          <Input placeholder="The query survives closing" />
+        </div>
+      </SheetContent>
+    </Sheet>
   )
 }

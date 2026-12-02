@@ -42,7 +42,7 @@ const notificationTypes = [
   },
 ] as const
 
-export default function Demo() {
+export default function RadioGroup2() {
   const form = useForm<z.infer<typeof FormSchema>>({
     resolver: zodResolver(FormSchema),
   })
@@ -66,7 +66,7 @@ export default function Demo() {
           name="type"
           render={({ field, fieldState }) => (
             <FieldSet>
-              <FieldLegend>Notify me about...</FieldLegend>
+              <FieldLegend>Notify me about…</FieldLegend>
               <FieldDescription>Choose which message types should trigger notifications.</FieldDescription>
               <RadioGroup name={field.name} value={field.value} onValueChange={field.onChange}>
                 {notificationTypes.map((option) => (

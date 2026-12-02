@@ -1,33 +1,40 @@
 'use client'
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@gentleduck/registry-ui/select'
-import { Bike, Bus, Car, Plane, Ship, TrainFront } from 'lucide-react'
+import * as React from 'react'
 
-const transport = [
-  { value: 'bike', label: 'Bike', icon: Bike },
-  { value: 'bus', label: 'Bus', icon: Bus },
-  { value: 'car', label: 'Car', icon: Car },
-  { value: 'train', label: 'Train', icon: TrainFront },
-  { value: 'ferry', label: 'Ferry', icon: Ship },
-  { value: 'plane', label: 'Plane', icon: Plane, disabled: true },
+const LIMIT = 3
+
+const toppings = [
+  { value: 'mushroom', label: 'Mushroom' },
+  { value: 'olive', label: 'Olive' },
+  { value: 'onion', label: 'Onion' },
+  { value: 'pepper', label: 'Pepper' },
+  { value: 'pineapple', label: 'Pineapple' },
+  { value: 'sweetcorn', label: 'Sweetcorn' },
 ]
 
-export default function Demo() {
+export default function Select17() {
+  const [picked, setPicked] = React.useState<string[]>([])
+  const full = picked.length >= LIMIT
+
   return (
-    <Select defaultValue={['bike', 'train']} items={transport} multiple>
-      <SelectTrigger aria-label="Ways to travel" className="w-[260px]">
-        <SelectValue placeholder="Pick ways to travel" />
-      </SelectTrigger>
-      <SelectContent>
-        {transport.map(({ icon: Icon, ...item }) => (
-          <SelectItem disabled={item.disabled} key={item.value} value={item.value}>
-            <span className="flex items-center gap-2">
-              <Icon aria-hidden="true" className="size-4" />
-              {item.label}
-            </span>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <div className="flex flex-col gap-2">
+      <Select multiple onValueChange={setPicked} value={picked}>
+        <SelectTrigger aria-label="Toppings" className="w-[280px]">
+          <SelectValue placeholder={`Pick up to ${LIMIT} toppings`} />
+        </SelectTrigger>
+        <SelectContent>
+          {toppings.map((topping) => (
+            <SelectItem disabled={full && !picked.includes(topping.value)} key={topping.value} value={topping.value}>
+              {topping.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <p className="text-muted-foreground text-sm">
+        {picked.length} of {LIMIT} picked
+      </p>
+    </div>
   )
 }

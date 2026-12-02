@@ -1,49 +1,38 @@
-'use client'
-
 import { Button } from '@gentleduck/registry-ui/button'
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
-import { Input } from '@gentleduck/registry-ui/input'
-import { Label } from '@gentleduck/registry-ui/label'
 import {
   Sheet,
-  SheetClose,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
 } from '@gentleduck/registry-ui/sheet'
 
-export default function Demo() {
+export default function Sheet3() {
   return (
-    <DirectionProvider dir="rtl">
+    <div className="flex gap-2">
       <Sheet>
         <SheetTrigger asChild>
-          <Button variant={'outline'}>فتح اللوحة</Button>
+          <Button variant="outline">Wide</Button>
         </SheetTrigger>
-        <SheetContent closeText="إغلاق">
+        <SheetContent className="sm:max-w-xl">
           <SheetHeader>
-            <SheetTitle>تعديل الملف الشخصي</SheetTitle>
-            <SheetDescription>عدّل بيانات ملفك الشخصي هنا، ثم اضغط على حفظ عند الانتهاء.</SheetDescription>
+            <SheetTitle>Release notes</SheetTitle>
+            <SheetDescription>A side sheet stops at a small width unless its class lifts the cap.</SheetDescription>
           </SheetHeader>
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto py-4">
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="name">الاسم</Label>
-              <Input className="col-span-3" defaultValue="أحمد محمد" id="name" />
-            </div>
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="username">اسم المستخدم</Label>
-              <Input className="col-span-3" defaultValue="ahmad_mohamed" id="username" />
-            </div>
-          </div>
-          <SheetFooter className="mt-2">
-            <SheetClose asChild>
-              <Button>حفظ التغييرات</Button>
-            </SheetClose>
-          </SheetFooter>
         </SheetContent>
       </Sheet>
-    </DirectionProvider>
+      <Sheet>
+        <SheetTrigger asChild>
+          <Button variant="outline">Short</Button>
+        </SheetTrigger>
+        <SheetContent className="h-1/3" side="bottom">
+          <SheetHeader>
+            <SheetTitle>Cookie settings</SheetTitle>
+            <SheetDescription>A top or bottom sheet takes a height class.</SheetDescription>
+          </SheetHeader>
+        </SheetContent>
+      </Sheet>
+    </div>
   )
 }

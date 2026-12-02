@@ -1,5 +1,9 @@
-import { TypographyLarge } from '@gentleduck/registry-ui/typography'
+import { TypographyLead } from '@gentleduck/registry-ui/typography'
 
-export default function Demo() {
-  return <TypographyLarge>Are you absolutely sure?</TypographyLarge>
+export default function Typography12() {
+  return (
+    <TypographyLead>
+      A modal dialog that interrupts the user with important content and expects a response.
+    </TypographyLead>
+  )
 }

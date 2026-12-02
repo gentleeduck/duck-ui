@@ -1,23 +1,19 @@
-import { Button } from '@gentleduck/registry-ui/button'
-import { Kbd, KbdGroup } from '@gentleduck/registry-ui/kbd'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@gentleduck/registry-ui/tooltip'
-import { Save } from 'lucide-react'
+'use client'
 
-export default function Demo() {
+import { Button } from '@gentleduck/registry-ui/button'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@gentleduck/registry-ui/tooltip'
+
+export default function Tooltip12() {
   return (
-    <TooltipProvider>
+    <TooltipProvider delayDuration={200}>
       <Tooltip>
         <TooltipTrigger asChild>
-          <Button aria-label="Save" size="icon" variant="outline">
-            <Save aria-hidden="true" />
-          </Button>
+          <Button variant="outline">Kept in the page</Button>
         </TooltipTrigger>
-        <TooltipContent aria-label="Command S" className="flex items-center gap-2">
-          Save
-          <KbdGroup>
-            <Kbd>⌘</Kbd>
-            <Kbd>S</Kbd>
-          </KbdGroup>
+        <TooltipContent
+          className="transition-opacity data-[state=closed]:pointer-events-none data-[state=closed]:opacity-0"
+          forceMount>
+          forceMount keeps the tooltip mounted, so its own transition fades it.
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>

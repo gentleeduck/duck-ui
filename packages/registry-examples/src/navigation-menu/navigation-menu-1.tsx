@@ -10,8 +10,6 @@ import {
   NavigationMenuTrigger,
   navigationMenuTriggerStyle,
 } from '@gentleduck/registry-ui/navigation-menu'
-import Image from 'next/image'
-import Link from 'next/link'
 import * as React from 'react'
 
 const components: { title: string; href: string; description: string }[] = [
@@ -49,19 +47,19 @@ const components: { title: string; href: string; description: string }[] = [
   },
 ]
 
-export default function Demo() {
+export default function NavigationMenu1() {
   return (
-    <NavigationMenu>
+    <NavigationMenu aria-label="Menu with panels">
       <NavigationMenuList>
         <NavigationMenuItem>
           <NavigationMenuTrigger>Getting started</NavigationMenuTrigger>
           <NavigationMenuContent>
-            <ul className="flex gap-3 p-6">
+            <div className="flex gap-3 p-6">
               <NavigationMenuLink asChild className="w-[350px] rounded-md bg-muted">
                 <a
-                  className="flex h-full select-none flex-col justify-end rounded-md bg-gradient-to-b from-muted/50 to-muted p-6 no-underline outline-none focus:shadow-md"
+                  className="flex h-full select-none flex-col justify-end rounded-md bg-gradient-to-b from-muted/50 to-muted p-6 no-underline focus:shadow-md"
                   href="/">
-                  <Image
+                  <img
                     alt="Logo"
                     className="object-contain"
                     height={100}
@@ -75,7 +73,7 @@ export default function Demo() {
                   </p>
                 </a>
               </NavigationMenuLink>
-              <div className="flex flex-col gap-2">
+              <ul className="flex flex-col gap-2">
                 <ListItem href="/docs" title="Introduction">
                   Re-usable components built using Radix UI and Tailwind CSS.
                 </ListItem>
@@ -83,10 +81,10 @@ export default function Demo() {
                   How to install dependencies and structure your app.
                 </ListItem>
                 <ListItem href="/docs/components/typography" title="Typography">
-                  Styles for headings, paragraphs, lists...etc
+                  Styles for headings, paragraphs, lists…etc
                 </ListItem>
-              </div>
-            </ul>
+              </ul>
+            </div>
           </NavigationMenuContent>
         </NavigationMenuItem>
         <NavigationMenuItem>
@@ -102,9 +100,9 @@ export default function Demo() {
           </NavigationMenuContent>
         </NavigationMenuItem>
         <NavigationMenuItem>
-          <Link href="/docs" legacyBehavior passHref>
-            <NavigationMenuLink className={navigationMenuTriggerStyle()}>Documentation</NavigationMenuLink>
-          </Link>
+          <NavigationMenuLink className={navigationMenuTriggerStyle()} href="/docs">
+            Documentation
+          </NavigationMenuLink>
         </NavigationMenuItem>
       </NavigationMenuList>
     </NavigationMenu>
@@ -116,13 +114,7 @@ const ListItem = React.forwardRef<React.ComponentRef<'a'>, React.ComponentPropsW
     return (
       <li>
         <NavigationMenuLink asChild>
-          <a
-            className={cn(
-              'block select-none space-y-1 rounded-md p-3 leading-none no-underline outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground',
-              className,
-            )}
-            ref={ref}
-            {...props}>
+          <a className={cn('select-none p-3', className)} ref={ref} {...props}>
             <div className="font-medium text-sm leading-none">{title}</div>
             <p className="line-clamp-2 text-muted-foreground text-sm leading-snug">{children}</p>
           </a>

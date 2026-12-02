@@ -1,22 +1,27 @@
 'use client'
 
 import { Button } from '@gentleduck/registry-ui/button'
+import { Toaster } from '@gentleduck/registry-ui/sonner'
 import { toast } from 'sonner'
 
-const POSITIONS = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'] as const
+const TOASTER_ID = 'sonner-rich'
 
-export default function Demo() {
+export default function Sonner7() {
   return (
-    <div className="grid grid-cols-3 gap-2">
-      {POSITIONS.map((position) => (
-        <Button
-          key={position}
-          onClick={() => toast(`Shown ${position.replace('-', ' ')}`, { position })}
-          size="sm"
-          variant="outline">
-          {position}
-        </Button>
-      ))}
+    <div className="flex flex-wrap items-center gap-2">
+      <Toaster containerAriaLabel="Notifications with rich colours" closeButton expand id={TOASTER_ID} richColors />
+      <Button onClick={() => toast.success('Payment received', { toasterId: TOASTER_ID })} variant="outline">
+        Success
+      </Button>
+      <Button onClick={() => toast.error('Card declined', { toasterId: TOASTER_ID })} variant="outline">
+        Error
+      </Button>
+      <Button onClick={() => toast.warning('Card expires next month', { toasterId: TOASTER_ID })} variant="outline">
+        Warning
+      </Button>
+      <Button onClick={() => toast.info('Receipt sent by email', { toasterId: TOASTER_ID })} variant="outline">
+        Info
+      </Button>
     </div>
   )
 }

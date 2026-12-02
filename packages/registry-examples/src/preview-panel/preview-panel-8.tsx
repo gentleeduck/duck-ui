@@ -1,35 +1,25 @@
-'use client'
+import { PreviewPanelDialog } from '@gentleduck/registry-ui/preview-panel'
 
-import { PreviewPanel, type PreviewPanelState } from '@gentleduck/registry-ui/preview-panel'
-import * as React from 'react'
+const DIAGRAM = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120" width="320" height="120" fill="none" stroke="currentColor" stroke-width="1.5">
+  <rect x="8" y="40" width="80" height="40" rx="6"/>
+  <rect x="120" y="40" width="80" height="40" rx="6"/>
+  <rect x="232" y="40" width="80" height="40" rx="6"/>
+  <path d="M88 60h32M200 60h32"/>
+  <g fill="currentColor" stroke="none" font-size="12" text-anchor="middle">
+    <text x="48" y="64">Request</text>
+    <text x="160" y="64">Queue</text>
+    <text x="272" y="64">Worker</text>
+  </g>
+</svg>`
 
-const PHOTO = 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=800&q=80'
-
-export default function Demo() {
-  const [view, setView] = React.useState<PreviewPanelState>({ x: 0, y: 0, zoom: 1 })
-
+export default function PreviewPanel8() {
   return (
-    <div className="grid w-full gap-4 sm:grid-cols-2">
-      {(['Before', 'After'] as const).map((side) => (
-        <figure className="flex flex-col gap-2" key={side}>
-          <PreviewPanel
-            className="rounded-lg border bg-card"
-            maxHeight="280px"
-            onStateChange={setView}
-            syncState={view}>
-            {/* biome-ignore lint/performance/noImgElement: example component demonstrating PreviewPanel with a plain img */}
-            <img
-              alt={`Landscape, ${side.toLowerCase()} the edit`}
-              className={side === 'Before' ? 'max-w-[320px] rounded-md grayscale' : 'max-w-[320px] rounded-md'}
-              draggable={false}
-              src={PHOTO}
-            />
-          </PreviewPanel>
-          <figcaption className="text-muted-foreground text-sm">
-            {side}, at {Math.round(view.zoom * 100)}%
-          </figcaption>
-        </figure>
-      ))}
-    </div>
+    <PreviewPanelDialog
+      fullscreenText="Open the diagram"
+      maxHeight="300px"
+      panelClassName="bg-muted/40"
+      syncPanels={false}
+      unsafeHtml={DIAGRAM}
+    />
   )
 }

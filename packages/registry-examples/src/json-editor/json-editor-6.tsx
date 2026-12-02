@@ -1,45 +1,29 @@
 'use client'
 
-import { Button } from '@gentleduck/registry-ui/button'
 import { JsonTextareaField } from '@gentleduck/registry-ui/json-editor'
 import { FormProvider, useForm } from 'react-hook-form'
 
-type JsonEditorWebhookValues = {
-  webhook: Record<string, unknown> | null
-}
+type Values = { headers: Record<string, unknown> | null }
 
-export default function Demo() {
-  const form = useForm<JsonEditorWebhookValues>({
-    defaultValues: {
-      webhook: {
-        events: ['order.paid', 'order.refunded'],
-      },
-    },
-  })
-
-  function onSubmit(values: JsonEditorWebhookValues) {
-    if (typeof values.webhook?.url !== 'string') {
-      form.setError('webhook', { message: 'Add a "url" for the webhook to call.' })
-      return
-    }
-    form.clearErrors('webhook')
-  }
+export default function JsonEditor6() {
+  const form = useForm<Values>({ defaultValues: { headers: null } })
 
   return (
     <FormProvider {...form}>
-      <form className="w-full max-w-2xl space-y-4" onSubmit={form.handleSubmit(onSubmit)}>
+      <form className="w-full max-w-xl">
         <JsonTextareaField
-          allowArray={false}
+          actionsClassName="justify-start"
           control={form.control}
-          description="A JSON object. An array or a single value is refused."
-          label="Webhook"
-          name="webhook"
-          rows={8}
+          description="Opens in a sheet from the left, with a taller line height."
+          expandMode="sheet"
+          label="Request headers"
+          lineHeightPx={24}
+          name="headers"
+          placeholder={'{\n  "Accept": "application/json"\n}'}
+          rows={6}
+          sheetSide="left"
+          sheetTitle="Edit request headers"
         />
-
-        <div className="flex items-center justify-end">
-          <Button type="submit">Save webhook</Button>
-        </div>
       </form>
     </FormProvider>
   )

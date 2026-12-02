@@ -1,92 +1,96 @@
-'use client'
-
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@gentleduck/registry-ui/collapsible'
 import {
   Sidebar,
   SidebarContent,
   SidebarGroup,
-  SidebarGroupAction,
   SidebarGroupContent,
   SidebarGroupLabel,
-  SidebarHeader,
-  SidebarInput,
   SidebarInset,
   SidebarMenu,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarProvider,
-  SidebarSeparator,
   SidebarTrigger,
 } from '@gentleduck/registry-ui/sidebar'
-import { Hash, Plus } from 'lucide-react'
-import * as React from 'react'
+import { BookOpen, ChevronDown, Rocket } from 'lucide-react'
 
-const CHANNELS = [
-  { name: 'general', unread: 4 },
-  { name: 'design', unread: 0 },
-  { name: 'releases', unread: 12 },
-  { name: 'support', unread: 1 },
+const SECTIONS = [
+  {
+    open: true,
+    pages: [
+      { icon: Rocket, pages: ['Installation', 'Project structure'], title: 'Getting started' },
+      { icon: BookOpen, pages: ['Theming', 'Dark mode', 'RTL'], title: 'Guides' },
+    ],
+    title: 'Documentation',
+  },
+  {
+    open: false,
+    pages: [{ icon: BookOpen, pages: ['Changelog', 'Roadmap'], title: 'Releases' }],
+    title: 'Project',
+  },
 ]
 
-export default function Demo() {
-  const [channels, setChannels] = React.useState(CHANNELS)
-  const [active, setActive] = React.useState('general')
-  const [query, setQuery] = React.useState('')
-  const shown = channels.filter((channel) => channel.name.includes(query.trim().toLowerCase()))
-
+export default function Sidebar8() {
   return (
     <div className="relative flex h-full w-full overflow-hidden [transform:translateZ(0)]">
-      <SidebarProvider>
-        <SidebarInset>
-          <header className="flex h-16 shrink-0 items-center justify-between gap-2 border-b px-4">
-            <span className="font-medium">#{active}</span>
-            <SidebarTrigger />
-          </header>
-          <p className="p-4 text-muted-foreground text-sm">The sidebar sits on the inline-end edge.</p>
-        </SidebarInset>
-        <Sidebar side="right">
-          <SidebarHeader>
-            <SidebarInput
-              aria-label="Find a channel"
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Find a channel"
-              value={query}
-            />
-          </SidebarHeader>
-          <SidebarSeparator />
+      <SidebarProvider className="min-h-0">
+        <Sidebar>
           <SidebarContent>
-            <SidebarGroup>
-              <SidebarGroupLabel>Channels</SidebarGroupLabel>
-              <SidebarGroupAction
-                onClick={() => setChannels((list) => [...list, { name: `channel-${list.length + 1}`, unread: 0 }])}
-                title="Add a channel">
-                <Plus aria-hidden="true" />
-                <span className="sr-only">Add a channel</span>
-              </SidebarGroupAction>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {shown.map((channel) => (
-                    <SidebarMenuItem key={channel.name}>
-                      <SidebarMenuButton
-                        isActive={channel.name === active}
-                        onClick={() => {
-                          setActive(channel.name)
-                          setChannels((list) =>
-                            list.map((item) => (item.name === channel.name ? { ...item, unread: 0 } : item)),
-                          )
-                        }}>
-                        <Hash aria-hidden="true" />
-                        <span>{channel.name}</span>
-                      </SidebarMenuButton>
-                      {channel.unread > 0 && <SidebarMenuBadge>{channel.unread}</SidebarMenuBadge>}
-                    </SidebarMenuItem>
-                  ))}
-                </SidebarMenu>
-                {shown.length === 0 && <p className="px-2 py-1.5 text-muted-foreground text-xs">No channel matches.</p>}
-              </SidebarGroupContent>
-            </SidebarGroup>
+            {SECTIONS.map((section) => (
+              <SidebarGroup key={section.title}>
+                <Collapsible className="group/collapsible gap-0" defaultOpen={section.open}>
+                  <SidebarGroupLabel
+                    asChild
+                    className="w-full justify-between hover:bg-sidebar-accent hover:text-sidebar-accent-foreground has-[>svg]:px-2">
+                    <CollapsibleTrigger variant="nothing">
+                      {section.title}
+                      <ChevronDown
+                        aria-hidden="true"
+                        className="transition-transform group-data-[open=true]/collapsible:rotate-180"
+                      />
+                    </CollapsibleTrigger>
+                  </SidebarGroupLabel>
+                  <CollapsibleContent>
+                    <SidebarGroupContent>
+                      <SidebarMenu>
+                        {section.pages.map((page) => (
+                          <SidebarMenuItem key={page.title}>
+                            <SidebarMenuButton>
+                              <page.icon aria-hidden="true" />
+                              <span>{page.title}</span>
+                            </SidebarMenuButton>
+                            <SidebarMenuSub>
+                              {page.pages.map((name, index) => (
+                                <SidebarMenuSubItem key={name}>
+                                  <SidebarMenuSubButton
+                                    href={`#${name.toLowerCase().replace(' ', '-')}`}
+                                    isActive={section.open && index === 0}
+                                    size="sm">
+                                    {name}
+                                  </SidebarMenuSubButton>
+                                </SidebarMenuSubItem>
+                              ))}
+                            </SidebarMenuSub>
+                          </SidebarMenuItem>
+                        ))}
+                      </SidebarMenu>
+                    </SidebarGroupContent>
+                  </CollapsibleContent>
+                </Collapsible>
+              </SidebarGroup>
+            ))}
           </SidebarContent>
         </Sidebar>
+        <SidebarInset asChild>
+          <div>
+            <header className="flex h-16 shrink-0 items-center border-b px-4">
+              <SidebarTrigger />
+            </header>
+          </div>
+        </SidebarInset>
       </SidebarProvider>
     </div>
   )

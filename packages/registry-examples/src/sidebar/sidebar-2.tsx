@@ -45,12 +45,12 @@ const data = {
   ],
 }
 
-export default function Demo() {
+export default function Sidebar2() {
   const [selectedVersion, setSelectedVersion] = React.useState(data.versions[0])
 
   return (
     <div className="relative flex h-full w-full overflow-hidden [transform:translateZ(0)]">
-      <SidebarProvider>
+      <SidebarProvider className="min-h-0">
         <Sidebar>
           <SidebarHeader>
             <SidebarMenu>
@@ -104,15 +104,17 @@ export default function Demo() {
           </SidebarContent>
           <SidebarRail />
         </Sidebar>
-        <SidebarInset>
-          <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
-            <SidebarTrigger className="-ms-1" />
-          </header>
-          <div className="flex flex-1 flex-col gap-4 p-4">
-            <div className="grid auto-rows-min gap-4 md:grid-cols-3">
-              <div className="aspect-video rounded-xl bg-muted/50" />
-              <div className="aspect-video rounded-xl bg-muted/50" />
-              <div className="aspect-video rounded-xl bg-muted/50" />
+        <SidebarInset asChild>
+          <div>
+            <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
+              <SidebarTrigger className="-ms-1" />
+            </header>
+            <div className="flex flex-1 flex-col gap-4 p-4">
+              <div className="grid auto-rows-min gap-4 md:grid-cols-3">
+                <div className="aspect-video rounded-xl bg-muted/50" />
+                <div className="aspect-video rounded-xl bg-muted/50" />
+                <div className="aspect-video rounded-xl bg-muted/50" />
+              </div>
             </div>
           </div>
         </SidebarInset>

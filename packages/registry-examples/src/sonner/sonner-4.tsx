@@ -3,7 +3,7 @@
 import { Button } from '@gentleduck/registry-ui/button'
 import { toast } from 'sonner'
 
-export default function Demo() {
+export default function Sonner4() {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button onClick={() => toast.success('File uploaded successfully')} variant="outline">
@@ -21,7 +21,7 @@ export default function Demo() {
       <Button
         onClick={() => {
           toast.promise(new Promise((resolve) => setTimeout(resolve, 2000)), {
-            loading: 'Uploading file...',
+            loading: 'Uploading file…',
             success: 'File uploaded successfully!',
             error: 'Upload failed',
           })

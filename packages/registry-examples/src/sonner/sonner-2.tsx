@@ -4,7 +4,7 @@ import { Button } from '@gentleduck/registry-ui/button'
 import { ShieldAlert } from 'lucide-react'
 import { toast } from 'sonner'
 
-export default function Demo() {
+export default function Sonner2() {
   return (
     <Button
       onClick={() =>
@@ -15,7 +15,7 @@ export default function Demo() {
           },
           className: 'gap-3',
           description: 'Save your work to keep it.',
-          icon: <ShieldAlert />,
+          icon: <ShieldAlert aria-hidden="true" />,
         })
       }
       variant="outline">

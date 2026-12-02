@@ -10,7 +10,7 @@ function MountedAt() {
   return <span className="font-mono text-foreground">{time}</span>
 }
 
-export default function Demo() {
+export default function Tabs5() {
   return (
     <Tabs className="w-full max-w-sm" defaultValue="draft">
       <TabsList className="grid w-full grid-cols-2">

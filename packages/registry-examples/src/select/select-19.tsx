@@ -1,44 +1,61 @@
-'use client'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@gentleduck/registry-ui/select'
 
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from '@gentleduck/registry-ui/select'
-
-const fruits = [
-  { value: 'apple', label: 'تفاح' },
-  { value: 'banana', label: 'موز' },
-  { value: 'blueberry', label: 'توت أزرق' },
-  { value: 'grapes', label: 'عنب' },
-  { value: 'pineapple', label: 'أناناس' },
+const countries = [
+  'Argentina',
+  'Australia',
+  'Austria',
+  'Belgium',
+  'Brazil',
+  'Canada',
+  'Chile',
+  'Denmark',
+  'Egypt',
+  'Finland',
+  'France',
+  'Germany',
+  'Greece',
+  'India',
+  'Indonesia',
+  'Ireland',
+  'Italy',
+  'Japan',
+  'Jordan',
+  'Kenya',
+  'Mexico',
+  'Morocco',
+  'Netherlands',
+  'New Zealand',
+  'Nigeria',
+  'Norway',
+  'Peru',
+  'Poland',
+  'Portugal',
+  'Saudi Arabia',
+  'South Africa',
+  'South Korea',
+  'Spain',
+  'Sweden',
+  'Switzerland',
+  'Tunisia',
+  'Turkey',
+  'United Arab Emirates',
+  'United Kingdom',
+  'United States',
 ]
 
-const labelOf = (value: string) => fruits.find((fruit) => fruit.value === value)?.label
-
-export default function Demo() {
+export default function Select19() {
   return (
-    <DirectionProvider dir="rtl">
-      <Select defaultValue={['grapes', 'apple']} multiple>
-        <SelectTrigger aria-label="الفواكه" className="w-[240px]">
-          <SelectValue placeholder="اختر بعض الفواكه">{(picked) => picked.map(labelOf).join('، ')}</SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          <SelectGroup>
-            <SelectLabel>الفواكه</SelectLabel>
-            {fruits.map((fruit) => (
-              <SelectItem key={fruit.value} value={fruit.value}>
-                {fruit.label}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
-    </DirectionProvider>
+    <Select defaultValue={['Egypt', 'Japan']} multiple>
+      <SelectTrigger aria-label="Countries" className="w-[280px]">
+        <SelectValue placeholder="Pick the countries you ship to" />
+      </SelectTrigger>
+      <SelectContent className="h-[320px]">
+        {countries.map((country) => (
+          <SelectItem key={country} value={country}>
+            {country}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }

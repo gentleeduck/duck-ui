@@ -1,28 +1,30 @@
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from '@gentleduck/registry-ui/select'
+'use client'
 
-export default function Demo() {
+import { Button } from '@gentleduck/registry-ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@gentleduck/registry-ui/select'
+import * as React from 'react'
+
+export default function Select11() {
+  const [editing, setEditing] = React.useState(false)
+  const [fruit, setFruit] = React.useState('apple')
+
+  if (!editing) {
+    return (
+      <Button onClick={() => setEditing(true)} variant="outline">
+        Change the fruit ({fruit})
+      </Button>
+    )
+  }
+
   return (
-    <Select multiple>
-      <SelectTrigger aria-label="Fruits" className="w-[260px]">
-        <SelectValue placeholder="Pick some fruits" />
+    <Select defaultOpen onValueChange={setFruit} value={fruit}>
+      <SelectTrigger className="w-[180px]">
+        <SelectValue placeholder="A fruit" />
       </SelectTrigger>
       <SelectContent>
-        <SelectGroup>
-          <SelectLabel>Fruits</SelectLabel>
-          <SelectItem value="apple">Apple</SelectItem>
-          <SelectItem value="banana">Banana</SelectItem>
-          <SelectItem value="blueberry">Blueberry</SelectItem>
-          <SelectItem value="grapes">Grapes</SelectItem>
-          <SelectItem value="pineapple">Pineapple</SelectItem>
-        </SelectGroup>
+        <SelectItem value="apple">Apple</SelectItem>
+        <SelectItem value="banana">Banana</SelectItem>
+        <SelectItem value="cherry">Cherry</SelectItem>
       </SelectContent>
     </Select>
   )

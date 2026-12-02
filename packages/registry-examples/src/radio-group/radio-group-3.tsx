@@ -1,16 +1,19 @@
 'use client'
 
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
 import { RadioGroup, RadioGroupItem } from '@gentleduck/registry-ui/radio-group'
 
-export default function Demo() {
+export default function RadioGroup3() {
   return (
-    <DirectionProvider dir="rtl">
-      <RadioGroup defaultValue="comfortable">
-        <RadioGroupItem value="default">افتراضي</RadioGroupItem>
-        <RadioGroupItem value="comfortable">مريح</RadioGroupItem>
-        <RadioGroupItem value="compact">مضغوط</RadioGroupItem>
-      </RadioGroup>
-    </DirectionProvider>
+    <RadioGroup
+      aria-label="Delivery"
+      className="flex-row flex-wrap gap-6"
+      defaultValue="standard"
+      orientation="horizontal">
+      <RadioGroupItem value="standard">Standard</RadioGroupItem>
+      <RadioGroupItem value="express">Express</RadioGroupItem>
+      <RadioGroupItem disabled value="same-day">
+        Same day
+      </RadioGroupItem>
+    </RadioGroup>
   )
 }

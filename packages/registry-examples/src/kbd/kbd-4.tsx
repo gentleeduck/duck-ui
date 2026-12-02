@@ -3,7 +3,7 @@ import { ButtonGroup } from '@gentleduck/registry-ui/button-group'
 import { Kbd, KbdGroup } from '@gentleduck/registry-ui/kbd'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@gentleduck/registry-ui/tooltip'
 
-export default function Demo() {
+export default function Kbd4() {
   return (
     <TooltipProvider>
       <div className="flex flex-wrap gap-4">
@@ -16,7 +16,7 @@ export default function Demo() {
             </TooltipTrigger>
             <TooltipContent>
               <div className="flex items-center gap-2">
-                Undo{' '}
+                Undo
                 <KbdGroup>
                   <Kbd>Ctrl</Kbd>
                   <Kbd>Z</Kbd>
@@ -32,7 +32,7 @@ export default function Demo() {
             </TooltipTrigger>
             <TooltipContent>
               <div className="flex items-center gap-2">
-                Redo{' '}
+                Redo
                 <KbdGroup>
                   <Kbd>Ctrl</Kbd>
                   <Kbd>Y</Kbd>

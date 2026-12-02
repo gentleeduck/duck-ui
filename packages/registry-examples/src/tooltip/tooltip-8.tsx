@@ -8,7 +8,7 @@ const TOOLS = [
   { icon: Underline, label: 'Underline' },
 ]
 
-export default function Demo() {
+export default function Tooltip8() {
   return (
     <TooltipProvider closeDelay={300} delayDuration={200}>
       <div className="flex gap-1">

@@ -2,16 +2,23 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@gentleduck/registry-ui/dropdown-menu'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@gentleduck/registry-ui/input-group'
 import { ChevronDownIcon, MoreHorizontal } from 'lucide-react'
+import * as React from 'react'
 
-export default function Demo() {
+const SCOPES = ['All Packages', 'UI Components', 'Primitives'] as const
+
+export default function InputGroup9() {
+  const [scope, setScope] = React.useState<string>(SCOPES[0])
+
   return (
     <div className="grid w-full max-w-sm gap-4">
       <InputGroup>
-        <InputGroupInput placeholder="Enter commit message" />
+        <InputGroupInput aria-label="Commit message" placeholder="Enter commit message" />
         <InputGroupAddon align="inline-end">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -28,18 +35,22 @@ export default function Demo() {
         </InputGroupAddon>
       </InputGroup>
       <InputGroup className="[--radius:1rem]">
-        <InputGroupInput placeholder="Find components..." />
+        <InputGroupInput aria-label="Find components" placeholder="Find components…" />
         <InputGroupAddon align="inline-end">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <InputGroupButton className="!pe-1.5 text-xs" variant="ghost">
-                Scope... <ChevronDownIcon className="size-3" />
+              <InputGroupButton aria-label={`Scope: ${scope}`} className="!pe-1.5 text-xs" variant="ghost">
+                {scope} <ChevronDownIcon aria-hidden="true" className="size-3" />
               </InputGroupButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent side="bottom" align="end" className="[--radius:0.95rem]">
-              <DropdownMenuItem>All Packages</DropdownMenuItem>
-              <DropdownMenuItem>UI Components</DropdownMenuItem>
-              <DropdownMenuItem>Primitives</DropdownMenuItem>
+              <DropdownMenuRadioGroup onValueChange={setScope} value={scope}>
+                {SCOPES.map((option) => (
+                  <DropdownMenuRadioItem key={option} value={option}>
+                    {option}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
             </DropdownMenuContent>
           </DropdownMenu>
         </InputGroupAddon>

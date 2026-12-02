@@ -1,21 +1,38 @@
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
-import { ToggleGroup, ToggleGroupItem } from '@gentleduck/registry-ui/toggle-group'
-import { Bold, Italic, Underline } from 'lucide-react'
+'use client'
 
-export default function Demo() {
+import { ToggleGroup, ToggleGroupItem } from '@gentleduck/registry-ui/toggle-group'
+import { LayoutGrid, List } from 'lucide-react'
+import * as React from 'react'
+
+const files = ['invoice.pdf', 'logo.svg', 'notes.md', 'photo.jpg']
+
+export default function ToggleGroup8() {
+  const [view, setView] = React.useState('list')
+
   return (
-    <DirectionProvider dir="rtl">
-      <ToggleGroup aria-label="تنسيق النص" type="multiple" variant="outline">
-        <ToggleGroupItem aria-label="غامق" value="bold">
-          <Bold />
+    <div className="grid w-full max-w-sm gap-3">
+      <ToggleGroup
+        aria-label="View"
+        className="justify-self-end"
+        deselectable={false}
+        onValueChange={setView}
+        type="single"
+        value={view}
+        variant="outline">
+        <ToggleGroupItem aria-label="List" value="list">
+          <List aria-hidden="true" />
         </ToggleGroupItem>
-        <ToggleGroupItem aria-label="مائل" value="italic">
-          <Italic />
-        </ToggleGroupItem>
-        <ToggleGroupItem aria-label="تسطير" value="underline">
-          <Underline />
+        <ToggleGroupItem aria-label="Grid" value="grid">
+          <LayoutGrid aria-hidden="true" />
         </ToggleGroupItem>
       </ToggleGroup>
-    </DirectionProvider>
+      <ul className={view === 'grid' ? 'grid grid-cols-2 gap-2' : 'grid gap-1'}>
+        {files.map((file) => (
+          <li className="rounded-md border px-3 py-2 text-sm" key={file}>
+            {file}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }

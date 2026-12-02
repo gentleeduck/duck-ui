@@ -1,16 +1,20 @@
-import { Button } from '@gentleduck/registry-ui/button'
 import { Separator } from '@gentleduck/registry-ui/separator'
 
-export default function Demo() {
+export default function Separator4() {
   return (
-    <div className="grid w-72 gap-4">
-      <Button>Sign in with a passkey</Button>
-      <div className="flex items-center gap-3">
-        <Separator className="flex-1" />
-        <span className="text-muted-foreground text-xs uppercase">or</span>
-        <Separator className="flex-1" />
+    <div className="grid w-72 gap-6 text-muted-foreground text-sm">
+      <div className="grid gap-2">
+        Primary
+        <Separator className="bg-primary" />
       </div>
-      <Button variant="outline">Email me a link</Button>
+      <div className="grid gap-2">
+        Thicker
+        <Separator className="h-1 rounded-full" />
+      </div>
+      <div className="grid gap-2">
+        Dashed
+        <Separator className="border-t border-dashed bg-transparent" />
+      </div>
     </div>
   )
 }

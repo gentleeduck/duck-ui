@@ -1,17 +1,42 @@
 'use client'
 
+import { Button } from '@gentleduck/registry-ui/button'
+import { Label } from '@gentleduck/registry-ui/label'
 import { RadioGroup, RadioGroupItem } from '@gentleduck/registry-ui/radio-group'
-import { Check, X } from 'lucide-react'
+import * as React from 'react'
 
-export default function Demo() {
+const PLANS = [
+  { label: 'Hobby, free', text: 'Hobby', value: 'hobby' },
+  { label: 'Pro, 20 a month', text: 'Pro', value: 'pro' },
+  { label: 'Team, 50 a month', text: 'Team', value: 'team' },
+]
+
+export default function RadioGroup6() {
+  const [sent, setSent] = React.useState('')
+
   return (
-    <RadioGroup aria-label="Attending" defaultValue="yes">
-      <RadioGroupItem checkedIndicator={<Check />} indicator={<X />} value="yes">
-        Yes, I will be there
-      </RadioGroupItem>
-      <RadioGroupItem checkedIndicator={<Check />} indicator={<X />} value="no">
-        No, I cannot make it
-      </RadioGroupItem>
-    </RadioGroup>
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault()
+        setSent(String(new FormData(event.currentTarget).get('plan')))
+      }}>
+      <RadioGroup loop={false} name="plan" required>
+        {PLANS.map((plan) => (
+          <div className="flex items-center gap-2" key={plan.value}>
+            <RadioGroupItem id={`radio-6-${plan.value}`} textValue={plan.text} value={plan.value} />
+            <Label htmlFor={`radio-6-${plan.value}`}>{plan.label}</Label>
+          </div>
+        ))}
+      </RadioGroup>
+      <Button className="self-start" type="submit">
+        Continue
+      </Button>
+      <p className="text-muted-foreground text-sm">
+        {sent
+          ? `Submitted plan=${sent}`
+          : 'required refuses an empty pick. Typing P jumps to Pro through its textValue.'}
+      </p>
+    </form>
   )
 }

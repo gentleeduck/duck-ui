@@ -1,20 +1,29 @@
 'use client'
 
-import { Toggle } from '@gentleduck/registry-ui/toggle'
-import { Pin } from 'lucide-react'
-import * as React from 'react'
+import { MotionToggle } from '@gentleduck/registry-ui/toggle'
+import { AlignLeft, Bold, Italic, Star, Underline } from 'lucide-react'
 
-export default function Demo() {
-  const [pinned, setPinned] = React.useState(true)
-
+export default function Toggle12() {
   return (
-    <div className="flex items-center gap-3">
-      <Toggle aria-label="Pin to the sidebar" defaultPressed onPressedChange={setPinned} variant="outline">
-        <Pin />
-      </Toggle>
-      <p aria-live="polite" className="text-muted-foreground text-sm">
-        {pinned ? 'Pinned to the sidebar.' : 'Not pinned.'}
-      </p>
+    <div className="flex flex-wrap items-center gap-2">
+      <MotionToggle aria-label="Toggle bold" variant="outline">
+        <Bold aria-hidden="true" />
+      </MotionToggle>
+      <MotionToggle aria-label="Toggle italic" variant="outline">
+        <Italic aria-hidden="true" />
+        Italic
+      </MotionToggle>
+      <MotionToggle aria-label="Toggle underline" variant="outline">
+        <Underline aria-hidden="true" />
+        Underline
+      </MotionToggle>
+      <MotionToggle aria-label="Toggle align" variant="outline" size="lg">
+        <AlignLeft aria-hidden="true" />
+        Align Left
+      </MotionToggle>
+      <MotionToggle aria-label="Toggle favorite" variant="outline" size="sm">
+        <Star aria-hidden="true" />
+      </MotionToggle>
     </div>
   )
 }

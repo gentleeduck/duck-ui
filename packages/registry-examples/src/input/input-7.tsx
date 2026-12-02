@@ -1,55 +1,39 @@
-'use client'
-
-import { Button } from '@gentleduck/registry-ui/button'
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@gentleduck/registry-ui/field'
 import { Input } from '@gentleduck/registry-ui/input'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { Controller, useForm } from 'react-hook-form'
-import { toast } from 'sonner'
-import { z } from 'zod'
+import { Label } from '@gentleduck/registry-ui/label'
 
-const FormSchema = z.object({
-  username: z.string().min(2, {
-    message: 'Username must be at least 2 characters.',
-  }),
-})
-
-export default function Demo() {
-  const form = useForm<z.infer<typeof FormSchema>>({
-    defaultValues: {
-      username: '',
-    },
-    resolver: zodResolver(FormSchema),
-  })
-
-  function onSubmit(data: z.infer<typeof FormSchema>) {
-    toast.info(
-      <div>
-        <h4 className="font-medium text-md">You submitted the following values:</h4>
-        <pre className="mt-2 w-[300px] rounded-md bg-slate-950 p-4">
-          <code className="text-white">{JSON.stringify(data, null, 2)}</code>
-        </pre>
-      </div>,
-    )
-  }
-
+export default function Input7() {
   return (
-    <form className="w-2/3 space-y-6" onSubmit={form.handleSubmit(onSubmit)}>
-      <FieldGroup>
-        <Controller
-          control={form.control}
-          name="username"
-          render={({ field, fieldState }) => (
-            <Field data-invalid={fieldState.invalid}>
-              <FieldLabel htmlFor={field.name}>Username</FieldLabel>
-              <Input {...field} id={field.name} aria-invalid={fieldState.invalid} placeholder="wildduck" />
-              <FieldDescription>This is your public display name.</FieldDescription>
-              {fieldState.invalid && fieldState.error && <FieldError errors={[fieldState.error]} />}
-            </Field>
-          )}
+    <div className="grid w-full max-w-sm gap-6">
+      <div className="grid gap-2">
+        <Label htmlFor="input-7-email">Email</Label>
+        <Input
+          autoComplete="email"
+          type="email"
+          aria-describedby="input-7-email-error"
+          aria-invalid="true"
+          defaultValue="duck@"
+          id="input-7-email"
         />
-      </FieldGroup>
-      <Button type="submit">Submit</Button>
-    </form>
+        <p className="text-destructive text-sm" id="input-7-email-error">
+          Enter the whole address.
+        </p>
+      </div>
+      <div className="grid gap-2">
+        <Label htmlFor="input-7-password">Password</Label>
+        <Input
+          autoComplete="new-password"
+          aria-describedby="input-7-password-hint"
+          data-warning
+          defaultValue="quackquack"
+          id="input-7-password"
+          type="password"
+        />
+        <p
+          className="text-[color-mix(in_oklab,var(--warning)_70%,black)] text-sm dark:text-warning"
+          id="input-7-password-hint">
+          This password is allowed, but easy to guess.
+        </p>
+      </div>
+    </div>
   )
 }

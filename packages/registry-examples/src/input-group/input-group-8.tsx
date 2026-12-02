@@ -3,26 +3,26 @@ import { Label } from '@gentleduck/registry-ui/label'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@gentleduck/registry-ui/tooltip'
 import { InfoIcon } from 'lucide-react'
 
-export default function Demo() {
+export default function InputGroup8() {
   return (
     <TooltipProvider>
       <div className="grid w-full max-w-sm gap-4">
         <InputGroup>
-          <InputGroupInput id="project" placeholder="my-project" />
+          <InputGroupInput id="input-group-8-project" placeholder="my-project" />
           <InputGroupAddon>
-            <Label htmlFor="project">/</Label>
+            <Label htmlFor="input-group-8-project">/</Label>
           </InputGroupAddon>
         </InputGroup>
         <InputGroup>
-          <InputGroupInput id="workspace" placeholder="acme-workspace" />
+          <InputGroupInput id="input-group-8-workspace" placeholder="acme-workspace" />
           <InputGroupAddon align="block-start">
-            <Label className="text-foreground" htmlFor="workspace">
+            <Label className="text-foreground" htmlFor="input-group-8-workspace">
               Workspace
             </Label>
             <Tooltip>
               <TooltipTrigger asChild>
                 <InputGroupButton aria-label="Help" className="ms-auto rounded-full" size="icon-xs" variant="ghost">
-                  <InfoIcon />
+                  <InfoIcon aria-hidden="true" />
                 </InputGroupButton>
               </TooltipTrigger>
               <TooltipContent>

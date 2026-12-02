@@ -1,21 +1,26 @@
 import { Button } from '@gentleduck/registry-ui/button'
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@gentleduck/registry-ui/tooltip'
 
-export default function Demo() {
-  return (
-    <DirectionProvider dir="rtl">
-      <TooltipProvider>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button variant="outline">مرّر المؤشر</Button>
-          </TooltipTrigger>
+const SIDES = [
+  { label: 'Top', side: 'top' },
+  { label: 'Right', side: 'right' },
+  { label: 'Bottom', side: 'bottom' },
+  { label: 'Left', side: 'left' },
+] as const
 
-          <TooltipContent>
-            <p>أضف إلى المكتبة</p>
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-    </DirectionProvider>
+export default function Tooltip3() {
+  return (
+    <TooltipProvider>
+      <div className="flex flex-wrap gap-2">
+        {SIDES.map(({ label, side }) => (
+          <Tooltip key={side}>
+            <TooltipTrigger asChild>
+              <Button variant="outline">{label}</Button>
+            </TooltipTrigger>
+            <TooltipContent side={side}>Opens on the {side}</TooltipContent>
+          </Tooltip>
+        ))}
+      </div>
+    </TooltipProvider>
   )
 }

@@ -1,39 +1,39 @@
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@gentleduck/registry-ui/input-group'
 import { Loader } from 'lucide-react'
 
-function Spinner({ className, ...props }: React.ComponentProps<'svg'>) {
-  return <Loader aria-label="Loading" className={'size-4 animate-spin'} role="status" {...props} />
+function Spinner() {
+  return <Loader aria-label="Loading" className="size-4 animate-spin motion-reduce:animate-none" role="status" />
 }
 
-export default function Demo() {
+export default function InputGroup7() {
   return (
     <div className="grid w-full max-w-sm gap-4">
       <InputGroup data-disabled>
-        <InputGroupInput disabled placeholder="Uploading assets..." />
+        <InputGroupInput aria-label="Asset upload" disabled placeholder="Uploading assets…" />
         <InputGroupAddon align="inline-end">
           <Spinner />
         </InputGroupAddon>
       </InputGroup>
       <InputGroup data-disabled>
-        <InputGroupInput disabled placeholder="Connecting to server..." />
+        <InputGroupInput aria-label="Server connection" disabled placeholder="Connecting to server…" />
         <InputGroupAddon>
           <Spinner />
         </InputGroupAddon>
       </InputGroup>
       <InputGroup data-disabled>
-        <InputGroupInput disabled placeholder="Syncing changes..." />
+        <InputGroupInput aria-label="Change sync" disabled placeholder="Syncing changes…" />
         <InputGroupAddon align="inline-end">
-          <InputGroupText>Syncing...</InputGroupText>
+          <InputGroupText>Syncing…</InputGroupText>
           <Spinner />
         </InputGroupAddon>
       </InputGroup>
       <InputGroup data-disabled>
-        <InputGroupInput disabled placeholder="Validating configuration..." />
+        <InputGroupInput aria-label="Configuration check" disabled placeholder="Validating configuration…" />
         <InputGroupAddon>
-          <Loader className="animate-spin" />
+          <Spinner />
         </InputGroupAddon>
         <InputGroupAddon align="inline-end">
-          <InputGroupText className="text-muted-foreground">Almost done...</InputGroupText>
+          <InputGroupText className="text-muted-foreground">Almost done…</InputGroupText>
         </InputGroupAddon>
       </InputGroup>
     </div>

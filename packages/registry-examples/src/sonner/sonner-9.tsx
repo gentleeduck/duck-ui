@@ -3,15 +3,17 @@
 import { Button } from '@gentleduck/registry-ui/button'
 import { toast } from 'sonner'
 
-export default function Demo() {
+export default function Sonner9() {
   return (
     <Button
-      onClick={() => {
-        const id = toast.loading('Saving the draft...')
-        setTimeout(() => toast.success('Draft saved', { description: 'Saved to your workspace.', id }), 1500)
-      }}
+      onClick={() =>
+        toast('Message archived', {
+          action: { label: 'Undo', onClick: () => toast.success('Message restored') },
+          cancel: { label: 'Dismiss', onClick: () => {} },
+        })
+      }
       variant="outline">
-      Save Draft
+      Archive Message
     </Button>
   )
 }

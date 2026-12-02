@@ -1,26 +1,19 @@
 import { Button } from '@gentleduck/registry-ui/button'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@gentleduck/registry-ui/tooltip'
+import { Tooltip, TooltipArrow, TooltipContent, TooltipProvider, TooltipTrigger } from '@gentleduck/registry-ui/tooltip'
 
-const SIDES = [
-  { label: 'Top', side: 'top' },
-  { label: 'Right', side: 'right' },
-  { label: 'Bottom', side: 'bottom' },
-  { label: 'Left', side: 'left' },
-] as const
-
-export default function Demo() {
+export default function Tooltip9() {
   return (
     <TooltipProvider>
-      <div className="flex flex-wrap gap-2">
-        {SIDES.map(({ label, side }) => (
-          <Tooltip key={side}>
-            <TooltipTrigger asChild>
-              <Button variant="outline">{label}</Button>
-            </TooltipTrigger>
-            <TooltipContent side={side}>Opens on the {side}</TooltipContent>
-          </Tooltip>
-        ))}
-      </div>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button variant="outline">Hover</Button>
+        </TooltipTrigger>
+
+        <TooltipContent side="bottom" arrowPadding={12} className="rounded-xl px-4 py-2 font-semibold">
+          <p>Inbox</p>
+          <TooltipArrow />
+        </TooltipContent>
+      </Tooltip>
     </TooltipProvider>
   )
 }

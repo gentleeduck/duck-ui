@@ -1,35 +1,25 @@
 'use client'
 
-import { Button } from '@gentleduck/registry-ui/button'
-import { ButtonGroup } from '@gentleduck/registry-ui/button-group'
-import { PreviewPanel, type PreviewPanelState } from '@gentleduck/registry-ui/preview-panel'
+import { ZoomControls } from '@gentleduck/registry-ui/preview-panel'
 import * as React from 'react'
 
-const ZOOMS = [0.5, 1, 2]
-
-export default function Demo() {
-  const [view, setView] = React.useState<PreviewPanelState>({ x: 0, y: 0, zoom: 1 })
+export default function PreviewPanel9() {
+  const [zoom, setZoom] = React.useState(1)
+  const [locked, setLocked] = React.useState(false)
 
   return (
-    <div className="flex w-full flex-col gap-3">
-      <ButtonGroup aria-label="Zoom">
-        {ZOOMS.map((zoom) => (
-          <Button
-            aria-pressed={view.zoom === zoom}
-            key={zoom}
-            onClick={() => setView({ x: 0, y: 0, zoom })}
-            size="sm"
-            variant={view.zoom === zoom ? 'secondary' : 'outline'}>
-            {zoom * 100}%
-          </Button>
-        ))}
-      </ButtonGroup>
-      <PreviewPanel className="rounded-lg border bg-card" maxHeight="320px" showControls={false} syncState={view}>
-        <div className="flex flex-col items-center gap-3 p-8">
-          <div className="size-20 rounded-full bg-primary/20" />
-          <p className="text-muted-foreground text-sm">Only the buttons above move this view.</p>
-        </div>
-      </PreviewPanel>
+    <div className="flex flex-col items-center gap-3">
+      <div className="flex h-40 w-72 items-center justify-center overflow-hidden rounded-md border">
+        <div className="size-16 rounded-md bg-primary transition-transform" style={{ transform: `scale(${zoom})` }} />
+      </div>
+      <ZoomControls
+        locked={locked}
+        onReset={() => setZoom(1)}
+        onToggleLock={() => setLocked((value) => !value)}
+        onZoomIn={() => locked || setZoom((value) => Math.min(3, value + 0.25))}
+        onZoomOut={() => locked || setZoom((value) => Math.max(0.25, value - 0.25))}
+        zoom={zoom}
+      />
     </div>
   )
 }

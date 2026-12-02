@@ -1,74 +1,43 @@
-'use client'
-
-import { Button } from '@gentleduck/registry-ui/button'
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@gentleduck/registry-ui/card'
-import { Input } from '@gentleduck/registry-ui/input'
 import { Label } from '@gentleduck/registry-ui/label'
-import {
-  MotionTabs,
-  MotionTabsContent,
-  MotionTabsContents,
-  MotionTabsList,
-  MotionTabsTrigger,
-} from '@gentleduck/registry-ui/tabs'
+import { Switch } from '@gentleduck/registry-ui/switch'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@gentleduck/registry-ui/tabs'
+import { Bell, CreditCard, User } from 'lucide-react'
 
-export default function Demo() {
+export default function Tabs3() {
   return (
-    <div className="flex w-full max-w-sm flex-col gap-6">
-      <MotionTabs className="w-[400px]" defaultValue="account">
-        <MotionTabsList>
-          <MotionTabsTrigger className="w-full" value="account">
-            Account
-          </MotionTabsTrigger>
-          <MotionTabsTrigger className="w-full" value="password">
-            Password
-          </MotionTabsTrigger>
-        </MotionTabsList>
-        <MotionTabsContents>
-          <MotionTabsContent value="account">
-            <Card>
-              <CardHeader>
-                <CardTitle>Account</CardTitle>
-                <CardDescription>Make changes to your account here. Click save when you&apos;re done.</CardDescription>
-              </CardHeader>
-              <CardContent className="grid gap-6">
-                <div className="grid gap-3">
-                  <Label htmlFor="tabs-motion-name">Name</Label>
-                  <Input defaultValue="Pedro Duarte" id="tabs-motion-name" />
-                </div>
-                <div className="grid gap-3">
-                  <Label htmlFor="tabs-motion-username">Username</Label>
-                  <Input defaultValue="@peduarte" id="tabs-motion-username" />
-                </div>
-              </CardContent>
-              <CardFooter className="justify-end">
-                <Button>Save changes</Button>
-              </CardFooter>
-            </Card>
-          </MotionTabsContent>
-          <MotionTabsContent value="password">
-            <Card>
-              <CardHeader>
-                <CardTitle>Password</CardTitle>
-                <CardDescription>Change your password here. After saving, you&apos;ll be logged out.</CardDescription>
-              </CardHeader>
-              <CardContent className="grid gap-6">
-                <div className="grid gap-3">
-                  <Label htmlFor="tabs-motion-current">Current password</Label>
-                  <Input id="tabs-motion-current" type="password" />
-                </div>
-                <div className="grid gap-3">
-                  <Label htmlFor="tabs-motion-new">New password</Label>
-                  <Input id="tabs-motion-new" type="password" />
-                </div>
-              </CardContent>
-              <CardFooter className="justify-end">
-                <Button>Save password</Button>
-              </CardFooter>
-            </Card>
-          </MotionTabsContent>
-        </MotionTabsContents>
-      </MotionTabs>
-    </div>
+    <Tabs className="flex w-full max-w-md gap-4" defaultValue="profile" orientation="vertical">
+      <TabsList aria-label="Settings">
+        <TabsTrigger className="justify-start" value="profile">
+          <User aria-hidden="true" />
+          Profile
+        </TabsTrigger>
+        <TabsTrigger className="justify-start" value="notifications">
+          <Bell aria-hidden="true" />
+          Notifications
+        </TabsTrigger>
+        <TabsTrigger
+          className="justify-start"
+          disabled
+          title="Only the workspace owner can change billing"
+          value="billing">
+          <CreditCard aria-hidden="true" />
+          Billing
+        </TabsTrigger>
+      </TabsList>
+      <TabsContent className="flex-1 space-y-1 rounded-lg border p-4 text-sm" value="profile">
+        <p className="font-medium">Profile</p>
+        <p className="text-muted-foreground">Your name and photo, as other members see them.</p>
+      </TabsContent>
+      <TabsContent className="flex-1 space-y-3 rounded-lg border p-4 text-sm" value="notifications">
+        <p className="font-medium">Notifications</p>
+        <div className="flex items-center gap-2">
+          <Switch defaultChecked id="tabs-vertical-mentions" />
+          <Label htmlFor="tabs-vertical-mentions">Email me when I am mentioned</Label>
+        </div>
+      </TabsContent>
+      <TabsContent className="flex-1 rounded-lg border p-4 text-sm" value="billing">
+        Billing
+      </TabsContent>
+    </Tabs>
   )
 }

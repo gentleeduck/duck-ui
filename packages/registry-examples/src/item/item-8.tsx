@@ -1,5 +1,4 @@
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemHeader, ItemTitle } from '@gentleduck/registry-ui/item'
-import Image from 'next/image'
 
 const templates = [
   {
@@ -19,14 +18,14 @@ const templates = [
   },
 ]
 
-export default function Demo() {
+export default function Item8() {
   return (
     <div className="flex w-full max-w-xl flex-col gap-6">
       <ItemGroup className="grid grid-cols-3 gap-4">
         {templates.map((template) => (
           <Item key={template.name} variant="outline">
             <ItemHeader>
-              <Image
+              <img
                 alt={template.name}
                 className="aspect-square w-full rounded-sm object-cover"
                 height={128}

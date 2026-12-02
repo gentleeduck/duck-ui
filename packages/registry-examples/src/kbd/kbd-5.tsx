@@ -2,13 +2,13 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@gentleduck/regist
 import { Kbd } from '@gentleduck/registry-ui/kbd'
 import { SearchIcon } from 'lucide-react'
 
-export default function Demo() {
+export default function Kbd5() {
   return (
     <div className="flex w-full max-w-xs flex-col gap-6">
       <InputGroup>
-        <InputGroupInput placeholder="Quick find..." />
+        <InputGroupInput aria-label="Quick find" placeholder="Quick find…" />
         <InputGroupAddon>
-          <SearchIcon />
+          <SearchIcon aria-hidden="true" />
         </InputGroupAddon>
         <InputGroupAddon align="inline-end">
           <Kbd>Ctrl</Kbd>

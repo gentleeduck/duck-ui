@@ -1,7 +1,7 @@
 import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from '@gentleduck/registry-ui/input-otp'
 import { Minus } from 'lucide-react'
 
-export default function Demo() {
+export default function InputOtp5() {
   return (
     <InputOTP aria-label="One-time code" maxLength={6}>
       <InputOTPGroup>

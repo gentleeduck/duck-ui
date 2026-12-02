@@ -1,30 +1,30 @@
 'use client'
 
+import { Button } from '@gentleduck/registry-ui/button'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@gentleduck/registry-ui/resizable'
 import * as React from 'react'
 
-export default function Demo() {
-  const [collapsed, setCollapsed] = React.useState(false)
+export default function Resizable6() {
+  const [locked, setLocked] = React.useState(true)
 
   return (
-    <ResizablePanelGroup className="min-h-[200px] max-w-md rounded-lg border md:min-w-[450px]">
-      <ResizablePanel
-        collapsedSize="8%"
-        collapsible
-        defaultSize="30%"
-        maxSize="45%"
-        minSize="20%"
-        onResize={({ asPercentage }) => setCollapsed(asPercentage < 20)}>
-        <div className="flex h-full items-center justify-center p-2">
-          <span className="font-semibold">{collapsed ? 'N' : 'Navigation'}</span>
-        </div>
-      </ResizablePanel>
-      <ResizableHandle />
-      <ResizablePanel defaultSize="70%">
-        <div className="flex h-full items-center justify-center p-6 text-center text-muted-foreground text-sm">
-          Drag the sidebar below 20% and it snaps shut to a rail
-        </div>
-      </ResizablePanel>
-    </ResizablePanelGroup>
+    <div className="flex max-w-md flex-col gap-3 md:min-w-[450px]">
+      <ResizablePanelGroup className="min-h-[160px] rounded-lg border">
+        <ResizablePanel defaultSize="40%">
+          <div className="flex h-full items-center justify-center p-6">
+            <span className="font-semibold">Preview</span>
+          </div>
+        </ResizablePanel>
+        <ResizableHandle disabled={locked} />
+        <ResizablePanel defaultSize="60%">
+          <div className="flex h-full items-center justify-center p-6">
+            <span className="font-semibold">Code</span>
+          </div>
+        </ResizablePanel>
+      </ResizablePanelGroup>
+      <Button className="self-start" onClick={() => setLocked(!locked)} size="sm" variant="outline">
+        {locked ? 'Unlock the layout' : 'Lock the layout'}
+      </Button>
+    </div>
   )
 }

@@ -1,46 +1,32 @@
 'use client'
 
 import { Button } from '@gentleduck/registry-ui/button'
+import { DirectionProvider } from '@gentleduck/registry-ui/direction'
 import { Toaster } from '@gentleduck/registry-ui/sonner'
-import * as React from 'react'
 import { toast } from 'sonner'
 
-const TOASTER_ID = 'sonner-placement'
-const POSITIONS = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'] as const
-const THEMES = ['light', 'dark', 'system'] as const
+const TOASTER_ID = 'sonner-rtl'
 
-export default function Demo() {
-  const [position, setPosition] = React.useState<(typeof POSITIONS)[number]>('top-center')
-  const [theme, setTheme] = React.useState<(typeof THEMES)[number]>('dark')
-
+export default function Sonner11() {
   return (
-    <div className="flex flex-col items-center gap-3">
-      <Toaster id={TOASTER_ID} position={position} theme={theme} />
-      <div className="flex flex-wrap justify-center gap-2">
-        {POSITIONS.map((value) => (
-          <Button
-            key={value}
-            onClick={() => setPosition(value)}
-            size="sm"
-            variant={value === position ? 'default' : 'outline'}>
-            {value}
-          </Button>
-        ))}
-      </div>
-      <div className="flex gap-2">
-        {THEMES.map((value) => (
-          <Button
-            key={value}
-            onClick={() => setTheme(value)}
-            size="sm"
-            variant={value === theme ? 'default' : 'outline'}>
-            {value}
-          </Button>
-        ))}
-      </div>
-      <Button onClick={() => toast('Saved', { description: `${position}, ${theme} theme`, toasterId: TOASTER_ID })}>
-        Show a toast
+    <DirectionProvider dir="rtl">
+      {/* This docs page is LTR, so the demo mounts its own Toaster inside the provider.
+          In an app with <html dir="rtl">, the root Toaster is already RTL. */}
+      <Toaster containerAriaLabel="الإشعارات" id={TOASTER_ID} />
+      <Button
+        onClick={() =>
+          toast('تم إنشاء الحدث', {
+            action: {
+              label: 'تراجع',
+              onClick: () => toast('تمت استعادة الحدث', { toasterId: TOASTER_ID }),
+            },
+            description: 'الأحد، 3 ديسمبر 2023 الساعة 9:00 صباحًا',
+            toasterId: TOASTER_ID,
+          })
+        }
+        variant="outline">
+        عرض الإشعار
       </Button>
-    </div>
+    </DirectionProvider>
   )
 }

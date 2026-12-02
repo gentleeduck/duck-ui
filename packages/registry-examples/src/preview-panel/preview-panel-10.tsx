@@ -1,25 +1,23 @@
-import { PreviewPanelDialog } from '@gentleduck/registry-ui/preview-panel'
+'use client'
 
-const DIAGRAM = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120" width="320" height="120" fill="none" stroke="currentColor" stroke-width="1.5">
-  <rect x="8" y="40" width="80" height="40" rx="6"/>
-  <rect x="120" y="40" width="80" height="40" rx="6"/>
-  <rect x="232" y="40" width="80" height="40" rx="6"/>
-  <path d="M88 60h32M200 60h32"/>
-  <g fill="currentColor" stroke="none" font-size="12" text-anchor="middle">
-    <text x="48" y="64">Request</text>
-    <text x="160" y="64">Queue</text>
-    <text x="272" y="64">Worker</text>
-  </g>
-</svg>`
+import { MotionZoomControls } from '@gentleduck/registry-ui/preview-panel'
+import * as React from 'react'
 
-export default function Demo() {
+export default function PreviewPanel10() {
+  const [zoom, setZoom] = React.useState(1)
+
   return (
-    <PreviewPanelDialog
-      fullscreenText="Open the diagram"
-      maxHeight="300px"
-      panelClassName="bg-muted/40"
-      syncPanels={false}
-      unsafeHtml={DIAGRAM}
-    />
+    <div className="flex flex-col items-center gap-3">
+      <span className="text-muted-foreground text-sm">{Math.round(zoom * 100)}%</span>
+      <MotionZoomControls
+        onReset={() => setZoom(1)}
+        onZoomIn={() => setZoom((value) => Math.min(3, value + 0.25))}
+        onZoomOut={() => setZoom((value) => Math.max(0.25, value - 0.25))}
+        resetText="Back to 100%"
+        zoom={zoom}
+        zoomInText="Bigger"
+        zoomOutText="Smaller"
+      />
+    </div>
   )
 }

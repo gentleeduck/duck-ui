@@ -8,29 +8,27 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
-  SidebarTrigger,
 } from '@gentleduck/registry-ui/sidebar'
 
-export default function Demo() {
+const CHANNELS = Array.from({ length: 30 }, (_, index) => `channel-${index + 1}`)
+
+export default function Sidebar19() {
   return (
-    <SidebarProvider className="min-h-0">
-      <Sidebar mobileDescription="Every page of the help centre." mobileTitle="Help centre">
-        <SidebarContent>
+    <SidebarProvider className="h-72 min-h-0">
+      <Sidebar className="h-72 border-e" collapsible="none">
+        <SidebarContent noScroll={false}>
           <SidebarGroup>
             <SidebarMenu>
-              {['Getting started', 'Billing', 'Accounts'].map((page) => (
-                <SidebarMenuItem key={page}>
-                  <SidebarMenuButton>{page}</SidebarMenuButton>
+              {CHANNELS.map((channel) => (
+                <SidebarMenuItem key={channel}>
+                  <SidebarMenuButton>#{channel}</SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>
           </SidebarGroup>
         </SidebarContent>
       </Sidebar>
-      <main className="flex items-center gap-2 p-4 text-sm">
-        <SidebarTrigger />
-        On a phone the sidebar opens as a sheet named by mobileTitle and mobileDescription.
-      </main>
+      <div className="p-4 text-muted-foreground text-sm">noScroll off shows the scrollbar on a long list.</div>
     </SidebarProvider>
   )
 }

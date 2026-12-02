@@ -2,7 +2,7 @@ import { Button } from '@gentleduck/registry-ui/button'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@gentleduck/registry-ui/item'
 import { ChevronRightIcon, ClipboardListIcon } from 'lucide-react'
 
-export default function Demo() {
+export default function Item1() {
   return (
     <div className="flex w-full max-w-md flex-col gap-6">
       <Item variant="outline">
@@ -17,16 +17,15 @@ export default function Demo() {
         </ItemActions>
       </Item>
       <Item asChild size="sm" variant="outline">
-        {/* biome-ignore lint/a11y/useValidAnchor: placeholder href in demo component */}
-        <a href="#">
+        <a href="#tasks">
           <ItemMedia>
-            <ClipboardListIcon className="size-5" />
+            <ClipboardListIcon aria-hidden="true" className="size-5" />
           </ItemMedia>
           <ItemContent>
             <ItemTitle>3 tasks assigned to you this sprint.</ItemTitle>
           </ItemContent>
           <ItemActions>
-            <ChevronRightIcon className="size-4" />
+            <ChevronRightIcon aria-hidden="true" className="size-4 rtl:rotate-180" />
           </ItemActions>
         </a>
       </Item>

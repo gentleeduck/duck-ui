@@ -6,11 +6,11 @@ import {
   InputGroupTextarea,
 } from '@gentleduck/registry-ui/input-group'
 
-export default function Demo() {
+export default function InputGroup3() {
   return (
     <div className="grid w-full max-w-sm gap-6">
       <InputGroup>
-        <InputGroupInput placeholder="0.0" />
+        <InputGroupInput aria-label="Weight" placeholder="0.0" />
         <InputGroupAddon align="inline-end">
           <InputGroupText>kg</InputGroupText>
         </InputGroupAddon>
@@ -19,7 +19,7 @@ export default function Demo() {
         <InputGroupAddon>
           <InputGroupText>EUR</InputGroupText>
         </InputGroupAddon>
-        <InputGroupInput className="!ps-0.5" placeholder="0.00" />
+        <InputGroupInput aria-label="Amount" className="!ps-0.5" placeholder="0.00" />
         <InputGroupAddon align="inline-end">
           <InputGroupText>.00</InputGroupText>
         </InputGroupAddon>
@@ -28,10 +28,10 @@ export default function Demo() {
         <InputGroupAddon>
           <InputGroupText>@</InputGroupText>
         </InputGroupAddon>
-        <InputGroupInput className="!ps-0.5" placeholder="handle" />
+        <InputGroupInput aria-label="Handle" className="!ps-0.5" placeholder="handle" />
       </InputGroup>
       <InputGroup>
-        <InputGroupTextarea placeholder="Write release notes..." />
+        <InputGroupTextarea aria-label="Release notes" placeholder="Write release notes…" />
         <InputGroupAddon align="block-end">
           <InputGroupText className="text-muted-foreground text-xs">500 characters remaining</InputGroupText>
         </InputGroupAddon>

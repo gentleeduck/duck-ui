@@ -19,7 +19,7 @@ const FormSchema = z.object({
     }),
 })
 
-export default function Demo() {
+export default function Textarea7() {
   const form = useForm<z.infer<typeof FormSchema>>({
     defaultValues: { bio: '' },
     resolver: zodResolver(FormSchema),

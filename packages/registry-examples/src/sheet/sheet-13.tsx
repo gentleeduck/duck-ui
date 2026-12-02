@@ -1,23 +1,28 @@
 'use client'
 
 import { Button } from '@gentleduck/registry-ui/button'
-import { Input } from '@gentleduck/registry-ui/input'
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@gentleduck/registry-ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@gentleduck/registry-ui/sheet'
+import * as React from 'react'
 
-export default function Demo() {
+export default function Sheet13() {
+  const [shown, setShown] = React.useState(0)
+  const show = React.useRef<HTMLButtonElement>(null)
+
   return (
-    <Sheet>
-      <SheetTrigger asChild>
-        <Button variant="outline">Search</Button>
-      </SheetTrigger>
-      <SheetContent aria-describedby={undefined} className="data-[state=closed]:hidden" forceMount>
-        <SheetHeader>
-          <SheetTitle>Search</SheetTitle>
-        </SheetHeader>
-        <div className="px-4">
-          <Input placeholder="The query survives closing" />
-        </div>
-      </SheetContent>
-    </Sheet>
+    <>
+      <Button onClick={() => setShown((count) => count + 1)} ref={show} variant="outline">
+        Show the filters
+      </Button>
+      {shown > 0 && (
+        <Sheet defaultOpen key={shown}>
+          <SheetContent finalFocus={show}>
+            <SheetHeader>
+              <SheetTitle>Filters</SheetTitle>
+              <SheetDescription>defaultOpen opens the sheet as it mounts, with no trigger of its own.</SheetDescription>
+            </SheetHeader>
+          </SheetContent>
+        </Sheet>
+      )}
+    </>
   )
 }

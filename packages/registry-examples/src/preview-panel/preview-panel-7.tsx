@@ -1,41 +1,35 @@
 'use client'
 
-import { cn } from '@gentleduck/libs/cn'
 import { Button } from '@gentleduck/registry-ui/button'
-import { PreviewPanel } from '@gentleduck/registry-ui/preview-panel'
-import { Grid3x3 } from 'lucide-react'
+import { ButtonGroup } from '@gentleduck/registry-ui/button-group'
+import { PreviewPanel, type PreviewPanelState } from '@gentleduck/registry-ui/preview-panel'
 import * as React from 'react'
 
-export default function Demo() {
-  const [grid, setGrid] = React.useState(true)
+const ZOOMS = [0.5, 1, 2]
+
+export default function PreviewPanel7() {
+  const [view, setView] = React.useState<PreviewPanelState>({ x: 0, y: 0, zoom: 1 })
 
   return (
-    <PreviewPanel
-      actions={
-        <Button
-          aria-label="Show the grid"
-          aria-pressed={grid}
-          className="rounded-md border bg-background/80 backdrop-blur-sm"
-          icon={<Grid3x3 aria-hidden="true" />}
-          onClick={() => setGrid((shown) => !shown)}
-          size="icon-sm"
-          variant={grid ? 'secondary' : 'ghost'}
-        />
-      }
-      className="rounded-lg border bg-card"
-      defaultLocked={false}
-      maxHeight="400px"
-      maxZoom={2}
-      minZoom={0.5}>
-      <div
-        className={cn(
-          'flex size-72 flex-col items-center justify-center gap-2 rounded-md border border-dashed',
-          grid &&
-            '[background-image:radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:16px_16px]',
-        )}>
-        <span className="font-semibold text-lg">Canvas</span>
-        <span className="text-muted-foreground text-sm">Drag, scroll or pinch, from 50% to 200%</span>
-      </div>
-    </PreviewPanel>
+    <div className="flex w-full flex-col gap-3">
+      <ButtonGroup aria-label="Zoom">
+        {ZOOMS.map((zoom) => (
+          <Button
+            aria-pressed={view.zoom === zoom}
+            key={zoom}
+            onClick={() => setView({ x: 0, y: 0, zoom })}
+            size="sm"
+            variant={view.zoom === zoom ? 'secondary' : 'outline'}>
+            {zoom * 100}%
+          </Button>
+        ))}
+      </ButtonGroup>
+      <PreviewPanel className="rounded-lg border bg-card" maxHeight="320px" showControls={false} syncState={view}>
+        <div className="flex flex-col items-center gap-3 p-8">
+          <div className="size-20 rounded-full bg-primary/20" />
+          <p className="text-muted-foreground text-sm">Only the buttons above move this view.</p>
+        </div>
+      </PreviewPanel>
+    </div>
   )
 }

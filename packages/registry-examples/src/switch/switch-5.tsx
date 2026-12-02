@@ -2,28 +2,18 @@
 
 import { Label } from '@gentleduck/registry-ui/label'
 import { Switch } from '@gentleduck/registry-ui/switch'
-import { Moon, Sun } from 'lucide-react'
 import * as React from 'react'
 
-export default function Demo() {
-  const [dark, setDark] = React.useState(false)
+export default function Switch5() {
+  const [events, setEvents] = React.useState(0)
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
-        <Switch
-          checked={dark}
-          checkedIndicator={<Moon />}
-          id="theme-switch"
-          indicator={<Sun />}
-          onCheckedChange={setDark}
-        />
-        <Label htmlFor="theme-switch">Dark theme: {dark ? 'on' : 'off'}</Label>
+        <Switch id="switch-7" name="beta" onChange={() => setEvents((count) => count + 1)} />
+        <Label htmlFor="switch-7">Join the beta</Label>
       </div>
-      <div className="flex items-center gap-2">
-        <Switch defaultChecked disabled id="sync-switch" />
-        <Label htmlFor="sync-switch">Sync (managed by your organisation)</Label>
-      </div>
+      <p className="text-muted-foreground text-sm">The native change event fired {events} times.</p>
     </div>
   )
 }

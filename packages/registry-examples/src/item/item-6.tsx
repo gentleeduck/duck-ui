@@ -1,5 +1,4 @@
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@gentleduck/registry-ui/item'
-import Image from 'next/image'
 
 const articles = [
   {
@@ -7,32 +6,34 @@ const articles = [
     category: 'Engineering',
     readTime: '6 min',
     title: 'Building Accessible Components from Scratch',
+    slug: 'accessible-components',
   },
   {
     author: 'Marcus Lee',
     category: 'Design',
     readTime: '4 min',
     title: 'Color Systems That Scale Across Themes',
+    slug: 'color-systems',
   },
   {
     author: 'Priya Sharma',
     category: 'DevOps',
     readTime: '8 min',
     title: 'Zero-Downtime Deployments with Blue-Green Strategy',
+    slug: 'zero-downtime-deployments',
   },
 ]
 
-export default function Demo() {
+export default function Item6() {
   return (
     <div className="flex w-full max-w-md flex-col gap-6">
       <ItemGroup className="gap-4">
         {articles.map((article) => (
           <Item asChild key={article.title} variant="outline">
-            {/* biome-ignore lint/a11y/useValidAnchor: placeholder href in demo component */}
-            <a href="#">
+            <a href={`#${article.slug}`}>
               <ItemMedia variant="image">
-                <Image
-                  alt={article.title}
+                <img
+                  alt=""
                   className="object-cover grayscale"
                   height={32}
                   src={`https://avatar.vercel.sh/${article.title}`}

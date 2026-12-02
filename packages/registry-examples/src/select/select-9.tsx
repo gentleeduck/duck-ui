@@ -1,43 +1,53 @@
 'use client'
 
 import { Button } from '@gentleduck/registry-ui/button'
+import { Label } from '@gentleduck/registry-ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@gentleduck/registry-ui/select'
-import { Monitor, Moon, Sun } from 'lucide-react'
 import * as React from 'react'
 
-export default function Demo() {
-  const [theme, setTheme] = React.useState('')
+const COUNTRIES = new Map([
+  ['EG', 'Egypt'],
+  ['DE', 'Germany'],
+  ['JP', 'Japan'],
+])
+
+export default function Select9() {
+  const [open, setOpen] = React.useState(false)
+  const [saved, setSaved] = React.useState('')
 
   return (
-    <div className="flex items-center gap-2">
-      <Select onValueChange={setTheme} value={theme}>
-        <SelectTrigger aria-label="Theme" className="w-[180px]">
-          <SelectValue placeholder="Follow the system" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="light">
-            <span className="flex items-center gap-2">
-              <Sun aria-hidden="true" className="size-4" />
-              Light
-            </span>
-          </SelectItem>
-          <SelectItem value="dark">
-            <span className="flex items-center gap-2">
-              <Moon aria-hidden="true" className="size-4" />
-              Dark
-            </span>
-          </SelectItem>
-          <SelectItem value="contrast">
-            <span className="flex items-center gap-2">
-              <Monitor aria-hidden="true" className="size-4" />
-              High contrast
-            </span>
-          </SelectItem>
-        </SelectContent>
-      </Select>
-      <Button disabled={theme === ''} onClick={() => setTheme('')} size="sm" variant="outline">
-        Clear
-      </Button>
-    </div>
+    <form
+      className="grid w-full max-w-xs gap-4"
+      onSubmit={(event) => {
+        event.preventDefault()
+        setSaved(String(new FormData(event.currentTarget).get('country')))
+      }}>
+      <div className="grid gap-2">
+        <Label htmlFor="select-9-country">Country</Label>
+        <div className="flex gap-2">
+          <Select autoComplete="country" name="country" onOpenChange={setOpen} open={open} required>
+            <SelectTrigger className="flex-1" id="select-9-country">
+              <SelectValue placeholder="Select a country" />
+            </SelectTrigger>
+            <SelectContent>
+              {[...COUNTRIES].map(([code, name]) => (
+                <SelectItem key={code} value={code}>
+                  {name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button onClick={() => setOpen(true)} type="button" variant="outline">
+            Open list
+          </Button>
+        </div>
+      </div>
+      <div className="flex items-center gap-3">
+        <Button type="submit">Save</Button>
+        <p className="text-muted-foreground text-sm" role="status">
+          {saved && `Saved ${COUNTRIES.get(saved)}`}
+        </p>
+      </div>
+    </form>
   )
 }

@@ -5,7 +5,7 @@ import { MoonIcon, SunIcon } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import React from 'react'
 
-export default function Demo() {
+export default function ThemeToggle1() {
   const { setTheme, resolvedTheme } = useTheme()
 
   const toggleTheme = React.useCallback(() => {
@@ -19,8 +19,8 @@ export default function Demo() {
       className="group/toggle"
       icon={
         <>
-          <SunIcon className="hidden [html.dark_&]:block" />
-          <MoonIcon className="hidden [html.light_&]:block" />
+          <SunIcon aria-hidden="true" className="hidden [html.dark_&]:block" />
+          <MoonIcon aria-hidden="true" className="hidden [html.light_&]:block" />
         </>
       }
       onClick={toggleTheme}

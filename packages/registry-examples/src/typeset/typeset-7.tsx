@@ -1,6 +1,6 @@
 import { Typeset } from '@gentleduck/registry-ui/typeset'
 
-export default function Demo() {
+export default function Typeset7() {
   return (
     <Typeset className="w-full max-w-md" size="sm">
       <p>This page covers it:</p>

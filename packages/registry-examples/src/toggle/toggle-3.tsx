@@ -1,10 +1,10 @@
 import { Toggle } from '@gentleduck/registry-ui/toggle'
 import { Bold } from 'lucide-react'
 
-export default function Demo() {
+export default function Toggle3() {
   return (
     <Toggle aria-label="Toggle bold" variant={'outline'}>
-      <Bold />
+      <Bold aria-hidden="true" />
     </Toggle>
   )
 }

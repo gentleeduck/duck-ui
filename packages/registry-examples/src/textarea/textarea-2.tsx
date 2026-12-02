@@ -6,7 +6,7 @@ import * as React from 'react'
 
 const LIMIT = 140
 
-export default function Demo() {
+export default function Textarea2() {
   const [text, setText] = React.useState('')
 
   return (

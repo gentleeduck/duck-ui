@@ -1,12 +1,8 @@
-'use client'
-
 import { Button } from '@gentleduck/registry-ui/button'
-import { Input } from '@gentleduck/registry-ui/input'
-import { Label } from '@gentleduck/registry-ui/label'
 import {
-  MotionSheet,
-  MotionSheetContent,
+  Sheet,
   SheetClose,
+  SheetContent,
   SheetDescription,
   SheetFooter,
   SheetHeader,
@@ -14,39 +10,38 @@ import {
   SheetTrigger,
 } from '@gentleduck/registry-ui/sheet'
 
-const SHEET_SIDES = ['right'] as const
+const CHAPTERS = Array.from({ length: 30 }, (_, index) => `Chapter ${index + 1}`)
 
-export default function Demo() {
+export default function Sheet5() {
   return (
-    <div className="grid grid-cols-1 gap-2">
-      {SHEET_SIDES.map((side) => (
-        <MotionSheet key={side}>
-          <SheetTrigger asChild>
-            <Button variant={'outline'}>{side}</Button>
-          </SheetTrigger>
-          <MotionSheetContent side={side}>
-            <SheetHeader>
-              <SheetTitle>Edit profile</SheetTitle>
-              <SheetDescription>Make changes to your profile here. Click save when you're done.</SheetDescription>
-            </SheetHeader>
-            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto py-4">
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="s5-name">Name</Label>
-                <Input className="col-span-3" id="s5-name" defaultValue="Pedro Duarte" />
-              </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="s5-username">Username</Label>
-                <Input className="col-span-3" id="s5-username" defaultValue="@peduarte" />
-              </div>
-            </div>
-            <SheetFooter className="mt-2">
-              <SheetClose asChild>
-                <Button>Save changes</Button>
-              </SheetClose>
-            </SheetFooter>
-          </MotionSheetContent>
-        </MotionSheet>
-      ))}
-    </div>
+    <Sheet>
+      <SheetTrigger asChild>
+        <Button variant="outline">Contents</Button>
+      </SheetTrigger>
+      <SheetContent side="left">
+        <SheetHeader>
+          <SheetTitle>Contents</SheetTitle>
+          <SheetDescription>The list scrolls, and the header and footer stay put.</SheetDescription>
+        </SheetHeader>
+        <nav aria-label="Chapters" className="-mx-6 min-h-0 flex-1 overflow-y-auto px-6">
+          <ul className="grid gap-1 text-sm">
+            {CHAPTERS.map((chapter) => (
+              <li key={chapter}>
+                <SheetClose asChild>
+                  <a className="block rounded-md px-2 py-1.5 hover:bg-accent" href={`#${chapter.replace(' ', '-')}`}>
+                    {chapter}
+                  </a>
+                </SheetClose>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <SheetFooter>
+          <SheetClose asChild>
+            <Button variant="secondary">Done</Button>
+          </SheetClose>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   )
 }

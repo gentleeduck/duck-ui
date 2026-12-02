@@ -1,11 +1,30 @@
-import { TypographyList } from '@gentleduck/registry-ui/typography'
+import { TypographyTable, TypographyTd, TypographyTh, TypographyTr } from '@gentleduck/registry-ui/typography'
 
-export default function Demo() {
+const PLANS = [
+  { name: 'Starter', price: '$0', seats: '1' },
+  { name: 'Team', price: '$24', seats: '10' },
+  { name: 'Business', price: '$96', seats: '50' },
+]
+
+export default function Typography9() {
   return (
-    <TypographyList>
-      <li>1st level of puns: 5 gold coins</li>
-      <li>2nd level of jokes: 10 gold coins</li>
-      <li>3rd level of one-liners : 20 gold coins</li>
-    </TypographyList>
+    <TypographyTable aria-label="Plans" wrapperClassName="max-w-md">
+      <thead>
+        <TypographyTr>
+          <TypographyTh>Plan</TypographyTh>
+          <TypographyTh align="center">Seats</TypographyTh>
+          <TypographyTh align="right">Price a month</TypographyTh>
+        </TypographyTr>
+      </thead>
+      <tbody>
+        {PLANS.map((plan) => (
+          <TypographyTr key={plan.name}>
+            <TypographyTd>{plan.name}</TypographyTd>
+            <TypographyTd align="center">{plan.seats}</TypographyTd>
+            <TypographyTd align="right">{plan.price}</TypographyTd>
+          </TypographyTr>
+        ))}
+      </tbody>
+    </TypographyTable>
   )
 }

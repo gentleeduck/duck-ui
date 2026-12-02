@@ -1,19 +1,19 @@
-import { Separator } from '@gentleduck/registry-ui/separator'
+import { MotionSeparator } from '@gentleduck/registry-ui/separator'
 
-export default function Demo() {
+export default function Separator6() {
   return (
-    <div className="grid w-72 gap-6 text-muted-foreground text-sm">
-      <div className="grid gap-2">
-        Primary
-        <Separator className="bg-primary" />
+    <div>
+      <div className="space-y-1">
+        <p className="font-medium text-sm leading-none">Duck UI</p>
+        <p className="text-muted-foreground text-sm">An open-source UI component library.</p>
       </div>
-      <div className="grid gap-2">
-        Thicker
-        <Separator className="h-1 rounded-full" />
-      </div>
-      <div className="grid gap-2">
-        Dashed
-        <Separator className="border-t border-dashed bg-transparent" />
+      <MotionSeparator className="my-4" />
+      <div className="flex h-5 items-center space-x-4 text-sm">
+        <div>Blog</div>
+        <MotionSeparator orientation="vertical" />
+        <div>Docs</div>
+        <MotionSeparator orientation="vertical" />
+        <div>Source</div>
       </div>
     </div>
   )

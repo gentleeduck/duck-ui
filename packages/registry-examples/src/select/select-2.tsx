@@ -8,10 +8,10 @@ import {
   SelectValue,
 } from '@gentleduck/registry-ui/select'
 
-export default function Demo() {
+export default function Select2() {
   return (
     <Select>
-      <SelectTrigger className="w-[280px]">
+      <SelectTrigger aria-label="Timezone" className="w-[280px]">
         <SelectValue placeholder="Select a timezone" />
       </SelectTrigger>
       <SelectContent className="h-[400px]">

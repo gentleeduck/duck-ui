@@ -8,34 +8,32 @@ import {
   NavigationMenuLink,
   NavigationMenuList,
   NavigationMenuTrigger,
+  NavigationMenuViewport,
 } from '@gentleduck/registry-ui/navigation-menu'
 
-const sections = [
-  { links: ['Overview', 'Members', 'Billing'], title: 'Workspace' },
-  { links: ['Profile', 'Notifications', 'Security'], title: 'Account' },
-  { links: ['Guides', 'Changelog'], title: 'Help' },
-]
-
-export default function Demo() {
+export default function NavigationMenu5() {
   return (
-    <NavigationMenu className="items-start" orientation="vertical">
-      <NavigationMenuList className="w-44">
-        {sections.map((section) => (
-          <NavigationMenuItem key={section.title} value={section.title}>
-            <NavigationMenuTrigger>{section.title}</NavigationMenuTrigger>
+    <NavigationMenu
+      aria-label="Menu with set delays"
+      closeDelay={400}
+      defaultValue=""
+      delayDuration={500}
+      skipDelayDuration={1000}>
+      <NavigationMenuList>
+        {['Products', 'Solutions', 'Pricing'].map((name) => (
+          <NavigationMenuItem key={name} value={name}>
+            <NavigationMenuTrigger>{name}</NavigationMenuTrigger>
             <NavigationMenuContent>
-              <ul className="grid w-48 gap-1">
-                {section.links.map((link) => (
-                  <li key={link}>
-                    <NavigationMenuLink href={`#${link.toLowerCase()}`}>{link}</NavigationMenuLink>
-                  </li>
-                ))}
-              </ul>
+              <div className="grid w-60 gap-1 p-2">
+                <NavigationMenuLink href={`/${name.toLowerCase()}`}>All {name.toLowerCase()}</NavigationMenuLink>
+                <NavigationMenuLink href={`/${name.toLowerCase()}/new`}>What is new</NavigationMenuLink>
+              </div>
             </NavigationMenuContent>
           </NavigationMenuItem>
         ))}
-        <NavigationMenuIndicator />
+        <NavigationMenuIndicator forceMount />
       </NavigationMenuList>
+      <NavigationMenuViewport />
     </NavigationMenu>
   )
 }

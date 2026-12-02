@@ -1,36 +1,52 @@
-import { Button } from '@gentleduck/registry-ui/button'
+'use client'
+
+import { MotionButton } from '@gentleduck/registry-ui/button'
 import {
-  Item,
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemFooter,
   ItemMedia,
   ItemTitle,
+  MotionItem,
+  MotionItemGroup,
 } from '@gentleduck/registry-ui/item'
-import { GitBranch } from 'lucide-react'
+import { FileTextIcon, InboxIcon, StarIcon } from 'lucide-react'
 
-export default function Demo() {
+export default function Item13() {
   return (
-    <div className="flex w-full max-w-md flex-col gap-6">
-      <Item variant="outline">
+    <MotionItemGroup className="w-full max-w-md gap-3">
+      <MotionItem variant="outline" index={0}>
         <ItemMedia variant="icon">
-          <GitBranch aria-hidden="true" />
+          <InboxIcon aria-hidden="true" />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>feat/pond-search</ItemTitle>
-          <ItemDescription>Deployed to preview 4 minutes ago.</ItemDescription>
+          <ItemTitle>Inbox</ItemTitle>
+          <ItemDescription>3 unread messages waiting for review.</ItemDescription>
         </ItemContent>
         <ItemActions>
-          <Button size="sm" variant="outline">
-            Visit
-          </Button>
+          <MotionButton size="sm" variant="outline">
+            Open
+          </MotionButton>
         </ItemActions>
-        <ItemFooter className="text-muted-foreground text-xs">
-          <span>3 commits ahead of main</span>
-          <span>Built in 1m 12s</span>
-        </ItemFooter>
-      </Item>
-    </div>
+      </MotionItem>
+      <MotionItem variant="outline" index={1}>
+        <ItemMedia variant="icon">
+          <StarIcon aria-hidden="true" />
+        </ItemMedia>
+        <ItemContent>
+          <ItemTitle>Starred</ItemTitle>
+          <ItemDescription>Items you have marked as important.</ItemDescription>
+        </ItemContent>
+      </MotionItem>
+      <MotionItem variant="outline" index={2}>
+        <ItemMedia variant="icon">
+          <FileTextIcon aria-hidden="true" />
+        </ItemMedia>
+        <ItemContent>
+          <ItemTitle>Drafts</ItemTitle>
+          <ItemDescription>2 drafts saved for later.</ItemDescription>
+        </ItemContent>
+      </MotionItem>
+    </MotionItemGroup>
   )
 }

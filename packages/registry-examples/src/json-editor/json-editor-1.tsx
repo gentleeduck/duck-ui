@@ -21,7 +21,7 @@ const DEFAULT_SETTINGS: Record<string, unknown> = {
   theme: 'system',
 }
 
-export default function Demo() {
+export default function JsonEditor1() {
   const form = useForm<JsonEditorValues>({
     defaultValues: {
       settings: DEFAULT_SETTINGS,
@@ -31,7 +31,7 @@ export default function Demo() {
   function onSubmit(values: JsonEditorValues) {
     toast('JSON saved', {
       description: (
-        <pre className="max-w-[560px] overflow-x-auto rounded-md border bg-muted p-3 text-xs">
+        <pre className="max-w-140 overflow-x-auto rounded-md border bg-muted p-3 text-xs">
           {JSON.stringify(values.settings, null, 2)}
         </pre>
       ),

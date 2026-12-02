@@ -1,5 +1,5 @@
-import { TypographySmall } from '@gentleduck/registry-ui/typography'
+import { TypographyLarge } from '@gentleduck/registry-ui/typography'
 
-export default function Demo() {
-  return <TypographySmall>Email address</TypographySmall>
+export default function Typography13() {
+  return <TypographyLarge>Are you absolutely sure?</TypographyLarge>
 }

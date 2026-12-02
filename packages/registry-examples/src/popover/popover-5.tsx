@@ -10,14 +10,14 @@ import {
 } from '@gentleduck/registry-ui/popover'
 import { Settings } from 'lucide-react'
 
-export default function Demo() {
+export default function Popover5() {
   return (
     <Popover>
       <PopoverTrigger asChild>
         <Button
           variant="outline"
           className="data-[state=open]:bg-accent data-[state=open]:text-accent-foreground data-[state=open]:ring-2 data-[state=open]:ring-ring">
-          <Settings className="me-2 h-4 w-4" />
+          <Settings aria-hidden="true" className="me-2 h-4 w-4" />
           Settings
         </Button>
       </PopoverTrigger>

@@ -1,26 +1,51 @@
 'use client'
 
 import { Button } from '@gentleduck/registry-ui/button'
-import { Popover, PopoverArrow, PopoverContent, PopoverTrigger } from '@gentleduck/registry-ui/popover'
-import * as React from 'react'
+import { DirectionProvider } from '@gentleduck/registry-ui/direction'
+import { Input } from '@gentleduck/registry-ui/input'
+import { Label } from '@gentleduck/registry-ui/label'
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverTitle,
+  PopoverTrigger,
+} from '@gentleduck/registry-ui/popover'
 
-export default function Demo() {
-  const next = React.useRef<HTMLButtonElement>(null)
-
+export default function Popover10() {
   return (
-    <div className="flex items-center gap-2">
-      <Popover defaultOpen>
+    <DirectionProvider dir="rtl">
+      <Popover>
         <PopoverTrigger asChild>
-          <Button variant="outline">Tip</Button>
+          <Button variant="outline">فتح النافذة المنبثقة</Button>
         </PopoverTrigger>
-        <PopoverContent alignOffset={8} className="w-60 text-sm" finalFocus={next} sideOffset={12}>
-          Open from the start, 12px from its trigger, with a wide arrow. On close, focus moves to Next.
-          <PopoverArrow height={10} width={20} />
+        <PopoverContent className="w-80">
+          <div className="grid gap-4">
+            <div className="space-y-2">
+              <PopoverTitle>الأبعاد</PopoverTitle>
+              <PopoverDescription>اضبط أبعاد الطبقة.</PopoverDescription>
+            </div>
+            <div className="grid gap-2">
+              <div className="grid grid-cols-3 items-center gap-4">
+                <Label htmlFor="width">العرض</Label>
+                <Input className="col-span-2 h-8" defaultValue="100%" id="width" />
+              </div>
+              <div className="grid grid-cols-3 items-center gap-4">
+                <Label htmlFor="maxWidth">أقصى عرض</Label>
+                <Input className="col-span-2 h-8" defaultValue="300px" id="maxWidth" />
+              </div>
+              <div className="grid grid-cols-3 items-center gap-4">
+                <Label htmlFor="height">الارتفاع</Label>
+                <Input className="col-span-2 h-8" defaultValue="25px" id="height" />
+              </div>
+              <div className="grid grid-cols-3 items-center gap-4">
+                <Label htmlFor="maxHeight">أقصى ارتفاع</Label>
+                <Input className="col-span-2 h-8" defaultValue="none" id="maxHeight" />
+              </div>
+            </div>
+          </div>
         </PopoverContent>
       </Popover>
-      <Button ref={next} variant="outline">
-        Next
-      </Button>
-    </div>
+    </DirectionProvider>
   )
 }

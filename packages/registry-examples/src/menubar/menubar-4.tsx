@@ -3,45 +3,45 @@
 import {
   Menubar,
   MenubarContent,
+  MenubarGroup,
   MenubarItem,
+  MenubarLabel,
   MenubarMenu,
   MenubarSeparator,
-  MenubarShortcut,
   MenubarTrigger,
 } from '@gentleduck/registry-ui/menubar'
+import * as React from 'react'
 
-export default function Demo() {
+export default function Menubar4() {
+  const [log, setLog] = React.useState<string[]>([])
+  const record = (menu: string) => (open: boolean) =>
+    setLog((entries) => [`${menu} ${open ? 'opened' : 'closed'}`, ...entries].slice(0, 3))
+
   return (
-    <Menubar orientation="vertical" className="w-40">
-      <MenubarMenu>
-        <MenubarTrigger>File</MenubarTrigger>
-        <MenubarContent>
-          <MenubarItem>
-            New Tab <MenubarShortcut>⌘T</MenubarShortcut>
-          </MenubarItem>
-          <MenubarItem>New Window</MenubarItem>
-          <MenubarSeparator />
-          <MenubarItem>Print</MenubarItem>
-        </MenubarContent>
-      </MenubarMenu>
-      <MenubarMenu>
-        <MenubarTrigger>Edit</MenubarTrigger>
-        <MenubarContent>
-          <MenubarItem>
-            Undo <MenubarShortcut>⌘Z</MenubarShortcut>
-          </MenubarItem>
-          <MenubarItem>
-            Redo <MenubarShortcut>⇧⌘Z</MenubarShortcut>
-          </MenubarItem>
-        </MenubarContent>
-      </MenubarMenu>
-      <MenubarMenu>
-        <MenubarTrigger>View</MenubarTrigger>
-        <MenubarContent>
-          <MenubarItem>Reload</MenubarItem>
-          <MenubarItem>Toggle Fullscreen</MenubarItem>
-        </MenubarContent>
-      </MenubarMenu>
-    </Menubar>
+    <div className="flex flex-col items-center gap-3">
+      <Menubar defaultValue="" loop={false}>
+        <MenubarMenu onOpenChange={record('File')} value="file">
+          <MenubarTrigger>File</MenubarTrigger>
+          <MenubarContent>
+            <MenubarGroup>
+              <MenubarLabel>Recent</MenubarLabel>
+              <MenubarItem>notes.md</MenubarItem>
+              <MenubarItem>todo.md</MenubarItem>
+            </MenubarGroup>
+            <MenubarSeparator />
+            <MenubarItem>Close window</MenubarItem>
+          </MenubarContent>
+        </MenubarMenu>
+        <MenubarMenu onOpenChange={record('Help')} value="help">
+          <MenubarTrigger>Help</MenubarTrigger>
+          <MenubarContent>
+            <MenubarItem>Documentation</MenubarItem>
+          </MenubarContent>
+        </MenubarMenu>
+      </Menubar>
+      <p className="text-muted-foreground text-sm">
+        {log.join(', ') || 'loop off stops the arrow keys at either end of the bar.'}
+      </p>
+    </div>
   )
 }

@@ -3,7 +3,7 @@
 import { Progress } from '@gentleduck/registry-ui/progress'
 import * as React from 'react'
 
-export default function Demo() {
+export default function Progress1() {
   const [progress, setProgress] = React.useState(13)
 
   React.useEffect(() => {
@@ -11,5 +11,5 @@ export default function Demo() {
     return () => clearTimeout(timer)
   }, [])
 
-  return <Progress className="w-[60%]" value={progress} />
+  return <Progress aria-label="Loading progress" className="w-[60%]" value={progress} />
 }

@@ -1,28 +1,44 @@
 'use client'
 
 import {
-  Pagination,
+  MotionPagination,
+  MotionPaginationLink,
+  MotionPaginationNext,
+  MotionPaginationPrevious,
   PaginationContent,
+  PaginationEllipsis,
   PaginationItem,
-  PaginationLink,
-  PaginationWrapper,
 } from '@gentleduck/registry-ui/pagination'
 
-export default function Demo() {
+export default function Pagination9() {
   return (
-    <div className="flex flex-col items-center gap-6">
-      <Pagination>
-        <PaginationContent>
-          {(['sm', 'icon', 'default'] as const).map((size, index) => (
-            <PaginationItem key={size}>
-              <PaginationLink href="#" isActive={index === 1} size={size}>
-                {size}
-              </PaginationLink>
-            </PaginationItem>
-          ))}
-        </PaginationContent>
-      </Pagination>
-      <PaginationWrapper content={{ className: 'gap-4' }} item={{ className: 'rounded-full' }} />
-    </div>
+    <MotionPagination aria-label="Pages with a staggered entrance">
+      <PaginationContent>
+        <PaginationItem>
+          <MotionPaginationPrevious href="?page=1" index={0} />
+        </PaginationItem>
+        <PaginationItem>
+          <MotionPaginationLink href="?page=1" index={1}>
+            1
+          </MotionPaginationLink>
+        </PaginationItem>
+        <PaginationItem>
+          <MotionPaginationLink href="?page=2" isActive index={2}>
+            2
+          </MotionPaginationLink>
+        </PaginationItem>
+        <PaginationItem>
+          <MotionPaginationLink href="?page=3" index={3}>
+            3
+          </MotionPaginationLink>
+        </PaginationItem>
+        <PaginationItem>
+          <PaginationEllipsis />
+        </PaginationItem>
+        <PaginationItem>
+          <MotionPaginationNext href="?page=3" index={4} />
+        </PaginationItem>
+      </PaginationContent>
+    </MotionPagination>
   )
 }

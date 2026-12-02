@@ -1,11 +1,16 @@
-'use client'
+import { DirectionProvider } from '@gentleduck/registry-ui/direction'
+import { Input } from '@gentleduck/registry-ui/input'
 
-import { MotionInput } from '@gentleduck/registry-ui/input'
-
-export default function Demo() {
+export default function Input9() {
   return (
-    <div className="flex w-full max-w-sm flex-col gap-4 p-4">
-      <MotionInput id="motion-name" placeholder="Jane Doe" index={0} />
-    </div>
+    <DirectionProvider dir="rtl">
+      <Input
+        autoComplete="email"
+        aria-label="البريد الإلكتروني"
+        className="max-w-xs"
+        placeholder="البريد الإلكتروني"
+        type="email"
+      />
+    </DirectionProvider>
   )
 }

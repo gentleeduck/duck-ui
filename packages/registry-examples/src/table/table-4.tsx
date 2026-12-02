@@ -1,64 +1,90 @@
-'use client'
+import { DirectionProvider } from '@gentleduck/registry-ui/direction'
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@gentleduck/registry-ui/table'
 
-import { Checkbox } from '@gentleduck/registry-ui/checkbox'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@gentleduck/registry-ui/table'
-import * as React from 'react'
-
-const members = [
-  { email: 'ada@example.com', name: 'Ada Lovelace', role: 'Owner' },
-  { email: 'alan@example.com', name: 'Alan Turing', role: 'Admin' },
-  { email: 'grace@example.com', name: 'Grace Hopper', role: 'Member' },
-  { email: 'linus@example.com', name: 'Linus Pauling', role: 'Member' },
+const invoices = [
+  {
+    invoice: 'INV101',
+    paymentMethod: 'Apple Pay',
+    paymentStatus: 'غير مدفوع',
+    totalAmount: '$180.00',
+  },
+  {
+    invoice: 'INV102',
+    paymentMethod: 'بطاقة ائتمان',
+    paymentStatus: 'مدفوع',
+    totalAmount: '$720.00',
+  },
+  {
+    invoice: 'INV103',
+    paymentMethod: 'PayPal',
+    paymentStatus: 'قيد الانتظار',
+    totalAmount: '$95.00',
+  },
+  {
+    invoice: 'INV104',
+    paymentMethod: 'تحويل بنكي',
+    paymentStatus: 'مدفوع',
+    totalAmount: '$1,250.00',
+  },
+  {
+    invoice: 'INV105',
+    paymentMethod: 'بطاقة خصم',
+    paymentStatus: 'غير مدفوع',
+    totalAmount: '$430.00',
+  },
+  {
+    invoice: 'INV106',
+    paymentMethod: 'Apple Pay',
+    paymentStatus: 'قيد الانتظار',
+    totalAmount: '$610.00',
+  },
+  {
+    invoice: 'INV107',
+    paymentMethod: 'Google Pay',
+    paymentStatus: 'مدفوع',
+    totalAmount: '$390.00',
+  },
 ]
 
-export default function Demo() {
-  const [selected, setSelected] = React.useState<string[]>([])
-  const all = selected.length === members.length ? true : selected.length > 0 ? 'indeterminate' : false
-
+export default function Table4() {
   return (
-    <div className="flex w-full flex-col gap-2">
+    <DirectionProvider dir="rtl">
       <Table>
+        <TableCaption>{'قائمة بأحدث فواتيرك.'}</TableCaption>
         <TableHeader>
           <TableRow>
-            <TableHead className="w-10">
-              <Checkbox
-                aria-label="Select all"
-                checked={all}
-                onCheckedChange={(checked) => setSelected(checked === true ? members.map((m) => m.email) : [])}
-              />
-            </TableHead>
-            <TableHead>Name</TableHead>
-            <TableHead>Email</TableHead>
-            <TableHead>Role</TableHead>
+            <TableHead className="w-[100px]">{'الفاتورة'}</TableHead>
+            <TableHead>{'الحالة'}</TableHead>
+            <TableHead>{'طريقة الدفع'}</TableHead>
+            <TableHead className="text-end">{'المبلغ'}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {members.map((member) => {
-            const isSelected = selected.includes(member.email)
-            return (
-              <TableRow data-state={isSelected ? 'selected' : undefined} key={member.email}>
-                <TableCell>
-                  <Checkbox
-                    aria-label={`Select ${member.name}`}
-                    checked={isSelected}
-                    onCheckedChange={(checked) =>
-                      setSelected((emails) =>
-                        checked === true ? [...emails, member.email] : emails.filter((email) => email !== member.email),
-                      )
-                    }
-                  />
-                </TableCell>
-                <TableCell className="font-medium">{member.name}</TableCell>
-                <TableCell>{member.email}</TableCell>
-                <TableCell>{member.role}</TableCell>
-              </TableRow>
-            )
-          })}
+          {invoices.map((invoice) => (
+            <TableRow key={invoice.invoice} className="[&_td]:py-2">
+              <TableCell className="font-medium">{invoice.invoice}</TableCell>
+              <TableCell>{invoice.paymentStatus}</TableCell>
+              <TableCell>{invoice.paymentMethod}</TableCell>
+              <TableCell className="text-end">{invoice.totalAmount}</TableCell>
+            </TableRow>
+          ))}
         </TableBody>
+        <TableFooter>
+          <TableRow className="[&_td]:py-2">
+            <TableCell colSpan={3}>{'الإجمالي'}</TableCell>
+            <TableCell className="text-end">$3,675.00</TableCell>
+          </TableRow>
+        </TableFooter>
       </Table>
-      <p aria-live="polite" className="text-muted-foreground text-sm">
-        {selected.length} of {members.length} selected.
-      </p>
-    </div>
+    </DirectionProvider>
   )
 }

@@ -1,15 +1,16 @@
-'use client'
+import { DirectionProvider } from '@gentleduck/registry-ui/direction'
+import { Skeleton } from '@gentleduck/registry-ui/skeleton'
 
-import { MotionSkeleton } from '@gentleduck/registry-ui/skeleton'
-
-export default function Demo() {
+export default function Skeleton4() {
   return (
-    <div className="flex items-center space-x-4">
-      <MotionSkeleton className="h-12 w-12 rounded-full" index={0} />
-      <div className="space-y-2">
-        <MotionSkeleton className="h-4 w-[250px]" index={1} />
-        <MotionSkeleton className="h-4 w-[200px]" index={2} />
+    <DirectionProvider dir="rtl">
+      <div className="flex items-center gap-4">
+        <Skeleton className="size-12 rounded-full" />
+        <div className="space-y-2">
+          <Skeleton className="h-4 w-[250px]" />
+          <Skeleton className="h-4 w-[200px]" />
+        </div>
       </div>
-    </div>
+    </DirectionProvider>
   )
 }

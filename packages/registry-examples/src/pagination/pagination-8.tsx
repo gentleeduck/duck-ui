@@ -1,27 +1,32 @@
 'use client'
 
-import { PaginationWrapper } from '@gentleduck/registry-ui/pagination'
+import { DirectionProvider } from '@gentleduck/registry-ui/direction'
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationNextTrigger,
+  PaginationPages,
+  PaginationPreviousTrigger,
+} from '@gentleduck/registry-ui/pagination'
 import * as React from 'react'
 
-const pageCount = 8
-
-export default function Demo() {
-  const [page, setPage] = React.useState(1)
-  const first = page === 1
-  const last = page === pageCount
+export default function Pagination8() {
+  const [page, setPage] = React.useState(4)
 
   return (
-    <div className="flex items-center gap-4">
-      <p className="text-muted-foreground text-sm">
-        Page {page} of {pageCount}
-      </p>
-      <PaginationWrapper
-        left={{ disabled: first, onClick: () => setPage(page - 1) }}
-        maxLeft={{ disabled: first, onClick: () => setPage(1) }}
-        maxRight={{ disabled: last, onClick: () => setPage(pageCount) }}
-        right={{ disabled: last, onClick: () => setPage(page + 1) }}
-        wrapper={{ 'aria-label': 'Invoices' }}
-      />
-    </div>
+    <DirectionProvider dir="rtl">
+      <Pagination aria-label="التنقل بين صفحات النتائج" locale="ar" onPageChange={setPage} page={page} pageCount={12}>
+        <PaginationContent className="flex-wrap justify-center">
+          <PaginationItem>
+            <PaginationPreviousTrigger aria-label="الصفحة السابقة" />
+          </PaginationItem>
+          <PaginationPages />
+          <PaginationItem>
+            <PaginationNextTrigger aria-label="الصفحة التالية" />
+          </PaginationItem>
+        </PaginationContent>
+      </Pagination>
+    </DirectionProvider>
   )
 }

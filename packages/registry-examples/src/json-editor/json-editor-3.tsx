@@ -9,7 +9,7 @@ type JsonEditorCallbackValues = {
   payload: Record<string, unknown> | null
 }
 
-export default function Demo() {
+export default function JsonEditor3() {
   const form = useForm<JsonEditorCallbackValues>({
     defaultValues: {
       payload: {
@@ -26,7 +26,7 @@ export default function Demo() {
   function onSubmit(values: JsonEditorCallbackValues) {
     toast('Payload submitted', {
       description: (
-        <pre className="max-w-[520px] overflow-x-auto rounded-md border bg-muted p-3 text-xs">
+        <pre className="max-w-130 overflow-x-auto rounded-md border bg-muted p-3 text-xs">
           {JSON.stringify(values.payload, null, 2)}
         </pre>
       ),
@@ -44,7 +44,7 @@ export default function Demo() {
           label="Payment Payload"
           name="payload"
           onExpandEditor={({ name, rawText }) => {
-            console.log(`[onExpandEditor] field "${name}"`, rawText)
+            toast(`Your editor opens "${name}" here`, { description: `${rawText.length} characters` })
           }}
           rows={12}
         />

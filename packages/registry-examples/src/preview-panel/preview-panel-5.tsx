@@ -1,23 +1,41 @@
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
-import { PreviewPanel } from '@gentleduck/registry-ui/preview-panel'
+'use client'
 
-export default function Demo() {
+import { cn } from '@gentleduck/libs/cn'
+import { Button } from '@gentleduck/registry-ui/button'
+import { PreviewPanel } from '@gentleduck/registry-ui/preview-panel'
+import { Grid3x3 } from 'lucide-react'
+import * as React from 'react'
+
+export default function PreviewPanel5() {
+  const [grid, setGrid] = React.useState(true)
+
   return (
-    <DirectionProvider dir="rtl">
-      <PreviewPanel
-        className="rounded-lg border bg-card"
-        lockText="قفل العرض"
-        maxHeight="400px"
-        resetText="إعادة الضبط"
-        unlockText="فتح قفل العرض"
-        zoomInText="تكبير"
-        zoomOutText="تصغير">
-        <div className="flex flex-col items-center gap-4 p-8">
-          <div className="size-24 rounded-full bg-primary/20" />
-          <h3 className="font-semibold text-lg">تحريك وتكبير</h3>
-          <p className="text-muted-foreground text-sm">افتح قفل العرض للسحب والتمرير، أو استخدم أدوات التحكم.</p>
-        </div>
-      </PreviewPanel>
-    </DirectionProvider>
+    <PreviewPanel
+      actions={
+        <Button
+          aria-label="Show the grid"
+          aria-pressed={grid}
+          className="rounded-md border bg-background/80 backdrop-blur-sm"
+          icon={<Grid3x3 aria-hidden="true" />}
+          onClick={() => setGrid((shown) => !shown)}
+          size="icon-sm"
+          variant={grid ? 'secondary' : 'ghost'}
+        />
+      }
+      className="rounded-lg border bg-card"
+      defaultLocked={false}
+      maxHeight="400px"
+      maxZoom={2}
+      minZoom={0.5}>
+      <div
+        className={cn(
+          'flex size-72 flex-col items-center justify-center gap-2 rounded-md border border-dashed',
+          grid &&
+            '[background-image:radial-gradient(var(--color-border)_1px,transparent_1px)] [background-size:16px_16px]',
+        )}>
+        <span className="font-semibold text-lg">Canvas</span>
+        <span className="text-muted-foreground text-sm">Drag, scroll or pinch, from 50% to 200%</span>
+      </div>
+    </PreviewPanel>
   )
 }

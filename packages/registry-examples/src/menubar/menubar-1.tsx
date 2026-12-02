@@ -17,7 +17,7 @@ import {
 } from '@gentleduck/registry-ui/menubar'
 import * as React from 'react'
 
-export default function Demo() {
+export default function Menubar1() {
   const [showBookmarks, setShowBookmarks] = React.useState(false)
   const [showFullUrls, setShowFullUrls] = React.useState(true)
   const [profile, setProfile] = React.useState('benoit')
@@ -47,7 +47,7 @@ export default function Demo() {
           </MenubarSub>
           <MenubarSeparator />
           <MenubarItem>
-            Print... <MenubarShortcut>⌘P</MenubarShortcut>
+            Print… <MenubarShortcut>⌘P</MenubarShortcut>
           </MenubarItem>
         </MenubarContent>
       </MenubarMenu>
@@ -66,7 +66,7 @@ export default function Demo() {
             <MenubarSubContent>
               <MenubarItem>Search the web</MenubarItem>
               <MenubarSeparator />
-              <MenubarItem>Find...</MenubarItem>
+              <MenubarItem>Find…</MenubarItem>
               <MenubarItem>Find Next</MenubarItem>
               <MenubarItem>Find Previous</MenubarItem>
             </MenubarSubContent>
@@ -108,9 +108,9 @@ export default function Demo() {
             <MenubarRadioItem value="Luis">Luis</MenubarRadioItem>
           </MenubarRadioGroup>
           <MenubarSeparator />
-          <MenubarItem inset>Edit...</MenubarItem>
+          <MenubarItem inset>Edit…</MenubarItem>
           <MenubarSeparator />
-          <MenubarItem inset>Add Profile...</MenubarItem>
+          <MenubarItem inset>Add Profile…</MenubarItem>
         </MenubarContent>
       </MenubarMenu>
     </Menubar>

@@ -1,7 +1,7 @@
 import { Button } from '@gentleduck/registry-ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@gentleduck/registry-ui/tooltip'
 
-export default function Demo() {
+export default function Tooltip1() {
   return (
     <TooltipProvider>
       <Tooltip>

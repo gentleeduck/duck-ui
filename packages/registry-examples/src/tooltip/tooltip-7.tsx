@@ -1,26 +1,28 @@
-'use client'
-
 import { Button } from '@gentleduck/registry-ui/button'
-import {
-  MotionTooltip,
-  MotionTooltipContent,
-  TooltipArrow,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@gentleduck/registry-ui/tooltip'
+import { Kbd, KbdGroup } from '@gentleduck/registry-ui/kbd'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@gentleduck/registry-ui/tooltip'
+import { Save } from 'lucide-react'
 
-export default function Demo() {
+export default function Tooltip7() {
   return (
     <TooltipProvider>
-      <MotionTooltip>
+      <Tooltip>
         <TooltipTrigger asChild>
-          <Button variant="outline">Share</Button>
+          <Button aria-label="Save" size="icon" variant="outline">
+            <Save aria-hidden="true" />
+          </Button>
         </TooltipTrigger>
-        <MotionTooltipContent side="right">
-          <p>Copies a link anyone can open</p>
-          <TooltipArrow />
-        </MotionTooltipContent>
-      </MotionTooltip>
+        <TooltipContent aria-label="Command S" className="flex items-center gap-2">
+          Save
+          <KbdGroup>
+            <Kbd>
+              <span aria-hidden="true">⌘</span>
+              <span className="sr-only">Command</span>
+            </Kbd>
+            <Kbd>S</Kbd>
+          </KbdGroup>
+        </TooltipContent>
+      </Tooltip>
     </TooltipProvider>
   )
 }

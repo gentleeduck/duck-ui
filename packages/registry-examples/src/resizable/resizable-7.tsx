@@ -3,34 +3,30 @@
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@gentleduck/registry-ui/resizable'
 import * as React from 'react'
 
-const DEFAULT_LAYOUT = { editor: 70, files: 30 }
-
-export default function Demo() {
-  const [layout, setLayout] = React.useState<Record<string, number>>(DEFAULT_LAYOUT)
+export default function Resizable7() {
+  const [saved, setSaved] = React.useState('50, 50')
 
   return (
-    <div className="flex max-w-md flex-col gap-2 md:min-w-[450px]">
+    <div className="flex flex-col items-center gap-3">
       <ResizablePanelGroup
-        className="min-h-[160px] rounded-lg border"
-        defaultLayout={DEFAULT_LAYOUT}
-        onLayoutChange={setLayout}>
-        <ResizablePanel id="files" minSize="20%">
-          <div className="flex h-full items-center justify-center p-6">
-            <span className="font-semibold">Files</span>
-          </div>
+        className="max-w-md rounded-lg border md:min-w-[450px]"
+        onLayoutChanged={(layout) =>
+          setSaved(
+            Object.values(layout)
+              .map((size) => Math.round(size))
+              .join(', '),
+          )
+        }
+        orientation="horizontal">
+        <ResizablePanel defaultSize="50%">
+          <div className="flex h-[120px] items-center justify-center">Editor</div>
         </ResizablePanel>
-        <ResizableHandle />
-        <ResizablePanel id="editor" minSize="30%">
-          <div className="flex h-full items-center justify-center p-6">
-            <span className="font-semibold">Editor</span>
-          </div>
+        <ResizableHandle withHandle />
+        <ResizablePanel defaultSize="50%">
+          <div className="flex h-[120px] items-center justify-center">Preview</div>
         </ResizablePanel>
       </ResizablePanelGroup>
-      <p className="text-muted-foreground text-sm">
-        {Object.entries(layout)
-          .map(([panel, size]) => `${panel} ${Math.round(size)}%`)
-          .join(', ')}
-      </p>
+      <p className="text-muted-foreground text-sm">Saved once the drag settles: {saved}</p>
     </div>
   )
 }

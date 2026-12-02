@@ -4,23 +4,29 @@ import {
   Pagination,
   PaginationContent,
   PaginationItem,
-  PaginationNextTrigger,
-  PaginationPages,
-  PaginationPreviousTrigger,
+  PaginationLink,
+  PaginationWrapper,
 } from '@gentleduck/registry-ui/pagination'
 
-export default function Demo() {
+export default function Pagination6() {
   return (
-    <Pagination getPageHref={(page) => `#results-page-${page}`} pageCount={12}>
-      <PaginationContent>
-        <PaginationItem>
-          <PaginationPreviousTrigger />
-        </PaginationItem>
-        <PaginationPages />
-        <PaginationItem>
-          <PaginationNextTrigger />
-        </PaginationItem>
-      </PaginationContent>
-    </Pagination>
+    <div className="flex flex-col items-center gap-6">
+      <Pagination aria-label="Page links in each size">
+        <PaginationContent>
+          {(['sm', 'icon', 'default'] as const).map((size, index) => (
+            <PaginationItem key={size}>
+              <PaginationLink href={`?page=${index + 1}`} isActive={index === 1} size={size}>
+                {size}
+              </PaginationLink>
+            </PaginationItem>
+          ))}
+        </PaginationContent>
+      </Pagination>
+      <PaginationWrapper
+        aria-label="Pages through the wrapper"
+        content={{ className: 'gap-4' }}
+        item={{ className: 'rounded-full' }}
+      />
+    </div>
   )
 }

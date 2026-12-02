@@ -1,23 +1,28 @@
-'use client'
+import { PreviewPanelDialog } from '@gentleduck/registry-ui/preview-panel'
 
-import { MotionZoomControls } from '@gentleduck/registry-ui/preview-panel'
-import * as React from 'react'
-
-export default function Demo() {
-  const [zoom, setZoom] = React.useState(1)
-
+export default function PreviewPanel12() {
   return (
-    <div className="flex flex-col items-center gap-3">
-      <span className="text-muted-foreground text-sm">{Math.round(zoom * 100)}%</span>
-      <MotionZoomControls
-        onReset={() => setZoom(1)}
-        onZoomIn={() => setZoom((value) => Math.min(3, value + 0.25))}
-        onZoomOut={() => setZoom((value) => Math.max(0.25, value - 0.25))}
-        resetText="Back to 100%"
-        zoom={zoom}
-        zoomInText="Bigger"
-        zoomOutText="Smaller"
-      />
-    </div>
+    <PreviewPanelDialog
+      defaultLocked
+      initialZoom={0.8}
+      lockText="Verrouiller la vue"
+      maxHeight="320px"
+      maxZoom={3}
+      minZoom={0.5}
+      resetText="Réinitialiser la vue"
+      showControls
+      unlockText="Déverrouiller la vue"
+      zoomInText="Zoom avant"
+      zoomOutText="Zoom arrière">
+      <div className="flex flex-col items-center gap-3 p-8 text-center">
+        <div className="grid grid-cols-2 gap-2">
+          <div className="size-14 rounded-md bg-primary/15" />
+          <div className="size-14 rounded-md bg-primary/25" />
+          <div className="size-14 rounded-md bg-primary/35" />
+          <div className="size-14 rounded-md bg-primary/45" />
+        </div>
+        <p className="text-muted-foreground text-sm">Les contrôles sont traduits ; survolez-les.</p>
+      </div>
+    </PreviewPanelDialog>
   )
 }

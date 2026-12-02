@@ -1,20 +1,24 @@
-import { MotionSeparator } from '@gentleduck/registry-ui/separator'
+import { Separator } from '@gentleduck/registry-ui/separator'
+import * as React from 'react'
 
-export default function Demo() {
+const RELEASES = [
+  { name: 'v2.4.0', note: 'Calendar date fields' },
+  { name: 'v2.3.1', note: 'Select highlight fix' },
+  { name: 'v2.3.0', note: 'Resizable collapsing' },
+]
+
+export default function Separator3() {
   return (
-    <div>
-      <div className="space-y-1">
-        <h4 className="font-medium text-sm leading-none">Duck UI</h4>
-        <p className="text-muted-foreground text-sm">An open-source UI component library.</p>
-      </div>
-      <MotionSeparator className="my-4" />
-      <div className="flex h-5 items-center space-x-4 text-sm">
-        <div>Blog</div>
-        <MotionSeparator orientation="vertical" />
-        <div>Docs</div>
-        <MotionSeparator orientation="vertical" />
-        <div>Source</div>
-      </div>
+    <div className="w-72 rounded-md border">
+      {RELEASES.map((release, index) => (
+        <React.Fragment key={release.name}>
+          {index > 0 ? <Separator /> : null}
+          <div className="flex items-center justify-between px-4 py-3 text-sm">
+            <span className="font-medium">{release.name}</span>
+            <span className="text-muted-foreground">{release.note}</span>
+          </div>
+        </React.Fragment>
+      ))}
     </div>
   )
 }

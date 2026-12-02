@@ -1,94 +1,38 @@
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@gentleduck/registry-ui/collapsible'
+'use client'
+
 import {
   Sidebar,
   SidebarContent,
   SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
-  SidebarInset,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
   SidebarProvider,
   SidebarTrigger,
 } from '@gentleduck/registry-ui/sidebar'
-import { BookOpen, ChevronDown, Rocket } from 'lucide-react'
 
-const SECTIONS = [
-  {
-    open: true,
-    pages: [
-      { icon: Rocket, pages: ['Installation', 'Project structure'], title: 'Getting started' },
-      { icon: BookOpen, pages: ['Theming', 'Dark mode', 'RTL'], title: 'Guides' },
-    ],
-    title: 'Documentation',
-  },
-  {
-    open: false,
-    pages: [{ icon: BookOpen, pages: ['Changelog', 'Roadmap'], title: 'Releases' }],
-    title: 'Project',
-  },
-]
-
-export default function Demo() {
+export default function Sidebar17() {
+  // The transform holds the sidebar's fixed panel inside the example instead of the page.
   return (
     <div className="relative flex h-full w-full overflow-hidden [transform:translateZ(0)]">
-      <SidebarProvider>
-        <Sidebar>
+      <SidebarProvider className="min-h-0">
+        <Sidebar mobileDescription="Every page of the help centre." mobileTitle="Help centre">
           <SidebarContent>
-            {SECTIONS.map((section) => (
-              <SidebarGroup key={section.title}>
-                <Collapsible className="group/collapsible gap-0" defaultOpen={section.open}>
-                  <SidebarGroupLabel
-                    asChild
-                    className="w-full justify-between hover:bg-sidebar-accent hover:text-sidebar-accent-foreground has-[>svg]:px-2">
-                    <CollapsibleTrigger variant="nothing">
-                      {section.title}
-                      <ChevronDown
-                        aria-hidden="true"
-                        className="transition-transform group-data-[open=true]/collapsible:rotate-180"
-                      />
-                    </CollapsibleTrigger>
-                  </SidebarGroupLabel>
-                  <CollapsibleContent>
-                    <SidebarGroupContent>
-                      <SidebarMenu>
-                        {section.pages.map((page) => (
-                          <SidebarMenuItem key={page.title}>
-                            <SidebarMenuButton>
-                              <page.icon aria-hidden="true" />
-                              <span>{page.title}</span>
-                            </SidebarMenuButton>
-                            <SidebarMenuSub>
-                              {page.pages.map((name, index) => (
-                                <SidebarMenuSubItem key={name}>
-                                  <SidebarMenuSubButton
-                                    href={`#${name.toLowerCase().replace(' ', '-')}`}
-                                    isActive={section.open && index === 0}
-                                    size="sm">
-                                    {name}
-                                  </SidebarMenuSubButton>
-                                </SidebarMenuSubItem>
-                              ))}
-                            </SidebarMenuSub>
-                          </SidebarMenuItem>
-                        ))}
-                      </SidebarMenu>
-                    </SidebarGroupContent>
-                  </CollapsibleContent>
-                </Collapsible>
-              </SidebarGroup>
-            ))}
+            <SidebarGroup>
+              <SidebarMenu>
+                {['Getting started', 'Billing', 'Accounts'].map((page) => (
+                  <SidebarMenuItem key={page}>
+                    <SidebarMenuButton>{page}</SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroup>
           </SidebarContent>
         </Sidebar>
-        <SidebarInset>
-          <header className="flex h-16 shrink-0 items-center border-b px-4">
-            <SidebarTrigger />
-          </header>
-        </SidebarInset>
+        <div className="flex items-center gap-2 p-4 text-sm">
+          <SidebarTrigger />
+          On a phone the sidebar opens as a sheet named by mobileTitle and mobileDescription.
+        </div>
       </SidebarProvider>
     </div>
   )

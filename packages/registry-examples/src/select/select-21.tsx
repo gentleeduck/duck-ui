@@ -1,41 +1,31 @@
 'use client'
 
-import { Button } from '@gentleduck/registry-ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@gentleduck/registry-ui/select'
-import * as React from 'react'
+import {
+  MotionSelect,
+  MotionSelectContent,
+  MotionSelectTrigger,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectValue,
+} from '@gentleduck/registry-ui/select'
 
-export default function Demo() {
-  const [open, setOpen] = React.useState(false)
-  const [sent, setSent] = React.useState('')
-
+export default function Select21() {
   return (
-    <form
-      className="flex flex-col items-start gap-3"
-      onSubmit={(event) => {
-        event.preventDefault()
-        setSent(String(new FormData(event.currentTarget).get('country')))
-      }}>
-      <div className="flex gap-2">
-        <Select autoComplete="country" name="country" onOpenChange={setOpen} open={open} required>
-          <SelectTrigger className="w-[200px]">
-            <SelectValue placeholder="Country" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="EG">Egypt</SelectItem>
-            <SelectItem value="DE">Germany</SelectItem>
-            <SelectItem value="JP">Japan</SelectItem>
-          </SelectContent>
-        </Select>
-        <Button onClick={() => setOpen(true)} type="button" variant="outline">
-          Open it
-        </Button>
-      </div>
-      <Button type="submit">Save</Button>
-      <p className="text-muted-foreground text-sm">
-        {sent
-          ? `Submitted country=${sent}`
-          : 'The open state is controlled, required refuses no pick, and autoComplete hints autofill.'}
-      </p>
-    </form>
+    <MotionSelect defaultValue={['blueberry']} multiple>
+      <MotionSelectTrigger aria-label="Fruits" className="w-[240px]">
+        <SelectValue placeholder="Pick some fruits" />
+      </MotionSelectTrigger>
+      <MotionSelectContent>
+        <SelectGroup>
+          <SelectLabel>Fruits</SelectLabel>
+          <SelectItem value="apple">Apple</SelectItem>
+          <SelectItem value="banana">Banana</SelectItem>
+          <SelectItem value="blueberry">Blueberry</SelectItem>
+          <SelectItem value="grapes">Grapes</SelectItem>
+          <SelectItem value="pineapple">Pineapple</SelectItem>
+        </SelectGroup>
+      </MotionSelectContent>
+    </MotionSelect>
   )
 }

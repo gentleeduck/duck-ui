@@ -1,5 +1,4 @@
 import { ScrollArea } from '@gentleduck/registry-ui/scroll-area'
-import Image from 'next/image'
 
 export interface IArtwork {
   artist: string
@@ -21,15 +20,15 @@ export const works: IArtwork[] = [
   },
 ]
 
-export default function Demo() {
+export default function ScrollArea2() {
   return (
     <ScrollArea className="w-96 whitespace-nowrap rounded-md border">
       <div className="flex w-max space-x-4 p-4">
         {works.map((artwork) => (
           <figure className="shrink-0" key={artwork.artist}>
             <div className="overflow-hidden">
-              <Image
-                alt={`Photo by ${artwork.artist}`}
+              <img
+                alt={`Artwork by ${artwork.artist}`}
                 className="max-h-[300px] select-none rounded-md object-cover"
                 draggable={false}
                 height={300}

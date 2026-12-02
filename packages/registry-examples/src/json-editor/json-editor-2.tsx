@@ -9,7 +9,7 @@ type JsonEditorPopoverValues = {
   filters: Record<string, unknown> | null
 }
 
-export default function Demo() {
+export default function JsonEditor2() {
   const form = useForm<JsonEditorPopoverValues>({
     defaultValues: {
       filters: {
@@ -23,7 +23,7 @@ export default function Demo() {
   function onSubmit(values: JsonEditorPopoverValues) {
     toast('Filters applied', {
       description: (
-        <pre className="max-w-[420px] overflow-x-auto rounded-md border bg-muted p-3 text-xs">
+        <pre className="max-w-105 overflow-x-auto rounded-md border bg-muted p-3 text-xs">
           {JSON.stringify(values.filters, null, 2)}
         </pre>
       ),

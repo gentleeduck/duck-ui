@@ -20,9 +20,10 @@ const FormSchema = z.object({
   security_emails: z.boolean(),
 })
 
-export default function Demo() {
+export default function Switch2() {
   const form = useForm<z.infer<typeof FormSchema>>({
     defaultValues: {
+      marketing_emails: false,
       security_emails: true,
     },
     resolver: zodResolver(FormSchema),
@@ -43,7 +44,7 @@ export default function Demo() {
     <form className="w-full space-y-6" onSubmit={form.handleSubmit(onSubmit)}>
       <div>
         <h3 className="mb-4 font-medium text-lg">Email Notifications</h3>
-        <FieldGroup className="space-y-4">
+        <FieldGroup className="gap-4">
           <Controller
             control={form.control}
             name="marketing_emails"

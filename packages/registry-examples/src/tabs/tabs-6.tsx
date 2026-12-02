@@ -1,53 +1,67 @@
-'use client'
-
 import { Button } from '@gentleduck/registry-ui/button'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@gentleduck/registry-ui/card'
+import { DirectionProvider } from '@gentleduck/registry-ui/direction'
+import { Input } from '@gentleduck/registry-ui/input'
+import { Label } from '@gentleduck/registry-ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@gentleduck/registry-ui/tabs'
-import * as React from 'react'
 
-const STEPS = [
-  { body: 'Where should we send the order?', label: 'Shipping', value: 'shipping' },
-  { body: 'Pay by card, or on delivery.', label: 'Payment', value: 'payment' },
-  { body: 'Check the order before you place it.', label: 'Review', value: 'review' },
-]
-
-export default function Demo() {
-  const [step, setStep] = React.useState('shipping')
-  const index = STEPS.findIndex((item) => item.value === step)
-
+export default function Tabs6() {
   return (
-    <Tabs className="w-full max-w-sm" onValueChange={setStep} value={step}>
-      <TabsList className="grid w-full grid-cols-3">
-        {STEPS.map((item) => (
-          <TabsTrigger key={item.value} value={item.value}>
-            {item.label}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-      {STEPS.map((item) => (
-        <TabsContent className="rounded-lg border p-4 text-sm" key={item.value} value={item.value}>
-          {item.body}
-        </TabsContent>
-      ))}
-      <div className="mt-4 flex items-center justify-between">
-        <p aria-live="polite" className="text-muted-foreground text-sm">
-          Step {index + 1} of {STEPS.length}
-        </p>
-        <div className="flex gap-2">
-          <Button
-            disabled={index === 0}
-            onClick={() => setStep(STEPS[index - 1]?.value ?? step)}
-            size="sm"
-            variant="outline">
-            Back
-          </Button>
-          <Button
-            disabled={index === STEPS.length - 1}
-            onClick={() => setStep(STEPS[index + 1]?.value ?? step)}
-            size="sm">
-            Next
-          </Button>
-        </div>
+    <DirectionProvider dir="rtl">
+      <div className="flex w-full max-w-sm flex-col gap-6">
+        <Tabs className="w-full" defaultValue="account">
+          <TabsList>
+            <TabsTrigger className="w-full" value="account">
+              {'الحساب'}
+            </TabsTrigger>
+            <TabsTrigger className="w-full" value="password">
+              {'كلمة المرور'}
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="account">
+            <Card>
+              <CardHeader>
+                <CardTitle>{'الحساب'}</CardTitle>
+                <CardDescription>{'عدّل بيانات حسابك هنا، ثم اضغط «حفظ التغييرات» عند الانتهاء.'}</CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-6">
+                <div className="grid gap-3">
+                  <Label htmlFor="tabs-rtl-name">{'الاسم'}</Label>
+                  <Input defaultValue="أحمد علي" id="tabs-rtl-name" />
+                </div>
+                <div className="grid gap-3">
+                  <Label htmlFor="tabs-rtl-username">{'اسم المستخدم'}</Label>
+                  <Input defaultValue="ahmad.ali" id="tabs-rtl-username" />
+                </div>
+              </CardContent>
+              <CardFooter className="justify-end">
+                <Button>{'حفظ التغييرات'}</Button>
+              </CardFooter>
+            </Card>
+          </TabsContent>
+          <TabsContent value="password">
+            <Card>
+              <CardHeader>
+                <CardTitle>{'كلمة المرور'}</CardTitle>
+                <CardDescription>{'غيّر كلمة المرور من هنا. سيتم تسجيل خروجك بعد الحفظ.'}</CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-6">
+                <div className="grid gap-3">
+                  <Label htmlFor="tabs-rtl-current">{'كلمة المرور الحالية'}</Label>
+                  <Input autoComplete="current-password" id="tabs-rtl-current" type="password" />
+                </div>
+                <div className="grid gap-3">
+                  <Label htmlFor="tabs-rtl-new">{'كلمة المرور الجديدة'}</Label>
+                  <Input autoComplete="new-password" id="tabs-rtl-new" type="password" />
+                </div>
+              </CardContent>
+              <CardFooter className="justify-end">
+                <Button>{'حفظ كلمة المرور'}</Button>
+              </CardFooter>
+            </Card>
+          </TabsContent>
+        </Tabs>
       </div>
-    </Tabs>
+    </DirectionProvider>
   )
 }

@@ -1,21 +1,26 @@
 'use client'
 
 import { Button } from '@gentleduck/registry-ui/button'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@gentleduck/registry-ui/tooltip'
+import {
+  MotionTooltip,
+  MotionTooltipContent,
+  TooltipArrow,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@gentleduck/registry-ui/tooltip'
 
-export default function Demo() {
+export default function Tooltip15() {
   return (
-    <TooltipProvider delayDuration={200}>
-      <Tooltip>
+    <TooltipProvider>
+      <MotionTooltip>
         <TooltipTrigger asChild>
-          <Button variant="outline">Kept in the page</Button>
+          <Button variant="outline">Share</Button>
         </TooltipTrigger>
-        <TooltipContent
-          className="transition-opacity data-[state=closed]:pointer-events-none data-[state=closed]:opacity-0"
-          forceMount>
-          forceMount keeps the tooltip mounted, so its own transition fades it.
-        </TooltipContent>
-      </Tooltip>
+        <MotionTooltipContent side="right">
+          <p>Copies a link anyone can open</p>
+          <TooltipArrow />
+        </MotionTooltipContent>
+      </MotionTooltip>
     </TooltipProvider>
   )
 }

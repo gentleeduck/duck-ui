@@ -1,15 +1,17 @@
 'use client'
 
-import { MotionRadioGroup, MotionRadioGroupItem } from '@gentleduck/registry-ui/radio-group'
+import { RadioGroup, RadioGroupItem } from '@gentleduck/registry-ui/radio-group'
+import { Check, X } from 'lucide-react'
 
-export default function Demo() {
+export default function RadioGroup4() {
   return (
-    <MotionRadioGroup
-      className="[&>div]:felx flex flex-col space-y-1 [&>div]:items-center [&>div]:space-x-3 [&>div]:space-y-0"
-      defaultValue="comfortable">
-      <MotionRadioGroupItem value="default">Default</MotionRadioGroupItem>
-      <MotionRadioGroupItem value="comfortable">Comfortable</MotionRadioGroupItem>
-      <MotionRadioGroupItem value="compact">Compact</MotionRadioGroupItem>
-    </MotionRadioGroup>
+    <RadioGroup aria-label="Attending" defaultValue="yes">
+      <RadioGroupItem checkedIndicator={<Check aria-hidden="true" />} indicator={<X aria-hidden="true" />} value="yes">
+        Yes, I will be there
+      </RadioGroupItem>
+      <RadioGroupItem checkedIndicator={<Check aria-hidden="true" />} indicator={<X aria-hidden="true" />} value="no">
+        No, I cannot make it
+      </RadioGroupItem>
+    </RadioGroup>
   )
 }

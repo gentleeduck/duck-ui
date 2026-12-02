@@ -1,6 +1,6 @@
 import { TypographyTable, TypographyTd, TypographyTh, TypographyTr } from '@gentleduck/registry-ui/typography'
 
-export default function Demo() {
+export default function Typography8() {
   return (
     <TypographyTable>
       <thead>

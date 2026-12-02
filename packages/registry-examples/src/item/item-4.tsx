@@ -2,12 +2,12 @@ import { Button } from '@gentleduck/registry-ui/button'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@gentleduck/registry-ui/item'
 import { HardDriveIcon } from 'lucide-react'
 
-export default function Demo() {
+export default function Item4() {
   return (
     <div className="flex w-full max-w-lg flex-col gap-6">
       <Item variant="outline">
         <ItemMedia variant="icon">
-          <HardDriveIcon />
+          <HardDriveIcon aria-hidden="true" />
         </ItemMedia>
         <ItemContent>
           <ItemTitle>Storage Almost Full</ItemTitle>

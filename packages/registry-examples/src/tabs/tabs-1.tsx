@@ -4,10 +4,10 @@ import { Input } from '@gentleduck/registry-ui/input'
 import { Label } from '@gentleduck/registry-ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@gentleduck/registry-ui/tabs'
 
-export default function Demo() {
+export default function Tabs1() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-6">
-      <Tabs className="w-[400px]" defaultValue="account">
+      <Tabs className="w-full" defaultValue="account">
         <TabsList>
           <TabsTrigger className="w-full" value="account">
             Account
@@ -46,11 +46,11 @@ export default function Demo() {
             <CardContent className="grid gap-6">
               <div className="grid gap-3">
                 <Label htmlFor="tabs-demo-current">Current password</Label>
-                <Input id="tabs-demo-current" type="password" />
+                <Input autoComplete="current-password" id="tabs-demo-current" type="password" />
               </div>
               <div className="grid gap-3">
                 <Label htmlFor="tabs-demo-new">New password</Label>
-                <Input id="tabs-demo-new" type="password" />
+                <Input autoComplete="new-password" id="tabs-demo-new" type="password" />
               </div>
             </CardContent>
             <CardFooter className="justify-end">

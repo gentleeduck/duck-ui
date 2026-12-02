@@ -1,27 +1,29 @@
-'use client'
-
 import { Button } from '@gentleduck/registry-ui/button'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@gentleduck/registry-ui/sheet'
-import * as React from 'react'
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from '@gentleduck/registry-ui/sheet'
 
-export default function Demo() {
-  const [shown, setShown] = React.useState(false)
-
+export default function Sheet15() {
   return (
-    <>
-      <Button onClick={() => setShown(true)} variant="outline">
-        Show the filters
-      </Button>
-      {shown && (
-        <Sheet defaultOpen onOpenChange={(open) => !open && setShown(false)}>
-          <SheetContent>
-            <SheetHeader>
-              <SheetTitle>Filters</SheetTitle>
-              <SheetDescription>defaultOpen opens the sheet as it mounts, with no trigger of its own.</SheetDescription>
-            </SheetHeader>
-          </SheetContent>
-        </Sheet>
-      )}
-    </>
+    <Sheet>
+      <SheetTrigger asChild>
+        <Button variant="outline">Open a light-backdrop sheet</Button>
+      </SheetTrigger>
+      <SheetContent overlayClassName="bg-background/40">
+        <SheetHeader>
+          <SheetTitle>Filters</SheetTitle>
+          <SheetDescription>The page stays visible behind a lighter backdrop.</SheetDescription>
+        </SheetHeader>
+        <SheetClose asChild>
+          <Button className="mt-auto">Apply filters</Button>
+        </SheetClose>
+      </SheetContent>
+    </Sheet>
   )
 }

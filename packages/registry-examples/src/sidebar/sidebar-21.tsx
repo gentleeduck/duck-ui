@@ -4,31 +4,63 @@ import {
   Sidebar,
   SidebarContent,
   SidebarGroup,
+  SidebarGroupLabel,
+  SidebarInset,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSkeleton,
   SidebarProvider,
+  SidebarTrigger,
 } from '@gentleduck/registry-ui/sidebar'
+import { Home, Inbox, PanelLeftOpen, Settings } from 'lucide-react'
 
-const CHANNELS = Array.from({ length: 30 }, (_, index) => `channel-${index + 1}`)
+const ITEMS = [
+  { icon: Home, title: 'Home' },
+  { icon: Inbox, title: 'Inbox' },
+  { icon: Settings, title: 'Settings' },
+]
 
-export default function Demo() {
+export default function Sidebar21() {
   return (
-    <SidebarProvider className="h-72 min-h-0">
-      <Sidebar className="h-72 border-e" collapsible="none">
-        <SidebarContent noScroll={false}>
-          <SidebarGroup>
-            <SidebarMenu>
-              {CHANNELS.map((channel) => (
-                <SidebarMenuItem key={channel}>
-                  <SidebarMenuButton>#{channel}</SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-          </SidebarGroup>
-        </SidebarContent>
-      </Sidebar>
-      <main className="p-4 text-muted-foreground text-sm">noScroll off shows the scrollbar on a long list.</main>
-    </SidebarProvider>
+    <div className="relative flex h-full w-full overflow-hidden [transform:translateZ(0)]">
+      <SidebarProvider className="min-h-0" defaultOpen={false}>
+        <Sidebar collapsible="icon">
+          <SidebarContent>
+            <SidebarGroup>
+              <SidebarGroupLabel>Workspace</SidebarGroupLabel>
+              <SidebarMenu>
+                {ITEMS.map((item) => (
+                  <SidebarMenuItem key={item.title}>
+                    <SidebarMenuButton tooltip={item.title} variant="outline">
+                      <item.icon aria-hidden="true" />
+                      <span>{item.title}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroup>
+            <SidebarGroup>
+              <SidebarGroupLabel>Loading projects</SidebarGroupLabel>
+              <SidebarMenu>
+                {['70%', '45%', '60%'].map((width) => (
+                  <SidebarMenuItem key={width}>
+                    <SidebarMenuSkeleton showIcon width={width} />
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroup>
+          </SidebarContent>
+        </Sidebar>
+        <SidebarInset asChild>
+          <div>
+            <header className="flex h-12 items-center gap-2 px-4">
+              <SidebarTrigger icon={<PanelLeftOpen aria-hidden="true" />} />
+              <span className="text-muted-foreground text-sm">Starts collapsed to icons.</span>
+            </header>
+          </div>
+        </SidebarInset>
+      </SidebarProvider>
+    </div>
   )
 }

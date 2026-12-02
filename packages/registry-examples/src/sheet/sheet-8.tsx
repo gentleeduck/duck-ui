@@ -1,41 +1,33 @@
+'use client'
+
 import { Button } from '@gentleduck/registry-ui/button'
 import {
   Sheet,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
 } from '@gentleduck/registry-ui/sheet'
+import { Menu } from 'lucide-react'
 
-const CHAPTERS = Array.from({ length: 30 }, (_, index) => `Chapter ${index + 1}`)
-
-export default function Demo() {
+export default function Sheet8() {
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button variant="outline">Contents</Button>
+        <Button
+          variant="outline"
+          size="icon"
+          className="data-[state=open]:bg-accent data-[state=open]:text-accent-foreground data-[state=open]:ring-2 data-[state=open]:ring-ring">
+          <Menu aria-hidden="true" className="h-4 w-4" />
+          <span className="sr-only">Open menu</span>
+        </Button>
       </SheetTrigger>
-      <SheetContent side="left">
+      <SheetContent>
         <SheetHeader>
-          <SheetTitle>Contents</SheetTitle>
-          <SheetDescription>The list scrolls, and the header and footer stay put.</SheetDescription>
+          <SheetTitle>Navigation</SheetTitle>
+          <SheetDescription>The menu icon stays active while the sheet is open.</SheetDescription>
         </SheetHeader>
-        <nav aria-label="Chapters" className="-mx-6 min-h-0 flex-1 overflow-y-auto px-6">
-          <ul className="grid gap-1 text-sm">
-            {CHAPTERS.map((chapter) => (
-              <li key={chapter}>
-                <a className="block rounded-md px-2 py-1.5 hover:bg-accent" href={`#${chapter.replace(' ', '-')}`}>
-                  {chapter}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <SheetFooter>
-          <Button variant="secondary">Download the book</Button>
-        </SheetFooter>
       </SheetContent>
     </Sheet>
   )

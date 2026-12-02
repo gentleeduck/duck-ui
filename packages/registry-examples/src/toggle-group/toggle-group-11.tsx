@@ -1,20 +1,23 @@
+'use client'
+
 import { ToggleGroup, ToggleGroupItem } from '@gentleduck/registry-ui/toggle-group'
 
-export default function Demo() {
+export default function ToggleGroup11() {
   return (
-    <ToggleGroup
-      aria-label="Map style"
-      className="w-40"
-      defaultValue="map"
-      deselectable={false}
-      orientation="vertical"
-      type="single"
-      variant="outline">
-      <ToggleGroupItem value="map">Map</ToggleGroupItem>
-      <ToggleGroupItem value="satellite">Satellite</ToggleGroupItem>
-      <ToggleGroupItem disabled title="Terrain is not available for this area" value="terrain">
-        Terrain
-      </ToggleGroupItem>
-    </ToggleGroup>
+    <div className="flex flex-col items-center gap-4">
+      <ToggleGroup aria-label="Status filters" rovingFocus={false} type="multiple" variant="outline">
+        <ToggleGroupItem value="open">Open</ToggleGroupItem>
+        <ToggleGroupItem value="closed">Closed</ToggleGroupItem>
+        <ToggleGroupItem value="draft">Draft</ToggleGroupItem>
+      </ToggleGroup>
+      <ToggleGroup aria-label="Sort" defaultValue="new" loop={false} type="single" variant="outline">
+        <ToggleGroupItem value="new">Newest</ToggleGroupItem>
+        <ToggleGroupItem value="old">Oldest</ToggleGroupItem>
+        <ToggleGroupItem value="top">Top</ToggleGroupItem>
+      </ToggleGroup>
+      <p className="text-muted-foreground text-sm">
+        The first makes each item a Tab stop. The second stops the arrows at either end.
+      </p>
+    </div>
   )
 }

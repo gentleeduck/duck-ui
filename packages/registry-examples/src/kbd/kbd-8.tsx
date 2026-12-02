@@ -1,22 +1,28 @@
-import { Kbd, KbdGroup } from '@gentleduck/registry-ui/kbd'
+'use client'
 
-export default function Demo() {
+import { KbdGroup, MotionKbd } from '@gentleduck/registry-ui/kbd'
+
+export default function Kbd8() {
   return (
-    <div className="flex flex-col items-start gap-3 text-muted-foreground text-sm">
-      <p className="flex items-center gap-2">
-        Search <Kbd keys="mod+k" />
-      </p>
-      <p className="flex items-center gap-2">
-        Command palette <Kbd keys="mod+shift+p" />
-      </p>
-      <p className="flex items-center gap-2">
-        New line{' '}
-        <KbdGroup>
-          <Kbd keys="shift+enter" />
-          <span>or</span>
-          <Kbd keys="alt+enter" />
-        </KbdGroup>
-      </p>
+    <div className="flex items-center gap-4">
+      <KbdGroup>
+        <MotionKbd index={0}>
+          <span aria-hidden="true">⌘</span>
+          <span className="sr-only">Command</span>
+        </MotionKbd>
+        <MotionKbd index={1}>K</MotionKbd>
+      </KbdGroup>
+      <KbdGroup>
+        <MotionKbd index={2}>
+          <span aria-hidden="true">⌘</span>
+          <span className="sr-only">Command</span>
+        </MotionKbd>
+        <MotionKbd index={3}>
+          <span aria-hidden="true">⇧</span>
+          <span className="sr-only">Shift</span>
+        </MotionKbd>
+        <MotionKbd index={4}>P</MotionKbd>
+      </KbdGroup>
     </div>
   )
 }

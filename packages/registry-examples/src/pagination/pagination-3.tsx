@@ -1,38 +1,26 @@
+'use client'
+
 import {
-  MotionPagination,
+  Pagination,
   PaginationContent,
-  PaginationEllipsis,
   PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
+  PaginationNextTrigger,
+  PaginationPages,
+  PaginationPreviousTrigger,
 } from '@gentleduck/registry-ui/pagination'
 
-export default function Demo() {
+export default function Pagination3() {
   return (
-    <MotionPagination>
-      <PaginationContent>
+    <Pagination aria-label="Pages as links" getPageHref={(page) => `#results-page-${page}`} pageCount={12}>
+      <PaginationContent className="flex-wrap justify-center">
         <PaginationItem>
-          <PaginationPrevious href="#" />
+          <PaginationPreviousTrigger />
         </PaginationItem>
+        <PaginationPages />
         <PaginationItem>
-          <PaginationLink href="#">1</PaginationLink>
-        </PaginationItem>
-        <PaginationItem>
-          <PaginationLink href="#" isActive>
-            2
-          </PaginationLink>
-        </PaginationItem>
-        <PaginationItem>
-          <PaginationLink href="#">3</PaginationLink>
-        </PaginationItem>
-        <PaginationItem>
-          <PaginationEllipsis />
-        </PaginationItem>
-        <PaginationItem>
-          <PaginationNext href="#" />
+          <PaginationNextTrigger />
         </PaginationItem>
       </PaginationContent>
-    </MotionPagination>
+    </Pagination>
   )
 }

@@ -1,37 +1,90 @@
 'use client'
 
+import { Button } from '@gentleduck/registry-ui/button'
+import { DirectionProvider } from '@gentleduck/registry-ui/direction'
+import type { JsonEditorText } from '@gentleduck/registry-ui/json-editor'
 import { JsonTextareaField } from '@gentleduck/registry-ui/json-editor'
 import { FormProvider, useForm } from 'react-hook-form'
+import { toast } from 'sonner'
 
-type JsonEditorAuditValues = {
-  event: Record<string, unknown> | null
+type JsonEditorValues = {
+  settings: Record<string, unknown> | null
 }
 
-export default function Demo() {
-  const form = useForm<JsonEditorAuditValues>({
+const DEFAULT_SETTINGS: Record<string, unknown> = {
+  featureFlags: {
+    betaSidebar: true,
+    compactCards: false,
+  },
+  notifications: {
+    email: true,
+    push: true,
+  },
+  theme: 'system',
+}
+
+const AR_TEXT: JsonEditorText = {
+  format: 'تنسيق',
+  cancel: 'إلغاء',
+  save: 'حفظ',
+  full: 'كامل',
+  close: 'إغلاق',
+  keepEditing: 'متابعة التحرير',
+  discard: 'تجاهل',
+  discardTitle: 'تجاهل التغييرات؟',
+  discardDescription: 'لديك تغييرات غير محفوظة. إذا أغلقت الآن، ستفقدها.',
+  statusHint: 'Ctrl/Cmd + Enter: حفظ، Esc: إلغاء',
+  sheetStatusHint: 'Ctrl/Cmd + Enter: حفظ، Esc: إغلاق',
+  unsavedChanges: 'تغييرات غير محفوظة',
+  saved: 'تم الحفظ',
+  nullPreview: 'فارغ',
+}
+
+export default function JsonEditor7() {
+  const form = useForm<JsonEditorValues>({
     defaultValues: {
-      event: {
-        action: 'member.invited',
-        actor: 'duck@gentleduck.org',
-        at: '2026-11-12T09:30:00Z',
-      },
+      settings: DEFAULT_SETTINGS,
     },
   })
 
+  function onSubmit(values: JsonEditorValues) {
+    toast('تم حفظ الإعدادات', {
+      description: (
+        <pre className="max-w-140 overflow-x-auto rounded-md border bg-muted p-3 text-xs" dir="ltr">
+          {JSON.stringify(values.settings, null, 2)}
+        </pre>
+      ),
+    })
+  }
+
   return (
-    <FormProvider {...form}>
-      <form className="w-full max-w-2xl">
-        <JsonTextareaField
-          control={form.control}
-          description="Recorded events cannot be changed."
-          expandMode="none"
-          isEditable={false}
-          label="Audit event"
-          lineNumbers={false}
-          name="event"
-          rows={6}
-        />
-      </form>
-    </FormProvider>
+    <DirectionProvider dir="rtl">
+      <FormProvider {...form}>
+        <form className="w-full max-w-2xl space-y-4" onSubmit={form.handleSubmit(onSubmit)}>
+          <JsonTextareaField
+            control={form.control}
+            description="قم بتعديل إعدادات التطبيق بصيغة JSON صالحة."
+            label="الإعدادات"
+            lang="ar"
+            name="settings"
+            rows={14}
+            sheetTitle="تعديل إعدادات JSON"
+            text={AR_TEXT}
+          />
+
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                form.reset({ settings: DEFAULT_SETTINGS })
+              }}>
+              إعادة تعيين
+            </Button>
+            <Button type="submit">حفظ الإعدادات</Button>
+          </div>
+        </form>
+      </FormProvider>
+    </DirectionProvider>
   )
 }

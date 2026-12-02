@@ -1,38 +1,43 @@
 'use client'
 
 import { ToggleGroup, ToggleGroupItem } from '@gentleduck/registry-ui/toggle-group'
-import { LayoutGrid, List } from 'lucide-react'
 import * as React from 'react'
 
-const files = ['invoice.pdf', 'logo.svg', 'notes.md', 'photo.jpg']
+const days = [
+  ['mon', 'M', 'Monday'],
+  ['tue', 'T', 'Tuesday'],
+  ['wed', 'W', 'Wednesday'],
+  ['thu', 'T', 'Thursday'],
+  ['fri', 'F', 'Friday'],
+  ['sat', 'S', 'Saturday'],
+  ['sun', 'S', 'Sunday'],
+] as const
 
-export default function Demo() {
-  const [view, setView] = React.useState('list')
+const list = new Intl.ListFormat('en', { type: 'conjunction' })
+
+export default function ToggleGroup10() {
+  const [picked, setPicked] = React.useState<string[]>(['mon', 'wed', 'fri'])
+  const names = days.filter(([value]) => picked.includes(value)).map(([, , name]) => name)
 
   return (
-    <div className="grid w-full max-w-sm gap-3">
+    <div className="grid gap-3">
       <ToggleGroup
-        aria-label="View"
-        className="justify-self-end"
-        deselectable={false}
-        onValueChange={setView}
-        type="single"
-        value={view}
+        aria-label="Repeat on"
+        className="justify-start"
+        onValueChange={setPicked}
+        size="sm"
+        type="multiple"
+        value={picked}
         variant="outline">
-        <ToggleGroupItem aria-label="List" value="list">
-          <List />
-        </ToggleGroupItem>
-        <ToggleGroupItem aria-label="Grid" value="grid">
-          <LayoutGrid />
-        </ToggleGroupItem>
-      </ToggleGroup>
-      <ul className={view === 'grid' ? 'grid grid-cols-2 gap-2' : 'grid gap-1'}>
-        {files.map((file) => (
-          <li className="rounded-md border px-3 py-2 text-sm" key={file}>
-            {file}
-          </li>
+        {days.map(([value, letter, name]) => (
+          <ToggleGroupItem aria-label={name} className="w-9" key={value} value={value}>
+            {letter}
+          </ToggleGroupItem>
         ))}
-      </ul>
+      </ToggleGroup>
+      <p aria-live="polite" className="text-muted-foreground text-sm">
+        {names.length > 0 ? `Repeats every ${list.format(names)}.` : 'Does not repeat.'}
+      </p>
     </div>
   )
 }

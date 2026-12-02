@@ -1,20 +1,20 @@
-'use client'
+import { ToggleGroup, ToggleGroupItem } from '@gentleduck/registry-ui/toggle-group'
 
-import { MotionToggleGroup, MotionToggleGroupItem } from '@gentleduck/registry-ui/toggle-group'
-import { Bold, Italic, Underline } from 'lucide-react'
-
-export default function Demo() {
+export default function ToggleGroup9() {
   return (
-    <MotionToggleGroup aria-label="Text style" type="single">
-      <MotionToggleGroupItem aria-label="Toggle bold" value="bold">
-        <Bold className="h-4 w-4" />
-      </MotionToggleGroupItem>
-      <MotionToggleGroupItem aria-label="Toggle italic" value="italic">
-        <Italic className="h-4 w-4" />
-      </MotionToggleGroupItem>
-      <MotionToggleGroupItem aria-label="Toggle underline" value="underline">
-        <Underline className="h-4 w-4" />
-      </MotionToggleGroupItem>
-    </MotionToggleGroup>
+    <ToggleGroup
+      aria-label="Map style"
+      className="w-40"
+      defaultValue="map"
+      deselectable={false}
+      orientation="vertical"
+      type="single"
+      variant="outline">
+      <ToggleGroupItem value="map">Map</ToggleGroupItem>
+      <ToggleGroupItem value="satellite">Satellite</ToggleGroupItem>
+      <ToggleGroupItem disabled title="Terrain is not available for this area" value="terrain">
+        Terrain
+      </ToggleGroupItem>
+    </ToggleGroup>
   )
 }

@@ -1,34 +1,36 @@
-import {
-  MotionResizablePanelGroup,
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-} from '@gentleduck/registry-ui/resizable'
+'use client'
 
-export default function Demo() {
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@gentleduck/registry-ui/resizable'
+import * as React from 'react'
+
+const DEFAULT_LAYOUT = { editor: 70, files: 30 }
+
+export default function Resizable5() {
+  const [layout, setLayout] = React.useState<Record<string, number>>(DEFAULT_LAYOUT)
+
   return (
-    <MotionResizablePanelGroup className="max-w-md rounded-lg border md:min-w-[450px]" orientation="horizontal">
-      <ResizablePanel defaultSize="50%">
-        <div className="flex h-[200px] items-center justify-center p-6">
-          <span className="font-semibold">One</span>
-        </div>
-      </ResizablePanel>
-      <ResizableHandle />
-      <ResizablePanel defaultSize="50%">
-        <ResizablePanelGroup orientation="vertical">
-          <ResizablePanel defaultSize="25%">
-            <div className="flex h-full items-center justify-center p-6">
-              <span className="font-semibold">Two</span>
-            </div>
-          </ResizablePanel>
-          <ResizableHandle />
-          <ResizablePanel defaultSize="75%">
-            <div className="flex h-full items-center justify-center p-6">
-              <span className="font-semibold">Three</span>
-            </div>
-          </ResizablePanel>
-        </ResizablePanelGroup>
-      </ResizablePanel>
-    </MotionResizablePanelGroup>
+    <div className="flex max-w-md flex-col gap-2 md:min-w-[450px]">
+      <ResizablePanelGroup
+        className="min-h-[160px] rounded-lg border"
+        defaultLayout={DEFAULT_LAYOUT}
+        onLayoutChange={setLayout}>
+        <ResizablePanel id="files" minSize="20%">
+          <div className="flex h-full items-center justify-center p-6">
+            <span className="font-semibold">Files</span>
+          </div>
+        </ResizablePanel>
+        <ResizableHandle />
+        <ResizablePanel id="editor" minSize="30%">
+          <div className="flex h-full items-center justify-center p-6">
+            <span className="font-semibold">Editor</span>
+          </div>
+        </ResizablePanel>
+      </ResizablePanelGroup>
+      <p className="text-muted-foreground text-sm">
+        {Object.entries(layout)
+          .map(([panel, size]) => `${panel} ${Math.round(size)}%`)
+          .join(', ')}
+      </p>
+    </div>
   )
 }

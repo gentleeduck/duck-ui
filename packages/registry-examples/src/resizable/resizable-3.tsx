@@ -1,6 +1,6 @@
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@gentleduck/registry-ui/resizable'
 
-export default function Demo() {
+export default function Resizable3() {
   return (
     <ResizablePanelGroup className="min-h-[200px] max-w-md rounded-lg border md:min-w-[450px]" orientation="horizontal">
       <ResizablePanel defaultSize="25%">

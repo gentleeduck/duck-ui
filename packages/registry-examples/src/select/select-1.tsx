@@ -9,10 +9,10 @@ import {
   SelectValue,
 } from '@gentleduck/registry-ui/select'
 
-export default function Demo() {
+export default function Select1() {
   return (
     <Select>
-      <SelectTrigger className="w-[180px]">
+      <SelectTrigger aria-label="Fruit" className="w-[180px]">
         <SelectValue placeholder="Select a fruit" />
       </SelectTrigger>
       <SelectContent>

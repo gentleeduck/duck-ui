@@ -1,18 +1,14 @@
 import { Checkbox } from '@gentleduck/registry-ui/checkbox'
+import { DirectionProvider } from '@gentleduck/registry-ui/direction'
 import { Label } from '@gentleduck/registry-ui/label'
-import { Switch } from '@gentleduck/registry-ui/switch'
 
-export default function Demo() {
+export default function Label5() {
   return (
-    <div className="flex flex-col gap-4">
+    <DirectionProvider dir="rtl">
       <div className="flex items-center gap-2">
-        <Checkbox defaultChecked disabled id="label-disabled-digest" />
-        <Label htmlFor="label-disabled-digest">Weekly digest</Label>
+        <Checkbox id="label-5-terms" />
+        <Label htmlFor="label-5-terms">أوافق على الشروط والأحكام</Label>
       </div>
-      <Label className="flex items-center gap-2">
-        <Switch disabled />
-        Beta features
-      </Label>
-    </div>
+    </DirectionProvider>
   )
 }

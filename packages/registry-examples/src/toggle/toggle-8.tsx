@@ -1,14 +1,10 @@
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
 import { Toggle } from '@gentleduck/registry-ui/toggle'
-import { Bookmark } from 'lucide-react'
+import { Volume2, VolumeX } from 'lucide-react'
 
-export default function Demo() {
+export default function Toggle8() {
   return (
-    <DirectionProvider dir="rtl">
-      <Toggle variant="outline">
-        <Bookmark />
-        إشارة مرجعية
-      </Toggle>
-    </DirectionProvider>
+    <Toggle aria-label="Mute" variant="outline">
+      {(pressed) => (pressed ? <VolumeX aria-hidden="true" /> : <Volume2 aria-hidden="true" />)}
+    </Toggle>
   )
 }

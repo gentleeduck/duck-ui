@@ -1,51 +1,29 @@
 'use client'
 
 import { Button } from '@gentleduck/registry-ui/button'
-import { DirectionProvider } from '@gentleduck/registry-ui/direction'
-import { Input } from '@gentleduck/registry-ui/input'
-import { Label } from '@gentleduck/registry-ui/label'
-import {
-  Popover,
-  PopoverContent,
-  PopoverDescription,
-  PopoverTitle,
-  PopoverTrigger,
-} from '@gentleduck/registry-ui/popover'
+import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from '@gentleduck/registry-ui/popover'
+import { Textarea } from '@gentleduck/registry-ui/textarea'
+import * as React from 'react'
 
-export default function Demo() {
+export default function Popover4() {
+  const note = React.useRef<HTMLTextAreaElement>(null)
+
   return (
-    <DirectionProvider dir="rtl">
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button variant="outline">فتح النافذة المنبثقة</Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-80">
-          <div className="grid gap-4">
-            <div className="space-y-2">
-              <PopoverTitle>الأبعاد</PopoverTitle>
-              <PopoverDescription>اضبط أبعاد الطبقة.</PopoverDescription>
-            </div>
-            <div className="grid gap-2">
-              <div className="grid grid-cols-3 items-center gap-4">
-                <Label htmlFor="width">العرض</Label>
-                <Input className="col-span-2 h-8" defaultValue="100%" id="width" />
-              </div>
-              <div className="grid grid-cols-3 items-center gap-4">
-                <Label htmlFor="maxWidth">أقصى عرض</Label>
-                <Input className="col-span-2 h-8" defaultValue="300px" id="maxWidth" />
-              </div>
-              <div className="grid grid-cols-3 items-center gap-4">
-                <Label htmlFor="height">الارتفاع</Label>
-                <Input className="col-span-2 h-8" defaultValue="25px" id="height" />
-              </div>
-              <div className="grid grid-cols-3 items-center gap-4">
-                <Label htmlFor="maxHeight">أقصى ارتفاع</Label>
-                <Input className="col-span-2 h-8" defaultValue="none" id="maxHeight" />
-              </div>
-            </div>
-          </div>
-        </PopoverContent>
-      </Popover>
-    </DirectionProvider>
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="outline">Add note</Button>
+      </PopoverTrigger>
+      <PopoverContent className="grid w-80 gap-3" initialFocus={note}>
+        <div className="flex items-center justify-between">
+          <PopoverTitle>Note</PopoverTitle>
+          <PopoverClose asChild>
+            <Button size="sm" variant="ghost">
+              Cancel
+            </Button>
+          </PopoverClose>
+        </div>
+        <Textarea placeholder="Write a note for this layer." ref={note} />
+      </PopoverContent>
+    </Popover>
   )
 }

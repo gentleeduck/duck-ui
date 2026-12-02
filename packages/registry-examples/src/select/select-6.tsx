@@ -1,30 +1,15 @@
-'use client'
-import {
-  MotionSelect,
-  MotionSelectContent,
-  MotionSelectTrigger,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectValue,
-} from '@gentleduck/registry-ui/select'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@gentleduck/registry-ui/select'
 
-export default function Demo() {
+export default function Select6() {
   return (
-    <MotionSelect>
-      <MotionSelectTrigger className="w-[180px]">
-        <SelectValue placeholder="Select a fruit" />
-      </MotionSelectTrigger>
-      <MotionSelectContent>
-        <SelectGroup>
-          <SelectLabel>Fruits</SelectLabel>
-          <SelectItem value="apple">Apple</SelectItem>
-          <SelectItem value="banana">Banana</SelectItem>
-          <SelectItem value="blueberry">Blueberry</SelectItem>
-          <SelectItem value="grapes">Grapes</SelectItem>
-          <SelectItem value="pineapple">Pineapple</SelectItem>
-        </SelectGroup>
-      </MotionSelectContent>
-    </MotionSelect>
+    <Select defaultValue="eu-west" disabled>
+      <SelectTrigger aria-label="Region" className="w-[200px]">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="eu-west">Europe (Ireland)</SelectItem>
+        <SelectItem value="us-east">US East (Virginia)</SelectItem>
+      </SelectContent>
+    </Select>
   )
 }

@@ -1,6 +1,6 @@
 import { Skeleton } from '@gentleduck/registry-ui/skeleton'
 
-export default function Demo() {
+export default function Skeleton1() {
   return (
     <div className="flex items-center space-x-4">
       <Skeleton className="h-12 w-12 rounded-full" />

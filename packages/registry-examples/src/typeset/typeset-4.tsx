@@ -1,26 +1,14 @@
 import { Typeset } from '@gentleduck/registry-ui/typeset'
 
-const TAGS = ['react', 'tailwind', 'a11y']
-
-export default function Demo() {
+export default function Typeset4() {
   return (
-    <Typeset className="w-full max-w-xl">
-      <p>This list is part of the prose, so it gets bullets and indents:</p>
-      <ul>
-        {TAGS.map((tag) => (
-          <li key={tag}>{tag}</li>
-        ))}
-      </ul>
+    <Typeset className="w-full max-w-xl [--typeset-flow:1.75em] [--typeset-font-heading:ui-serif,Georgia,serif] [--typeset-leading:1.9]">
+      <h2>A slower read</h2>
       <p>
-        This one is a component. <code>data-not-typeset</code> keeps prose styles off it and its children:
+        Set the typeset variables on the container to change the rhythm. Here the blocks have more room and the headings
+        use a serif.
       </p>
-      <ul className="flex gap-2" data-not-typeset="">
-        {TAGS.map((tag) => (
-          <li className="rounded-full border px-2.5 py-0.5 text-xs" key={tag}>
-            {tag}
-          </li>
-        ))}
-      </ul>
+      <p>Everything else, from heading sizes to list indents, follows from those values.</p>
     </Typeset>
   )
 }

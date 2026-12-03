@@ -15,10 +15,6 @@ function getSourceDir(fileType: string): string {
   return 'packages/registry-blocks/src/'
 }
 
-export function getRegistryComponent(name: string) {
-  return (memoizedIndex[name] as Record<string, unknown> | undefined)?.component
-}
-
 export async function getRegistryItem(name: string) {
   const item = memoizedIndex[name]
 
@@ -157,7 +153,7 @@ function fixFilePaths(files: z.infer<typeof registryEntrySchema>['files']) {
   })
 }
 
-export function fixImport(content: string) {
+function fixImport(content: string) {
   const regex = /@\/(.+?)\/((?:.*?\/)?(?:components|ui|hooks|lib))\/([\w-]+)/g
 
   const replacement = (match: string, type: string, component: string) => {

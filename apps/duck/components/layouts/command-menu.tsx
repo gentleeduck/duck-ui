@@ -1,6 +1,5 @@
-'use client'
-
 import type { IDocsEntry, ITocEntry } from '@gentleduck/docs'
+import { LoadingSkeleton } from '@gentleduck/docs/client'
 import { cn } from '@gentleduck/libs/cn'
 import { Button } from '@gentleduck/registry-ui/button'
 import {
@@ -16,13 +15,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@gentleduck/registry-ui/separator'
 import { useKeyCommands } from '@gentleduck/vim/react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { Circle, Command, CornerDownLeft, FileIcon, Moon, Search, Sparkles, Sun } from 'lucide-react'
+import { Circle, Command, CornerDownLeft, FileIcon, Moon, Sparkles, Sun } from 'lucide-react'
 import lunr from 'lunr'
-import { usePathname, useRouter } from 'next/navigation'
-import { useTheme } from 'next-themes'
 import * as React from 'react'
-import { docsEntries, packageSidebarNavs } from '~/config/docs'
+import { useTheme } from '~/hooks/use-theme'
+import { usePathname, useRouter } from '~/lib/navigation'
 import type { ISidebarNavItem } from '~/types/nav'
+import { SearchTrigger } from './search-trigger'
 
 const AIChatPanel = React.lazy(() => import('./ai-chat-panel').then((m) => ({ default: m.AIChatPanel })))
 
@@ -32,8 +31,8 @@ type FlattenedSidebarItem = {
 }
 
 type VirtualRow =
-  | { type: 'heading'; title: string }
-  | { type: 'item'; name: string; href: string; icon: React.ReactNode; action: () => void }
+  | { type: 'heading'; key: string; title: string }
+  | { type: 'item'; key: string; name: string; href: string; icon: React.ReactNode; action: () => void }
 
 type ItemRow = VirtualRow & { type: 'item' }
 
@@ -46,12 +45,30 @@ type SearchableItem = {
   tocHeadings: string
 }
 
-const HEADING_HEIGHT = 32
-const ITEM_HEIGHT = 36
+const ROW_HEIGHT = 32
 
-const PACKAGE_CONFIGS: Record<string, ISidebarNavItem[]> = packageSidebarNavs
+interface IPageEntry extends IDocsEntry {
+  permalink: string
+}
 
-const ALL_SIDEBAR_NAV: ISidebarNavItem[] = Object.values(PACKAGE_CONFIGS).flat()
+let sidebarNavs: Promise<Record<string, ISidebarNavItem[]>> | undefined
+let docsEntries: Promise<IPageEntry[]> | undefined
+
+// Loaded the first time the menu opens rather than with it. The pages list from the sidebars at once; their headings,
+// a far larger module, join the search when they arrive.
+function loadSidebarNavs() {
+  sidebarNavs ??= import('~/config/sidebars').then((sidebars) =>
+    Object.fromEntries(Object.entries(sidebars.packageSidebars).map(([name, config]) => [name, config.sidebarNav])),
+  )
+  return sidebarNavs
+}
+
+function loadDocsEntries() {
+  docsEntries ??= import('virtual:duck-md/search').then((search) =>
+    search.searchEntries.map((entry) => ({ ...entry, permalink: `/${entry.permalink}`, slug: `/${entry.permalink}` })),
+  )
+  return docsEntries
+}
 
 function flattenSidebarItems(items: ISidebarNavItem[], parentTitle = ''): FlattenedSidebarItem[] {
   const flattened: FlattenedSidebarItem[] = []
@@ -119,23 +136,31 @@ export function CommandMenu() {
   const [aiMode, setAiMode] = React.useState(true)
   const [initialAiQuery, setInitialAiQuery] = React.useState('')
   const [activeFilter, setActiveFilter] = React.useState<string | null>(null)
+  const [packageConfigs, setPackageConfigs] = React.useState<Record<string, ISidebarNavItem[]>>()
+  const [entries, setEntries] = React.useState<IPageEntry[]>()
+
+  React.useEffect(() => {
+    if (!open) return
+    loadSidebarNavs().then(setPackageConfigs)
+    loadDocsEntries().then(setEntries)
+  }, [open])
 
   const packagePrefix = React.useMemo(() => {
     const segment = pathname?.split('/')?.[1] ?? ''
-    return segment in PACKAGE_CONFIGS ? segment : null
-  }, [pathname])
+    return packageConfigs && segment in packageConfigs ? segment : null
+  }, [packageConfigs, pathname])
 
-  const activeSidebarNav = React.useMemo(
-    () => (packagePrefix ? (PACKAGE_CONFIGS[packagePrefix] ?? ALL_SIDEBAR_NAV) : ALL_SIDEBAR_NAV),
-    [packagePrefix],
-  )
+  const activeSidebarNav = React.useMemo(() => {
+    const all = Object.values(packageConfigs ?? {}).flat()
+    return packagePrefix ? (packageConfigs?.[packagePrefix] ?? all) : all
+  }, [packageConfigs, packagePrefix])
 
-  const activeEntries = React.useMemo(
-    () => (packagePrefix ? docsEntries.filter((e) => e.permalink.startsWith(`/${packagePrefix}`)) : docsEntries),
-    [packagePrefix],
-  )
+  const activeEntries = React.useMemo(() => {
+    const all = entries ?? []
+    return packagePrefix ? all.filter((e) => e.permalink.startsWith(`/${packagePrefix}/`)) : all
+  }, [entries, packagePrefix])
 
-  const aiAvailable = process.env.NEXT_PUBLIC_AI_CHAT_ENABLED === 'true'
+  const aiAvailable = import.meta.env.VITE_AI_CHAT_ENABLED === 'true'
 
   React.useEffect(() => {
     if (!open) {
@@ -184,18 +209,19 @@ export function CommandMenu() {
   )
 
   // Package pills surface only on whole-docs view; in-package routes already scope by prefix.
-  const filterGroups = React.useMemo(() => (packagePrefix ? [] : Object.keys(PACKAGE_CONFIGS)), [packagePrefix])
+  const filterGroups = React.useMemo(
+    () => (packagePrefix ? [] : Object.keys(packageConfigs ?? {})),
+    [packageConfigs, packagePrefix],
+  )
 
+  // Nothing until the pages have loaded, or the menu opens on the theme rows and the pages push them away.
   const flatRows = React.useMemo<VirtualRow[]>(() => {
-    const rows: VirtualRow[] = []
-    for (const group of items) {
-      rows.push({ type: 'heading', title: group.title })
-      for (const item of group.items) {
-        rows.push({ type: 'item', name: item.name, href: item.href, icon: item.icon, action: item.action })
-      }
-    }
-    return rows
-  }, [items])
+    if (!packageConfigs) return []
+    return items.flatMap((group, groupIndex) => [
+      ...(group.title ? [{ type: 'heading' as const, key: `${groupIndex}`, title: group.title }] : []),
+      ...group.items.map((item, itemIndex) => ({ type: 'item' as const, key: `${groupIndex}/${itemIndex}`, ...item })),
+    ])
+  }, [items, packageConfigs])
 
   const searchIndex = React.useMemo(() => {
     const searchable: SearchableItem[] = []
@@ -221,46 +247,35 @@ export function CommandMenu() {
 
   return (
     <>
-      <Button
-        aria-label="Search documentation"
-        className={cn(
-          'relative size-8 bg-muted/50 p-0 text-muted-foreground text-sm shadow-none md:w-40 md:px-3 lg:w-64 ltr:md:pr-2 rtl:md:pl-2 md:[&>div]:w-full md:[&>div]:justify-between',
-        )}
+      <SearchTrigger
         onClick={() => setOpen(true)}
-        size={'icon'}
-        variant="outline">
-        <Search aria-hidden="true" className="size-4 md:hidden" />
-        <span className="hidden lg:inline-flex">Search documentation...</span>
-        <span className="hidden md:inline-flex lg:hidden">Search...</span>
-        <CommandShortcut
-          className="hidden bg-secondary md:flex"
-          keys={'mod+k'}
-          onKeysPressed={() => {
-            setOpen((prev) => !prev)
-          }}>
-          <Command aria-hidden="true" className="size-3!" />
-          <span className="text-md">K</span>
-        </CommandShortcut>
-      </Button>
+        shortcut={
+          <CommandShortcut
+            className="hidden bg-secondary md:flex"
+            keys={'mod+k'}
+            onKeysPressed={() => {
+              setOpen((prev) => !prev)
+            }}>
+            <Command aria-hidden="true" className="size-3!" />
+            <span className="text-md">K</span>
+          </CommandShortcut>
+        }
+      />
       <CommandDialog
         onOpenChange={(v) => {
           if (!v && aiMode) return
           setOpen(v)
         }}
+        onValueChange={setSelectedLabel}
         open={open}
         shouldFilter={false}
-        // The menu moves its own selection on the arrow keys, which the primitive's Ctrl+N, P, J and K would bypass.
+        // Ctrl+K opens and closes the menu on Windows and Linux, so it cannot also move the highlight up.
         vimBindings={false}
-        contentClassName={aiMode ? 'lg:w-[800px] h-[550px]' : ''}
+        contentClassName={aiMode ? 'lg:w-[800px] h-[550px]' : undefined}
         description={aiMode ? 'Ask a question about the docs.' : 'Find a page in the docs and go to it.'}
         title={aiMode ? 'Ask AI' : 'Search docs'}>
         {aiMode ? (
-          <React.Suspense
-            fallback={
-              <div className="flex h-105 items-center justify-center text-muted-foreground text-sm">
-                Loading AI chat...
-              </div>
-            }>
+          <React.Suspense fallback={<LoadingSkeleton className="h-full" label="Loading AI chat" />}>
             <AIChatPanel
               initialQuery={initialAiQuery}
               onBack={() => setAiMode(false)}
@@ -272,7 +287,7 @@ export function CommandMenu() {
           </React.Suspense>
         ) : (
           <>
-            <CommandInput autoFocus placeholder={packagePrefix ? `Search ${packagePrefix}...` : 'Search docs...'}>
+            <CommandInput autoFocus placeholder={packagePrefix ? `Search ${packagePrefix}…` : 'Search docs…'}>
               {filterGroups.length > 0 && (
                 <PackageSelect activeFilter={activeFilter} groups={filterGroups} onFilterChange={setActiveFilter} />
               )}
@@ -295,7 +310,6 @@ export function CommandMenu() {
                 setAiMode(true)
               }}
               onClose={() => setOpen(false)}
-              onSelectedLabelChange={setSelectedLabel}
               searchIndex={searchIndex}
             />
             <CommandFooter selectedLabel={selectedLabel} sidebarNav={activeSidebarNav} />
@@ -338,7 +352,6 @@ function VirtualCommandList({
   flatRows,
   onAskAI,
   onClose,
-  onSelectedLabelChange,
   searchIndex,
 }: {
   activeFilter: string | null
@@ -346,12 +359,10 @@ function VirtualCommandList({
   flatRows: VirtualRow[]
   onAskAI: (query: string) => void
   onClose: () => void
-  onSelectedLabelChange: (label: string) => void
   searchIndex: lunr.Index | null
 }) {
   const search = useCommandSearch()
   const scrollRef = React.useRef<HTMLDivElement>(null)
-  const [selectedIndex, setSelectedIndex] = React.useState(0)
 
   const groupFilteredRows = React.useMemo<VirtualRow[]>(() => {
     if (!activeFilter) return flatRows
@@ -374,10 +385,6 @@ function VirtualCommandList({
     }
     return result
   }, [flatRows, activeFilter])
-
-  React.useEffect(() => {
-    setSelectedIndex(0)
-  }, [])
 
   const filteredRows = React.useMemo<VirtualRow[]>(() => {
     if (!search) return groupFilteredRows
@@ -417,9 +424,9 @@ function VirtualCommandList({
     let isThemeGroup = false
 
     const flushGroup = () => {
-      if (pendingItems.length > 0 && currentHeading) {
+      if (pendingItems.length > 0) {
         pendingItems.sort((a, b) => (scoreMap.get(b.name) ?? 0) - (scoreMap.get(a.name) ?? 0))
-        filtered.push(currentHeading)
+        if (currentHeading) filtered.push(currentHeading)
         filtered.push(...pendingItems)
       }
       pendingItems = []
@@ -443,163 +450,98 @@ function VirtualCommandList({
     return filtered
   }, [groupFilteredRows, search, searchIndex, flatRows])
 
-  const itemRows = React.useMemo<ItemRow[]>(
-    () => filteredRows.filter((r): r is ItemRow => r.type === 'item'),
+  // Where each item stands among the rows, headings included. The primitive counts items only, so a heading takes no
+  // place in its keys.
+  const places = React.useMemo(
+    () => filteredRows.flatMap((row, place) => (row.type === 'item' ? [place] : [])),
     [filteredRows],
   )
-
-  React.useEffect(() => {
-    setSelectedIndex(0)
-  }, [])
-
-  const clampedIndex = itemRows.length > 0 ? Math.min(selectedIndex, itemRows.length - 1) : -1
-  const selectedRow = clampedIndex >= 0 ? itemRows[clampedIndex] : null
-
-  React.useEffect(() => {
-    onSelectedLabelChange(selectedRow?.name ?? '')
-  }, [selectedRow?.name, onSelectedLabelChange])
-
-  const selectedFilteredIndex = selectedRow ? filteredRows.indexOf(selectedRow) : -1
 
   const virtualizer = useVirtualizer({
     count: filteredRows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: (index) => (filteredRows[index]?.type === 'heading' ? HEADING_HEIGHT : ITEM_HEIGHT),
+    estimateSize: () => ROW_HEIGHT,
+    // By row, so React never hands one row's node, and the highlight on it, to another.
+    getItemKey: (index) => filteredRows[index]?.key ?? index,
     overscan: 5,
   })
 
+  const virtual = React.useMemo(
+    () => ({
+      count: places.length,
+      scrollToIndex: (index: number) => {
+        const place = places[index]
+        if (place !== undefined) virtualizer.scrollToIndex(place, { align: 'auto' })
+      },
+    }),
+    [places, virtualizer],
+  )
+
+  const isEmpty = places.length === 0
+
   React.useEffect(() => {
-    if (selectedFilteredIndex >= 0) {
-      virtualizer.scrollToIndex(selectedFilteredIndex, { align: 'auto' })
+    if (!aiAvailable || !search || !isEmpty) return
+    const ask = (event: KeyboardEvent) => {
+      if (event.key === 'Enter' && event.target instanceof HTMLInputElement) onAskAI(search)
     }
-  }, [selectedFilteredIndex, virtualizer])
-
-  // Capture-phase listener so we win over CommandList's internal nav.
-  const stableRef = React.useRef({ itemRows, selectedRow, clampedIndex, onClose, search, aiAvailable, onAskAI })
-  stableRef.current = { itemRows, selectedRow, clampedIndex, onClose, search, aiAvailable, onAskAI }
-
-  React.useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      const {
-        itemRows: rows,
-        selectedRow: selected,
-        onClose: close,
-        search: q,
-        aiAvailable: ai,
-        onAskAI: askAI,
-      } = stableRef.current
-
-      switch (e.key) {
-        case 'ArrowDown':
-          if (rows.length === 0) return
-          e.preventDefault()
-          setSelectedIndex((prev) => Math.min(prev + 1, rows.length - 1))
-          break
-        case 'ArrowUp':
-          if (rows.length === 0) return
-          e.preventDefault()
-          setSelectedIndex((prev) => Math.max(prev - 1, 0))
-          break
-        case 'Home':
-          if (rows.length === 0) return
-          e.preventDefault()
-          setSelectedIndex(0)
-          break
-        case 'End':
-          if (rows.length === 0) return
-          e.preventDefault()
-          setSelectedIndex(rows.length - 1)
-          break
-        case 'Enter':
-          e.preventDefault()
-          if (selected) {
-            close()
-            selected.action()
-          } else if (rows.length === 0 && ai && q) {
-            askAI(q)
-          }
-          break
-      }
-    }
-    document.addEventListener('keydown', handler, true)
-    return () => document.removeEventListener('keydown', handler, true)
-  }, [])
-
-  const isEmpty = itemRows.length === 0
-
-  // CommandList's built-in substring filter sets el.hidden; undo it since we filter via lunr.
-  const listContainerRef = React.useRef<HTMLDivElement>(null)
-  React.useEffect(() => {
-    const container = listContainerRef.current
-    if (!container) return
-    const hiddenItems = container.querySelectorAll('[data-slot="command-item"][hidden]')
-    hiddenItems.forEach((el) => {
-      el.removeAttribute('hidden')
-    })
-  })
+    document.addEventListener('keydown', ask)
+    return () => document.removeEventListener('keydown', ask)
+  }, [aiAvailable, search, isEmpty, onAskAI])
 
   return (
-    <>
-      {isEmpty && (
-        <CommandEmpty>
-          <span>No results found.</span>
-          {aiAvailable && search && (
-            <button
-              type="button"
-              onClick={() => onAskAI(search)}
-              className="mt-2 flex items-center gap-1.5 text-muted-foreground text-xs transition-colors hover:text-foreground">
-              <Sparkles aria-hidden="true" className="size-3" />
-              Press Enter to ask AI instead
-            </button>
-          )}
-        </CommandEmpty>
-      )}
-      <CommandList className="h-97.5 max-h-full" scrollRef={scrollRef}>
-        <div ref={listContainerRef} style={{ height: virtualizer.getTotalSize(), position: 'relative', width: '100%' }}>
-          {virtualizer.getVirtualItems().map((virtualRow) => {
-            const row = filteredRows[virtualRow.index]
-            const isSelected = row === selectedRow
-            return (
-              <div
-                key={virtualRow.key}
-                data-index={virtualRow.index}
-                ref={virtualizer.measureElement}
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: 0,
-                  width: '100%',
-                  transform: `translateY(${virtualRow.start}px)`,
-                }}>
-                {row?.type === 'heading' ? (
-                  <div
-                    data-slot="command-group-heading"
-                    className="px-2 py-1.5 font-medium text-muted-foreground text-sm">
-                    {row.title}
-                  </div>
-                ) : (
-                  <CommandItem
-                    value={row?.name}
-                    data-highlighted={isSelected ? '' : undefined}
-                    aria-selected={isSelected}
-                    onSelect={() => {
-                      onClose()
-                      row?.action()
-                    }}
-                    onPointerMove={() => {
-                      const idx = itemRows.indexOf(row as ItemRow)
-                      if (idx >= 0) setSelectedIndex(idx)
-                    }}>
-                    {row?.icon}
-                    <span>{row?.name}</span>
-                  </CommandItem>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      </CommandList>
-    </>
+    <CommandList
+      // Twelve rows of 32px, headings included, so the list never opens on part of a row.
+      className="h-96 max-h-full"
+      scrollRef={scrollRef}
+      style={{ height: virtualizer.getTotalSize() }}
+      virtual={virtual}>
+      <CommandEmpty>
+        <span>No results found.</span>
+        {aiAvailable && search && (
+          <button
+            type="button"
+            onClick={() => onAskAI(search)}
+            className="mt-2 flex items-center gap-1.5 text-muted-foreground text-xs transition-colors hover:text-foreground">
+            <Sparkles aria-hidden="true" className="size-3" />
+            Press Enter to ask AI instead
+          </button>
+        )}
+      </CommandEmpty>
+      {virtualizer.getVirtualItems().map((virtualRow) => {
+        const row = filteredRows[virtualRow.index]
+        if (!row) return null
+        // Placed by top rather than a transform, which the sliding highlight would not see.
+        const place = { top: virtualRow.start }
+        return row.type === 'heading' ? (
+          <li
+            className="absolute inset-x-0 px-2 py-1.5 font-medium text-muted-foreground text-sm"
+            data-index={virtualRow.index}
+            data-slot="command-group-heading"
+            key={virtualRow.key}
+            ref={virtualizer.measureElement}
+            role="presentation"
+            style={place}>
+            {row.title}
+          </li>
+        ) : (
+          <CommandItem
+            className="absolute inset-x-0"
+            data-index={virtualRow.index}
+            index={places.indexOf(virtualRow.index)}
+            key={virtualRow.key}
+            onSelect={() => {
+              onClose()
+              row.action()
+            }}
+            ref={virtualizer.measureElement}
+            style={place}
+            value={row.name}>
+            {row.icon}
+            <span>{row.name}</span>
+          </CommandItem>
+        )
+      })}
+    </CommandList>
   )
 }
 
@@ -620,10 +562,10 @@ function CommandFooter({ selectedLabel, sidebarNav }: { selectedLabel: string; s
     { preventDefault: true },
   )
   return (
-    <div className="hidden h-10 w-full items-center justify-between gap-4 border-t px-2 pt-2 lg:flex">
-      <div className="flex h-full w-full items-center justify-between gap-4">
+    <div className="-mx-1 mt-1 hidden border-t px-1 pt-1 lg:block">
+      <div className="flex h-8 w-full items-center justify-between gap-4">
         {selectedLabel && (
-          <Button className={cn('px-2')} size={'sm'} variant={'outline'}>
+          <Button className={cn('px-2 has-[>svg]:px-2')} size={'sm'} variant={'outline'}>
             <CornerDownLeft aria-hidden="true" />
             <Separator className="m-0 h-4 p-0" orientation="vertical" />
             {selectedLabel.split(' ')?.[0]}

@@ -29,7 +29,7 @@ export function PackageStatusPill({ status, className }: { status: PackageLifecy
   return (
     <span
       className={cn(
-        'shrink-0 rounded-sm px-1 py-0.5 font-medium text-[10px] uppercase leading-none tracking-wide ring-1 ring-inset',
+        'shrink-0 rounded-sm px-1 py-0.5 font-medium text-xs uppercase leading-none tracking-wide ring-1 ring-inset',
         STATUS_PILL_CLASSNAME[status],
         className,
       )}>

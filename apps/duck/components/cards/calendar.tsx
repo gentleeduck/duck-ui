@@ -1,5 +1,3 @@
-'use client'
-
 import { Calendar } from '@gentleduck/registry-ui/calendar'
 import { Card, CardContent } from '@gentleduck/registry-ui/card'
 import { addDays } from 'date-fns'

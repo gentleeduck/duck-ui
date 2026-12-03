@@ -13,6 +13,6 @@ export function themeColorsToCssVariables(colors: Record<string, string>): Recor
 }
 
 /** @internal */
-export function themeColorNameToCssVariable(name: string) {
+function themeColorNameToCssVariable(name: string) {
   return `--${name.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()}`
 }

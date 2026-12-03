@@ -1,15 +1,13 @@
-'use client'
-
 import { cn } from '@gentleduck/libs/cn'
 import { Button } from '@gentleduck/registry-ui/button'
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from '@gentleduck/registry-ui/drawer'
 import { ScrollArea } from '@gentleduck/registry-ui/scroll-area'
 import { PanelsTopLeft } from 'lucide-react'
-import Link, { type LinkProps } from 'next/link'
-import { usePathname } from 'next/navigation'
 import * as React from 'react'
+import { type ILinkProps, Link } from '~/components/link'
 import { navItems } from '~/config/nav-items'
 import type { PackageLifecycleStatus } from '~/config/package-status'
+import { usePathname } from '~/lib/navigation'
 import type { IMainNavItem } from '~/types/nav'
 
 type NavItemType = IMainNavItem & {
@@ -84,7 +82,7 @@ function MobileNavSection({ item, onClose }: { item: NavItemType; onClose: () =>
                 <span className="flex flex-wrap items-center gap-1.5">
                   <span className="font-medium text-foreground text-sm leading-tight">{sub.title}</span>
                   {sub.status && (
-                    <span className="rounded-full border border-border bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground uppercase tracking-wide">
+                    <span className="rounded-full border border-foreground/15 bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground uppercase tracking-wide">
                       {sub.status}
                     </span>
                   )}
@@ -118,7 +116,7 @@ function NavIcon({ icon: Icon, color }: { icon?: React.ElementType; color?: stri
   )
 }
 
-interface IMobileLinkProps extends LinkProps {
+interface IMobileLinkProps extends ILinkProps {
   onOpenChange?: (open: boolean) => void
   children: React.ReactNode
   className?: string
@@ -131,7 +129,6 @@ function MobileLink({ href, onOpenChange, className, children, ...props }: IMobi
       aria-current={pathname === href ? 'page' : undefined}
       className={cn(className)}
       href={href}
-      scroll
       onClick={() => {
         onOpenChange?.(false)
       }}

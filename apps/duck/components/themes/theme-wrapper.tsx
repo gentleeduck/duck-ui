@@ -1,5 +1,3 @@
-'use client'
-
 import { cn } from '@gentleduck/libs/cn'
 import { useConfig } from '~/hooks/use-config'
 

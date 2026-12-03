@@ -1,5 +1,3 @@
-'use client'
-
 import { useMediaQuery } from '@gentleduck/hooks/use-media-query'
 import { cn } from '@gentleduck/libs/cn'
 import { Skeleton } from '@gentleduck/registry-ui/skeleton'
@@ -32,7 +30,7 @@ export function ThemesSwitcher({ themes = THEMES, className }: React.ComponentPr
           <div
             className="flex h-10 w-10 items-center justify-center rounded-lg border-2 border-transparent"
             key={theme.id}>
-            <Skeleton className="h-6 w-6 rounded-sm" />
+            <Skeleton className="h-6 w-6 rounded-sm bg-muted/50" />
           </div>
         ))}
       </div>
@@ -41,6 +39,7 @@ export function ThemesSwitcher({ themes = THEMES, className }: React.ComponentPr
 
   return (
     <ToggleGroup
+      highlight={false}
       className={cn('flex items-center justify-center gap-0.5 lg:flex-col lg:justify-start lg:gap-1', className)}
       onValueChange={(value) => {
         const theme = themes.find((theme) => theme.name === value)
@@ -79,7 +78,7 @@ export function ThemesSwitcher({ themes = THEMES, className }: React.ComponentPr
                 <div className="h-6 w-6 overflow-hidden rounded-sm">
                   <div
                     className={cn(
-                      'grid h-12 w-12 -translate-x-1/4 -translate-y-1/4 grid-cols-2 overflow-hidden rounded-md transition-all ease-in-out group-hover:rotate-45',
+                      'grid h-12 w-12 -translate-x-1/4 -translate-y-1/4 grid-cols-2 overflow-hidden rounded-md transition-transform ease-in-out group-hover:rotate-45',
                       isActive ? 'rotate-45 group-hover:rotate-0' : 'rotate-0',
                     )}>
                     <span className="flex h-6 w-6 bg-(--color-1)" />

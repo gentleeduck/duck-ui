@@ -1,175 +1,90 @@
-import type { Metadata, Viewport } from 'next'
-import { absoluteUrl } from '~/lib'
+import { absoluteUrl } from '~/lib/utils'
 import { siteConfig } from './site'
 
-export const VIEWPORT: Viewport = {
-  themeColor: [
-    { color: 'white', media: '(prefers-color-scheme: light)' },
-    { color: 'black', media: '(prefers-color-scheme: dark)' },
-  ],
+export interface IPageHead {
+  title?: string
+  description?: string
+  /** The page's URL path, such as `/duck-ui/components/button`. */
+  path: string
+  /** The package a page documents, as `Duck UI`, which tells apart the pages every package has, as `Changelog`. */
+  section?: string
+  type?: 'article' | 'website'
+  /** Kept out of search results, as an example on a page of its own is. */
+  noindex?: boolean
 }
 
-export const METADATA: Metadata = {
-  alternates: {
-    canonical: siteConfig.url,
-  },
-  authors: [
-    {
-      name: 'wildduck2',
-      url: 'https://github.com/wildduck2',
-    },
-  ],
-  creator: 'wildduck2',
-  description: siteConfig.description,
-  icons: {
-    apple: '/apple-touch-icon.png',
-    icon: '/favicon.ico',
-    shortcut: '/favicon-96x96.png',
-  },
-  keywords: [
-    'gentleduck',
-    'gentleduck org',
-    'gentleduck ecosystem',
-    'gentleduck packages',
-    'gentleduck/ui',
-    'React UI library',
-    'Tailwind CSS components',
-    'styled React components',
-    'shadcn alternative',
-    'production-ready UI components',
-    'gentleduck/primitives',
-    'headless UI components React',
-    'accessible React primitives',
-    'Radix alternative',
-    'unstyled React components',
-    'gentleduck/cli',
-    'React UI CLI',
-    'component scaffolding CLI',
-    'install React components CLI',
-    'gentleduck/calendar',
-    'React calendar component',
-    'headless calendar engine',
-    'React date picker',
-    'react-day-picker alternative',
-    'React Persian calendar',
-    'React Hijri calendar',
-    'date adapter pattern',
-    'gentleduck/variants',
-    'cva React',
-    'type-safe component variants',
-    'class variance authority alternative',
-    'gentleduck/vim',
-    'React keyboard shortcuts',
-    'keyboard command engine',
-    'vim keybindings React',
-    'gentleduck/motion',
-    'React animation library',
-    'mount unmount transitions React',
-    'reduced motion React',
-    'gentleduck/state',
-    'React atom state management',
-    'lightweight React state',
-    'gentleduck/hooks',
-    'reusable React hooks',
-    'React utility hooks',
-    'gentleduck/libs',
-    'React utility library',
-    'cn utility TypeScript',
-    'gentleduck/lazy',
-    'React lazy loading components',
-    'deferred React components',
-    'gentleduck/shortcut',
-    'React keyboard shortcut hooks',
-    'power-user React interface',
-    'gentleduck/ttlog',
-    'structured logging TypeScript',
-    'type-safe terminal logger',
-    'pluggable log transports',
-    'gentleduck/upload',
-    'file upload library TypeScript',
-    'multipart upload JavaScript',
-    'chunked file upload',
-    'presigned URL upload',
-    'gentleduck/iam',
-    'identity access management TypeScript',
-    'role based access control JavaScript',
-    'RBAC TypeScript',
-    'policy enforcement library',
-    'gentleduck/template',
-    'project scaffolding templates',
-    'component template generator',
-    'monorepo starter template',
-    'TypeScript UI library',
-    'Next.js UI components',
-    'React Server Components',
-    'accessible React components',
-    'open source React ecosystem',
-    'design system for React',
-    'UI toolkit for developers',
-  ],
-  manifest: `/site.webmanifest`,
-  metadataBase: new URL(
-    siteConfig.url.startsWith('http') ? siteConfig.url : `https://${process.env.VERCEL_URL ?? 'localhost:3000'}`,
-  ),
-  openGraph: {
-    description: siteConfig.description,
-    images: [
-      {
-        url: `/og?title=${encodeURIComponent(siteConfig.name)}&description=${encodeURIComponent(siteConfig.title)}`,
-        width: 1400,
-        height: 628,
-        alt: siteConfig.name,
-        type: 'image/png',
-      },
-    ],
-    locale: 'en_US',
-    siteName: siteConfig.name,
-    title: siteConfig.name,
-    type: 'website',
-    url: siteConfig.url,
-  },
-  title: {
-    default: siteConfig.name,
-    template: `%s - ${siteConfig.name}`,
-  },
-  twitter: {
-    card: 'summary_large_image',
-    creator: '@gentleduck',
-    description: siteConfig.description,
-    images: [
-      {
-        url: `/og?title=${encodeURIComponent(siteConfig.name)}&description=${encodeURIComponent(siteConfig.title)}`,
-        width: 1400,
-        height: 628,
-        alt: siteConfig.name,
-      },
-    ],
-    title: siteConfig.name,
-  },
-}
+const X_HANDLE = `@${new URL(siteConfig.links.twitter).pathname.slice(1)}`
 
-export const SLUG_METADATA = (doc: { title: string; description: string; slug: string }): Metadata => {
-  const ogUrl = `/og?title=${encodeURIComponent(doc.title)}&description=${encodeURIComponent(doc.description)}`
+const ogImage = (title: string, description: string, section?: string) =>
+  absoluteUrl(`/og?${new URLSearchParams({ description, title, ...(section && { section }) })}`)
+
+/** The tags every page carries, from the root route. */
+export function siteHead() {
   return {
-    ...METADATA,
-    alternates: {
-      canonical: absoluteUrl(doc.slug),
-    },
-    description: doc.description,
-    openGraph: {
-      ...METADATA.openGraph,
-      description: doc.description,
-      images: [{ url: ogUrl, width: 1400, height: 628, alt: doc.title, type: 'image/png' }],
-      title: doc.title,
-      type: 'article',
-      url: absoluteUrl(doc.slug),
-    },
-    title: doc.title,
-    twitter: {
-      ...METADATA.twitter,
-      description: doc.description,
-      images: [{ url: ogUrl, width: 1400, height: 628, alt: doc.title }],
-      title: doc.title,
-    },
+    links: [
+      { href: '/apple-touch-icon.png', rel: 'apple-touch-icon' },
+      { href: '/favicon.ico', rel: 'icon' },
+      { href: '/favicon-96x96.png', rel: 'shortcut icon' },
+      { href: '/site.webmanifest', rel: 'manifest' },
+    ],
+    meta: [
+      { charSet: 'utf-8' },
+      { content: 'width=device-width, initial-scale=1', name: 'viewport' },
+      { content: 'wildduck2', name: 'author' },
+      { content: 'wildduck2', name: 'creator' },
+    ],
   }
+}
+
+/** A page's own title, description, canonical URL and share image. */
+export function pageHead({
+  title,
+  description = siteConfig.description,
+  path,
+  section,
+  type = 'website',
+  noindex = false,
+}: IPageHead) {
+  const url = absoluteUrl(path)
+  const name = title ? [title, section].filter(Boolean).join(' - ') : siteConfig.name
+  const image = ogImage(title ?? siteConfig.name, title ? description : siteConfig.title, section)
+  return {
+    links: [{ href: url, rel: 'canonical' }],
+    meta: [
+      { title: title ? `${name} - ${siteConfig.name}` : siteConfig.name },
+      ...(noindex ? [{ content: 'noindex', name: 'robots' }] : []),
+      { content: description, name: 'description' },
+      { content: name, property: 'og:title' },
+      { content: description, property: 'og:description' },
+      { content: type, property: 'og:type' },
+      { content: url, property: 'og:url' },
+      { content: siteConfig.name, property: 'og:site_name' },
+      { content: 'en_US', property: 'og:locale' },
+      { content: image, property: 'og:image' },
+      { content: '1400', property: 'og:image:width' },
+      { content: '628', property: 'og:image:height' },
+      { content: name, property: 'og:image:alt' },
+      { content: 'summary_large_image', name: 'twitter:card' },
+      { content: X_HANDLE, name: 'twitter:site' },
+      { content: X_HANDLE, name: 'twitter:creator' },
+      { content: name, name: 'twitter:title' },
+      { content: description, name: 'twitter:description' },
+      { content: image, name: 'twitter:image' },
+    ],
+  }
+}
+
+/** A page's place in the site, which search results show in place of its URL. */
+export function breadcrumbs(trail: { name: string; path: string }[]) {
+  const list = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: trail.map((crumb, index) => ({
+      '@type': 'ListItem',
+      item: absoluteUrl(crumb.path),
+      name: crumb.name,
+      position: index + 1,
+    })),
+  }
+  return { children: JSON.stringify(list), type: 'application/ld+json' }
 }

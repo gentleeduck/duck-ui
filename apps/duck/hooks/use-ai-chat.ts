@@ -1,6 +1,5 @@
-'use client'
-
 import * as React from 'react'
+import { readSseData } from '~/lib/sse'
 
 export interface IChatSource {
   slug: string
@@ -102,9 +101,6 @@ export function useAIChat(): IUseAIChatReturn {
 
         if (!response.body) throw new Error('No response body')
 
-        const reader = response.body.getReader()
-        const decoder = new TextDecoder()
-        let buffer = ''
         // Accumulate text chunks and flush once per rAF to batch renders.
         let pendingText = ''
         let rafId = 0
@@ -120,38 +116,25 @@ export function useAIChat(): IUseAIChatReturn {
           })
         }
 
-        while (true) {
-          const { done, value } = await reader.read()
-          if (done) break
-
-          buffer += decoder.decode(value, { stream: true })
-          const lines = buffer.split('\n')
-          buffer = lines.pop() ?? ''
-
-          for (const line of lines) {
-            if (!line.startsWith('data: ')) continue
-            const jsonStr = line.slice(6).trim()
-            if (!jsonStr) continue
-
-            try {
-              const event = JSON.parse(jsonStr)
-              if (event.type === 'text') {
-                pendingText += event.content
-                cancelAnimationFrame(rafId)
-                rafId = requestAnimationFrame(flushText)
-              } else if (event.type === 'sources') {
-                setMessages((prev) => updateMessage(prev, assistantId, { sources: event.sources }))
-              } else if (event.type === 'done') {
-                cancelAnimationFrame(rafId)
-                flushText()
-                setMessages((prev) => updateMessage(prev, assistantId, { status: 'done' }))
-              } else if (event.type === 'error') {
-                throw new Error(event.message)
-              }
-            } catch (parseErr) {
-              if (parseErr instanceof Error && parseErr.message !== 'Unexpected end of JSON input') {
-                throw parseErr
-              }
+        for await (const jsonStr of readSseData(response.body)) {
+          try {
+            const event = JSON.parse(jsonStr)
+            if (event.type === 'text') {
+              pendingText += event.content
+              cancelAnimationFrame(rafId)
+              rafId = requestAnimationFrame(flushText)
+            } else if (event.type === 'sources') {
+              setMessages((prev) => updateMessage(prev, assistantId, { sources: event.sources }))
+            } else if (event.type === 'done') {
+              cancelAnimationFrame(rafId)
+              flushText()
+              setMessages((prev) => updateMessage(prev, assistantId, { status: 'done' }))
+            } else if (event.type === 'error') {
+              throw new Error(event.message)
+            }
+          } catch (parseErr) {
+            if (parseErr instanceof Error && parseErr.message !== 'Unexpected end of JSON input') {
+              throw parseErr
             }
           }
         }

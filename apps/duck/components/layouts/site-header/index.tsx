@@ -1,24 +1,19 @@
-'use client'
-
 import { cn } from '@gentleduck/libs/cn'
 import { buttonVariants } from '@gentleduck/registry-ui/button'
 import { useAtom } from 'jotai'
 import { atomWithStorage } from 'jotai/utils'
-import { Italic, Search } from 'lucide-react'
-import dynamic from 'next/dynamic'
-import Link from 'next/link'
+import { Italic } from 'lucide-react'
 import React from 'react'
+import { Link } from '~/components/link'
 import { siteConfig } from '~/config/site'
+import { useMounted } from '~/hooks/use-mounted'
 import { HeaderContainer, HeaderRoot } from '../header-shell'
 import { ModeSwitcher } from '../mode-toggle'
+import { SearchTrigger } from '../search-trigger'
 import { MainNav } from './main-nav'
 import { MobileNav } from './mobile-nav'
 
-// CommandMenu transitively pulls every velite collection via ~/config/docs;
-// eager load inflates the shared (app)/layout chunk to ~57MB.
-const CommandMenu = dynamic(() => import('../command-menu').then((m) => ({ default: m.CommandMenu })), {
-  ssr: false,
-})
+const CommandMenu = React.lazy(() => import('../command-menu').then((m) => ({ default: m.CommandMenu })))
 
 function Github(props: React.SVGProps<SVGSVGElement>) {
   return (
@@ -45,6 +40,7 @@ function applyFontItalic(italic: boolean) {
 }
 
 export function SiteHeader() {
+  const mounted = useMounted()
   return (
     <HeaderRoot>
       <HeaderContainer>
@@ -54,20 +50,13 @@ export function SiteHeader() {
         </React.Suspense>
         <div className="flex flex-1 items-center justify-between space-x-2 md:justify-end">
           <div className="w-full flex-1 md:w-auto md:flex-none">
-            <React.Suspense
-              fallback={
-                <div
-                  className={cn(
-                    buttonVariants({ size: 'icon', variant: 'outline' }),
-                    'relative size-8 bg-muted/50 p-0 text-muted-foreground text-sm shadow-none md:w-40 md:px-3 lg:w-64',
-                  )}>
-                  <Search aria-hidden="true" className="size-4 md:hidden" />
-                  <span className="hidden lg:inline-flex">Search documentation...</span>
-                  <span className="hidden md:inline-flex lg:hidden">Search...</span>
-                </div>
-              }>
-              <CommandMenu />
-            </React.Suspense>
+            {mounted ? (
+              <React.Suspense fallback={<SearchTrigger tabIndex={-1} />}>
+                <CommandMenu />
+              </React.Suspense>
+            ) : (
+              <SearchTrigger tabIndex={-1} />
+            )}
           </div>
           <nav aria-label="Social and settings" className="flex items-center">
             <GitHubStarsButton />
@@ -81,7 +70,7 @@ export function SiteHeader() {
                 <div
                   className={cn(
                     buttonVariants({
-                      size: 'icon',
+                      size: 'icon-sm',
                       variant: 'ghost',
                     }),
                   )}>
@@ -105,7 +94,7 @@ export function SiteHeader() {
                 <div
                   className={cn(
                     buttonVariants({
-                      size: 'icon',
+                      size: 'icon-sm',
                       variant: 'ghost',
                     }),
                   )}>
@@ -121,27 +110,28 @@ export function SiteHeader() {
   )
 }
 
+const STARS_KEY = 'gentleduck:github-stars'
+const STARS_FOR_MS = 60 * 60 * 1000
+
+// GitHub answers 60 unsigned requests an hour per address, so each page asking again turns into a 403 in the console.
 function GitHubStarsButton() {
   const [stars, setStars] = React.useState<number | null>(null)
   const repoFromUrl = siteConfig.links?.github?.replace('https://github.com/', '').replace(/\/$/, '')
 
   React.useEffect(() => {
-    async function fetchStars() {
-      try {
-        if (!repoFromUrl) {
-          return
-        }
-        const res = await fetch(`https://api.github.com/repos/${repoFromUrl}`)
-        if (!res.ok) return
-        const data = await res.json()
-        if (typeof data.stargazers_count === 'number') {
-          setStars(data.stargazers_count)
-        }
-      } catch (err) {
-        console.error('Failed to fetch stars:', err)
-      }
-    }
-    fetchStars()
+    if (!repoFromUrl) return
+    const kept = readStars()
+    if (kept?.count !== undefined) setStars(kept.count)
+    if (kept && Date.now() - kept.at < STARS_FOR_MS) return
+    fetch(`https://api.github.com/repos/${repoFromUrl}`)
+      .then((res) => (res.ok ? res.json() : undefined))
+      .catch(() => undefined)
+      .then((data) => {
+        const count = typeof data?.stargazers_count === 'number' ? data.stargazers_count : kept?.count
+        if (count !== undefined) setStars(count)
+        // A refusal is kept too, so an address over the limit waits out the hour rather than asking on every page.
+        localStorage.setItem(STARS_KEY, JSON.stringify({ at: Date.now(), count }))
+      })
   }, [repoFromUrl])
 
   if (!siteConfig.links?.github) {
@@ -168,9 +158,20 @@ function GitHubStarsButton() {
     </Link>
   )
 }
+
+function readStars(): { at: number; count?: number } | undefined {
+  try {
+    const kept = JSON.parse(localStorage.getItem(STARS_KEY) ?? 'null')
+    if (typeof kept?.at !== 'number') return undefined
+    return { at: kept.at, count: typeof kept.count === 'number' ? kept.count : undefined }
+  } catch {
+    return undefined
+  }
+}
+
 const fontItalicAtom = atomWithStorage<boolean>(FONT_ITALIC_STORAGE_KEY, true)
 
-export function FontStyleButton() {
+function FontStyleButton() {
   const [italic, setItalic] = useAtom(fontItalicAtom)
 
   React.useEffect(() => {
@@ -181,7 +182,7 @@ export function FontStyleButton() {
     <button
       aria-label={italic ? 'Use regular text' : 'Use italic text'}
       aria-pressed={italic}
-      className={cn(buttonVariants({ size: 'icon', variant: 'ghost' }), 'size-8')}
+      className={buttonVariants({ size: 'icon-sm', variant: 'ghost' })}
       onClick={() => setItalic((v) => !v)}
       type="button">
       <Italic aria-hidden="true" className={cn('size-4', italic ? 'text-foreground' : 'text-muted-foreground')} />

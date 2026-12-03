@@ -1,8 +1,6 @@
-'use client'
-
 import { cn } from '@gentleduck/libs/cn'
-import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { Link } from '~/components/link'
+import { usePathname } from '~/lib/navigation'
 
 const links = [
   {

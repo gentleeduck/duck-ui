@@ -1,4 +1,9 @@
-import { absoluteUrl } from '~/lib'
+import { absoluteUrl } from '~/lib/utils'
+
+// The benchmark charts preview in the docs but are not registry items, so they have no page or source of their own.
+const DOCS_ONLY_PREVIEWS = new Set(
+  Object.keys(import.meta.glob('/components/benchmarks/*.tsx')).map((file) => file.replace(/^.*\/|\.tsx$/g, '')),
+)
 
 export const siteConfig = {
   author: {
@@ -10,15 +15,17 @@ export const siteConfig = {
     'The gentleduck ecosystem — UI components, headless primitives, a CLI, calendar engine, file uploads, structured logging, identity & access management, and project templates. Framework-agnostic, type-safe, and production-ready.',
   links: {
     community: 'community@gentleduck.org',
-    discord: process.env.NEXT_PUBLIC_DISCORD_URL ?? 'https://discord.gg/r93Qvam8',
+    discord: import.meta.env.VITE_DISCORD_URL ?? 'https://discord.gg/r93Qvam8',
     email: 'support@gentleduck.org',
     github: 'https://github.com/gentleeduck/gentleduck',
     security: 'security@gentleduck.org',
-    sponsor: process.env.NEXT_PUBLIC_SPONSOR_URL ?? 'https://opencollective.com/gentelduck',
+    sponsor: import.meta.env.VITE_SPONSOR_URL ?? 'https://opencollective.com/gentelduck',
     twitter: 'https://x.com/wild_ducka',
   },
   name: 'gentleduck',
   ogImage: absoluteUrl('/og/root.png'),
+  registryItemUrls: (name: string) =>
+    DOCS_ONLY_PREVIEWS.has(name) ? undefined : { source: `/r/components/${name}.json`, view: `/view/${name}` },
   title: 'the ecosystem that ships with everything',
   url: absoluteUrl('/'),
   metaThemeColors: {

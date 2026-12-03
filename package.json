@@ -52,8 +52,8 @@
     "version-packages": "changeset version",
     "ci": "bun run check && bun run lint:ws && bun run check-types && bun run test && bun run build",
     "release": "bun run ci && bun run scripts/clean-publish.ts && changeset publish && git checkout -- 'packages/*/package.json' 'apps/*/package.json' 'tooling/*/package.json'",
-    "clean": "rimraf --glob \"**/dist\" \"**/.turbo\" \"**/.cache\" \"**/.next\" \"**/.velite\" \"**/coverage\" \"**/*.tsbuildinfo\"",
-    "clean:all": "rimraf --glob \"**/dist\" \"**/.turbo\" \"**/.cache\" \"**/.next\" \"**/.velite\" \"**/coverage\" \"**/*.tsbuildinfo\" \"**/node_modules\"",
+    "clean": "rimraf --glob \"**/dist\" \"**/.turbo\" \"**/.cache\" \"**/.netlify\" \"**/.tanstack\" \"**/coverage\" \"**/*.tsbuildinfo\"",
+    "clean:all": "rimraf --glob \"**/dist\" \"**/.turbo\" \"**/.cache\" \"**/.netlify\" \"**/.tanstack\" \"**/coverage\" \"**/*.tsbuildinfo\" \"**/node_modules\"",
     "clean:git": "git clean -xdf -e .claude -e .vscode",
     "lint:ws": "sherif",
     "postinstall": "bun run lint:ws",
@@ -75,8 +75,7 @@
       "!./packages/duck-emoji/"
     ],
     "catalog": {
-      "next": "^16.4.0",
-      "lucide-react": "1.6.0",
+      "lucide-react": "1.47.0",
       "@changesets/cli": "^2.31.0",
       "@tabler/icons-react": "3.40.0",
       "@tanstack/react-query": "^5.90.15",

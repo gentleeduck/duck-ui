@@ -11,11 +11,10 @@
         "package.json",
         "tsconfig*.json",
         "tsdown.config.*",
-        "next.config.*",
         "tailwind.config.*",
         "postcss.config.*"
       ],
-      "outputs": [".next/**", "dist/**", ".cache/tsbuildinfo.json"]
+      "outputs": ["dist/**", ".cache/tsbuildinfo.json"]
     },
     "check-types": {
       "cache": true,

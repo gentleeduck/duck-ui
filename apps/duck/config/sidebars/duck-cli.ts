@@ -19,7 +19,7 @@ export const duckCliSidebar = defineSidebar([
   },
   {
     title: 'Guides',
-    items: [{ title: 'monorepo usage', href: '/duck-cli/guides/monorepo' }],
+    items: [{ title: 'Monorepo Usage', href: '/duck-cli/guides/monorepo' }],
   },
   {
     title: 'Changelog',

@@ -1,5 +1,3 @@
-'use client'
-
 import { cn } from '@gentleduck/libs/cn'
 import { Calendar } from '@gentleduck/registry-ui/calendar'
 import { FileCode2, FolderOpen, Upload } from 'lucide-react'
@@ -25,7 +23,7 @@ function VimIllustration() {
       {VIM_KEYS.map((key) => (
         <div
           key={key.label}
-          className="absolute rounded-md border border-border/60 bg-muted/80 px-2.5 py-1 font-medium font-mono text-xs shadow-sm backdrop-blur-sm"
+          className="absolute rounded-md border border-foreground/15 bg-muted/80 px-2.5 py-1 font-medium font-mono text-xs shadow-sm backdrop-blur-sm"
           style={{ left: key.x, top: key.y, rotate: `${key.rotate}deg` }}>
           {key.label}
         </div>
@@ -267,7 +265,7 @@ function TreeRow({ node, depth }: { node: TreeNode; depth: number }) {
 function CliIllustration() {
   return (
     <div className="flex h-full flex-col justify-center gap-3 px-5 py-4">
-      <div className="flex items-center gap-2 rounded-lg border border-border/40 bg-muted/20 px-3 py-2">
+      <div className="flex items-center gap-2 rounded-lg border border-foreground/15 bg-muted/20 px-3 py-2">
         <span className="rounded bg-primary/15 px-1.5 py-0.5 font-mono text-[9px] text-primary">bunx</span>
         <span className="font-mono text-[10px] text-muted-foreground">@gentleduck/cli add</span>
         <span className="font-mono text-[10px] text-foreground">button dialog sheet</span>

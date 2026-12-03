@@ -1,6 +1,6 @@
 import * as jotai from 'jotai'
 import { atomWithStorage } from 'jotai/utils'
-import type { ColorFormat } from '~/lib'
+import type { ColorFormat } from '~/lib/colors'
 import { useMounted } from './use-mounted'
 
 interface IConfig {

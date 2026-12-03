@@ -4,29 +4,35 @@
 
 # @gentleduck/ui-docs
 
-Next.js documentation site for gentleduck/ui. Covers components, blocks, charts, themes, and registry-powered previews.
+The gentleduck documentation site, on TanStack Start. Every docs page is prerendered at build, and only the share images, MCP and chat answer on a server.
 
-## Stack
-- Next.js App Router
-- `@gentleduck/docs` (shared docs kit)
-- Velite (MDX pipeline)
-- Registry tooling for component previews
+## Commands
 
-## Quick Start
 ```bash
-bun --filter @gentleduck/ui-docs dev:docs
-bun --filter @gentleduck/ui-docs dev
+bun run dev          # generate, then the dev server on :3008
+bun run build        # generate, then the client, server and every prerendered page
+bun run check-types  # generate, then tsc
+bun run test         # the plugins, sidebars and server routes
 ```
 
-## Scripts
-- `bun --filter @gentleduck/ui-docs dev` - run the dev server
-- `bun --filter @gentleduck/ui-docs build` - production build
-- `bun --filter @gentleduck/ui-docs start` - serve the build
-- `bun --filter @gentleduck/ui-docs dev:docs` - watch/generate MDX content
-- `bun --filter @gentleduck/ui-docs build:docs` - one-time MDX build
-- `bun --filter @gentleduck/ui-docs build:reg` - rebuild the UI registry and format output
-- `bun --filter @gentleduck/ui-docs lint` - lint
+`generate` writes what the build reads and git ignores: the registry (`public/r`) and its component index (`__ui_registry__`) from `registry-build`, the block data in `generated/` from `scripts/build-registry-data.ts`, and the package changelog pages.
+
+## How a page is built
+
+- `content/docs/<package>/**/*.mdx` is the content. A page's URL is its path under `content/docs`, and its frontmatter names its title, description, sidebar section and order.
+- `plugins/duck-md` compiles each page with `@gentleduck/md` into its own module, which its route loads. The dev server compiles every page as it starts and recompiles a page when it is saved, keeping each one in `node_modules/.cache/duck-md/pages` under a hash of its text, the config and the registry index, so a restart compiles only what changed. It also serves the page list as `virtual:duck-md/*` modules and writes each page's markdown to `/<page>.md`.
+- `plugins/registry-previews.ts` fills each `<ComponentPreview>` and `<ComponentSource>` with its source before the compile, and gives a page a `previews` export naming only the examples it shows.
+- `routes/_app/$package/$.tsx` is every docs page, and `routes/_app/$package/index.tsx` every package's landing, from `config/landings/<package>.tsx`.
+- `config/sidebars/<package>.ts` is each package's sidebar. A test fails when a page is missing from its sidebar or a sidebar links to no page.
+
+## Diagrams
+
+Mermaid diagrams render at build with `mmdc`, and `diagrams/` keeps every rendered SVG, named by a hash of its theme and source. The build reads a diagram from there before it would render one, so Netlify, which has no browser to render with, builds every diagram already in the folder. After adding or changing a diagram, build once locally with `mmdc` installed and commit the new file in `diagrams/`.
+
+## Deploy
+
+Netlify runs `turbo run build --filter @gentleduck/ui-docs` and publishes `dist/client`, through `@netlify/vite-plugin-tanstack-start`. Redirects live in the repo's `netlify.toml`, along with `included_files`, which ships the MDX the MCP and chat routes read.
 
 ## Environment
-- `.env` is optional; see `.env.example` for defaults.
-- Registry build inputs and output paths live in [registry-build.config.ts](/run/media/wildduck/duck/wildduck/@duck/@duck-ui/apps/duck-ui-docs/registry-build.config.ts), not in `.env`.
+
+`.env` is optional; `.env.example` lists the variables. `VITE_*` values reach the browser. The chat route needs `OPENROUTER_API_KEY` or `GOOGLE_GENERATIVE_AI_API_KEY`.

@@ -1,5 +1,3 @@
-'use client'
-
 import { Toaster } from '@gentleduck/registry-ui/sonner'
 import { TooltipProvider } from '@gentleduck/registry-ui/tooltip'
 import { KeyProvider } from '@gentleduck/vim/react'

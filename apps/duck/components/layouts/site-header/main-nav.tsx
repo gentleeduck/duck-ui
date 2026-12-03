@@ -1,5 +1,3 @@
-'use client'
-
 import { cn } from '@gentleduck/libs/cn'
 import {
   NavigationMenu,
@@ -11,11 +9,11 @@ import {
   navigationMenuTriggerStyle,
 } from '@gentleduck/registry-ui/navigation-menu'
 import { ArrowRight, Terminal } from 'lucide-react'
-import Link from 'next/link'
-import { usePathname } from 'next/navigation'
 import type * as React from 'react'
+import { Link } from '~/components/link'
 import { PackageStatusPill } from '~/components/package-status-badge'
 import { navItems } from '~/config/nav-items'
+import { usePathname } from '~/lib/navigation'
 import type { IMainNavItem } from '~/types/nav'
 import { HeaderBrand } from '../header-shell'
 
@@ -57,7 +55,7 @@ function PackageLink({ item, active }: { item: NavItemType; active: boolean }) {
             <span className="flex items-center gap-2">
               <span
                 className={cn(
-                  'truncate font-medium text-[13px] leading-5',
+                  'truncate font-medium text-sm leading-5',
                   deprecated ? 'text-muted-foreground' : 'text-foreground',
                 )}>
                 {item.title.replace(/^@gentleduck\//, '')}
@@ -86,7 +84,7 @@ function PackagesMenu({ item, pathname }: { item: NavItemType; pathname: string 
             <section key={group}>
               {group && (
                 <h3
-                  className="px-2 pb-2 font-medium text-[11px] text-muted-foreground uppercase tracking-wider"
+                  className="px-2 pb-2 font-medium text-muted-foreground text-xs uppercase tracking-wider"
                   id={headingId}>
                   {group}
                 </h3>
@@ -106,10 +104,10 @@ function PackagesMenu({ item, pathname }: { item: NavItemType; pathname: string 
         </p>
         <NavigationMenuLink asChild>
           <Link
-            className="group/cli shrink-0 flex-row items-center gap-2 rounded-md px-2 py-1 text-foreground/80 text-xs hover:bg-accent hover:text-foreground"
+            className="group/cli shrink-0 flex-row items-center gap-2 rounded-md px-2 py-1 text-foreground/80 text-xs hover:text-foreground"
             href="/duck-cli">
             <Terminal aria-hidden="true" className="size-3.5" />
-            <code className="font-bold font-mono text-sm">npx @gentleduck/cli init</code>
+            <code className="font-medium font-mono text-sm">npx @gentleduck/cli init</code>
             <ArrowRight
               aria-hidden="true"
               className="size-3.5 transition-transform duration-200 ease-(--gentleduck-motion-ease) group-hover/cli:translate-x-0.5"
@@ -129,7 +127,7 @@ function NavItem({ item, pathname }: { item: NavItemType; pathname: string }) {
           asChild
           className={cn(
             navigationMenuTriggerStyle(),
-            'bg-transparent text-sm',
+            'h-8 bg-transparent text-sm',
             pathname === item.href ? 'text-foreground' : 'text-foreground/70',
           )}>
           <Link href={item.href ?? '#'}>{item.title}</Link>
@@ -140,7 +138,7 @@ function NavItem({ item, pathname }: { item: NavItemType; pathname: string }) {
 
   return (
     <NavigationMenuItem>
-      <NavigationMenuTrigger className="bg-transparent text-foreground/70 text-sm data-[state=open]:text-foreground">
+      <NavigationMenuTrigger className="h-8 bg-transparent text-foreground/70 text-sm data-[state=open]:text-foreground">
         {item.title}
       </NavigationMenuTrigger>
       <NavigationMenuContent className="p-0 pe-0">

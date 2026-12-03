@@ -1,11 +1,9 @@
-'use client'
-
+import { trackEvent } from '@gentleduck/docs'
 import { useCopyToClipboard } from '@gentleduck/hooks/use-copy-to-clipboard'
 import { Check, Clipboard } from 'lucide-react'
 import { toast } from 'sonner'
 import { useColors } from '~/hooks/use-colors'
-import type { Color as DocsColor } from '~/lib'
-import { trackEvent } from '~/lib'
+import type { Color as DocsColor } from '~/lib/colors'
 
 export function Color({ color }: { color: DocsColor }) {
   const { format, setLastCopied, lastCopied } = useColors()

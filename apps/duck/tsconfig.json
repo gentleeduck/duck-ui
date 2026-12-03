@@ -1,14 +1,13 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
   "compilerOptions": {
+    "allowImportingTsExtensions": true,
     "exactOptionalPropertyTypes": false,
+    "noErrorTruncation": true,
     "noPropertyAccessFromIndexSignature": false,
     "noUncheckedIndexedAccess": false,
-    "noErrorTruncation": true,
     "paths": {
-      "~/*": ["./*"],
-      "@gentleduck/registry-internals/*": ["../../packages/registry-internals/src/*"],
-      "~/gentleduck": ["./.gentleduck/*"]
+      "~/*": ["./*"]
     },
     "resolveJsonModule": true,
     "skipLibCheck": true,
@@ -16,15 +15,7 @@
     "types": ["@types/react", "node", "./types/index.d.ts"],
     "useDefineForClassFields": true
   },
-  "exclude": [
-    "node_modules",
-    "dist",
-    "**/__test__/**",
-    "**/__tests__/**",
-    "**/__stories__/**",
-    "**/__benches__/**",
-    "**/*.test.ts"
-  ],
-  "extends": "@gentleduck/typescript-config/nextjs.json",
-  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".gentleduck"]
+  "exclude": ["node_modules", "dist", ".netlify", "**/__tests__/**", "**/*.test.ts"],
+  "extends": "@gentleduck/typescript-config/react.json",
+  "include": ["**/*.ts", "**/*.tsx"]
 }

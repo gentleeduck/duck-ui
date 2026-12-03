@@ -19,7 +19,6 @@ permissions:
 env:
   BUN_VERSION: "1.3.10"
   NODE_VERSION: "22"
-  NEXT_PUBLIC_APP_URL: https://gentleduck.org/duck-ui
   TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
   TURBO_TEAM: ${{ secrets.TURBO_TEAM }}
 

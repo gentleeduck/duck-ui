@@ -1,5 +1,3 @@
-'use client'
-
 import { Button } from '@gentleduck/registry-ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@gentleduck/registry-ui/card'
 import { Checkbox } from '@gentleduck/registry-ui/checkbox'
@@ -73,7 +71,7 @@ export type Payment = {
   email: string
 }
 
-export const columns: ColumnDef<Payment>[] = [
+const columns: ColumnDef<Payment>[] = [
   {
     cell: ({ row }) => (
       <Checkbox
@@ -142,6 +140,7 @@ export const columns: ColumnDef<Payment>[] = [
       )
     },
     enableHiding: false,
+    header: () => <span className="sr-only">Actions</span>,
     id: 'actions',
   },
 ]

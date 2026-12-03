@@ -1,8 +1,5 @@
-'use client'
-
 import { cn } from '@gentleduck/libs/cn'
 
-import '~/public/r/themes.css'
 import type { Block } from '@gentleduck/registers'
 import { Separator } from '@gentleduck/registry-ui/separator'
 import { AreaChart, BarChartBig, Hexagon, LineChart, MousePointer2, PieChart, Radar } from 'lucide-react'
@@ -17,7 +14,7 @@ export function ChartToolbar({ chart, className, children }: { chart: Block } & 
       </div>
       <div className="ml-auto flex items-center gap-2 [&>form]:flex">
         <BlockCopyButton
-          className="h-6 w-6 rounded-md bg-transparent text-foreground shadow-none [&_svg]-h-3 hover:bg-muted dark:text-foreground [&_svg]:w-3"
+          className="h-6 w-6 rounded-md bg-transparent text-foreground shadow-none hover:bg-muted dark:text-foreground [&_svg]:size-3"
           code={chart.files?.[0]?.content ?? ''}
           event="copy_chart_code"
           name={chart.name}

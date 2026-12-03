@@ -1,4 +1,4 @@
-import type { ColorPalette as DocsColorPalette } from '~/lib'
+import type { ColorPalette as DocsColorPalette } from '~/lib/colors'
 import { Color } from './color'
 import { ColorFormatSelector } from './color-format-selector'
 

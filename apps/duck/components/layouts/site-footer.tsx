@@ -1,8 +1,6 @@
-'use client'
-
 import { buttonVariants } from '@gentleduck/registry-ui/button'
 import { HeartIcon, Mail } from 'lucide-react'
-import Link from 'next/link'
+import { Link } from '~/components/link'
 import { siteConfig } from '~/config/site'
 
 export function SiteFooter() {
@@ -14,10 +12,14 @@ export function SiteFooter() {
     <footer className="w-full border-t py-6 md:px-8 md:py-0">
       <div className="container mx-auto flex flex-col items-center justify-between gap-4 md:h-20 md:flex-row">
         <div className="flex flex-col items-center justify-between gap-4 md:flex-row">
-          <p className="text-balance text-center text-muted-foreground text-sm leading-loose md:text-left">
+          <p className="text-balance text-center text-muted-foreground text-sm md:text-left">
             Built by{' '}
             {authorUrl ? (
-              <a className="font-medium underline underline-offset-4" href={authorUrl} rel="noreferrer" target="_blank">
+              <a
+                className="font-medium text-foreground underline underline-offset-4"
+                href={authorUrl}
+                rel="noreferrer"
+                target="_blank">
                 {authorName}
                 <span className="sr-only"> (opens in a new tab)</span>
               </a>
@@ -28,7 +30,7 @@ export function SiteFooter() {
               <>
                 . The source code is available on{' '}
                 <a
-                  className="font-medium underline underline-offset-4"
+                  className="font-medium text-foreground underline underline-offset-4"
                   href={githubUrl}
                   rel="noreferrer"
                   target="_blank">
@@ -48,7 +50,7 @@ export function SiteFooter() {
   )
 }
 
-export function FooterButtons() {
+function FooterButtons() {
   return (
     <>
       <Link

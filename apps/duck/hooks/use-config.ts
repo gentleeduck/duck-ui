@@ -11,7 +11,7 @@ interface IConfig {
 const configAtom = atomWithStorage<IConfig>('config', {
   radius: 0.5,
   style: 'default',
-  theme: 'zinc',
+  theme: 'geist',
 })
 
 export function useConfig() {

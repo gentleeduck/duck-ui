@@ -1,10 +1,8 @@
-'use client'
-
 import { cn } from '@gentleduck/libs/cn'
 import { type Style, styles } from '@gentleduck/registers'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@gentleduck/registry-ui/select'
 import type * as React from 'react'
-import { useConfig } from '~/hooks'
+import { useConfig } from '~/hooks/use-config'
 
 // Local button-like contract avoids brittle declaration inference across package boundaries.
 export interface IStyleSwitcherProps extends React.ComponentPropsWithoutRef<'button'> {}

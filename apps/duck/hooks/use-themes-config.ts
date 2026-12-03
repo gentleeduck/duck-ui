@@ -1,6 +1,6 @@
 import { useAtom } from 'jotai'
 import { atomWithStorage } from 'jotai/utils'
-import { THEMES, type Theme } from '~/lib'
+import { THEMES, type Theme } from '~/lib/themes'
 
 interface IThemesConfig {
   activeTheme: Theme

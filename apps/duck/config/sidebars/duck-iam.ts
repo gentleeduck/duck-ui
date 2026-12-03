@@ -56,6 +56,7 @@ export const duckIamSidebar = defineSidebar([
       { title: 'Quick start', href: '/duck-iam/guides' },
       { title: 'Production hardening', href: '/duck-iam/guides/production' },
       { title: 'Pairing with duck-auth', href: '/duck-iam/guides/auth-bridge' },
+      { title: 'Real-world examples', href: '/duck-iam/guides/examples' },
       { title: 'Cookbook', href: '/duck-iam/guides/cookbook' },
       { title: 'Troubleshooting', href: '/duck-iam/guides/troubleshooting' },
     ],
@@ -77,6 +78,7 @@ export const duckIamSidebar = defineSidebar([
   {
     title: 'Advanced',
     items: [
+      { title: 'Advanced overview', href: '/duck-iam/advanced' },
       { title: 'Explain and debug', href: '/duck-iam/advanced/explain' },
       { title: 'Utilities', href: '/duck-iam/advanced/utilities' },
       { title: 'Validation', href: '/duck-iam/advanced/validation' },

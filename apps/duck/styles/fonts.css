@@ -1,0 +1,112 @@
+@import "@fontsource/ibm-plex-sans-arabic/arabic-400.css";
+@import "@fontsource/ibm-plex-sans-arabic/arabic-500.css";
+@import "@fontsource/ibm-plex-sans-arabic/arabic-600.css";
+@import "@fontsource/ibm-plex-sans-arabic/arabic-700.css";
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono/jetbrains-mono-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono/jetbrains-mono-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono/jetbrains-mono-700-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono/jetbrains-mono-400-italic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: italic;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono/jetbrains-mono-500-italic.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono/jetbrains-mono-700-italic.woff2") format("woff2");
+}
+
+/* The latin files leave out the key symbols, so a shortcut's ⌘ and ⇧ fell back to Menlo, upright and smaller. Each
+   weight repeats the faces above, since a face joins another for its glyphs only when their weights match exactly. */
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono/jetbrains-mono-keys-normal.woff2") format("woff2");
+  unicode-range: U+2190, U+2192, U+21E5, U+21E7, U+21EA, U+2303, U+2318, U+2325-2326, U+232B, U+238B, U+23CE;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono/jetbrains-mono-keys-normal.woff2") format("woff2");
+  unicode-range: U+2190, U+2192, U+21E5, U+21E7, U+21EA, U+2303, U+2318, U+2325-2326, U+232B, U+238B, U+23CE;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono/jetbrains-mono-keys-normal.woff2") format("woff2");
+  unicode-range: U+2190, U+2192, U+21E5, U+21E7, U+21EA, U+2303, U+2318, U+2325-2326, U+232B, U+238B, U+23CE;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono/jetbrains-mono-keys-italic.woff2") format("woff2");
+  unicode-range: U+2190, U+2192, U+21E5, U+21E7, U+21EA, U+2303, U+2318, U+2325-2326, U+232B, U+238B, U+23CE;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: italic;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono/jetbrains-mono-keys-italic.woff2") format("woff2");
+  unicode-range: U+2190, U+2192, U+21E5, U+21E7, U+21EA, U+2303, U+2318, U+2325-2326, U+232B, U+238B, U+23CE;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/jetbrains-mono/jetbrains-mono-keys-italic.woff2") format("woff2");
+  unicode-range: U+2190, U+2192, U+21E5, U+21E7, U+21EA, U+2303, U+2318, U+2325-2326, U+232B, U+238B, U+23CE;
+}
+
+:root {
+  --font-arabic: "IBM Plex Sans Arabic";
+}

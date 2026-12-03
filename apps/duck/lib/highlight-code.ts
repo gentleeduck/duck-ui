@@ -1,5 +1,3 @@
-'use server'
-
 import { codeToHtml } from 'shiki'
 
 export async function highlightCode(code: string) {
@@ -27,4 +25,20 @@ export async function highlightCode(code: string) {
   })
 
   return html
+}
+
+export async function highlightShell(code: string) {
+  return await codeToHtml(code, {
+    defaultColor: 'dark',
+    lang: 'bash',
+    themes: { dark: 'catppuccin-mocha', light: 'github-light' },
+    transformers: [
+      {
+        pre(node) {
+          node.properties.class =
+            'no-scrollbar min-w-0 overflow-x-auto px-4 py-3.5 outline-none !bg-transparent text-sm font-mono'
+        },
+      },
+    ],
+  })
 }

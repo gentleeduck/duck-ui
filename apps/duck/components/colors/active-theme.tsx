@@ -1,5 +1,3 @@
-'use client'
-
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react'
 
 const DEFAULT_THEME = 'default'
@@ -29,7 +27,7 @@ export function ActiveThemeProvider({ children, initialTheme }: { children: Reac
   return <ThemeContext.Provider value={{ activeTheme, setActiveTheme }}>{children}</ThemeContext.Provider>
 }
 
-export function useThemeConfig() {
+function useThemeConfig() {
   const context = useContext(ThemeContext)
   if (context === undefined) {
     throw new Error('useThemeConfig must be used within an ActiveThemeProvider')

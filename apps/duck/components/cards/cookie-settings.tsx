@@ -1,5 +1,3 @@
-'use client'
-
 import { Button } from '@gentleduck/registry-ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@gentleduck/registry-ui/card'
 import { Label } from '@gentleduck/registry-ui/label'

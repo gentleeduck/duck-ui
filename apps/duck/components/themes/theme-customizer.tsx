@@ -1,5 +1,4 @@
-'use client'
-
+import { CopyButton } from '@gentleduck/docs/client'
 import { cn } from '@gentleduck/libs/cn'
 import type { ThemeName } from '@gentleduck/registers'
 import { THEME_NAMES, themeRegistry } from '@gentleduck/registers'
@@ -24,10 +23,9 @@ import { Label } from '@gentleduck/registry-ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@gentleduck/registry-ui/popover'
 import { Skeleton } from '@gentleduck/registry-ui/skeleton'
 import { CheckIcon, MoonIcon, RotateCcwIcon, SunIcon } from 'lucide-react'
-import { useTheme } from 'next-themes'
 import * as React from 'react'
 import { useConfig } from '~/hooks/use-config'
-import { CopyButton } from '../copy-button'
+import { useTheme } from '~/hooks/use-theme'
 
 export function ThemeCustomizer() {
   return (
@@ -60,7 +58,7 @@ export function ThemeCustomizer() {
   )
 }
 
-export function Customizer() {
+function Customizer() {
   const [mounted, setMounted] = React.useState(false)
   const { setTheme: setMode, resolvedTheme: mode } = useTheme()
   const [config, setConfig] = useConfig()
@@ -82,7 +80,7 @@ export function Customizer() {
             setConfig({
               ...config,
               radius: 0.5,
-              theme: 'zinc',
+              theme: 'geist',
             })
           }}
           size="icon"
@@ -126,7 +124,7 @@ export function Customizer() {
                   {entry.label}
                 </Button>
               ) : (
-                <Skeleton className="h-8 w-full" key={name} />
+                <Skeleton className="h-8 w-full bg-muted/50" key={name} />
               )
             })}
           </div>
@@ -177,8 +175,8 @@ export function Customizer() {
               </>
             ) : (
               <>
-                <Skeleton className="h-8 w-full" />
-                <Skeleton className="h-8 w-full" />
+                <Skeleton className="h-8 w-full bg-muted/50" />
+                <Skeleton className="h-8 w-full bg-muted/50" />
               </>
             )}
           </div>
@@ -188,7 +186,7 @@ export function Customizer() {
   )
 }
 
-export function CopyCodeButton({ className, ...props }: React.ComponentProps<typeof Button>) {
+function CopyCodeButton({ className, ...props }: React.ComponentProps<typeof Button>) {
   return (
     <>
       <Drawer>
@@ -211,7 +209,7 @@ export function CopyCodeButton({ className, ...props }: React.ComponentProps<typ
             Copy code
           </Button>
         </DialogTrigger>
-        <DialogContent className="w-75 outline-none md:w-125 lg:w-150">
+        <DialogContent className="w-75 outline-hidden md:w-125 lg:w-150">
           <DialogHeader>
             <DialogTitle>Theme</DialogTitle>
             <DialogDescription>Copy and paste the following code into your CSS file.</DialogDescription>
@@ -227,7 +225,7 @@ function CustomizerCode() {
   const [config] = useConfig()
   const [hasCopied, setHasCopied] = React.useState(false)
   const activeTheme = React.useMemo(
-    () => themeRegistry[config.theme as ThemeName] ?? themeRegistry.zinc,
+    () => themeRegistry[config.theme as ThemeName] ?? themeRegistry.geist,
     [config.theme],
   )
 

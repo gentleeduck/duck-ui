@@ -1,12 +1,10 @@
-'use client'
-
 import { cn } from '@gentleduck/libs/cn'
 import { Button } from '@gentleduck/registry-ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@gentleduck/registry-ui/select'
 import { Skeleton } from '@gentleduck/registry-ui/skeleton'
 import * as React from 'react'
 import { useColors } from '~/hooks/use-colors'
-import { type Color, getColorFormat } from '~/lib'
+import { type Color, getColorFormat } from '~/lib/colors'
 
 export function ColorFormatSelector({
   color,
@@ -18,14 +16,14 @@ export function ColorFormatSelector({
   const { format, setFormat, isLoading } = useColors()
   const formats = React.useMemo(() => getColorFormat(color), [color])
 
-  if (isLoading) {
-    return <ColorFormatSelectorSkeleton />
-  }
-
   return (
     <Select onValueChange={setFormat as never} value={format}>
       <Button asChild size={'sm'} variant="ghost">
-        <SelectTrigger aria-label="Color format" className={cn(className)} {...props}>
+        <SelectTrigger
+          aria-label="Color format"
+          className={cn('relative', isLoading && 'pointer-events-none [&>*]:invisible', className)}
+          {...props}>
+          {isLoading && <Skeleton className="visible! absolute inset-0 bg-muted/50" />}
           <span className="font-medium text-sm">Format: </span>
           <span className="font-mono text-muted-foreground">{format}</span>
         </SelectTrigger>
@@ -43,8 +41,4 @@ export function ColorFormatSelector({
       </SelectContent>
     </Select>
   )
-}
-
-export function ColorFormatSelectorSkeleton({ className, ...props }: React.ComponentProps<typeof Skeleton>) {
-  return <Skeleton className={cn('h-8 w-[132px] gap-1.5 rounded-md', className)} {...props} />
 }

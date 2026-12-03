@@ -1,5 +1,4 @@
-'use client'
-
+import { trackEvent } from '@gentleduck/docs'
 import { cn } from '@gentleduck/libs/cn'
 import type { Block } from '@gentleduck/registers'
 import { Badge } from '@gentleduck/registry-ui/badge'
@@ -12,9 +11,8 @@ import { ToggleGroup, ToggleGroupItem } from '@gentleduck/registry-ui/toggle-gro
 import { CircleHelp, Monitor, Smartphone, Tablet } from 'lucide-react'
 import type * as React from 'react'
 import type { PanelImperativeHandle } from 'react-resizable-panels'
-import { StyleSwitcher } from '~/components/themes'
+import { StyleSwitcher } from '~/components/layouts/style-switcher'
 import { useLiftMode } from '~/hooks/use-lift-mode'
-import { trackEvent } from '~/lib'
 import { BlockCopyButton } from './block-copy-button'
 
 export function BlockToolbar({
@@ -41,7 +39,7 @@ export function BlockToolbar({
         <StyleSwitcher className="h-[calc(theme(spacing.7)_-_1px)] dark:h-7" disabled={isLiftMode} />
         <Popover>
           <PopoverTrigger
-            className="hidden text-muted-foreground hover:text-foreground disabled:opacity-50 sm:flex"
+            className="hidden text-muted-foreground enabled:hover:text-foreground disabled:opacity-50 sm:flex"
             disabled={isLiftMode}>
             <CircleHelp aria-hidden="true" className="h-3.5 w-3.5" />
             <span className="sr-only">Block description</span>

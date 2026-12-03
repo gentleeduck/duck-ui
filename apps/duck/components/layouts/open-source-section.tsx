@@ -1,6 +1,6 @@
 import { cn } from '@gentleduck/libs/cn'
 import { buttonVariants } from '@gentleduck/registry-ui/button'
-import Link from 'next/link'
+import { Link } from '~/components/link'
 import { siteConfig } from '~/config/site'
 
 export function OpenSourceSection({ className }: { className?: string }) {

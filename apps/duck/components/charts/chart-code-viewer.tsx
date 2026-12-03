@@ -1,5 +1,4 @@
 /* biome-ignore-all lint/security/noDangerouslySetInnerHtml: Highlighted chart HTML is generated upstream and rendered read-only here. */
-'use client'
 import { useMediaQuery } from '@gentleduck/hooks/use-media-query'
 import { cn } from '@gentleduck/libs/cn'
 import type { Block } from '@gentleduck/registers'
@@ -69,10 +68,14 @@ ${Object.entries(themesConfig?.activeTheme.cssVars.dark || {})
         value={tab}>
         <div className="flex w-full items-center">
           <TabsList className="h-7 w-auto rounded-md p-0 px-[calc(theme(spacing.1)_-_2px)] py-[theme(spacing.1)]">
-            <TabsTrigger className="h-[1.45rem] rounded-sm px-2 text-xs" value="code">
+            <TabsTrigger
+              className="h-[1.45rem] rounded-sm px-2 text-xs focus-visible:ring-inset focus-visible:ring-offset-0"
+              value="code">
               Code
             </TabsTrigger>
-            <TabsTrigger className="h-[1.45rem] rounded-sm px-2 text-xs" value="theme">
+            <TabsTrigger
+              className="h-[1.45rem] rounded-sm px-2 text-xs focus-visible:ring-inset focus-visible:ring-offset-0"
+              value="theme">
               Theme
             </TabsTrigger>
           </TabsList>

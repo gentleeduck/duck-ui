@@ -1,6 +1,5 @@
 /* biome-ignore-all lint/security/noDangerouslySetInnerHtml: Highlighted code HTML is generated upstream and rendered read-only here. */
-'use client'
-
+import { trackEvent } from '@gentleduck/docs'
 import { getIconForLanguageExtension } from '@gentleduck/docs/client'
 import { useCopyToClipboard } from '@gentleduck/hooks/use-copy-to-clipboard'
 import { cn } from '@gentleduck/libs/cn'
@@ -36,11 +35,10 @@ import {
   Tablet,
   Terminal,
 } from 'lucide-react'
-import Link from 'next/link'
 import * as React from 'react'
 import type { PanelImperativeHandle } from 'react-resizable-panels'
 import type { z } from 'zod'
-import { trackEvent } from '~/lib'
+import { Link } from '~/components/link'
 import type { createFileTreeForRegistryItemFiles, FileTree } from '~/lib/get-registry-item'
 
 type BlockViewerContext = {
@@ -120,18 +118,30 @@ function BlockViewerToolbar() {
   const { copyToClipboard: copyToClipboardLink, isCopied: isCopiedLink } = useCopyToClipboard()
 
   return (
-    <div className="hidden w-full items-center gap-2 lg:flex">
+    <div className="hidden w-full items-center gap-2 pt-1 lg:flex">
       <Tabs onValueChange={(value) => setView(value as 'preview' | 'code')} value={view}>
         <TabsList className="grid grid-cols-2 items-center rounded-md border p-0">
-          <TabsTrigger value="preview">Preview</TabsTrigger>
-          <TabsTrigger value="code">Code</TabsTrigger>
+          <TabsTrigger
+            aria-controls={undefined}
+            className="focus-visible:ring-inset focus-visible:ring-offset-0"
+            value="preview">
+            Preview
+          </TabsTrigger>
+          <TabsTrigger
+            aria-controls={undefined}
+            className="focus-visible:ring-inset focus-visible:ring-offset-0"
+            value="code">
+            Code
+          </TabsTrigger>
         </TabsList>
       </Tabs>
-      <a
-        className="flex-1 text-center font-medium text-base underline-offset-2 hover:underline md:flex-auto md:text-left"
-        href={`#${item.name}`}>
-        {item.description?.replace(/\.$/, '')}
-      </a>
+      {item.description && (
+        <a
+          className="flex-1 text-center font-medium text-base underline-offset-2 hover:underline md:flex-auto md:text-left"
+          href={`#${item.name}`}>
+          {item.description.replace(/\.$/, '')}
+        </a>
+      )}
       <div className="ml-auto flex items-center gap-2">
         <div className="flex items-center gap-1.5 rounded-md border">
           <ToggleGroup
@@ -208,7 +218,7 @@ function BlockViewerIframe({ className }: { className?: string }) {
 
   return (
     <iframe
-      className={cn('no-scrollbar relative z-20 w-full bg-background', className)}
+      className={cn('no-scrollbar relative z-20 h-full w-full bg-background', className)}
       height={930}
       key={iframeKey}
       loading="lazy"
@@ -235,7 +245,7 @@ function BlockViewerView() {
             panelRef={resizablePanelRef}>
             <BlockViewerIframe />
           </ResizablePanel>
-          <ResizableHandle className="relative hidden w-3 bg-transparent p-0 after:absolute after:top-1/2 after:right-0 after:h-8 after:w-[6px] after:translate-x-[-1px] after:-translate-y-1/2 after:rounded-full after:bg-border after:transition-all after:hover:h-10 md:block" />
+          <ResizableHandle className="relative hidden w-3 bg-transparent p-0 after:absolute after:top-1/2 after:right-0 after:h-8 after:w-[6px] after:translate-x-[-1px] after:-translate-y-1/2 after:rounded-full after:bg-border after:transition-[height] after:hover:h-10 md:block" />
           <ResizablePanel defaultSize={0} minSize={0} />
         </ResizablePanelGroup>
       </div>
@@ -294,7 +304,7 @@ function BlockViewerCode() {
   )
 }
 
-export function BlockViewerFileTree() {
+function BlockViewerFileTree() {
   const { tree } = useBlockViewer()
 
   if (!tree) {
@@ -307,7 +317,7 @@ export function BlockViewerFileTree() {
         <SidebarGroupLabel className="h-12 rounded-none border-b px-4 text-base">Files</SidebarGroupLabel>
         <SidebarGroup className="p-0">
           <SidebarGroupContent>
-            <SidebarMenu className="translate-x-0">
+            <SidebarMenu className="translate-x-0" highlight={false}>
               {tree.map((file) => {
                 return <Tree index={1} item={file} key={file.path ?? `${file.name}-root`} />
               })}
@@ -344,9 +354,7 @@ function Tree({ item, index }: { item: FileTree; index: number }) {
 
   return (
     <SidebarMenuItem>
-      <Collapsible
-        className="group/collapsible gap-0 [&[data-state=open]>button>svg:first-child]:rotate-90"
-        defaultOpen>
+      <Collapsible className="group/collapsible gap-0" defaultOpen>
         <CollapsibleTrigger asChild>
           <SidebarMenuButton
             className="!pl-(--index) justify-start whitespace-nowrap rounded-none text-base hover:bg-muted-foreground/15 active:bg-muted-foreground/15 [&[data-open='true']_svg:first-child]:rotate-90"

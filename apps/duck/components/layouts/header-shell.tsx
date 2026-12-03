@@ -1,9 +1,6 @@
-'use client'
-
 import { cn } from '@gentleduck/libs/cn'
-import Image from 'next/image'
-import Link from 'next/link'
 import type React from 'react'
+import { Link } from '~/components/link'
 import { siteConfig } from '~/config/site'
 
 type HeaderRootProps = React.HTMLAttributes<HTMLElement>
@@ -19,10 +16,16 @@ type HeaderBrandProps = {
   showName?: boolean
 }
 
-type HeaderSectionProps = React.HTMLAttributes<HTMLDivElement>
-
 export function HeaderRoot({ className, ...props }: HeaderRootProps) {
-  return <header className={cn('fixed top-0 z-47 w-full bg-background/80 backdrop-blur-md', className)} {...props} />
+  return (
+    <header
+      className={cn(
+        'fixed top-0 z-47 w-full bg-background/80 pr-(--removed-body-scroll-bar-size) backdrop-blur-md',
+        className,
+      )}
+      {...props}
+    />
+  )
 }
 
 export function HeaderContainer({ className, children, ...props }: HeaderContainerProps) {
@@ -46,18 +49,18 @@ export function HeaderBrand({
   const logoDark = '/icons/icon-dark.png'
   const logoLight = '/icons/icon.png'
   const label = name ?? siteConfig.name
-  const nameClasses = nameClassName ?? 'hidden font-bold lg:inline-block'
+  const nameClasses = nameClassName ?? 'hidden font-semibold lg:inline-block'
 
   return (
     <Link className={cn('flex items-center gap-2 text-foreground', className)} href={href}>
-      <Image
+      <img
         alt={`${label} logo`}
         className={cn('hidden h-6 w-6 dark:block', logoClassName)}
         height={512}
         src={logoDark}
         width={512}
       />
-      <Image
+      <img
         alt={`${label} logo`}
         className={cn('block h-6 w-6 dark:hidden', logoClassName)}
         height={512}
@@ -67,8 +70,4 @@ export function HeaderBrand({
       {showName ? <span className={nameClasses}>{label}</span> : null}
     </Link>
   )
-}
-
-export function HeaderSection({ className, ...props }: HeaderSectionProps) {
-  return <div className={cn('flex items-center gap-2', className)} {...props} />
 }

@@ -1,16 +1,17 @@
+import { CopyButton } from '@gentleduck/docs/client'
 import { cn } from '@gentleduck/libs/cn'
 import { Button } from '@gentleduck/registry-ui/button'
 import { type LucideIcon, Package } from 'lucide-react'
-import Link from 'next/link'
-import type * as React from 'react'
-import { codeToHtml } from 'shiki'
-import { CopyButton } from '~/components/copy-button'
+import * as React from 'react'
 import { OpenSourceSection } from '~/components/layouts/open-source-section'
 import { PageActions, PageHeader, PageHeaderDescription, PageHeaderHeading } from '~/components/layouts/page-header'
 import { SpotlightGrid } from '~/components/layouts/spotlight-grid'
+import { Link } from '~/components/link'
 import { navItems } from '~/config/nav-items'
 import { getPackageLifecycleMeta, type PackageLifecycleStatus } from '~/config/package-status'
 import { siteConfig } from '~/config/site'
+import { installModule } from '~/lib/docs'
+import type { IInstallStep } from '~/plugins/landing-install'
 
 export interface IPackageFeature {
   icon: LucideIcon
@@ -29,7 +30,6 @@ export interface IPackageInstall {
   title?: string
   /** Plain text. Wrap code in backticks to render it as inline code. */
   description?: string
-  code: string
 }
 
 interface IPackageLandingProps {
@@ -70,14 +70,17 @@ function InlineCode({ text }: { text: string }) {
   )
 }
 
-function ActionLink({ href, label }: IPackageAction) {
+/** Takes what `Button asChild` hands its child, the button's classes among them, onto the link it draws. */
+function ActionLink({ href, label, ...props }: IPackageAction & Omit<React.ComponentProps<'a'>, 'href'>) {
   const external = /^https?:\/\//.test(href)
   return external ? (
-    <a href={href} rel="noreferrer" target="_blank">
+    <a {...props} href={href} rel="noreferrer" target="_blank">
       {label}
     </a>
   ) : (
-    <Link href={href}>{label}</Link>
+    <Link {...props} href={href}>
+      {label}
+    </Link>
   )
 }
 
@@ -112,7 +115,10 @@ function PackageEyebrow({
 
 function PackageFeatures({ features }: { features: IPackageFeature[] }) {
   return (
-    <section aria-label="Features" className="mx-auto max-w-5xl">
+    <section aria-labelledby="package-features" className="mx-auto max-w-5xl">
+      <h2 className="sr-only" id="package-features">
+        Features
+      </h2>
       <SpotlightGrid className="sm:grid-cols-2 lg:grid-cols-3">
         {features.map(({ icon: Icon, title, description }) => (
           <li className="group/feature flex flex-col gap-3 bg-background p-5" key={title}>
@@ -134,50 +140,7 @@ function PackageFeatures({ features }: { features: IPackageFeature[] }) {
   )
 }
 
-interface IInstallStep {
-  title?: string
-  code: string
-}
-
-/** Splits a snippet into steps. A `#` or `//` comment that opens a block becomes the step title. */
-function installSteps(code: string): IInstallStep[] {
-  const steps: IInstallStep[] = []
-  const lines = code.split('\n')
-  lines.forEach((line, index) => {
-    const heading = line.match(/^(?:#|\/\/)\s+(.+)$/)
-    if (heading && (index === 0 || lines[index - 1].trim() === '')) {
-      steps.push({ code: '', title: heading[1] })
-      return
-    }
-    if (!steps.length) steps.push({ code: '' })
-    const step = steps[steps.length - 1]
-    step.code = step.code ? `${step.code}\n${line}` : line
-  })
-  return steps.map((step) => ({ ...step, code: step.code.trim() })).filter((step) => step.code)
-}
-
-function stepLanguage(code: string) {
-  if (/^(?:bun|bunx|npm|npx|pnpm|yarn|cargo|duck-template)\b/.test(code)) return 'bash'
-  if (code.startsWith('[')) return 'toml'
-  if (/^use \w+::/.test(code)) return 'rust'
-  return 'tsx'
-}
-
-async function InstallStep({ step, number, last }: { step: IInstallStep; number: number; last: boolean }) {
-  const html = await codeToHtml(step.code, {
-    defaultColor: 'light',
-    lang: stepLanguage(step.code),
-    themes: { dark: 'catppuccin-mocha', light: 'github-light' },
-    transformers: [
-      {
-        pre(node) {
-          node.properties.class =
-            'no-scrollbar min-w-0 overflow-x-auto py-3 pr-12 pl-4 outline-none !bg-transparent text-sm font-mono'
-        },
-      },
-    ],
-  })
-
+function InstallStep({ step, number, last }: { step: IInstallStep; number: number; last: boolean }) {
   return (
     <li className="group/step relative grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-4 pb-8 last:pb-0">
       {!last && <span aria-hidden="true" className="absolute top-8 bottom-2 left-3 w-px bg-border" />}
@@ -192,7 +155,7 @@ async function InstallStep({ step, number, last }: { step: IInstallStep; number:
           <div
             className="[&_pre]:bg-transparent! dark:[&_span]:text-(--shiki-dark)!"
             // biome-ignore lint/security/noDangerouslySetInnerHtml: shiki output
-            dangerouslySetInnerHTML={{ __html: html }}
+            dangerouslySetInnerHTML={{ __html: step.html }}
           />
           <CopyButton className="absolute top-2 right-2" value={step.code} variant="ghost" />
         </div>
@@ -201,8 +164,8 @@ async function InstallStep({ step, number, last }: { step: IInstallStep; number:
   )
 }
 
-function PackageInstall({ title = 'Install', description, code }: IPackageInstall) {
-  const steps = installSteps(code)
+function PackageInstall({ slug, title = 'Install', description }: IPackageInstall & { slug: string }) {
+  const { default: steps } = React.use(installModule(slug))
 
   return (
     <section aria-labelledby="package-install">
@@ -274,7 +237,7 @@ export function PackageLanding({
       </PageHeader>
       <div className="relative space-y-20">
         <PackageFeatures features={features} />
-        <PackageInstall {...install} />
+        <PackageInstall {...install} slug={slug} />
         <OpenSourceSection className="!px-0" />
       </div>
     </div>

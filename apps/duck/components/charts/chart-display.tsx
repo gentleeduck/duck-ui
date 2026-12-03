@@ -1,31 +1,25 @@
 import { cn } from '@gentleduck/libs/cn'
 import type { Block } from '@gentleduck/registers'
 import * as React from 'react'
-import { getRegistryItem } from '~/lib/get-registry-item'
-import { highlightCode } from '~/lib/highlight-code'
+import { blockData } from '~/lib/registry-data'
 import { ChartToolbar } from './chart-toolbar'
 
-export async function ChartDisplay({ name, children, className }: { name: string } & React.ComponentProps<'div'>) {
-  const chart = await getCachedRegistryItem(name)
-  const highlightedCode = await getChartHighlightedCode(chart?.files?.[0]?.content ?? '')
+export function ChartDisplay({ name, children, className }: { name: string } & React.ComponentProps<'div'>) {
+  const { highlightedFiles, item } = React.use(blockData(name))
+  const highlightedCode = highlightedFiles[0]?.highlightedContent
 
-  if (!chart || !highlightedCode) {
+  if (!highlightedCode) {
     return null
   }
 
   return (
     <div
       className={cn(
-        'themes-wrapper group relative flex flex-col overflow-hidden rounded-xl border transition-all duration-200 ease-in-out hover:z-30',
+        'themes-wrapper group relative flex flex-col overflow-hidden rounded-xl border transition-[border-color,box-shadow] duration-200 ease-in-out hover:z-30',
         className,
       )}>
       <ChartToolbar
-        chart={
-          {
-            ...chart,
-            highlightedCode,
-          } as Block
-        }
+        chart={{ ...item, highlightedCode } as Block}
         className="relative z-20 flex justify-end border-b bg-card px-3 py-2.5 text-card-foreground">
         {children}
       </ChartToolbar>
@@ -33,11 +27,3 @@ export async function ChartDisplay({ name, children, className }: { name: string
     </div>
   )
 }
-
-const getCachedRegistryItem = React.cache(async (name: string) => {
-  return await getRegistryItem(name)
-})
-
-const getChartHighlightedCode = React.cache(async (content: string) => {
-  return await highlightCode(content)
-})

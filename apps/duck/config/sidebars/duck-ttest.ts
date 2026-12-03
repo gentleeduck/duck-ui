@@ -13,7 +13,6 @@ export const duckTtestSidebar = defineSidebar([
   },
   {
     title: 'Core',
-    href: '/duck-ttest/core',
     items: [
       { title: 'Assertions', href: '/duck-ttest/core/assertions' },
       { title: 'Type-level testing', href: '/duck-ttest/core/type-level-testing' },
@@ -22,7 +21,6 @@ export const duckTtestSidebar = defineSidebar([
   },
   {
     title: 'API reference',
-    href: '/duck-ttest/api',
     items: [
       {
         title: 'Type system',

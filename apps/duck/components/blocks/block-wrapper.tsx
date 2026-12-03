@@ -1,5 +1,3 @@
-'use client'
-
 import { motionTransition, useDuckReducedMotion } from '@gentleduck/motion'
 import type { Block } from '@gentleduck/registers'
 import { AnimatePresence, motion } from 'motion/react'

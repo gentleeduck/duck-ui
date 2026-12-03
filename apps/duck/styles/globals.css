@@ -1,0 +1,171 @@
+/*
+ * Order: imports, sources and variants, @theme, base (elements only), utilities, unlayered overrides.
+ * Component styles live next to their component (typeset.css, mdx.css), not here.
+ */
+
+@import "tailwindcss";
+@import "./fonts.css";
+@import "./base.css";
+@import "./themes.css";
+@import "@gentleduck/registry-ui/typeset.css";
+@import "@gentleduck/docs/styles/mdx.css";
+@import "@gentleduck/motion/css";
+@import "tw-animate-css";
+
+@source "../node_modules/@gentleduck/registry-ui/src/";
+@source "../node_modules/@gentleduck/registry-blocks/src/";
+@source "../node_modules/@gentleduck/registry-examples/src/";
+@source "../node_modules/@gentleduck/docs/src/";
+@source "../node_modules/@gentleduck/lazy/src/";
+@source "../node_modules/@gentleduck/motion/src/";
+
+@custom-variant dark (&:is(.dark *));
+/* Nearest `dir` wins, so an LTR section inside an RTL page drops `rtl:` styles. Attribute selectors only: the CSS optimizer rewrites `:dir()` to `:lang()`. */
+@custom-variant rtl (&:where([dir="rtl"], [dir="rtl"] *):not(:where([dir="ltr"], [dir="rtl"] [dir="ltr"] *)));
+@custom-variant ltr (&:not(:where([dir="rtl"], [dir="rtl"] *):not(:where([dir="ltr"], [dir="rtl"] [dir="ltr"] *))));
+
+@theme {
+  --animate-heart-pop: heart-pop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  @keyframes heart-pop {
+    0% {
+      transform: scale(1);
+    }
+
+    35% {
+      transform: scale(1.26);
+    }
+
+    62% {
+      transform: scale(0.94);
+    }
+
+    82% {
+      transform: scale(1.08);
+    }
+
+    to {
+      transform: scale(1);
+    }
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border font-medium;
+  }
+
+  /* Italic unless the header toggle sets data-font-italic="false". JetBrains Mono ships real italic faces. */
+  html {
+    @apply scroll-smooth;
+    --duck-font-style: italic;
+    color-scheme: light;
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
+  }
+
+  html[data-font-italic="false"] {
+    --duck-font-style: normal;
+  }
+
+  html,
+  body {
+    font-style: var(--duck-font-style, normal);
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    font-feature-settings:
+      "rlig" 1,
+      "calt" 1;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background-color: var(--selection);
+    color: var(--selection-foreground);
+  }
+
+  ::-webkit-scrollbar {
+    height: 6px;
+    width: 6px;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 5px;
+  }
+
+  a:active,
+  button:active {
+    @apply opacity-60 md:opacity-100;
+  }
+
+  @supports (font: -apple-system-body) and (-webkit-appearance: none) {
+    [data-wrapper] {
+      @apply min-[1800px]:border-t;
+    }
+  }
+}
+
+/* Plain class, not @utility, so it layers on top of Tailwind's built-in `container`. */
+@layer utilities {
+  .container {
+    @apply 3xl:max-w-screen-2xl mx-auto max-w-[1400px] px-4 lg:px-8;
+  }
+
+  /* Numbered docs steps (<Steps>/<Step> in mdx). */
+  .step {
+    counter-increment: step;
+  }
+
+  .step::before {
+    content: counter(step);
+    @apply absolute inline-flex h-9 w-9 items-center justify-center rounded-full border-4 border-background bg-muted -indent-px text-center font-medium font-mono text-base;
+    @apply mt-[-4px] ml-[-50px];
+  }
+}
+
+@utility border-grid {
+  @apply border-border/30 border-dashed dark:border-border;
+
+  & .container {
+    @apply relative;
+  }
+}
+
+@utility no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/*
+ * A scroll lock takes the page's scrollbar and its gutter away, so the overlay covers the full width and nothing
+ * outside the modal can be dragged. react-remove-scroll-bar gives the width back as `margin-right` on `<body>` and as
+ * `--removed-body-scroll-bar-size`, which the fixed header pads by, so the page does not move. `<body>` stays
+ * `overflow: visible`, or the sticky sidebars stick to it instead of the viewport.
+ */
+html:has(> body[data-scroll-locked]) {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+html body[data-scroll-locked] {
+  overflow: visible !important;
+  overscroll-behavior: auto;
+  padding: 0;
+  position: static;
+}

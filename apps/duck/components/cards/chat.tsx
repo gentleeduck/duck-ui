@@ -1,5 +1,3 @@
-'use client'
-
 import { cn } from '@gentleduck/libs/cn'
 import { Avatar, AvatarFallback, AvatarImage } from '@gentleduck/registry-ui/avatar'
 import { Button } from '@gentleduck/registry-ui/button'
@@ -170,7 +168,7 @@ export function CardsChat() {
         </CardFooter>
       </Card>
       <Dialog onOpenChange={setOpen} open={open}>
-        <DialogContent className="gap-0 p-0 outline-none">
+        <DialogContent className="gap-0 p-0 outline-hidden">
           <DialogHeader className="px-4 pt-5 pb-4">
             <DialogTitle>New message</DialogTitle>
             <DialogDescription>Invite a user to this thread. This will create a new group message.</DialogDescription>

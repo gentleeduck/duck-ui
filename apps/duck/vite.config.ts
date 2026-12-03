@@ -1,0 +1,91 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import netlify from '@netlify/vite-plugin-tanstack-start'
+import tailwindcss from '@tailwindcss/vite'
+import { tanstackStart } from '@tanstack/react-start/plugin/vite'
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+import { BLOCK_CATEGORIES } from './config/blocks.ts'
+import { INSTALL_CODE } from './config/landing-install.ts'
+import { readDocs } from './plugins/duck-md/content.ts'
+import { duckMd } from './plugins/duck-md/index.ts'
+import { landingInstall } from './plugins/landing-install.ts'
+import { createMarkdown } from './plugins/markdown.ts'
+import { registryPreviews } from './plugins/registry-previews.ts'
+import { siteFiles } from './plugins/site-files.ts'
+
+const appDir = import.meta.dirname
+const repoDir = path.resolve(appDir, '../..')
+const previews = registryPreviews({ appDir, repoDir })
+const toMarkdown = createMarkdown({ appDir, repoDir })
+
+const registryIndex: { name: string }[] = JSON.parse(
+  readFileSync(path.join(appDir, 'generated/registry-index.json'), 'utf8'),
+)
+const pages = [
+  ...readDocs(path.join(appDir, 'content')).map((doc) => `/${doc.permalink}`),
+  ...registryIndex.map((entry) => `/view/${entry.name}`),
+  ...BLOCK_CATEGORIES.map((category) => `/blocks/${category}`),
+]
+
+export default defineConfig({
+  plugins: [
+    duckMd({
+      appDir,
+      compile: {
+        mermaid: {
+          fontFamily: 'JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+          theme: { dark: 'dark', light: 'default' },
+          themeVariables: {
+            fontFamily: 'JetBrains Mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+            fontSize: '14px',
+          },
+        },
+        // Bundled syntect themes only: one that is not bundled leaves `--dmc-light` unset.
+        prettyCode: {
+          defaultMode: 'dark',
+          includePreBackground: false,
+          multiThemeStrategy: 'css-vars',
+          theme: { dark: 'Catppuccin Mocha', light: 'Catppuccin Latte' },
+        },
+      },
+      diagramsDir: path.join(appDir, 'diagrams'),
+      moduleExports: previews.moduleExports,
+      pageInputs: previews.inputs,
+      preprocess: previews.preprocess,
+      toMarkdown,
+    }),
+    siteFiles({ appDir }),
+    landingInstall(INSTALL_CODE),
+    tanstackStart({
+      pages: pages.map((page) => ({ path: page })),
+      prerender: {
+        autoSubfolderIndex: true,
+        crawlLinks: true,
+        enabled: true,
+        failOnError: true,
+        // The development tools under `routes/dev` answer 404 outside `vite dev`. A relative link, as typedoc writes
+        // between the generated API pages, reaches the crawler unresolved; every page it could name is in `pages`.
+        filter: (page) => page.path.startsWith('/') && !page.path.startsWith('/dev/'),
+        // A bare example is a frame for its preview, kept out of search with `noindex`.
+        onSuccess: ({ page }) =>
+          page.path.startsWith('/blocks') || page.path.startsWith('/view/')
+            ? { sitemap: { exclude: true } }
+            : undefined,
+      },
+      router: { routeFileIgnorePattern: '__tests__' },
+      sitemap: { enabled: true, host: 'https://gentleduck.org' },
+      srcDirectory: '.',
+    }),
+    // The site uses no edge functions or Netlify database. Emulating them starts a Deno server the local Deno may
+    // refuse and a database that fails to boot.
+    netlify({ dev: { database: { enabled: false }, edgeFunctions: { enabled: false } } }),
+    react(),
+    tailwindcss(),
+  ],
+  resolve: { alias: [{ find: /^~\//, replacement: `${appDir}/` }] },
+  // The share-image route reaches resvg, whose native `.node` binary the dev dependency scan cannot bundle.
+  optimizeDeps: { exclude: ['@resvg/resvg-js'] },
+  // A Cloudflare quick tunnel names a new subdomain on every run.
+  server: { allowedHosts: ['.trycloudflare.com'] },
+})

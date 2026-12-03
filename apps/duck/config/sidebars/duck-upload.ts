@@ -48,6 +48,7 @@ export const duckUploadSidebar = defineSidebar([
       { title: 'React Overview', href: '/duck-upload/react' },
       { title: 'UploadProvider', href: '/duck-upload/react/upload-provider' },
       { title: 'useUploader', href: '/duck-upload/react/use-uploader' },
+      { title: 'useDropzone', href: '/duck-upload/react/use-dropzone' },
     ],
   },
   {
@@ -56,6 +57,8 @@ export const duckUploadSidebar = defineSidebar([
       { title: 'Strategies Overview', href: '/duck-upload/strategies' },
       { title: 'Multipart Strategy', href: '/duck-upload/strategies/multipart' },
       { title: 'POST Strategy', href: '/duck-upload/strategies/post' },
+      { title: 'PUT Strategy', href: '/duck-upload/strategies/put' },
+      { title: 'tus Strategy', href: '/duck-upload/strategies/tus' },
       { title: 'Strategy Registry', href: '/duck-upload/strategies/registry' },
     ],
   },

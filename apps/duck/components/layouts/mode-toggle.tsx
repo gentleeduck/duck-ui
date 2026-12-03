@@ -1,11 +1,9 @@
-'use client'
-
 import { Button } from '@gentleduck/registry-ui/button'
 import { MoonIcon, SunIcon } from 'lucide-react'
-import { useTheme } from 'next-themes'
 import * as React from 'react'
 import { siteConfig } from '~/config/site'
-import { useMetaColor } from '~/hooks'
+import { useMetaColor } from '~/hooks/use-meta-colors'
+import { useTheme } from '~/hooks/use-theme'
 
 export function ModeSwitcher() {
   const { setTheme, resolvedTheme } = useTheme()
@@ -30,7 +28,7 @@ export function ModeSwitcher() {
         </>
       }
       onClick={toggleTheme}
-      size={'icon'}
+      size={'icon-sm'}
       variant="ghost"
     />
   )

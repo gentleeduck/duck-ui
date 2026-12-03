@@ -10,8 +10,9 @@ export function useMetaColor() {
     return resolvedTheme !== 'dark' ? metaThemeColors.light : metaThemeColors.dark
   }, [resolvedTheme])
 
+  // The page ships one per colour scheme, and a theme picked against the system's has to override both.
   const setMetaColor = React.useCallback((color: string) => {
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color)
+    for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.setAttribute('content', color)
   }, [])
 
   return {

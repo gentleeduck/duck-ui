@@ -1,11 +1,9 @@
-'use client'
-
 import { cn } from '@gentleduck/libs/cn'
 import { Typeset } from '@gentleduck/registry-ui/typeset'
 import { ArrowLeft, ArrowUp, Check, Copy, FileText, Loader, Sparkles, Square, X } from 'lucide-react'
-import Link from 'next/link'
 import * as React from 'react'
 import Markdown from 'react-markdown'
+import { Link } from '~/components/link'
 import { type IChatMessage, type IChatSource, useAIChat } from '~/hooks/use-ai-chat'
 
 let shikiPromise: Promise<typeof import('shiki') | null> | null = null
@@ -146,7 +144,7 @@ export function AIChatPanel({
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
             disabled={isStreaming || isSearching}
-            className="h-9 flex-1 rounded-lg border bg-transparent px-3 text-sm outline-none placeholder:text-muted-foreground focus:ring-1 focus:ring-ring disabled:opacity-50"
+            className="h-9 flex-1 rounded-lg border bg-transparent px-3 text-sm outline-hidden placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
           />
           {isStreaming ? (
             <button
@@ -165,7 +163,7 @@ export function AIChatPanel({
                   setInput('')
                 }
               }}
-              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-30">
+              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground enabled:hover:bg-primary/90 disabled:opacity-30">
               <ArrowUp aria-hidden="true" className="size-4" />
             </button>
           )}
@@ -249,7 +247,7 @@ const ShikiCodeBlock = React.memo(function ShikiCodeBlock({ code, language }: { 
 
 // Hostname-exact match (or subdomain). Substring matching like
 // `href.includes('gentleduck.org')` would treat `evil.com/?ref=gentleduck.org`
-// as internal and prefetch it via next/link.
+// as internal and route it through the app's router.
 function isInternalHref(href: string): boolean {
   if (href.startsWith('/')) return true
   try {

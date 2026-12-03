@@ -1,12 +1,10 @@
 'use client'
 
-import { type IDocsConfig, useDocsConfig } from '@duck-docs/context'
-import { scrollIntoViewWithin } from '@duck-docs/lib/scroll-into-view-within'
+import { type IDocsConfig, useDocsConfig, useDocsLink, useDocsPathname } from '@duck-docs/context'
+import { scrollIntoViewWithin, scrollParentOf } from '@duck-docs/lib/scroll-into-view-within'
 import type { ISidebarNavItem } from '@duck-docs/types/nav'
 import { cn } from '@gentleduck/libs/cn'
 import { ChevronRight } from 'lucide-react'
-import Link from 'next/link'
-import { usePathname } from 'next/navigation'
 import * as React from 'react'
 
 export interface IDocsSidebarNavProps {
@@ -32,7 +30,7 @@ function hasActivePath(item: ISidebarNavItem, pathname: string | null): boolean 
 }
 
 export function DocsSidebarNav({ config }: IDocsSidebarNavProps) {
-  const pathname = usePathname()
+  const pathname = useDocsPathname()
   const fallbackConfig = useDocsConfig()
   const resolvedConfig = config ?? fallbackConfig
 
@@ -56,6 +54,7 @@ function SidebarItem({
   pathname: string | null
   depth?: number
 }) {
+  const Link = useDocsLink()
   const hasChildren = Boolean(item.items?.length)
   const isCollapsible = hasChildren && Boolean(item.collapsible)
   const isCurrent = Boolean(pathname && item.href && isPathCurrent(pathname, item.href))
@@ -63,10 +62,15 @@ function SidebarItem({
   const isActive = isCurrent || (hasChildren && isActiveBranch)
   const [isOpen, setIsOpen] = React.useState(() => Boolean(item.defaultOpen))
   const linkRef = React.useRef<HTMLAnchorElement>(null)
+  const arrived = React.useRef(false)
 
+  // The page's own link is brought into view: at once when the page loads, smoothly when the reader moves to it.
   React.useEffect(() => {
-    if (!isCurrent || !linkRef.current) return
-    scrollIntoViewWithin(linkRef.current, linkRef.current.closest<HTMLElement>('[class*="overflow"]'))
+    const link = linkRef.current
+    const behavior = arrived.current ? 'smooth' : 'instant'
+    arrived.current = true
+    if (!isCurrent || !link) return
+    scrollIntoViewWithin(link, scrollParentOf(link), behavior)
   }, [isCurrent])
 
   const toggle = isCollapsible ? (
@@ -105,28 +109,32 @@ function SidebarItem({
   ) : null
 
   if (depth === 0) {
+    // An untitled group, such as a package's opening links, draws no title row, so its links start the sidebar.
+    const hasHeader = Boolean(item.title || item.label || toggle)
     return (
       <div className="mb-2 flex flex-col">
-        <div className="flex h-9 w-full items-center justify-between pr-2 text-start font-semibold text-sm">
-          {item.href ? (
-            <Link
-              aria-label={item.title || 'Section overview'}
-              className="flex-1 hover:text-foreground"
-              href={item.href}>
-              {item.title || <span className="sr-only">Section overview</span>}
-            </Link>
-          ) : (
-            <span className="flex-1">{item.title}</span>
-          )}
-          <div className="flex shrink-0 items-center gap-1">
-            {item.label && (
-              <span className="rounded-md px-1.5 py-0.5 font-normal text-muted-foreground text-xs leading-none">
-                {item.label}
-              </span>
+        {hasHeader && (
+          <div className="flex h-9 w-full items-center justify-between pr-2 text-start font-medium text-sm">
+            {item.href ? (
+              <Link
+                aria-label={item.title || 'Section overview'}
+                className="flex-1 hover:text-foreground"
+                href={item.href}>
+                {item.title || <span className="sr-only">Section overview</span>}
+              </Link>
+            ) : (
+              <span className="flex-1">{item.title}</span>
             )}
-            {toggle}
+            <div className="flex shrink-0 items-center gap-1">
+              {item.label && (
+                <span className="rounded-md px-1.5 py-0.5 font-normal text-muted-foreground text-xs leading-none">
+                  {item.label}
+                </span>
+              )}
+              {toggle}
+            </div>
           </div>
-        </div>
+        )}
         {childList}
       </div>
     )
@@ -145,13 +153,12 @@ function SidebarItem({
             ref={linkRef}
             aria-current={isCurrent ? 'page' : undefined}
             className={cn(
-              'group flex w-full items-center px-4 py-1 font-medium text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+              'group flex w-full items-center rounded-md px-4 py-1 text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
               depth > 1 && 'px-3',
-              isActive ? 'text-foreground' : 'text-muted-foreground',
+              isActive ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground',
             )}
             href={item.href}
             rel={item.external ? 'noreferrer' : ''}
-            scroll
             target={item.external ? '_blank' : ''}>
             {item.title}
             {item.label && (

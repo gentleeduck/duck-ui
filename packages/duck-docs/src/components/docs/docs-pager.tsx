@@ -1,11 +1,10 @@
 'use client'
 
-import { type IDocsConfig, useDocsConfig } from '@duck-docs/context'
+import { type IDocsConfig, useDocsConfig, useDocsLink } from '@duck-docs/context'
 import type { INavItem, INavItemWithChildren } from '@duck-docs/types/nav'
-import { cn } from '@gentleduck/libs/cn'
-import { buttonVariants } from '@gentleduck/registry-ui/button'
+import { Button } from '@gentleduck/registry-ui/button'
+import { ButtonGroup, ButtonGroupSeparator } from '@gentleduck/registry-ui/button-group'
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
-import Link from 'next/link'
 import * as React from 'react'
 
 interface IDocsPagerProps {
@@ -17,98 +16,90 @@ interface IDocsPagerProps {
   config?: IDocsConfig
 }
 
-export function DocsPagerBottom({ doc, config }: IDocsPagerProps) {
+function usePager(doc: IDocsPagerProps['doc'], config: IDocsConfig | undefined) {
   const fallbackConfig = useDocsConfig()
   const resolvedConfig = config ?? fallbackConfig
   const pager = React.useMemo(() => getPagerForDoc(doc, resolvedConfig), [doc, resolvedConfig])
+  return pager?.prev?.href || pager?.next?.href ? pager : null
+}
 
-  if (!pager?.prev?.href && !pager?.next?.href) {
-    return null
-  }
+export function DocsPagerBottom({ doc, config }: IDocsPagerProps) {
+  const pager = usePager(doc, config)
+  const Link = useDocsLink()
+  if (!pager) return null
 
   return (
-    <div className="flex flex-row items-center justify-between">
-      {pager?.prev?.href && (
-        <Link
-          className={cn(
-            buttonVariants({
-              className: 'flex items-center',
-              variant: 'outline',
-            }),
-          )}
-          href={pager.prev.href}
-          scroll>
-          <ChevronLeft aria-hidden="true" className="mr-2 size-4" />
-          <span>{pager.prev.title}</span>
-        </Link>
+    <div className="flex flex-row flex-wrap items-center justify-between gap-2">
+      {pager.prev?.href && (
+        <Button asChild variant="outline">
+          <Link href={pager.prev.href}>
+            <ChevronLeft aria-hidden="true" />
+            {pager.prev.title}
+          </Link>
+        </Button>
       )}
-      {pager?.next?.href && (
-        <Link
-          className={cn(
-            buttonVariants({
-              className: 'flex items-center',
-              variant: 'outline',
-            }),
-          )}
-          href={pager.next.href}
-          scroll>
-          <span>{pager.next.title}</span>
-          <ChevronRight aria-hidden="true" className="ml-2 size-4" />
-        </Link>
+      {pager.next?.href && (
+        <Button asChild className="ms-auto" variant="outline">
+          <Link href={pager.next.href}>
+            {pager.next.title}
+            <ChevronRight aria-hidden="true" />
+          </Link>
+        </Button>
       )}
     </div>
   )
 }
-export function DocsPagerTop({ doc, config }: IDocsPagerProps) {
-  const fallbackConfig = useDocsConfig()
-  const resolvedConfig = config ?? fallbackConfig
-  const pager = React.useMemo(() => getPagerForDoc(doc, resolvedConfig), [doc, resolvedConfig])
 
-  if (!pager?.prev?.href && !pager?.next?.href) {
-    return null
-  }
+export function DocsPagerTop({ doc, config }: IDocsPagerProps) {
+  const pager = usePager(doc, config)
+  const Link = useDocsLink()
+  if (!pager) return null
 
   return (
-    <div className="flex flex-row items-center justify-between">
-      {pager?.prev?.href && (
-        <Link
+    <ButtonGroup>
+      {pager.prev?.href && (
+        <Button
           aria-label={`Previous: ${pager.prev.title}`}
-          className={cn(
-            buttonVariants({
-              className: '[&>svg]:!size-4 size-8 items-center md:size-7',
-              size: 'sm',
-              variant: 'secondary',
-            }),
-          )}
-          href={pager.prev.href}
-          scroll>
-          <ArrowLeft aria-hidden="true" />
-        </Link>
+          asChild
+          className="shadow-none"
+          size="icon-sm"
+          variant="secondary">
+          <Link href={pager.prev.href}>
+            <ArrowLeft aria-hidden="true" />
+          </Link>
+        </Button>
       )}
-      {pager?.next?.href && (
-        <Link
+      {pager.prev?.href && pager.next?.href && <ButtonGroupSeparator />}
+      {pager.next?.href && (
+        <Button
           aria-label={`Next: ${pager.next.title}`}
-          className={cn(
-            buttonVariants({
-              className: '[&>svg]:!size-4 ml-2 size-8 items-center md:size-7',
-              size: 'sm',
-              variant: 'secondary',
-            }),
-          )}
-          href={pager.next.href}
-          scroll>
-          <ArrowRight aria-hidden="true" />
-        </Link>
+          asChild
+          className="shadow-none"
+          size="icon-sm"
+          variant="secondary">
+          <Link href={pager.next.href}>
+            <ArrowRight aria-hidden="true" />
+          </Link>
+        </Button>
       )}
-    </div>
+    </ButtonGroup>
   )
+}
+
+/** Every page the nav links to, so a path can tell a page from a folder. */
+/** Each nav page's title, by its href without a trailing `/index`. */
+export function navPageTitles(docsConfig: IDocsConfig) {
+  return new Map(navLinks(docsConfig).map((link) => [link.href?.replace(/\/index$/, ''), link.title]))
+}
+
+function navLinks(docsConfig: IDocsConfig) {
+  return flatten([...(docsConfig.sidebarNav ?? []), ...(docsConfig.chartsNav ?? [])])
 }
 
 export function getPagerForDoc(doc: IDocsPagerProps['doc'], docsConfig: IDocsConfig) {
-  const allNav = [...(docsConfig.sidebarNav ?? []), ...(docsConfig.chartsNav ?? [])]
-  const flattenedLinks = [null, ...flatten(allNav), null]
+  const flattenedLinks = [null, ...navLinks(docsConfig), null]
 
-  // Normalize slug: ensure leading /, strip leading /docs/ (velite prefix), strip trailing /index
+  // Normalize slug: ensure leading /, strip a leading /docs/, strip trailing /index
   const normalizedSlug = `/${doc.slug ?? ''}`
     .replace(/\/+/g, '/')
     .replace(/^\/docs\//, '/')

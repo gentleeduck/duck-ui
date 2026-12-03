@@ -1,4 +1,4 @@
-import { FileIcon, Loader } from 'lucide-react'
+import { FileIcon } from 'lucide-react'
 
 type IconProps = React.HTMLAttributes<SVGElement>
 
@@ -97,9 +97,6 @@ export const Icons = {
         fill="currentColor"
       />
     </svg>
-  ),
-  spinner: ({ className, ...props }: IconProps) => (
-    <Loader className={className ? `animate-spin ${className}` : 'animate-spin'} {...props} />
   ),
   tailwind: (props: IconProps) => (
     <svg viewBox="0 0 24 24" {...props}>

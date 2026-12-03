@@ -25,7 +25,7 @@
 
 Shared docs app kit for building documentation sites.
 
-Provides MDX rendering, page layouts, navigation, search, AI chat, theming, and Velite content pipeline -- everything needed to build a gentleduck docs app on Next.js.
+Provides MDX rendering, page layouts, navigation, search, AI chat and theming for a gentleduck docs app. It is not tied to a framework: `DocsProvider` takes the router's link component and the current path.
 
 ## Quick Start
 
@@ -34,18 +34,22 @@ bun add @gentleduck/docs
 ```
 
 ```tsx
-import { DocsProvider } from '@gentleduck/docs/client'
-import { Mdx } from '@gentleduck/docs/client'
+import { DocsProvider, Mdx } from '@gentleduck/docs/client'
+import Page from './content/introduction.mdx'
+
+<DocsProvider docsConfig={docsConfig} linkComponent={Link} pathname={pathname} siteConfig={siteConfig}>
+  <Mdx content={Page} />
+</DocsProvider>
 ```
+
+`Link` is any component taking `href`; an `<a>` is the default. `Mdx` renders a compiled MDX module, such as one `@gentleduck/md` produces.
 
 ## What it includes
 
-- **MDX components** -- code blocks with syntax highlighting (Shiki), callouts, tabs, component previews, linked cards
-- **Page layouts** -- site header/footer, sidebar navigation, table of contents, breadcrumbs, pager
-- **Search** -- command menu with full-text search (Lunr)
+- **MDX components** -- code blocks, callouts, tabs, component previews, mermaid diagrams, linked cards
+- **Page layouts** -- site header/footer, sidebar navigation, table of contents, breadcrumbs, pager, copy-page menu
 - **AI chat** -- built-in chat panel
 - **Theming** -- theme provider, mode toggle, color system, CSS variables
-- **Velite pipeline** -- content schemas, rehype/remark plugins, MDX runtime
 - **Utilities** -- event tracking, chart color helpers, date formatting
 
 ## Entry points
@@ -54,9 +58,8 @@ import { Mdx } from '@gentleduck/docs/client'
 | --- | --- |
 | `@gentleduck/docs` | Types, config helpers, lib utilities (server-safe) |
 | `@gentleduck/docs/client` | React components, hooks, providers (`'use client'`) |
-| `@gentleduck/docs/velite` | Velite content pipeline config |
-| `@gentleduck/docs/styles/base.css` | Base stylesheet |
-| `@gentleduck/docs/styles/docs.css` | Docs layout styles |
+| `@gentleduck/docs/context` | `DocsProvider`, `RegistryIndexProvider` and their hooks |
+| `@gentleduck/docs/types` | Shared types |
 | `@gentleduck/docs/styles/mdx.css` | MDX content styles |
 
 ## License

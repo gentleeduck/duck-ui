@@ -1,20 +1,38 @@
 'use client'
 
 import * as React from 'react'
-import type { IDocsConfig, IDocsContextValue, IDocsEntry, IDocsSiteConfig, RegistryIndex } from './context.types'
+import type {
+  DocsLinkComponent,
+  IDocsConfig,
+  IDocsContextValue,
+  IDocsEntry,
+  IDocsLinkProps,
+  IDocsSiteConfig,
+  RegistryIndex,
+} from './context.types'
 
 const DocsContext = React.createContext<IDocsContextValue | null>(null)
+const RegistryIndexContext = React.createContext<RegistryIndex | undefined>(undefined)
+
+function Anchor(props: IDocsLinkProps) {
+  return <a {...props} />
+}
 
 export function DocsProvider({
   children,
   docs,
   docsConfig,
+  linkComponent = Anchor,
+  pathname = '',
   registryIndex,
   siteConfig,
 }: {
   children: React.ReactNode
   docs?: IDocsEntry[]
   docsConfig: IDocsConfig
+  linkComponent?: DocsLinkComponent
+  /** The current path, from the app's router, which the sidebar and the page actions read. */
+  pathname?: string
   registryIndex?: RegistryIndex
   siteConfig: IDocsSiteConfig
 }) {
@@ -22,10 +40,12 @@ export function DocsProvider({
     () => ({
       docs,
       docsConfig,
+      Link: linkComponent,
+      pathname,
       registryIndex,
       siteConfig,
     }),
-    [docs, docsConfig, registryIndex, siteConfig],
+    [docs, docsConfig, linkComponent, pathname, registryIndex, siteConfig],
   )
 
   return <DocsContext.Provider value={value}>{children}</DocsContext.Provider>
@@ -53,6 +73,21 @@ export function useDocsEntries() {
   return useDocsContext().docs
 }
 
+/** The previews one page shows, ahead of the provider's index, so a page loads only its own. */
+export function RegistryIndexProvider({ children, value }: { children: React.ReactNode; value: RegistryIndex }) {
+  return <RegistryIndexContext.Provider value={value}>{children}</RegistryIndexContext.Provider>
+}
+
 export function useRegistryIndex() {
-  return useDocsContext().registryIndex
+  const own = React.useContext(RegistryIndexContext)
+  const shared = useDocsContext().registryIndex
+  return own ?? shared
+}
+
+export function useDocsLink() {
+  return useDocsContext().Link
+}
+
+export function useDocsPathname() {
+  return useDocsContext().pathname
 }

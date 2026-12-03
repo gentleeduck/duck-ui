@@ -164,8 +164,10 @@
    * default to currentColor / inherit / inherit / none via @property
    * declarations above, so unstyled tokens inherit cleanly with no
    * undefined-var noise in DevTools. */
+  /* Catppuccin Latte's tokens fall to 2.5:1 on the light block; three quarters of the way to black they keep 4.5:1,
+   * on a highlighted line too. */
   [data-dmc-fragment] code span {
-    color: var(--dmc-light);
+    color: color-mix(in oklab, var(--dmc-light) 75%, black);
     font-style: var(--dmc-light-fs);
     font-weight: var(--dmc-light-fw);
     text-decoration: var(--dmc-light-td);

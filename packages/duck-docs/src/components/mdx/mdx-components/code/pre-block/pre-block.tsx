@@ -1,5 +1,7 @@
 import { CopyButton } from '@duck-docs/components/copy-button'
+import { useScrollRegion } from '@duck-docs/hooks/use-scroll-region'
 import { cn } from '@gentleduck/libs/cn'
+import * as React from 'react'
 import { ShellCommand } from './shell-command'
 import type { ICodeBlockProps } from './types'
 
@@ -22,6 +24,8 @@ export function PreBlock({
   ...props
 }: ICodeBlockProps) {
   const theme = props['data-theme']
+  const preRef = React.useRef<HTMLPreElement>(null)
+  const region = useScrollRegion(preRef, 'code', 'pre')
 
   if (npm && yarn && pnpm && bun) {
     return <ShellCommand bun={bun} npm={npm} pnpm={pnpm} yarn={yarn} {...props} />
@@ -39,9 +43,11 @@ export function PreBlock({
       )}
       <pre
         className={cn(
-          'max-h-162.5 overflow-auto rounded-lg py-4 focus-visible:shadow-none focus-visible:outline-none',
+          'max-h-162.5 overflow-auto rounded-lg py-4 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
           className,
         )}
+        ref={preRef}
+        {...region}
         {...props}>
         {children}
       </pre>

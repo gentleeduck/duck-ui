@@ -1,6 +1,6 @@
 'use client'
 
-import { Icons } from '@duck-docs/components/icons'
+import { LoadingSkeleton } from '@duck-docs/components/loading-skeleton'
 import { useLiftMode } from '@duck-docs/hooks/use-lift-mode'
 import { cn } from '@gentleduck/libs/cn'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@gentleduck/registry-ui/resizable'
@@ -175,14 +175,12 @@ export function CodePreview({ block }: { block: Block & { hasLiftMode: boolean }
             defaultSize={100}
             minSize={30}
             panelRef={ref}>
-            {isLoading ? (
-              <output
-                aria-live="polite"
-                className="absolute inset-0 z-10 flex h-[--container-height] w-full items-center justify-center gap-2 bg-background text-muted-foreground text-sm">
-                <Icons.spinner aria-hidden="true" className="h-4 w-4 animate-spin" />
-                Loading...
-              </output>
-            ) : null}
+            {isLoading && (
+              <LoadingSkeleton
+                className="absolute inset-0 z-30 rounded-[inherit] bg-background"
+                label="Loading preview"
+              />
+            )}
             <iframe
               allowTransparency
               className="chunk-mode relative z-20 w-full bg-background"
@@ -196,7 +194,7 @@ export function CodePreview({ block }: { block: Block & { hasLiftMode: boolean }
           </ResizablePanel>
           <ResizableHandle
             className={cn(
-              'relative hidden w-3 bg-transparent p-0 after:absolute after:top-1/2 after:right-0 after:h-8 after:w-[6px] after:translate-x-[-1px] after:-translate-y-1/2 after:rounded-full after:bg-border after:transition-all after:hover:h-10 sm:block',
+              'relative hidden w-3 bg-transparent p-0 after:absolute after:top-1/2 after:right-0 after:h-8 after:w-[6px] after:translate-x-[-1px] after:-translate-y-1/2 after:rounded-full after:bg-border after:transition-[height] after:hover:h-10 sm:block',
               isLiftMode && 'invisible',
             )}
           />

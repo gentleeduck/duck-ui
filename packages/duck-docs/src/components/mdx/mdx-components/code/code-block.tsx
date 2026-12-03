@@ -32,7 +32,7 @@ export function CodeBlock({ className, __dmcRaw__, ...props }: ICodeProps) {
         // em-based so inline code inside `<h1>`/`<h2>`/… tracks the
         // heading size; default to the parent's `text-sm` equivalent
         // when rendered inside a paragraph.
-        'relative rounded-sm bg-muted px-[0.3rem] py-[0.2rem] font-mono text-[0.875em] dark:bg-muted',
+        'wrap-anywhere relative rounded-sm bg-muted px-[0.3rem] py-[0.2rem] font-mono text-[length:max(0.875em,0.875rem)] dark:bg-muted',
         className,
       )}
       {...props}

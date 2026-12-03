@@ -1,9 +1,9 @@
 'use client'
 
-import type { IDocsEntry } from '@duck-docs/context'
-import Link from 'next/link'
+import { type IDocsEntry, useDocsLink } from '@duck-docs/context'
 
 export function ComponentsList({ components }: { components?: IDocsEntry[] }) {
+  const Link = useDocsLink()
   const resolved = components ?? []
   const list = resolved.filter((doc) => doc.component)
 
@@ -12,7 +12,7 @@ export function ComponentsList({ components }: { components?: IDocsEntry[] }) {
       {list.map((component) => (
         <Link
           className="font-medium text-lg underline-offset-4 hover:underline md:text-base"
-          href={component.permalink ?? component.slug}
+          href={component.permalink ? `/${component.permalink}` : component.slug}
           key={component.title}>
           {component.title}
         </Link>

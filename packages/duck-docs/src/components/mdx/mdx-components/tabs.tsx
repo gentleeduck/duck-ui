@@ -7,14 +7,18 @@ export function Tab({ className, ...props }: React.ComponentProps<typeof Tabs>) 
 
 export function TabList({ className, ...props }: React.ComponentProps<typeof TabsList>) {
   return (
-    <TabsList className={cn('w-full justify-start rounded-none border-b bg-transparent p-0', className)} {...props} />
+    <TabsList
+      className={cn('w-full justify-start rounded-none border-b bg-transparent p-0', className)}
+      highlight={false}
+      {...props}
+    />
   )
 }
 export function TabTrigger({ className, ...props }: React.ComponentProps<typeof TabsTrigger>) {
   return (
     <TabsTrigger
       className={cn(
-        'cursor-pointer rounded-none border-b-2 border-b-transparent px-12 py-2 font-semibold aria-selected:border-b-primary aria-selected:shadow-none',
+        'cursor-pointer rounded-none border-0 border-b-2 border-b-transparent bg-transparent px-12 py-2 font-medium shadow-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:border-b-primary dark:bg-transparent dark:aria-selected:border-b-primary',
         className,
       )}
       {...props}
@@ -26,7 +30,7 @@ export function TabContent({ className, ...props }: React.ComponentProps<typeof 
   return (
     <TabsContent
       className={cn(
-        'relative [&>div[data-dmc-fragment]]:relative [&>div[data-dmc-fragment]]:my-3 [&>div[data-dmc-fragment]]:rounded-lg [&>div[data-dmc-fragment]]:bg-muted/40 [&_h3.font-heading]:font-semibold [&_h3.font-heading]:text-base',
+        'relative [&>div[data-dmc-fragment]]:relative [&>div[data-dmc-fragment]]:my-3 [&>div[data-dmc-fragment]]:rounded-lg [&>div[data-dmc-fragment]]:bg-muted/40',
         className,
       )}
       {...props}

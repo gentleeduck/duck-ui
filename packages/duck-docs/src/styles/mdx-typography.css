@@ -4,7 +4,7 @@
   }
 
   strong > code {
-    @apply font-bold;
+    @apply font-semibold;
   }
 
   .steps {

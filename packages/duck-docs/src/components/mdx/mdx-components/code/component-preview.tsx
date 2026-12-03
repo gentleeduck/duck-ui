@@ -1,10 +1,17 @@
 'use client'
 
+import { AI_PROVIDERS, aiPromptHref, ProviderMenuItem } from '@duck-docs/components/ai-providers'
 import { CopyButton } from '@duck-docs/components/copy-button'
-import { Icons } from '@duck-docs/components/icons'
-import { useRegistryIndex } from '@duck-docs/context'
+import { LoadingSkeleton } from '@duck-docs/components/loading-skeleton'
+import { useRegistryIndex, useSiteConfig } from '@duck-docs/context'
+import { useMounted } from '@duck-docs/hooks/use-mount'
+import { revealFocused } from '@duck-docs/lib/reveal-focused'
 import { cn } from '@gentleduck/libs/cn'
+import { Button } from '@gentleduck/registry-ui/button'
+import { ButtonGroup } from '@gentleduck/registry-ui/button-group'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@gentleduck/registry-ui/dropdown-menu'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@gentleduck/registry-ui/tabs'
+import { ChevronDown, ExternalLink, RotateCcw } from 'lucide-react'
 import * as React from 'react'
 
 interface IComponentPreviewProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -27,7 +34,8 @@ type CopyValueProps = {
   value?: string
 }
 
-function getCodeStringFromFragment(codeNode: React.ReactElement | undefined): string | null {
+/** The source a fragment's code block carries, wherever in the fragment it sits: it may hold one block or a title and one. */
+export function getCodeStringFromFragment(codeNode: React.ReactElement | undefined): string | null {
   if (!codeNode || !React.isValidElement<CodeFragmentProps>(codeNode)) {
     return null
   }
@@ -36,14 +44,28 @@ function getCodeStringFromFragment(codeNode: React.ReactElement | undefined): st
     return null
   }
 
-  const fragmentChildren = React.Children.toArray(codeNode.props.children)
-  const copyNode = fragmentChildren[1]
-
-  if (!copyNode || !React.isValidElement<CopyValueProps>(copyNode)) {
-    return null
+  for (const child of React.Children.toArray(codeNode.props.children)) {
+    if (!React.isValidElement<CopyValueProps>(child)) continue
+    const code = child.props.value ?? child.props.__dmcRaw__
+    if (code !== undefined) return code
   }
+  return null
+}
 
-  return copyNode.props.value ?? copyNode.props.__dmcRaw__ ?? null
+// A demo's links are placeholders, and following one would leave or reload the page. Cancelled as the click bubbles out,
+// after the demo's own handlers ran, since a menu item skips its select when the click arrives already prevented. A link
+// to an element in the same demo still sets the hash and sends the `beforematch` the browser would, so a closed
+// accordion item opens where it is instead of the page scrolling to it.
+function keepLinksInPlace(event: React.MouseEvent<HTMLDivElement>) {
+  const link = (event.target as Element).closest('a[href]')
+  if (!link || link.getAttribute('target') === '_blank') return
+  event.preventDefault()
+  const href = link.getAttribute('href') ?? ''
+  const target = href.startsWith('#') ? document.getElementById(href.slice(1)) : null
+  if (!target || !event.currentTarget.contains(target)) return
+  // The browser's own method: a router wraps `history.replaceState` to hear of the change, then scrolls to the hash.
+  History.prototype.replaceState.call(history, history.state, '', href)
+  target.dispatchEvent(new Event('beforematch', { bubbles: true }))
 }
 
 export function ComponentPreview({
@@ -61,6 +83,8 @@ export function ComponentPreview({
   const Codes = React.Children.toArray(children) as React.ReactElement[]
   const Code = Codes[0]
   const registryIndex = useRegistryIndex()
+  const mounted = useMounted()
+  const [renderKey, setRenderKey] = React.useState(0)
 
   // `<ComponentPreview name="…">` receives pre-resolved children from the
   // build pipeline — one fenced code block per file, highlighted upstream.
@@ -86,8 +110,15 @@ export function ComponentPreview({
       )
     }
 
-    return <Component />
-  }, [name, registryIndex])
+    // An example renders in the browser only, as it did behind `next/dynamic`'s `ssr: false`: several read
+    // `window` while rendering, and a prerendered page would fail on them.
+    if (!mounted) return <PreviewSkeleton />
+    return (
+      <React.Suspense fallback={<PreviewSkeleton />}>
+        <Component key={renderKey} />
+      </React.Suspense>
+    )
+  }, [mounted, name, registryIndex, renderKey])
 
   const codeString = React.useMemo(() => getCodeStringFromFragment(Code), [Code])
 
@@ -98,10 +129,12 @@ export function ComponentPreview({
       <Tabs className="relative mr-auto w-full" defaultValue="preview">
         <div className="flex items-center justify-between">
           {!hideCode && (
-            <TabsList className="w-full justify-start overflow-x-auto rounded-none border-b bg-transparent p-0 [&_button]:shadow-none">
+            <TabsList
+              className="w-full justify-start overflow-x-auto rounded-none border-b bg-transparent p-0 [&_button]:shadow-none"
+              highlight={false}>
               {TABS.map((tab) => (
                 <TabsTrigger
-                  className="cursor-pointer rounded-none border-b-[2px] border-b-transparent px-12 py-2 [&[aria-selected='true']]:border-b-primary [&[aria-selected='true']]:shadow-none"
+                  className="cursor-pointer rounded-none border-0 border-b-2 border-b-transparent bg-transparent px-12 py-2 font-medium shadow-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-selected:border-b-primary dark:bg-transparent dark:aria-selected:border-b-primary"
                   key={tab.value}
                   value={tab.value}>
                   {tab.name}
@@ -110,48 +143,90 @@ export function ComponentPreview({
             </TabsList>
           )}
         </div>
-        <TabsContent className="relative min-w-2/5 rounded-md border" renderOnce value="preview">
-          <div className="absolute flex w-full items-center justify-between p-3">
-            <span className="text-muted-foreground text-sm">{}</span>
-            <div className="flex items-center gap-2">
-              <CopyButton value={codeString ?? ''} variant="outline" />
-            </div>
-          </div>
+        <TabsContent className="relative min-w-2/5 overflow-hidden rounded-md border" renderOnce value="preview">
+          <ButtonGroup className="absolute top-3 right-3 z-10">
+            <Button
+              aria-label="Reload Example"
+              className="shadow-none"
+              onClick={() => setRenderKey((key) => key + 1)}
+              size="icon-sm"
+              title="Reload Example"
+              variant="outline">
+              <RotateCcw aria-hidden="true" />
+            </Button>
+            <CopyButton className="size-8 rounded-md [&_svg]:size-4!" value={codeString ?? ''} variant="outline" />
+            <PreviewLinks name={name} />
+          </ButtonGroup>
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: it only cancels a link's navigation; the link keeps its own keys */}
+          {/* biome-ignore lint/a11y/useKeyWithClickEvents: Enter on a link fires the same click */}
           <div
-            className={cn('preview flex h-[502px] w-full justify-center overflow-auto p-10', {
-              // safe: tall examples fall back to the top instead of overflowing above the scroll area
-              'items-center-safe': align === 'center',
-              'items-end': align === 'end',
-              'items-start': align === 'start',
-            })}
-            duck-preview="">
-            <React.Suspense
-              fallback={
-                <output
-                  aria-live="polite"
-                  className="flex h-full w-full items-center justify-center gap-2 text-muted-foreground text-sm">
-                  <Icons.spinner aria-hidden="true" className="h-4 w-4 animate-spin" />
-                  Loading...
-                </output>
-              }>
-              {Preview}
-            </React.Suspense>
+            // safe: an example too wide or too tall falls back to the start instead of overflowing where no scroll reaches.
+            className={cn(
+              'preview justify-center-safe flex h-[502px] w-full scroll-p-2 overflow-auto px-4 py-10 not-italic sm:px-10',
+              {
+                'items-center-safe': align === 'center',
+                'items-end': align === 'end',
+                'items-start': align === 'start',
+              },
+            )}
+            duck-preview=""
+            onClick={keepLinksInPlace}
+            onFocus={revealFocused}>
+            {Preview}
           </div>
         </TabsContent>
         <TabsContent
           className="[&_[data-dmc-fragment]]:!m-0 relative mt-2 [&>div>div>button]:top-3 [&>div>div>button]:right-3 [&>div>div]:mb-0 [&>div]:rounded-lg [&>div]:border [&>div]:bg-muted/40 [&_pre]:h-[502px]"
           value="code">
-          {Code ?? (
-            <output
-              aria-live="polite"
-              className="flex h-[502px] w-full items-center justify-center gap-2 rounded-md border border-border bg-muted/40 text-muted-foreground text-sm">
-              <Icons.spinner aria-hidden="true" className="h-4 w-4 animate-spin" />
-              Loading...
-            </output>
-          )}
+          {Code ?? <LoadingSkeleton className="h-[502px] rounded-lg border" label="Loading code" />}
         </TabsContent>
       </Tabs>
     </div>
+  )
+}
+
+// Fills the preview card behind its toolbar while the example's chunk loads, and on the server, where examples do not
+// render.
+function PreviewSkeleton() {
+  return <LoadingSkeleton className="absolute inset-0 rounded-md" label="Loading preview" />
+}
+
+/** Opens the example on a page of its own, or in an AI chat that is handed its page and source. */
+function PreviewLinks({ name }: { name: string }) {
+  const { name: siteName, registryItemUrls, url } = useSiteConfig()
+  const item = registryItemUrls?.(name)
+  if (!item) return null
+
+  // The chat reads the public site, whichever host this page is served from.
+  const publicUrl = (path: string) => (url ? new URL(path, url).toString() : path)
+  const prompt = `I'm looking at the "${name}" example from ${siteName}: ${publicUrl(item.view)}\nIts source code is at ${publicUrl(item.source)}.\nHelp me understand how it works and how to use it in my app.`
+
+  return (
+    <>
+      <Button asChild className="shadow-none" size="sm" variant="outline">
+        <a href={item.view} rel="noopener noreferrer" target="_blank">
+          <ExternalLink aria-hidden="true" />
+          Open
+        </a>
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button aria-label="Open in an AI chat" className="shadow-none" size="icon-sm" variant="outline">
+            <ChevronDown aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {AI_PROVIDERS.map((provider) => (
+            <ProviderMenuItem
+              href={aiPromptHref(provider, prompt)}
+              icon={provider.icon}
+              key={provider.key}
+              label={provider.label}
+            />
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
   )
 }
 

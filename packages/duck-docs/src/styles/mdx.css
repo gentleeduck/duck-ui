@@ -1,3 +1,11 @@
 @import "./mdx-base.css";
 @import "./mdx-typography.css";
 @import "./mdx-code.css";
+
+/* An example's root never outgrows its preview, so one given a fixed width shrinks on a phone. In the base layer, so a
+   max-width the example sets itself still wins. */
+@layer base {
+  :where([duck-preview]) > :where(*) {
+    max-width: 100%;
+  }
+}

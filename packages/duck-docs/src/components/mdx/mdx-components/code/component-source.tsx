@@ -1,6 +1,6 @@
 'use client'
 
-import { Icons } from '@duck-docs/components/icons'
+import { LoadingSkeleton } from '@duck-docs/components/loading-skeleton'
 import { cn } from '@gentleduck/libs/cn'
 import { Separator } from '@gentleduck/registry-ui/separator'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@gentleduck/registry-ui/tabs'
@@ -13,7 +13,6 @@ interface IComponentSourceProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 type PreElement = React.ReactElement<{ children?: React.ReactNode; __dmcRaw__?: string }>
-type CodeElement = React.ReactElement<{ children?: React.ReactNode }>
 
 // Walks the MDX-emitted fragment to find the `<pre>` carrying `__dmcRaw__`.
 function findPre(node: unknown): PreElement | null {
@@ -35,37 +34,27 @@ function getChildLabel(child: React.ReactNode): string {
   return first.replace(/^\s*\/\/\s*/, '').trim() || 'source'
 }
 
-// Drops the `// <filename>` marker line so it doesn't render in the body —
-// the filename has already been hoisted into the tab trigger / figcaption.
-function stripLeadingCommentLine(child: React.ReactNode): React.ReactNode {
-  if (!React.isValidElement(child)) return child
-  const pre = findPre(child)
-  if (!pre) return child
-  const code = React.Children.toArray(pre.props.children).find(
-    (c): c is CodeElement => React.isValidElement(c) && (c as CodeElement).type === 'code',
-  )
-  if (!code) return child
-  const lines = React.Children.toArray(code.props.children)
-  if (lines.length === 0) return child
-  // Drop the first `<span class="line">` (the `// filename` comment).
-  // If it is followed immediately by a newline text node, drop that too
-  // so the body starts cleanly with the second source line.
-  let dropCount = 1
-  if (typeof lines[1] === 'string' && (lines[1] as string) === '\n') dropCount = 2
-  const trimmedLines = lines.slice(dropCount)
-  const newCode = React.cloneElement(code, { children: trimmedLines } as { children: React.ReactNode })
-  const newPreChildren = React.Children.toArray(pre.props.children).map((c) => (c === code ? newCode : c))
-  const newPre = React.cloneElement(pre, { children: newPreChildren } as { children: React.ReactNode })
-  // Rebuild the tree from `child` down, swapping `pre` -> `newPre`.
-  const replace = (n: React.ReactNode): React.ReactNode => {
-    if (!React.isValidElement(n)) return n
-    if (n === pre) return newPre
-    const kids = React.Children.toArray((n as React.ReactElement<{ children?: React.ReactNode }>).props.children).map(
-      replace,
-    )
-    return React.cloneElement(n, undefined, ...kids)
+interface ISourceNodeProps {
+  children?: React.ReactNode
+  dangerouslySetInnerHTML?: { __html: string }
+  __dmcRaw__?: string
+}
+
+const LINE = '<span class="line">'
+
+// Drops the `// <filename>` line from the code and from what its copy button copies, since the caption names the file
+// and the line is no comment at all in CSS. The highlighted code arrives as one HTML string, a `LINE` per line.
+function stripLeadingCommentLine(node: React.ReactNode): React.ReactNode {
+  if (!React.isValidElement<ISourceNodeProps>(node)) return node
+  const { __dmcRaw__: raw, children, dangerouslySetInnerHTML: html } = node.props
+  if (html) {
+    const second = html.__html.indexOf(LINE, html.__html.indexOf(LINE) + 1)
+    return React.cloneElement(node, {
+      dangerouslySetInnerHTML: { __html: second === -1 ? '' : html.__html.slice(second) },
+    })
   }
-  return replace(child)
+  const copied = raw === undefined ? undefined : { __dmcRaw__: raw.slice(raw.indexOf('\n') + 1) }
+  return React.cloneElement(node, copied, React.Children.map(children, stripLeadingCommentLine))
 }
 
 export function ComponentSource({ children, className, ...props }: IComponentSourceProps) {
@@ -76,20 +65,13 @@ export function ComponentSource({ children, className, ...props }: IComponentSou
   // PrettyCode transformer highlights every block before this React
   // component sees it.
   if (items.length === 0) {
-    return (
-      <output
-        aria-live="polite"
-        className="flex h-[502px] w-full items-center justify-center gap-2 rounded-md border border-border bg-muted/40 text-muted-foreground text-sm">
-        <Icons.spinner aria-hidden="true" className="h-4 w-4 animate-spin" />
-        Loading...
-      </output>
-    )
+    return <LoadingSkeleton className="h-[502px] rounded-lg border" label="Loading code" />
   }
 
   if (items.length === 1) {
     const value = getChildLabel(items[0])
     return (
-      <div className="relative m-0 mt-2 shrink-0 list-none rounded-lg border bg-muted/40 ring-offset-background focus-visible:shadow-none focus-visible:outline-none focus-visible:outline-hidden focus-visible:ring-0 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 [&>div>div>button]:top-2 [&>div>div>button]:right-2 [&>div>div]:m-0 [&>div]:static [&>div]:my-0 [&>div]:border-none [&>div]:bg-transparent">
+      <div className="relative m-0 mt-2 shrink-0 list-none rounded-lg border bg-muted/40 focus-visible:shadow-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring [&>div>div>button]:top-2 [&>div>div>button]:right-2 [&>div>div]:m-0 [&>div]:static [&>div]:m-0 [&>div]:border-none [&>div]:bg-transparent">
         <FigcaptionBlock>{value}</FigcaptionBlock>
         {stripLeadingCommentLine(items[0])}
       </div>
@@ -103,11 +85,16 @@ export function ComponentSource({ children, className, ...props }: IComponentSou
       className={cn('rounded-md border border-border bg-muted/40', className)}
       {...props}
       defaultValue={defaultValue}>
-      <TabsList className="w-[622px] justify-start overflow-x-auto bg-transparent px-2 py-2">
+      <TabsList
+        className="h-auto w-[622px] justify-start gap-2 overflow-x-auto bg-transparent px-2 py-2"
+        highlight={false}>
         {items.map((item) => {
           const value = getChildLabel(item)
           return (
-            <TabsTrigger className="aria-[selected='true']:bg-muted" key={value} value={value}>
+            <TabsTrigger
+              className="h-7 px-3 shadow-none aria-selected:border-border aria-selected:bg-muted dark:aria-selected:border-border dark:aria-selected:bg-muted"
+              key={value}
+              value={value}>
               {value}
             </TabsTrigger>
           )
@@ -118,7 +105,7 @@ export function ComponentSource({ children, className, ...props }: IComponentSou
         const value = getChildLabel(item)
         return (
           <TabsContent
-            className="relative m-0 bg-transparent focus-visible:shadow-none focus-visible:outline-none focus-visible:ring-0 [&>div>div>button]:top-2 [&>div>div>button]:right-2 [&>div>div]:m-0"
+            className="relative m-0 bg-transparent focus-visible:shadow-none focus-visible:outline-hidden focus-visible:ring-0 [&>div>div>button]:top-2 [&>div>div>button]:right-2 [&>div>div]:m-0"
             key={value}
             value={value}>
             <FigcaptionBlock>{value}</FigcaptionBlock>

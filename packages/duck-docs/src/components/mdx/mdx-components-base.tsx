@@ -1,5 +1,4 @@
 import { cn } from '@gentleduck/libs/cn'
-import Image from 'next/image'
 import type * as React from 'react'
 import type { MdxComponentMap } from './mdx-component-registry.types'
 import { Callout } from './mdx-components/callout'
@@ -46,10 +45,11 @@ export const mdxBaseComponents = {
   h5: H5,
   h6: H6,
   hr: Hr,
-  Image,
+  Image: ({ alt, ...props }: React.ImgHTMLAttributes<HTMLImageElement>) => (
+    <img alt={alt} decoding="async" loading="lazy" {...props} />
+  ),
   img: ({ className, alt, ...props }: React.ImgHTMLAttributes<HTMLImageElement>) => (
-    // biome-ignore lint/performance/noImgElement: MDX component override for the native `img` tag
-    <img alt={alt} className={cn('rounded-md', className)} {...props} />
+    <img alt={alt} className={cn('rounded-md', className)} decoding="async" loading="lazy" {...props} />
   ),
   Link: LinkBlock,
   LinkedCard,
@@ -67,7 +67,7 @@ export const mdxBaseComponents = {
     return <PreBlock {...props} />
   },
   Step: ({ className, ...props }: React.ComponentProps<'h3'>) => (
-    <h3 className={cn('step scroll-m-20 font-heading font-semibold text-base tracking-tight', className)} {...props} />
+    <h3 className={cn('step scroll-m-20 font-semibold text-base tracking-tight', className)} {...props} />
   ),
   Steps: ({ ...props }: React.ComponentProps<'div'>) => (
     <div className="[&>h3]:step steps mb-12 ml-4 border-l pl-8 [counter-reset:step]" {...props} />

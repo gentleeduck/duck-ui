@@ -1,8 +1,7 @@
 'use client'
 
 import type { ITocEntry } from '@duck-docs/context'
-import { useMounted } from '@duck-docs/hooks/use-mount'
-import { scrollIntoViewWithin } from '@duck-docs/lib/scroll-into-view-within'
+import { scrollIntoViewWithin, scrollParentOf } from '@duck-docs/lib/scroll-into-view-within'
 import { cn } from '@gentleduck/libs/cn'
 import { BookOpenText } from 'lucide-react'
 import * as React from 'react'
@@ -223,41 +222,6 @@ function useTocSvg(containerRef: React.RefObject<HTMLDivElement | null>, items: 
   return svg
 }
 
-function TocSkeleton({ toc }: ITocProps) {
-  const skeletonItems = React.useMemo(() => {
-    const items: { key: string; level: number; width: string }[] = []
-    for (const entry of toc) {
-      const chars = entry.title.length
-      items.push({
-        key: entry.url,
-        level: 1,
-        width: `${Math.min(Math.max(chars * 8, 80), 200)}px`,
-      })
-      if (entry.items) {
-        for (const sub of entry.items) {
-          const subChars = sub.title.length
-          items.push({
-            key: sub.url,
-            level: 2,
-            width: `${Math.min(Math.max(subChars * 7, 64), 160)}px`,
-          })
-        }
-      }
-    }
-    return items
-  }, [toc])
-
-  return (
-    <ul className="m-0 list-none">
-      {skeletonItems.map((item) => (
-        <li key={item.key} className={cn('mt-0 pt-2', { 'pl-4': item.level > 1 })}>
-          <div className="h-3.5 animate-pulse rounded-full bg-muted/70" style={{ width: item.width }} />
-        </li>
-      ))}
-    </ul>
-  )
-}
-
 function TocTree({
   items,
   activeItem,
@@ -278,7 +242,7 @@ function TocTree({
     const el = container.querySelector<HTMLElement>(`a[href="#${activeItem}"]`)
     if (!el) return
 
-    scrollIntoViewWithin(el, container.closest<HTMLElement>('[class*="overflow-y"]') ?? container.parentElement)
+    scrollIntoViewWithin(el, scrollParentOf(el))
   }, [activeItem])
 
   const handleClick = React.useCallback(
@@ -331,7 +295,7 @@ function TocTree({
             href={item.url}
             onClick={(e) => handleClick(e, item)}
             className={cn(
-              'relative block py-1.5 no-underline transition-colors [overflow-wrap:break-word]',
+              'relative block rounded-md py-1.5 pe-2 no-underline transition-colors [overflow-wrap:break-word] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
               item.url === `#${activeItem}`
                 ? 'font-medium text-primary'
                 : 'text-muted-foreground text-sm hover:text-foreground',
@@ -354,7 +318,7 @@ function TocTree({
             )}")`,
           }}>
           <div
-            className="bg-primary transition-all duration-300 ease-out"
+            className="bg-primary transition-[margin-top,height] duration-300 ease-out"
             style={{
               marginTop: thumb[0],
               height: thumb[1],
@@ -370,7 +334,6 @@ export function DashboardTableOfContents({ toc }: ITocProps) {
   const flatItems = React.useMemo(() => flattenToc(toc), [toc])
   const itemIds = React.useMemo(() => flatItems.map((item) => item.url.split('#')[1]).filter(Boolean), [flatItems])
   const [activeHeading, setActiveHeading] = useActiveItem(itemIds)
-  const mounted = useMounted()
 
   if (!toc.length) return null
 
@@ -381,11 +344,7 @@ export function DashboardTableOfContents({ toc }: ITocProps) {
         <p className="font-medium">On This Page</p>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {mounted ? (
-          <TocTree activeItem={activeHeading} items={flatItems} onItemClick={setActiveHeading} />
-        ) : (
-          <TocSkeleton toc={toc} />
-        )}
+        <TocTree activeItem={activeHeading} items={flatItems} onItemClick={setActiveHeading} />
       </div>
     </div>
   )

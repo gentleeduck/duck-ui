@@ -8,7 +8,7 @@
     font-style: var(--duck-font-style, normal);
     font-optical-sizing: auto;
     font-size: var(--text-sm);
-    font-weight: 700;
+    font-weight: 600;
   }
 
   [data-theme="light"] {

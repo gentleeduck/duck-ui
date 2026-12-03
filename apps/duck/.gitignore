@@ -1,0 +1,12 @@
+# Written by `bun run generate`, which `dev`, `build` and `check-types` run first.
+/__ui_registry__/
+/generated/
+/public/r/
+
+# Build output.
+/.netlify/
+/.tanstack/
+/dist/
+
+# Playwright output.
+/.e2e-results/

@@ -1,5 +1,5 @@
 ---
-title: item
+title: Item
 description: A component for displaying content with media, title, description, and actions.
 component: true
 section: Data Display
@@ -103,6 +103,8 @@ import {
 
 ### Variants
 
+`variant` sets how an item stands out: the default is plain, `outline` draws a border and `muted` fills it.
+
 <ComponentPreview name="item-2" className="[&_.preview]:p-4" description="Items in default, outline, and muted variants with action buttons." />
 
 ### Size
@@ -113,21 +115,31 @@ The `Item` component has different sizes for different use cases. For example, y
 
 ### Icon
 
+`ItemMedia` with `variant="icon"` boxes an icon at the item's start, beside its title and description, with an action at the end.
+
 <ComponentPreview name="item-4" className="[&_.preview]:p-4" description="An item with an icon in the media slot and an action button." />
 
 ### Avatar
+
+`ItemMedia` holds an avatar, or a stack of them overlapping for a team.
 
 <ComponentPreview name="item-5" className="[&_.preview]:p-4" description="Items with single and stacked avatar media slots." />
 
 ### Image
 
+`asChild` makes the whole item a link, and `ItemMedia` with `variant="image"` crops a thumbnail. An `ItemGroup` stacks the articles.
+
 <ComponentPreview name="item-6" className="[&_.preview]:p-4" description="A grouped list of linked items with image thumbnails." />
 
 ### Group
 
+An `ItemGroup` lists contacts, with an `ItemSeparator` between each pair and a button to message each one.
+
 <ComponentPreview name="item-7" className="[&_.preview]:p-4" description="An ItemGroup with avatars, separators, and action buttons." />
 
 ### Header
+
+`ItemHeader` puts an image above the item's text, so the items read as cards in a grid.
 
 <ComponentPreview name="item-8" className="[&_.preview]:p-4" description="Items with header images displayed in a grid layout." />
 
@@ -135,13 +147,13 @@ The `Item` component has different sizes for different use cases. For example, y
 
 `ItemFooter` spans the full width of the item, below everything else in it.
 
-<ComponentPreview name="item-13" className="[&_.preview]:p-4" description="A deployment item with a footer holding its details." />
+<ComponentPreview name="item-9" className="[&_.preview]:p-4" description="A deployment item with a footer holding its details." />
 
 ### Link
 
 To render an item as a link, use the `asChild` prop. The hover and focus states will be applied to the anchor element, and it stays a link to a screen reader.
 
-<ComponentPreview name="item-9" className="[&_.preview]:p-4" description="Items rendered as anchor links using the asChild prop." />
+<ComponentPreview name="item-10" className="[&_.preview]:p-4" description="Items rendered as anchor links using the asChild prop." />
 
 ```tsx showLineNumbers
 <Item asChild>
@@ -156,9 +168,23 @@ To render an item as a link, use the `asChild` prop. The hover and focus states 
 </Item>
 ```
 
+### Sliding highlight
+
+In an `ItemGroup`, one highlight slides behind the linked items to the one the pointer or the keys are on. An item that is not a link takes none, as a contact with its own buttons does not. It appears in place where focus first lands, fades out once focus leaves, and moves without sliding under `prefers-reduced-motion`. It is `aria-hidden`, and the links keep their focus ring. It is the element marked `data-slot="item-group-highlight"`, so a class on `ItemGroup` restyles it.
+
+`highlight={false}` on `ItemGroup` draws none, and each link takes its own background on hover.
+
+<ComponentPreview
+  name="item-14"
+  className="[&_.preview]:p-4"
+  description="A group of linked items with a switch that turns the sliding highlight off."
+/>
+
 ### Dropdown
 
-<ComponentPreview name="item-10" className="[&_.preview]:p-4" description="Items used inside a dropdown menu for workspace switching." />
+Items inside a dropdown menu, each with an avatar, a name and a member count, to switch workspace. `size="sm"` tightens them to fit a menu.
+
+<ComponentPreview name="item-11" className="[&_.preview]:p-4" description="A workspace switcher whose menu items are Items, and whose trigger names the one picked." />
 
 ## Notes
 
@@ -173,7 +199,7 @@ If you only need to display content such as a title, description, and actions, u
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the item follows it. No `dir` prop or `rtl:` classes needed.
 
 <ComponentPreview
-  name="item-11"
+  name="item-12"
   description="An item with RTL support."
 />
 
@@ -189,7 +215,7 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionItem` and `MotionItemGroup` for staggered `scaleIn` entrance animations (fade, scale, and blur) powered by [motion](https://motion.dev). Pass `index` to `MotionItem` for stagger delay.
 
 <ComponentPreview
-  name="item-12"
+  name="item-13"
   description="Items with motion-powered staggered entrance."
 />
 
@@ -248,6 +274,7 @@ A container that groups related items together with consistent styling. It is a 
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
+| `highlight` | `boolean` | `true` | A highlight that slides to the linked item the pointer or the keys are on. Off, each link draws its own hover |
 | `className` | `string` | - | Additional class names for the group container |
 | `children` | `React.ReactNode` | - | Item elements to group together |
 | `...props` | `React.HTMLProps<HTMLDivElement>` | - | Additional props to spread to the content div |

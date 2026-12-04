@@ -1,5 +1,5 @@
 ---
-title: json-editor
+title: JSON Editor
 description: A form-aware JSON editor field with inline, popover, and expanded editing modes.
 component: true
 section: Data Display
@@ -8,6 +8,7 @@ order: 10
 <ComponentPreview
   name="json-editor-1"
   className="mb-4! [&_.preview]:h-165 [&_.preview]:p-6"
+  description="App settings edited as JSON inline, with Full opening a larger editor in a sheet."
 />
 
 ## Philosophy
@@ -113,12 +114,7 @@ The field holds any JSON value, and an empty editor saves `null`. A string value
 
 ### Inline + sheet expansion
 
-Default mode renders the editor inline and opens an expanded sheet editor with the `Full` action.
-
-<ComponentPreview
-  name="json-editor-1"
-  className="mb-4! [&_.preview]:h-165 [&_.preview]:p-6"
-/>
+Default mode renders the editor inline and opens an expanded sheet editor with the `Full` action, as in the preview at the top of this page. `Cancel` and `Save` slide in beside `Full` once the draft changes, and slide out when it is saved or put back. In a narrow container every button shows only its icon, so they stay on the label's row.
 
 ### Popover mode
 
@@ -127,6 +123,7 @@ Use `mode="popover"` to keep layout compact and open the editor only when needed
 <ComponentPreview
   name="json-editor-2"
   className="mb-4! [&_.preview]:h-165 [&_.preview]:p-6"
+  description="Query filters edited in a popover opened from the field."
 />
 
 ### Custom full-editor callback
@@ -136,6 +133,7 @@ Set `expandMode="callback"` to hand off full-screen editing to your own flow.
 <ComponentPreview
   name="json-editor-3"
   className="mb-4! [&_.preview]:h-165 [&_.preview]:p-6"
+  description="A payment payload whose Full action calls your own editor instead of a sheet."
 />
 
 ### Objects only
@@ -143,23 +141,27 @@ Set `expandMode="callback"` to hand off full-screen editing to your own flow.
 Set `allowArray={false}` to take only a JSON object, or nothing. A draft that is not JSON, or is not an object here, is refused under the editor, which is marked invalid until the draft changes. The form's own error for the field shows in the same place, so a rule of your own, such as a required key, reads like the editor's. No `Toaster` is needed.
 
 <ComponentPreview
-  name="json-editor-6"
+  name="json-editor-4"
   className="mb-4! [&_.preview]:h-165 [&_.preview]:p-6"
+  description="A webhook that takes only a JSON object, and refuses to save without a url."
 />
 
 ### Read only
 
-Set `isEditable={false}` to show a value that cannot be saved. This one also leaves out the line numbers and the `Full` action.
+Set `isEditable={false}` to show a value that cannot be saved. The editor drops `Format`, `Cancel` and `Save`, and says `Read only` where the key hints were. The text stays full strength, so it can be read, selected and copied. `Full` still opens the sheet, titled `View JSON`, with only `Close`. This one also leaves out the line numbers and the `Full` action.
 
 <ComponentPreview
-  name="json-editor-7"
+  name="json-editor-5"
   className="mb-4! [&_.preview]:h-165 [&_.preview]:p-6"
+  description="A recorded audit event shown read only, without line numbers or Full."
 />
 
 ### Sheet on the left
 
+`sheetSide="left"` opens the expanded editor from the left, and `lineHeightPx` spaces its lines wider. `placeholder` shows a sample while the field is empty, and `actionsClassName` moves the buttons to the start of their row.
+
 <ComponentPreview
-  name="json-editor-8"
+  name="json-editor-6"
   description="sheetSide left, a taller lineHeightPx, a placeholder and actionsClassName on the buttons row."
 />
 
@@ -168,7 +170,7 @@ Set `isEditable={false}` to show a value that cannot be saved. This one also lea
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the editor follows: labels, buttons, and the expand sheet, popover, and dialog mirror, while the JSON code and its line-number gutter stay LTR. Pass `lang` for locale-aware line numbers and `text` to translate labels and messages.
 
 <ComponentPreview
-  name="json-editor-4"
+  name="json-editor-7"
   description="A JSON editor with full RTL and Arabic i18n support."
 />
 
@@ -184,7 +186,7 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionJsonTextareaField` for a `scaleIn` entrance animation (fade, scale, and blur) with a bouncy spring transition, powered by [motion](https://motion.dev).
 
 <ComponentPreview
-  name="json-editor-5"
+  name="json-editor-8"
   className="mb-4! [&_.preview]:h-165 [&_.preview]:p-6"
   description="A JSON editor with motion entrance animation."
 />
@@ -205,7 +207,7 @@ Requires the `motion` package. Use `MotionJsonTextareaField` instead of `JsonTex
 | `description` | `string` | `-` | Helper text rendered under the label |
 | `className` | `string` | `-` | Additional CSS classes for the field root |
 | `actionsClassName` | `string` | `-` | Additional CSS classes for the action buttons row |
-| `isEditable` | `boolean` | `true` | Disables editing and save actions when set to `false` |
+| `isEditable` | `boolean` | `true` | When `false`, the text cannot be edited, and `Format`, `Cancel` and `Save` are left out |
 | `allowArray` | `boolean` | `true` | When `false`, only a JSON object or an empty editor is saved, and anything else is refused with `text.notAnObject` |
 | `mode` | `'inline' \| 'popover'` | `'inline'` | Presentation mode for the editor |
 | `rows` | `number` | `12` | Number of rows for the inline textarea |
@@ -216,7 +218,7 @@ Requires the `motion` package. Use `MotionJsonTextareaField` instead of `JsonTex
 | `lang` | `string` | - | BCP 47 locale tag (e.g. `'ar'`, `'fa'`). Controls the numeral system used for line numbers. |
 | `expandMode` | `'none' \| 'callback' \| 'sheet'` | `'sheet'` | Full-editor behavior for the `Full` action |
 | `sheetSide` | `'left' \| 'right'` | `'right'` | Side used when `expandMode="sheet"`. Mirrors in RTL. |
-| `sheetTitle` | `string` | `'Edit JSON'` | Title displayed in the sheet header |
+| `sheetTitle` | `string` | `'Edit JSON'`, or `'View JSON'` when read only | Title displayed in the sheet header |
 | `text` | `JsonEditorText` | See below | Object of translatable UI strings for i18n support |
 | `onExpandEditor` | `(payload: JsonEditorExpandPayload<TFieldValues>) => void` | `-` | Callback invoked when `expandMode="callback"` and `Full` is pressed |
 
@@ -242,6 +244,7 @@ type JsonEditorText = {
   nullPreview?: string   // "NULL"
   invalidJson?: string   // "Enter valid JSON." Opens the refusal, before the parser's message.
   notAnObject?: string   // "Enter a JSON object."
+  readOnly?: string      // "Read only" Stands where the key hints are while isEditable is false.
 }
 ```
 

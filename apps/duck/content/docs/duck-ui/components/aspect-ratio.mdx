@@ -1,6 +1,6 @@
 ---
-title: aspect-ratio
-description: Displays content within a desired ratio.
+title: Aspect Ratio
+description: Holds an image, a video or any element to a ratio of width to height, at every width.
 component: true
 section: Layout
 order: 10
@@ -8,22 +8,36 @@ order: 10
 <ComponentPreview
   name="aspect-ratio-1"
   title="Aspect Ratio"
-  description="A component that displays an image with a 16:9 aspect ratio."
+  description="A photo held to 16:9."
 />
+
+## Features
+
+- Holds its child to a ratio with the CSS `aspect-ratio` property, so the box has its height before an image or a video loads, and nothing below it moves when it does.
+- Takes the ratio as a number, `16 / 9`, or as CSS writes it, `'16 / 9'`. With none, it is square.
+- Renders no element of its own: the one element inside it takes the ratio, the classes and the ref.
+- Spans the width it is given. An image of another shape is cropped to fill it, unless you give it an `object-*` class of your own.
+- It follows the page's direction from `DirectionProvider` or `<html dir>`.
+- `MotionAspectRatio` scales it in on mount, and shows it at once with the system's Reduce motion setting on.
 
 ## Philosophy
 
-Responsive media needs dimensional constraints. AspectRatio solves the CSS aspect-ratio problem with a clean component API, preventing layout shifts when images and videos load. The `ratio` prop is the only knob you need  -  everything else is handled by the container's CSS.
+A photo or a video arrives after the page around it, and a box with no height until then pushes everything below it down when it lands. AspectRatio gives the box its height from its width before anything loads. It renders no wrapper: the element you give it is the box, so there is one element to style and nothing between your classes and the media. `ratio` is its only prop of its own.
 
 ## How It's Built
 
 <MermaidDiagram chart={`graph TD
   AspectRatio[AspectRatio]
-  AspectRatio --> primitives["@gentleduck/primitives\n/slot"]:::internal
+  AspectRatio --> primitives["@gentleduck/primitives\n/slot, /direction"]:::internal
   AspectRatio --> libs["@gentleduck/libs"]:::internal
-  primitives --> |"provides"| SlotRendering["Slot Rendering\n(wraps child)"]
-  AspectRatio --> |"manages"| PaddingTrick["CSS Padding\nAspect Ratio"]
-  AspectRatio --> |"adds"| ResponsiveMedia["Responsive Media\nContainment"]
+  primitives --> |"provides"| SlotRendering["Slot Rendering\n(the child is the box)"]
+  primitives --> |"provides"| Direction["Text Direction"]
+  AspectRatio --> |"adds"| CssRatio["CSS aspect-ratio"]
+  AspectRatio --> |"adds"| Cover["Cropping\n(object-cover)"]
+  MotionAspectRatio[MotionAspectRatio] --> motion["@gentleduck/motion"]:::internal
+  MotionAspectRatio --> motionLib["motion"]:::external
+  motion --> |"provides"| Entrance["Scale-in\nEntrance"]
+  classDef external fill:#818cf8,stroke:#6366f1,color:#fff
   classDef internal fill:#2dd4bf,stroke:#14b8a6,color:#fff
 `} />
 
@@ -50,8 +64,14 @@ npx @gentleduck/cli add aspect-ratio
 <Step>Install the following dependencies:</Step>
 
 ```bash
-npm install @gentleduck/primitives @gentleduck/libs
+npm install @gentleduck/primitives @gentleduck/libs @gentleduck/motion motion
 ```
+
+<Step>Make sure you have the [`Direction`](/duck-ui/components/direction) component installed in your project.</Step>
+
+<Step>Copy the motion shell that `MotionAspectRatio` wraps itself in to `_internal/motion-shell.tsx`, beside the component's folder.</Step>
+
+<ComponentSource path="packages/registry-ui/src/_internal/motion-shell.tsx" />
 
 <Step>Copy and paste the following code into your project.</Step>
 
@@ -68,26 +88,44 @@ npm install @gentleduck/primitives @gentleduck/libs
 ## Usage
 
 ```tsx
-import Image from "next/image"
-
 import { AspectRatio } from "@/components/ui/aspect-ratio"
 ```
 
 ```tsx
 <div className="w-[450px]">
-  <AspectRatio ratio={16 / 9}>
-    <Image src="..." alt="Image" className="rounded-md object-cover" />
+  <AspectRatio ratio={16 / 9} className="rounded-md">
+    <img src="..." alt="..." />
   </AspectRatio>
 </div>
 ```
+
+## Examples
+
+### One photo, three ratios
+
+The same photo at 1:1, 4:3 and 16:9. Each box keeps its shape, and the photo is cropped to fill it.
+
+<ComponentPreview
+  name="aspect-ratio-2"
+  description="The same photo held to 1:1, 4:3 and 16:9, cropped to fill each."
+/>
+
+### Any element
+
+The child does not have to be an image. Here a placeholder holds the 16:9 space a video will fill once it has processed.
+
+<ComponentPreview
+  name="aspect-ratio-3"
+  description="A dashed 16:9 placeholder where a video will appear."
+/>
 
 ## RTL Support
 
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the aspect ratio follows it. No `dir` prop or `rtl:` classes needed.
 
 <ComponentPreview
-  name="aspect-ratio-2"
-  description="An aspect ratio with RTL support."
+  name="aspect-ratio-4"
+  description="A photo with an Arabic caption, inside a right-to-left DirectionProvider."
 />
 
 ## Motion
@@ -99,15 +137,15 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 Motion components work standalone, but some compositions may behave unexpectedly: this is still under active development. If you find a broken composition, please [file an issue](https://github.com/gentleeduck/gentleduck/issues).
 </Callout>
 
-Use `MotionAspectRatio` for a smooth scale + blur entrance animation powered by [motion](https://motion.dev). The content scales from 0.95 and unblurs on mount.
+Use `MotionAspectRatio` for a scale and blur entrance powered by [motion](https://motion.dev). The content scales from 0.95 and unblurs on mount. With the system's Reduce motion setting on, it appears at once.
 
 <ComponentPreview
-  name="aspect-ratio-3"
-  description="An aspect ratio container with motion-powered entrance animation."
+  name="aspect-ratio-5"
+  description="A photo held to 16:9, scaling in on mount."
 />
 
 <Callout icon={<Zap />}>
-Requires the `motion` package. Use `MotionAspectRatio` instead of `AspectRatio`. Same props. Note: `MotionAspectRatio` adds an animated `div` wrapper around `AspectRatio`; the inner `Slot`/`asChild` behavior is unchanged.
+Requires the `motion` package. Use `MotionAspectRatio` instead of `AspectRatio`, with the same props. It wraps `AspectRatio` in a `div` that spans the width of its parent, and the element inside still takes the ratio.
 </Callout>
 
 ## API Reference
@@ -116,19 +154,19 @@ Requires the `motion` package. Use `MotionAspectRatio` instead of `AspectRatio`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `dir` | `'ltr' \| 'rtl'` | - | Text direction override. Resolved via `useDirection` (`dir` prop -> `DirectionProvider` -> `<html dir>`). |
-| `ratio` | `number` | (required) | Aspect ratio of the container, e.g. `16/9`, `4/3` |
-| `className` | `string` | `--` | Additional class names to apply to the container |
-| `style` | `React.CSSProperties` | `--` | Inline styles applied to the container (aspect-ratio is merged automatically) |
-| `children` | `React.ReactNode` | `--` | Child element to render inside the aspect-ratio container |
-| `...props` | `React.ComponentPropsWithoutRef<typeof Slot>` | - | Additional props inherited from `Slot`. |
+| `ratio` | `number \| string` | `1` | Width over height: a number such as `16 / 9`, or a CSS ratio such as `'16 / 9'` |
+| `dir` | `'ltr' \| 'rtl'` | - | Text direction. Without it, the nearest `DirectionProvider`, then `<html dir>`. Any other value is ignored |
+| `className` | `string` | - | Classes for the child, merged with its own |
+| `style` | `React.CSSProperties` | - | Inline styles for the child. An `aspectRatio` here wins over `ratio` |
+| `children` | `React.ReactElement` | - | The one element that takes the ratio |
+| `...props` | `React.ComponentPropsWithoutRef<typeof Slot>` | - | Passed on to the child |
 
-*Uses a `Slot` wrapper, so the child element receives the aspect-ratio styles.*
+It renders no element of its own, so the child takes the ratio, the classes, the style and the ref. Give it exactly one element: text or several elements throw.
 
 ### MotionAspectRatio
 
-Wraps `AspectRatio` in an animated `div` that scales from 0.95 with 8px blur fade on mount, using the `scaleIn` preset and a bouncy spring transition (stiffness 500, damping 28). The wrapped `AspectRatio` still renders its child via `Slot` internally. Requires the `motion` package.
+Wraps `AspectRatio` in a `div` that spans the width of its parent and scales in from 0.95 with an 8px blur fade on mount, using the `scaleIn` preset and a bouncy spring (stiffness 500, damping 28). With the system's Reduce motion setting on, it appears at once. Requires the `motion` package.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `...props` | `AspectRatioProps` | - | All props from `AspectRatio` are supported |
+| `...props` | `React.ComponentPropsWithoutRef<typeof AspectRatio>` | - | All props from `AspectRatio` are supported |

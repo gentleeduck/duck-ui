@@ -1,26 +1,93 @@
 ---
 title: "Calendar"
-description: "Compound components for building accessible calendars, powered by @gentleduck/calendar."
+description: "A month of days to pick one, a range, several days or several ranges from, in any calendar system and either direction."
 section: Data Display
 order: 10
 ---
+
+<ComponentPreview name="calendar-single" />
+
+## Features
+
+- Four ways to pick: one day, a range, several days or several ranges, controlled or left to itself.
+- `minDays` and `maxDays` hold a range to a length, `maxDays` caps how many days `multi` takes, and a range cannot cross an `unavailable` day. A day a press would break them on reads `data-out-of-reach` and `aria-disabled`, the highlight passes over it, and a press on it is refused aloud.
+- While a range is open, the days a press on the focused day would add draw as the range would, from the pointer or the keys.
+- Any calendar its adapter draws, Gregorian, Persian, Islamic or Hebrew, numbered in the locale's digits. The week starts on the locale's first day and its weekend is the locale's. A right-to-left locale lays the calendar out right to left and swaps the arrow keys on its own.
+- Month and year views as keyboard grids, opened by `ViewTrigger`.
+- Plain CSS animates it. Each month's page carries the way it moves in `data-motion`, the page leaving stays in the grid, inert, until its animation ends, and the viewport writes its size to `--gentleduck-calendar-viewport-width` and `--gentleduck-calendar-viewport-height`, so a month with more weeks or another view can resize the calendar smoothly.
+- It follows the WAI-ARIA grid pattern: one tab stop, the arrow keys by day and week, <Kbd>PageUp</Kbd> and <Kbd>PageDown</Kbd> by month, with <Kbd>Shift</Kbd> by year. A screen reader hears the month change, the pick, and a day that cannot be picked.
+- Every part takes `asChild`, and none ships a style.
+
+### Against other libraries
+
+Read from each library's own source, at the versions benchmarked below. Ark UI has no calendar of its own, so it is its `DatePicker` drawn inline.
+
+| Feature | gentleduck | React Aria | Ark UI | react-day-picker |
+| --- | --- | --- | --- | --- |
+| Several ranges at once | Yes | No | No | No |
+| Range length limits | Yes | No | No | Yes |
+| A cap on several days | Yes | No | Yes | Yes |
+| A range stops at an unavailable day | Yes | Yes | No | Opt-in |
+| Month and year grids | Yes | No | Yes | No |
+| Week numbers | Yes | No | Yes | Yes |
+| Direction from the locale | Yes | Yes | No | No |
+| Read-only | Yes | Yes | Yes | No |
+| Animated month change | Yes | No | No | Yes |
+| Other calendar systems | Yes | Yes | Yes | No |
+
+React Aria's range is its `RangeCalendar`, which lets a range cross an unavailable day only with `allowsNonContiguousRanges`. react-day-picker has no unavailable day, and its `excludeDisabled` starts a range over when it takes in a disabled one. Its month and year pickers are dropdowns, and another calendar system is a `dateLib` of your own. Ark UI and react-day-picker read right to left only from their `dir` prop.
+
+---
+
+## Benchmarks
+
+Measured against every library that ships a calendar, as on the [benchmarks page](/duck-primitives/benchmarks).
+
+<ComponentPreview name="chart-benchmark-calendar-primitive" description="Calendar size and speed against other libraries" className="[&_.preview]:h-auto [&_.preview]:p-6 [&_.preview]:pt-14" />
+
+{/* benchmarks */}
+
+Smaller than all 3. Faster in all 9 timed comparisons.
+
+| Measure | gentleduck | React Aria | Ark UI | react-day-picker |
+|---|--:|--:|--:|--:|
+| Size, gzipped bytes | 13,202 | 37,759 (0.35x) | 44,308 (0.30x) | 20,518 (0.64x) |
+| Mount x100, ms | 44.1 | 229 (0.19x) | 87.1 (0.51x) | 89.1 (0.50x) |
+| Update x100, ms | 22.2 | 99.3 (0.22x) | 66.1 (0.34x) | 24.7 (0.90x) |
+| Unmount x100, ms | 3.65 | 16.3 (0.22x) | 6.43 (0.57x) | 5.18 (0.71x) |
+
+Behind nowhere: smaller and faster than every library here, in every case.
+
+Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. Versions: React Aria 1.22.1, Ark UI 5.40.0 and react-day-picker 10.0.1.
+
+gentleduck's figure includes the `NativeAdapter` it needs. Ark UI has no calendar of its own, so it is its DatePicker drawn inline; React Aria and Ark UI are the parts a single-month calendar draws, react-day-picker its whole `DayPicker` with the date-fns it requires.
+
+{/* /benchmarks */}
+
+---
+
+## Anatomy
+
+Import the parts and put them together:
+
 ```tsx
 import * as Calendar from '@gentleduck/primitives/calendar'
 ```
 
-## Anatomy
-
 ```tsx
 <Calendar.Root>
-  <Calendar.Header />
   <Calendar.Nav>
     <Calendar.PrevButton />
+    <Calendar.Header />
     <Calendar.NextButton />
   </Calendar.Nav>
   <Calendar.ViewTrigger view="months" />
-  <Calendar.Grid>{(day) => <Calendar.Day day={day} />}</Calendar.Grid>
-  <Calendar.MonthView />
-  <Calendar.YearView />
+  <Calendar.Viewport>
+    <Calendar.Highlight />
+    <Calendar.Grid>{(day) => <Calendar.Day day={day} />}</Calendar.Grid>
+    <Calendar.MonthView />
+    <Calendar.YearView />
+  </Calendar.Viewport>
 </Calendar.Root>
 ```
 
@@ -28,31 +95,27 @@ import * as Calendar from '@gentleduck/primitives/calendar'
 
 ## Usage
 
-```tsx showLineNumbers
+The calendar takes a date adapter, here `NativeAdapter` over the browser's `Date`. The page buttons are empty: the calendar labels them, and the stylesheet draws their chevrons.
+
+```tsx
 import { NativeAdapter } from '@gentleduck/calendar'
 import * as Calendar from '@gentleduck/primitives/calendar'
+import styles from './calendar.module.css'
 
 const adapter = new NativeAdapter()
 
 function DatePicker() {
   return (
-    <Calendar.Root adapter={adapter} mode="single" className="p-4 border rounded-lg">
-      <div className="flex items-center justify-between mb-4">
-        <Calendar.Header className="text-sm font-medium" />
-        <Calendar.Nav className="flex gap-1">
-          <Calendar.PrevButton className="h-7 w-7 rounded hover:bg-accent">
-            <-
-          </Calendar.PrevButton>
-          <Calendar.NextButton className="h-7 w-7 rounded hover:bg-accent">
-            ->
-          </Calendar.NextButton>
-        </Calendar.Nav>
-      </div>
-      <Calendar.Grid className="space-y-1 [&_[role=row]]:grid [&_[role=row]]:grid-cols-7">
-        {(day) => (
-          <Calendar.Day day={day} className="h-8 rounded data-[outside-month]:opacity-50 data-[selected]:bg-primary" />
-        )}
-      </Calendar.Grid>
+    <Calendar.Root adapter={adapter} className={styles.calendar} mode="single">
+      <Calendar.Nav className={styles.nav}>
+        <Calendar.PrevButton className={styles.navButton} />
+        <Calendar.Header className={styles.caption} />
+        <Calendar.NextButton className={styles.navButton} />
+      </Calendar.Nav>
+      <Calendar.Viewport className={styles.viewport}>
+        <Calendar.Highlight className={styles.highlight} />
+        <Calendar.Grid className={styles.grid} />
+      </Calendar.Viewport>
     </Calendar.Root>
   )
 }
@@ -62,105 +125,146 @@ function DatePicker() {
 
 ## Examples
 
-### Single
+### A range over two months
 
-<ComponentPreview
-  name="calendar-single"
-  description="One day at a time, with the nav buttons and header around the grid."
-/>
+`mode="range"` across `numberOfMonths={2}`, with one `Calendar.Grid` per month, and `pageBehavior="visible"` turns both at once. Once a start is picked, the days a press on the focused day would add draw as the range would. Each month is named over its own grid, so where two months do not fit side by side the second goes under the first, by a container query on the width the example is given.
 
-### Range over two months
+<ComponentPreview name="calendar-range" className="[&_.preview]:h-auto [&_.preview]:min-h-[502px] [&_.preview]:pt-14" />
 
-<ComponentPreview
-  name="calendar-range"
-  description="mode range across numberOfMonths 2, with pageBehavior visible turning both."
-/>
+### Range length
+
+`minDays={3}` and `maxDays={7}`, ends included. Once a start is picked, the days a press would break them on read `data-out-of-reach` and `aria-disabled`, and the highlight passes over them.
+
+<ComponentPreview name="calendar-range-length" />
 
 ### Several days
 
-<ComponentPreview
-  name="calendar-multi"
-  description="mode multi picks days one by one, and a second press takes one off."
-/>
+`mode="multi"` picks days one by one, and a second press takes one off.
+
+<ComponentPreview name="calendar-multi" />
+
+### A cap on several days
+
+`maxDays={3}` caps `multi`. Once it holds three, the rest are out of reach until one is taken off.
+
+<ComponentPreview name="calendar-multi-cap" />
 
 ### Several ranges
 
-<ComponentPreview
-  name="calendar-multi-range"
-  description="mode multi-range keeps each finished range, and Shift with a press splits a long one."
-/>
+`mode="multi-range"` keeps each finished range. A press on a range's end moves it, a press inside pulls it in, its two ends in turn clear it, and <Kbd>Shift</Kbd> with a press adds or takes out one day.
 
-### Bounds, disabled and booked days
+<ComponentPreview name="calendar-multi-range" />
 
-<ComponentPreview
-  name="calendar-constraints"
-  description="fromDate and toDate hold the month, disabled skips weekends, and unavailable days keep focus but break a range."
-/>
+### Bounds, disabled and unavailable days
+
+`fromDate` and `toDate` hold the calendar between March 10 and April 20, and the page buttons stop at their months. `disabled` takes March 17 out, and the arrow keys pass over it. `unavailable` marks the weekends, which keep focus and are struck through, and a press on one is refused aloud.
+
+<ComponentPreview name="calendar-bounds" />
+
+### Read-only
+
+`readOnly` lets focus move and picks nothing. The pointer moves neither focus nor the highlight, and the days it did not pick step back.
+
+<ComponentPreview name="calendar-read-only" />
+
+### Invalid
+
+`invalid` marks the picked days with `data-invalid` and `aria-invalid`, and the grid with `data-invalid`, which the example reads to draw its frame red. `aria-describedby` on the root points at the reason under it.
+
+<ComponentPreview name="calendar-invalid" />
 
 ### Month and year views
 
-<ComponentPreview
-  name="calendar-views"
-  description="ViewTrigger opens the year and month views, and the root's data-view shows one at a time."
-/>
+`Calendar.ViewTrigger` opens the days, the months or the years, and reads `data-state="active"` while its view shows. The root's `data-view` names the view, so the stylesheet shows one at a time. Picking a year opens its months, and picking a month opens its days.
+
+<ComponentPreview name="calendar-views" />
 
 ### Week numbers and a Monday start
 
-<ComponentPreview
-  name="calendar-week-numbers"
-  description="showWeekNumber with a British locale whose week starts on Monday."
-/>
+`showWeekNumber` starts each week with its ISO week number, here in `en-GB` with `weekStartDay: 1`.
+
+<ComponentPreview name="calendar-week-numbers" />
 
 ### Right to left
 
-<ComponentPreview
-  name="calendar-rtl"
-  description="An Arabic locale lays the grid out right to left and flips the arrow keys."
-/>
+An Arabic locale lays the calendar out right to left on its own, with no `dir` given, numbers the days in its own digits, and swaps <Kbd>ArrowLeft</Kbd> and <Kbd>ArrowRight</Kbd>.
 
-### Read-only and invalid
+<ComponentPreview name="calendar-rtl" />
 
-<ComponentPreview
-  name="calendar-read-only"
-  description="readOnly moves focus without picking, and invalid marks the selection."
-/>
+### The Persian calendar
+
+`PersianAdapter` in `fa-IR` draws the Solar Hijri months in Persian digits, right to left, with the week starting on Saturday. The pick is written under it as a Gregorian date.
+
+<ComponentPreview name="calendar-persian" />
+
+### Calendar systems
+
+March 20, 2026 in four adapters, each in its own locale: Gregorian, Persian, Islamic and Hebrew.
+
+<ComponentPreview name="calendar-systems" className="[&_.preview]:h-auto [&_.preview]:min-h-[502px] [&_.preview]:pt-14" />
+
+### Weekday names
+
+`weekdayFormat` writes the headings `short`, `narrow` or `long`. A long name takes a column wider than a day, and where seven of those do not fit, each name turns to read upward over a day-wide column.
+
+<ComponentPreview name="calendar-weekday-names" className="[&_.preview]:h-auto [&_.preview]:min-h-[502px] [&_.preview]:pt-14" />
 
 ### Six fixed weeks
 
-<ComponentPreview
-  name="calendar-fixed-weeks"
-  description="fixedWeeks always draws six rows, with showOutsideDays off."
-/>
+`fixedWeeks` always draws six weeks, so the calendar keeps its height from month to month. February 2026 fills four weeks exactly and draws two empty ones after them.
 
-### Controlled month and selection
+<ComponentPreview name="calendar-fixed-weeks" />
 
-<ComponentPreview
-  name="calendar-controlled"
-  description="month, selected and their handlers in state, with onDismiss on Escape."
-/>
+### Today
 
-### Your own day and title
+With no `defaultMonth`, the calendar opens on this month, and today reads `data-today` and `aria-current="date"`.
 
-<ComponentPreview
-  name="calendar-custom-day"
-  description="A function child draws each day with a busy marker, and formatMonth shortens the header."
-/>
+<ComponentPreview name="calendar-today" />
+
+### Controlled
+
+`month` and `selected` live in state, set from the buttons beside the calendar, and `onDismiss` counts each <Kbd>Escape</Kbd>.
+
+<ComponentPreview name="calendar-controlled" />
+
+### Your own day
+
+A function child draws each day. Here it puts `data-event` on the days with something on, and the stylesheet marks them with a dot.
+
+<ComponentPreview name="calendar-events" />
+
+### In a popover
+
+A date button opens the calendar in a `Popover`, which moves focus to the day holding the tab stop, and a pick closes it.
+
+<ComponentPreview name="calendar-in-popover" />
+
+---
+
+## Styling
+
+The primitive ships no styles. Every example on this page reads one stylesheet, `calendar.module.css`. Its first part is the base every calendar here shares: the card, the page buttons and their chevrons, the viewport that resizes and clips, the highlight, the grid with its sliding pages and every state a day takes, and the line under a calendar. Each section after it holds what one example adds, under that example's name.
+
+<ComponentSource path="packages/registry-internals/src/internal-primitives/calendar.module.css" />
 
 ---
 
 ## API
 
+Every part takes `asChild`, which renders it as the element you pass instead of its own.
+
 ### `Calendar.Root`
 
-The root component. Wraps `useCalendar` and provides context to all children. Renders a `div` with `role="application"`.
+Wraps `useCalendar` and hands its state to every part. Renders a `div` with `role="application"`, named "Calendar" unless you give it an `aria-label`, and the announcer a screen reader hears it through.
 
 | Prop | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `adapter` | `Adapter.IDateAdapter<Date>` | **required** | Date adapter instance |
+| `adapter` | `Adapter.IDateAdapter<Date>` | **required** | The date adapter, such as `NativeAdapter` or `PersianAdapter` |
 | `mode` | `Selection.SelectionMode` | **required** | `'single'`, `'range'`, `'multi'`, or `'multi-range'` |
-| `locale` | `CalendarLocaleConfig` | - | Locale, week start day, and direction. The week starts on the locale's first day unless `weekStartDay` is given, and on Sunday with no locale. The direction is written on the root as `dir`, and comes from a `DirectionProvider` when the locale has none |
+| `locale` | `CalendarLocaleConfig` | - | Locale, week start day, weekday names and direction. The week starts on the locale's first day unless `weekStartDay` is given, and on Sunday with no locale. The weekday headings are short, or narrow for Arabic, Persian, Hebrew and Urdu, unless `weekdayFormat` names `'long'`, `'short'` or `'narrow'`. Each day is numbered in the adapter's calendar, in the locale's digits |
+| `dir` | `'ltr' \| 'rtl'` | - | The direction, written on the root as `dir`. Without it the locale's `direction` wins, then the script the locale is written in, so `ar-EG` is right to left, then a `DirectionProvider` |
 | `month` | `Date` | - | Controlled displayed month |
-| `defaultMonth` | `Date` | - | Default month (uncontrolled) |
+| `defaultMonth` | `Date` | this month | Default month (uncontrolled) |
 | `selected` | `CalendarValue<Date, M>` | - | Controlled selection |
 | `defaultSelected` | `CalendarValue<Date, M>` | - | Default selection (uncontrolled) |
 | `onSelect` | `(value) => void` | - | Called when selection changes |
@@ -169,13 +273,15 @@ The root component. Wraps `useCalendar` and provides context to all children. Re
 | `numberOfMonths` | `number` | `1` | Months to show side by side |
 | `showOutsideDays` | `boolean` | `true` | Show days from adjacent months |
 | `fixedWeeks` | `boolean` | `false` | Always show 6 weeks |
-| `disabled` | `Date[] \| (date) => boolean` | - | Disabled dates |
-| `fromDate` | `Date` | - | Earliest selectable date |
-| `toDate` | `Date` | - | Latest selectable date |
-| `unavailable` | `Date[] \| (date) => boolean` | - | Days that keep focus but cannot be picked, such as a booked day. A range cannot span one |
+| `disabled` | `Date[] \| (date) => boolean` | - | Days that cannot be picked, which the arrow keys pass over |
+| `fromDate` | `Date` | - | Earliest day that can be picked, and the earliest month the page buttons reach |
+| `toDate` | `Date` | - | Latest day that can be picked, and the latest month the page buttons reach |
+| `unavailable` | `Date[] \| (date) => boolean` | - | Days that keep focus but cannot be picked, such as a booked day. A range cannot span one, so while one is open the days past the nearest are out of reach |
+| `minDays` | `number` | - | Fewest days a range may span, ends included. While one is open, the days closing it shorter are out of reach |
+| `maxDays` | `number` | - | Most days a range may span, ends included, or in `multi`, most days that can be picked. The days a press would take past it are out of reach |
 | `readOnly` | `boolean` | `false` | Focus still moves, but no day can be picked |
 | `invalid` | `boolean` | `false` | Marks the selection invalid. It is also invalid while it holds a day that cannot be picked |
-| `pageBehavior` | `'single' \| 'visible'` | `'single'` | How far the nav buttons and <Kbd>PageUp</Kbd>/<Kbd>PageDown</Kbd> move: one month, or every shown month |
+| `pageBehavior` | `'single' \| 'visible'` | `'single'` | How far the page buttons and <Kbd>PageUp</Kbd>/<Kbd>PageDown</Kbd> move: one month, or every shown month |
 | `showWeekNumber` | `boolean` | `false` | Draws each week's ISO week number at the start of its row |
 
 **Data attributes:**
@@ -183,17 +289,19 @@ The root component. Wraps `useCalendar` and provides context to all children. Re
 | Attribute | Value |
 | :--- | :--- |
 | `data-slot` | `"calendar"` |
-| `data-view` | Current `ViewMode` (`"days"`, `"months"`, or `"years"`) |
+| `data-view` | The view that shows: `"days"`, `"months"` or `"years"` |
+| `dir` | `"ltr"` or `"rtl"`, as resolved above |
+| `lang` | The locale's tag, when one is given |
 
 ---
 
 ### `Calendar.Header`
 
-Displays the current month and year. Renders a `div` with `aria-live="polite"`.
+The shown month and year. Renders a `div` with `aria-live="polite"`, which names the grid.
 
 | Prop | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `formatMonth` | `(month: Date, adapter: Adapter.IDateAdapter<Date>) => string` | - | Custom formatter for the title. Defaults to `"March 2026"` format |
+| `formatMonth` | `(month: Date, adapter: Adapter.IDateAdapter<Date>) => string` | - | Writes the title. Defaults to the month's long name and its year, such as `"March 2026"` |
 
 **Data attributes:**
 
@@ -205,7 +313,7 @@ Displays the current month and year. Renders a `div` with `aria-live="polite"`.
 
 ### `Calendar.Nav`
 
-Navigation wrapper. Renders a `div` with `role="navigation"`. When no children are provided, it renders `PrevButton` and `NextButton` automatically.
+Holds the page buttons. Renders a `div` with `role="group"`, named "Calendar navigation", so a page with several calendars gains no landmark for each. With no children, it renders `PrevButton` and `NextButton`.
 
 **Data attributes:**
 
@@ -217,13 +325,7 @@ Navigation wrapper. Renders a `div` with `role="navigation"`. When no children a
 
 ### `Calendar.PrevButton`
 
-Navigates to the previous month. Renders a `button`.
-
-| Prop | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| All `button` props | - | - | Standard button HTML attributes |
-
-Automatically applies `aria-label="Go to previous month"` and `disabled` from context.
+Turns to the previous month, or every shown month with `pageBehavior="visible"`. Renders a `button` named "Go to previous month", disabled at `fromDate`'s month.
 
 **Data attributes:**
 
@@ -236,13 +338,7 @@ Automatically applies `aria-label="Go to previous month"` and `disabled` from co
 
 ### `Calendar.NextButton`
 
-Navigates to the next month. Renders a `button`.
-
-| Prop | Type | Default | Description |
-| :--- | :--- | :--- | :--- |
-| All `button` props | - | - | Standard button HTML attributes |
-
-Automatically applies `aria-label="Go to next month"` and `disabled` from context.
+Turns to the next month, or every shown month with `pageBehavior="visible"`. Renders a `button` named "Go to next month", disabled at `toDate`'s month.
 
 **Data attributes:**
 
@@ -259,8 +355,7 @@ Opens a view: the days, the month view or the year view. Renders a `button`. The
 
 | Prop | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `view` | `'days' \| 'months' \| 'years'` | (required) | The view a click opens |
-| All `button` props | - | - | Standard button HTML attributes |
+| `view` | `'days' \| 'months' \| 'years'` | **required** | The view a click opens |
 
 **Data attributes:**
 
@@ -273,12 +368,15 @@ Opens a view: the days, the month view or the year view. Renders a `button`. The
 
 ### `Calendar.Grid`
 
-The day grid. Renders a `div` with `role="grid"`, `aria-roledescription="calendar"`, and `aria-labelledby` pointing to the Header element (set automatically by `getGridProps()`). It draws a `Calendar.Weekdays` row, then a `role="row"` per week holding a `Calendar.Day` per day, with each day's selection, range and disabled state applied.
+The day grid. Renders a `div` with `role="grid"`, `aria-roledescription="calendar"`, and `aria-labelledby` pointing at the header. It draws a `Calendar.Weekdays` row, then the month's weeks in a `role="rowgroup"` page, a `role="row"` per week holding a `Calendar.Day` per day. Week numbers are written in the locale's digits.
+
+As the month changes, the page leaving stays in the grid, inert, until its exit animation ends, as `NavigationMenu.Content` does, and each page carries the way it moves in `data-motion`. Style the two to overlap and the leaving one to take no height, and the months slide past each other.
 
 | Prop | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `month` | `number` | `0` | Which of the shown months to draw, counting from 0. Render one grid per month when `numberOfMonths` is above 1 |
 | `children` | `(day: Grid.ICalendarDay<Date>) => ReactNode \| ReactNode` | - | A function draws each day in place of `Calendar.Day`. Any other children replace the weekdays and weeks |
+| `renderWeekday` | `(weekday: string, index: number) => ReactNode` | - | Draws each weekday heading of the row it draws |
 
 ```tsx
 <Calendar.Root adapter={adapter} mode="range" numberOfMonths={2}>
@@ -292,20 +390,22 @@ The day grid. Renders a `div` with `role="grid"`, `aria-roledescription="calenda
 | Attribute | Value |
 | :--- | :--- |
 | `data-slot` | `"calendar-grid"` |
-| `data-slot` (each week row) | `"calendar-week"` |
+| `data-slot` (each week row) | `"calendar-week"`, `aria-hidden` when every day in it is hidden, as `fixedWeeks` with `showOutsideDays={false}` draws |
 | `data-slot` (each week number) | `"calendar-week-number"`, a `role="rowheader"` labelled `"Week 10"`, drawn with `showWeekNumber` |
 | `data-readonly` | `"true"` with `readOnly`, which also sets `aria-readonly` |
+| `data-slot` (each month's weeks) | `"calendar-page"`, a `role="rowgroup"`, `inert` while it leaves |
+| `data-motion` (each page) | `"from-start"` or `"from-end"` on the month coming in, `"to-start"` or `"to-end"` on the one leaving: next comes from the end and previous from the start. Absent on the first month |
 | `data-invalid` | `"true"` while the selection is invalid |
 
 ---
 
 ### `Calendar.Weekdays`
 
-Renders the weekday header row as a `div` with `role="row"`. Each weekday renders as an `abbr` with `role="columnheader"`.
+The weekday header row, drawn by `Calendar.Grid`. Renders a `div` with `role="row"`, and each weekday as an `abbr` with `role="columnheader"`.
 
 | Prop | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `renderWeekday` | `(weekday: string, index: number) => ReactNode` | - | Custom render function for each weekday cell |
+| `renderWeekday` | `(weekday: string, index: number) => ReactNode` | - | Draws each weekday heading |
 
 **Data attributes:**
 
@@ -319,24 +419,26 @@ Renders the weekday header row as a `div` with `role="row"`. Each weekday render
 
 ### `Calendar.Day`
 
-A single day cell. Renders a `button` with full ARIA attributes and data attributes for styling.
+One day. Renders a `button` with `role="gridcell"`, named by its full date, such as "Thursday, March 12, 2026".
 
 | Prop | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `day` | `Grid.ICalendarDay<Date>` | **required** | Day data from the calendar grid |
+| `day` | `Grid.ICalendarDay<Date>` | **required** | The day, from the grid |
 
-Automatically applies all day props from context: `aria-label`, `aria-selected`, `aria-disabled`, `aria-invalid`, `aria-current`, `tabIndex`, `onClick`, `onKeyDown`, `onMouseEnter`, and all `data-*` styling attributes. In a range, both ends and every day between them carry `aria-selected`. A day focused some other way than the arrow keys or the pointer, by a screen reader or by code, takes the tab stop, so the next arrow key moves from it.
+It carries `aria-selected`, `aria-disabled`, `aria-invalid` and `aria-current`, its tab stop, and its handlers from the calendar, and shows its number in the locale's digits unless you give it children. In a range, both ends and every day between them carry `aria-selected`. While a range is open, the days a press on the focused day would add carry `data-preview` and the range attributes, but not `aria-selected`. A day focused some other way than the arrow keys or the pointer, by a screen reader or by code, takes the tab stop, so the next arrow key moves from it.
 
 **Data attributes:**
 
 | Attribute | Value |
 | :--- | :--- |
 | `data-slot` | `"calendar-day"` |
-| `data-calendar-day` | `""` - marker attribute used internally for focus queries |
+| `data-calendar-day` | `""`, which the calendar finds its days by |
 | `data-selected` | `"true"` when selected |
 | `data-today` | `"true"` for today |
 | `data-disabled` | `"true"` when disabled |
 | `data-unavailable` | `"true"` for an `unavailable` day, which stays focusable |
+| `data-out-of-reach` | `"true"` when a press would break `minDays` or `maxDays`, or close the open range across an `unavailable` day. The day also carries `aria-disabled` |
+| `data-preview` | `"true"` on a day new to the range a press on the focused day would close |
 | `data-invalid` | `"true"` on a selected day while the selection is invalid |
 | `data-outside-month` | `"true"` for adjacent month days |
 | `data-hidden` | `"true"` when `showOutsideDays` is false and day is outside |
@@ -350,7 +452,7 @@ Automatically applies all day props from context: `aria-label`, `aria-selected`,
 
 ### `Calendar.MonthView`
 
-A 12-month grid for month picking. Renders a `role="grid"` of 12 `gridcell` buttons in rows, with `aria-selected` on the shown month and `aria-current="date"` on this month. Picking a month navigates to it and switches back to the day view.
+A 12-month grid for month picking. Renders a `role="grid"` of 12 `gridcell` buttons in rows, with `aria-selected` on the shown month and `aria-current="date"` on this month. Picking a month turns to it and opens the day view. Children replace the grid.
 
 | Prop | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -370,7 +472,7 @@ A 12-month grid for month picking. Renders a `role="grid"` of 12 `gridcell` butt
 
 ### `Calendar.YearView`
 
-A decade year grid for year picking. Renders a `role="grid"` of 12 `gridcell` buttons in rows, with `aria-selected` on the shown year and `aria-current="date"` on this year. Picking a year navigates to it and switches to the month view.
+A decade year grid for year picking. Renders a `role="grid"` of 12 `gridcell` buttons in rows, with `aria-selected` on the shown year and `aria-current="date"` on this year. Picking a year turns to it and opens the month view. Children replace the grid.
 
 | Prop | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -388,16 +490,68 @@ A decade year grid for year picking. Renders a `role="grid"` of 12 `gridcell` bu
 
 ---
 
+### `Calendar.Viewport`
+
+Holds the grids and views and writes the size of what they show onto itself as `--gentleduck-calendar-viewport-width` and `--gentleduck-calendar-viewport-height`, as `NavigationMenu.Viewport` does, so a month with more weeks, or another view, can resize the calendar smoothly. It measures an inner `data-slot="calendar-viewport-content"` element sized to its content, with no re-render.
+
+| Attribute | Value |
+| :--- | :--- |
+| `data-slot` | `"calendar-viewport"` |
+
+---
+
+### `Calendar.Highlight`
+
+The shared [`Highlight`](/duck-primitives/api/highlight), landing on the days and on the month and year cells. Render it in the viewport, beside the grid: it slides to the day the pointer is over or the keyboard is on, and passes over a disabled or hidden day. With `readOnly` it follows only the keyboard, since the pointer can pick nothing.
+
+| Attribute | Value |
+| :--- | :--- |
+| `data-slot` | `"calendar-highlight"` |
+| `data-visible` | Present while it is on a day |
+| `data-instant` | Present when it has just appeared, so it lands rather than slides in |
+
+---
+
+### `useCalendarContext`
+
+Reads the calendar a part is in, for a part of your own: its state (`month`, `months`, `weekdays`), its `actions` (`setMonth` and the rest) and its prop getters, as duck-ui's header does for its month and year lists.
+
+```tsx
+function MonthList() {
+  const { state, actions } = useCalendarContext('MonthList', undefined)
+  return <button onClick={() => actions.setMonth(nextYear(state.month))}>Next year</button>
+}
+```
+
+---
+
+## Keyboard Interaction
+
+| Key | Description |
+| --- | --- |
+| `ArrowLeft` | Moves to the day before, or the day after in `rtl` |
+| `ArrowRight` | Moves to the day after, or the day before in `rtl` |
+| `ArrowUp` | Moves to the same weekday a week earlier |
+| `ArrowDown` | Moves to the same weekday a week later |
+| `Home` | Moves to the first day of the week |
+| `End` | Moves to the last day of the week |
+| `PageUp` | Moves a month back, or by every shown month with `pageBehavior="visible"` |
+| `PageDown` | Moves a month on, or by every shown month with `pageBehavior="visible"` |
+| `Shift` + `PageUp` | Moves a year back |
+| `Shift` + `PageDown` | Moves a year on |
+| `Enter` | Picks the focused day. With `Shift` in `multi-range`, adds or takes out that one day |
+| `Space` | Picks the focused day, as `Enter` does |
+| `Escape` | Calls `onDismiss` |
+
+The keys pass over a `disabled` day, and stop on an `unavailable` or out-of-reach one. An arrow key moving past the shown months turns the view by one month. In `Calendar.MonthView` and `Calendar.YearView`, the arrow keys move along and between rows, `Home` and `End` go to the start and end of a row, and `PageUp` and `PageDown` move a year or a decade.
+
+---
+
 ## Accessibility
 
-- `Calendar.Root` renders `role="application"` with `aria-label="Calendar"`
-- `Calendar.Grid` renders `role="grid"` with `aria-roledescription="calendar"` and `aria-labelledby` linked to the Header
-- `Calendar.Weekdays` renders `role="row"` with each weekday cell as `role="columnheader"`
-- `Calendar.Day` renders `role="gridcell"` with full ARIA labeling
+- `Calendar.Root` is a `role="application"` named "Calendar", and `Calendar.Nav` a `role="group"` named "Calendar navigation"
+- `Calendar.Grid` is a `role="grid"` with `aria-roledescription="calendar"`, named by the header, with `role="columnheader"` weekdays and a `role="gridcell"` per day
 - Exactly one day is in the tab order: the focused day while a shown month holds it, otherwise the first selected day, today, or the first day that can be picked. A day drawn from a neighbouring month never holds it
-- Arrow keys moving between shown months leave the view where it is, and moving past them shifts it by one month
-- `Calendar.MonthView` and `Calendar.YearView` are grids with one tab stop: the arrow keys move along and between rows, <Kbd>Home</Kbd>/<Kbd>End</Kbd> go to the start and end of a row, and <Kbd>PageUp</Kbd>/<Kbd>PageDown</Kbd> move a year or a decade
-- An `unavailable` day stays in the arrow-key order with `aria-disabled`, and picking it is refused aloud; the arrow keys skip a `disabled` day
-- `Calendar.Nav` renders `role="navigation"` with `aria-label="Calendar navigation"`
-- Screen reader announcements are rendered automatically via `AnnouncerPortal`
-- Keyboard navigation follows the WAI-ARIA grid pattern (<Kbd>ArrowLeft</Kbd>/<Kbd>ArrowRight</Kbd>, <Kbd>PageUp</Kbd>/<Kbd>PageDown</Kbd>, <Kbd>Home</Kbd>/<Kbd>End</Kbd>, <Kbd>Enter</Kbd>/<Kbd>Space</Kbd>, <Kbd>Escape</Kbd>)
+- `Calendar.MonthView` and `Calendar.YearView` are grids with one tab stop
+- An `unavailable` or out-of-reach day stays in the arrow-key order with `aria-disabled`, and picking it is refused aloud
+- The announcer says the month a page turns to, the day picked in `single`, the range once it closes in `range`, and a day that cannot be picked

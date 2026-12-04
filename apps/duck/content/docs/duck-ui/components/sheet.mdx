@@ -1,11 +1,17 @@
 ---
-title: sheet
+title: Sheet
 description: Extends the Dialog component to display content that complements the main content of the screen.
 component: true
 section: Overlay
 order: 10
 ---
 <ComponentPreview name="sheet-1" description="A sheet component." />
+
+## Benchmarks
+
+The smallest and fastest sheet we measured. Its primitive is smaller than the drawers of vaul, React Aria and Ark UI, and faster than all three at mounting a hundred, opening and closing. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/sheet#benchmarks).
+
+<ComponentPreview name="chart-benchmark-sheet" description="Sheet size and speed against other libraries" className="[&_.preview]:h-132 max-sm:[&_.preview]:h-238 [&_.preview]:p-6" />
 
 ## Philosophy
 
@@ -90,6 +96,12 @@ import {
 </Sheet>
 ```
 
+A long `SheetTitle` wraps into balanced lines (`text-balance`), so no word is left alone on the last line.
+
+A bottom sheet adds the safe-area inset to its bottom padding, so its last row clears a phone's home indicator. The inset is zero unless the page's viewport meta sets `viewport-fit=cover`.
+
+Content taller than the sheet scrolls inside it, and the close button is a 24px target.
+
 ## Examples
 
 ### Side
@@ -102,73 +114,83 @@ Use the `side` property to `<SheetContent />` to indicate the edge of the screen
 
 A left or right sheet is three quarters of the screen wide and stops at `max-w-sm` from the `sm` breakpoint up, so a wider sheet lifts that cap with a class such as `sm:max-w-xl`. A width class alone stays under the cap. A top or bottom sheet takes a height class.
 
-<ComponentPreview name="sheet-6" description="A wider side sheet and a shorter bottom sheet." />
+<ComponentPreview name="sheet-3" description="A wider side sheet and a shorter bottom sheet." />
 
 ### Controlled
 
 Hold `open` in state to close the sheet from code, here once its form saves. With `hideClose`, a `SheetClose` in the footer is the way out.
 
-<ComponentPreview name="sheet-7" description="A controlled sheet that closes when its form saves." />
+<ComponentPreview name="sheet-4" description="A controlled sheet that closes when its form saves." />
 
 ### Scrolling body
 
 The content is a column, and a top or bottom sheet is no taller than the screen, so a body with `min-h-0 flex-1 overflow-y-auto` scrolls between a header and a footer that stay put, on every side.
 
-<ComponentPreview name="sheet-8" description="A sheet whose long list scrolls under a fixed header and footer." />
+<ComponentPreview name="sheet-5" description="A sheet whose long list scrolls under a fixed header and footer." />
 
 ### Nested
 
-A sheet opened from a sheet's content stacks over it with a clear overlay, and Escape closes only the top one.
+A sheet opened from a sheet's content stacks over it with its own overlay, and Escape closes only the top one.
 
-<ComponentPreview name="sheet-9" description="A sheet opened from another sheet." />
+<ComponentPreview name="sheet-6" description="A sheet opened from another sheet." />
 
 ### Non-modal
 
 With `modal={false}` the sheet draws no overlay, leaves focus free and the page usable. A press outside still closes it unless `onInteractOutside` prevents it.
 
-<ComponentPreview name="sheet-10" description="A non-modal sheet that stays open while the page is used." />
+<ComponentPreview name="sheet-7" description="A non-modal sheet that stays open while the page is used." />
 
 ### Active Trigger on Open
 
 Style the trigger to appear active while the sheet is open using `data-[state=open]`:
 
 <ComponentPreview
-  name="sheet-4"
+  name="sheet-8"
   description="A sheet with an active trigger style when open."
 />
 
 ### From the top, with chosen focus
 
+`side="top"` slides the sheet down from the top. `initialFocus` puts focus in the search field as it opens, and `finalFocus` sends it to another button on close.
+
 <ComponentPreview
-  name="sheet-11"
+  name="sheet-9"
   description="side top, with initialFocus on the field and finalFocus on another button."
 />
 
 ### Every side
 
+`side` sets the edge a sheet slides in from: `top`, `right`, `bottom` or `left`.
+
 <ComponentPreview
-  name="sheet-12"
+  name="sheet-10"
   description="A sheet from each of the four sides."
 />
 
 ### Kept mounted
 
+`forceMount` keeps the sheet mounted while closed, so the query survives. Type a search, close the sheet and open it again: the text is still there.
+
 <ComponentPreview
-  name="sheet-13"
+  name="sheet-11"
   description="forceMount keeps the sheet and its query while closed."
 />
 
 ### Into an element of your own
 
+`container` portals the sheet into an element of your own instead of the end of `body`. Here it renders inside the dark panel and takes its theme.
+
 <ComponentPreview
-  name="sheet-14"
+  name="sheet-12"
   description="container portals the sheet into the dark panel."
 />
 
 ### Open on mount
 
+`defaultOpen` opens the sheet the moment it mounts, with no trigger of its own. Here it mounts when the button is pressed, and `finalFocus` hands focus back to that button on close.
+
 <ComponentPreview
-  name="sheet-15"
+  name="sheet-13"
   description="defaultOpen opens a sheet the moment it mounts."
 />
 
@@ -189,8 +211,17 @@ Style the trigger to appear active while the sheet is open using `data-[state=op
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the sheet follows. In RTL, `left` and `right` mirror, so the default `side="right"` slides in from the left.
 
 <ComponentPreview
-  name="sheet-3"
+  name="sheet-14"
   description="A sheet with RTL support."
+/>
+
+### Custom Overlay
+
+`overlayClassName` styles the backdrop and keeps the sheet's own panel and animation.
+
+<ComponentPreview
+  name="sheet-15"
+  description="A sheet over a lighter backdrop that still slides in."
 />
 
 ## Motion
@@ -205,7 +236,7 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionSheet` and `MotionSheetContent` for smooth slide-in/out animations powered by [motion](https://motion.dev). The content slides from the edge based on the `side` prop while the overlay fades.
 
 <ComponentPreview
-  name="sheet-5"
+  name="sheet-16"
   description="A sheet with motion-powered slide animations."
 />
 
@@ -258,12 +289,13 @@ Clear when the sheet is opened from a dialog's content, since the dialog's overl
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `container` | `Element \| DocumentFragment \| RefObject \| null` | `document.body` | Where the content portals to, such as an element carrying another theme |
+| `overlayClassName` | `string` | - | Classes for the overlay behind the sheet, such as a lighter or blurred backdrop |
 | `side` | `'top' \| 'right' \| 'bottom' \| 'left'` | `'right'` | The side from which the sheet slides in. `left` and `right` mirror in RTL |
 | `closeText` | `string` | `'Close'` | Screen-reader label for the built-in close button |
 | `hideClose` | `boolean` | `false` | When `true`, hides the built-in close button |
 | `forceMount` | `true` | - | Keeps the content, and what it holds, in the page while the sheet is closed. Its portal is kept with it, and the overlay holds the end of its fade and lets presses through, so it never covers the page |
-| `initialFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on open in place of the first tabbable element. `false` leaves focus on the trigger |
-| `finalFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on close in place of the trigger. `false` moves focus nowhere |
+| `initialFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on open in place of the first tabbable element, which still takes it while the element is not rendered. `false` leaves focus on the trigger |
+| `finalFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on close in place of the trigger, which still takes it while the element is not rendered. `false` moves focus nowhere |
 | `className` | `string` | - | Additional CSS class names |
 | `children` | `React.ReactNode` | - | Sheet content |
 | `...props` | `React.ComponentPropsWithoutRef<typeof SheetPrimitive.Content> & VariantProps<typeof sheetVariants>` | - | Additional props inherited from `SheetPrimitive.Content` and the local `sheetVariants` |

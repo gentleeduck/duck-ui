@@ -1,14 +1,72 @@
 ---
 title: "Accordion"
-description: "A vertically stacked set of interactive headings that each reveal an associated section of content."
+description: "A set of headings that each show or hide a section of content, stacked or side by side."
 section: Disclosure
 order: 10
 ---
+
+<ComponentPreview name="accordion-single" />
+
+## Features
+
+- One item open at a time or several, controlled or left to itself. A single accordion closes its open item when it is pressed again, unless `collapsible={false}`.
+- The browser's find-in-page opens the item holding the match. Closed content stays in the page as `hidden="until-found"` until then.
+- Plain CSS animates it. The content's size lands in `--gentleduck-accordion-content-height` and `--gentleduck-accordion-content-width`, an item pressed again mid-animation turns around from where it got to, and an item open on load does not animate.
+- Vertical or horizontal. The arrow keys, `Home` and `End` follow the orientation and any `dir` on the page, skip disabled items, and wrap unless `loop={false}`.
+- Each item reports its own open change, and the root reports which trigger has focus.
+- It follows the WAI-ARIA accordion pattern: each trigger sits in a heading and names its content's region, and content that is closing is inert, so `Tab` passes over it.
+- Every part takes `asChild`, and none ships a style.
+
+### Against other libraries
+
+Read from each library's own source, at the versions benchmarked below. React Aria's accordion is its `DisclosureGroup`.
+
+| Feature | gentleduck | Radix | Base UI | React Aria | Ark UI |
+| --- | --- | --- | --- | --- | --- |
+| Find-in-page opens items | Yes | No | Opt-in | Yes | No |
+| Arrow key navigation | Yes | Yes | Yes | No | Yes |
+| Horizontal | Yes | Yes | Yes | No | Yes |
+| Follows the page's `dir` | Yes | No | No | No | No |
+| Arrows stop at the ends | Yes | No | Yes | No | No |
+| Per-item change event | Yes | No | Yes | Yes | No |
+| Focus change event | Yes | No | No | No | Yes |
+
+The change event is an item's `onOpenChange`, or React Aria's `onExpandedChange`, and the focus event the root's `onFocusChange`. Base UI's find-in-page waits for `hiddenUntilFound`, and its arrows stop at the ends with `loopFocus={false}`, as gentleduck's do with `loop={false}`. Radix and Ark UI read right to left only from their `dir` prop or provider, and Base UI only from its `DirectionProvider`. React Aria moves between items with `Tab` alone.
+
+---
+
+## Benchmarks
+
+Measured against every library that ships an accordion, as on the [benchmarks page](/duck-primitives/benchmarks).
+
+<ComponentPreview name="chart-benchmark-accordion" description="Accordion size and speed against other libraries" className="[&_.preview]:h-auto [&_.preview]:p-6 [&_.preview]:pt-14" />
+
+{/* benchmarks */}
+
+Smaller than all 4. Faster in all 12 timed comparisons.
+
+| Measure | gentleduck | Radix | Base UI | React Aria | Ark UI |
+|---|--:|--:|--:|--:|--:|
+| Size, gzipped bytes | 5,335 | 8,770 (0.61x) | 9,260 (0.58x) | 14,752 (0.36x) | 11,953 (0.45x) |
+| Mount x100, ms | 15.4 | 23.7 (0.65x) | 26.1 (0.59x) | 33.8 (0.45x) | 18.0 (0.85x) |
+| Update x100, ms | 12.2 | 17.2 (0.71x) | 16.4 (0.75x) | 32.0 (0.38x) | 39.1 (0.31x) |
+| Unmount x100, ms | 2.14 | 2.85 (0.75x) | 2.71 (0.79x) | 4.14 (0.52x) | 2.45 (0.87x) |
+
+Behind nowhere: smaller and faster than every library here, in every case.
+
+Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. Versions: Radix 1.2.20, Base UI 1.0.0-rc.0, React Aria 1.22.1 and Ark UI 5.40.0.
+
+{/* /benchmarks */}
+
+---
+
+## Anatomy
+
+Import the parts and put them together:
+
 ```tsx
 import * as Accordion from '@gentleduck/primitives/accordion'
 ```
-
-## Anatomy
 
 ```tsx
 <Accordion.Root>
@@ -32,7 +90,7 @@ import * as Accordion from '@gentleduck/primitives/accordion'
 
 function BasicAccordion() {
   return (
-    <Accordion.Root type="single" collapsible>
+    <Accordion.Root type="single">
       <Accordion.Item value="item-1">
         <Accordion.Header>
           <Accordion.Trigger>Is it accessible?</Accordion.Trigger>
@@ -58,72 +116,175 @@ function BasicAccordion() {
 
 ## Examples
 
-### Single, collapsible
+### Open on load
 
-<ComponentPreview
-  name="accordion-single"
-  description="One item open at a time, closed again on a second press, with an Indicator and a CSS height animation."
-/>
+`defaultValue` names the item open on the first render. It shows at once, without playing its open animation.
+
+<ComponentPreview name="accordion-default-open" />
 
 ### Multiple
 
-<ComponentPreview
-  name="accordion-multiple"
-  description="Several items open together, starting from a defaultValue array."
-/>
+With `type="multiple"`, any number of items open together, and `defaultValue` is an array. Here Account and Notifications start open.
+
+<ComponentPreview name="accordion-multiple" />
+
+### One item always open
+
+`collapsible={false}` keeps one item open: pressing the open trigger does nothing, and only opening another item closes it.
+
+<ComponentPreview name="accordion-not-collapsible" />
+
+### Your own indicator
+
+`Accordion.Indicator` carries its item's `data-state`, so whatever it shows can turn with it. Here a plus turns into a cross as its item opens.
+
+<ComponentPreview name="accordion-indicator" />
+
+### A trigger styled by its state
+
+Each trigger carries `data-state` too, so its look follows its item. Here closed triggers are muted, and the open one sits on a raised background with a bar at its edge.
+
+<ComponentPreview name="accordion-styled-trigger" />
+
+### Without animation
+
+Content with no animation opens and closes at once, and nothing waits for an exit animation before hiding it. This one sets `animation: none`.
+
+<ComponentPreview name="accordion-not-animated" />
 
 ### Controlled
 
-<ComponentPreview
-  name="accordion-controlled"
-  description="The open item held in state and moved by buttons, with onFocusChange reporting the focused trigger."
-/>
+`value` and `onValueChange` keep the open item in your own state, so the Back and Next buttons can move it. `onFocusChange` reports the trigger that has focus, and `null` once focus leaves the triggers.
+
+<ComponentPreview name="accordion-controlled" />
+
+### Controlled, multiple
+
+The same with `type="multiple"`, where the value is an array. Open all sets every item's value, and Close all sets an empty array.
+
+<ComponentPreview name="accordion-controlled-multiple" />
+
+### Events
+
+Every callback, logged as it fires. `onValueChange` hears the open item change, `onFocusChange` the focused trigger, and an item's own `onOpenChange` hears its trigger. Opening another item closes this one without calling its `onOpenChange`.
+
+<ComponentPreview name="accordion-events" />
 
 ### Disabled
 
-<ComponentPreview
-  name="accordion-disabled"
-  description="A disabled item the arrow keys pass over, and a whole accordion disabled from a button."
-/>
+`disabled` on the root turns off every item: nothing opens or closes, and the open item stays open. The button turns it on and off.
+
+<ComponentPreview name="accordion-disabled" />
+
+### A disabled item
+
+`disabled` on one item keeps it shut and dims its trigger, and the arrow keys pass over it. Here single sign-on needs the Enterprise plan.
+
+<ComponentPreview name="accordion-disabled-item" />
+
+### Without looping
+
+The arrow keys wrap from the last trigger to the first and back. With `loop={false}` they stop at either end.
+
+<ComponentPreview name="accordion-no-loop" />
 
 ### Horizontal
 
-<ComponentPreview
-  name="accordion-horizontal"
-  description="orientation horizontal moves focus with ArrowLeft and ArrowRight, and loop off stops it at either end."
-/>
+`orientation="horizontal"` moves focus with ArrowLeft and ArrowRight instead of up and down. Here each day is a card with its trigger running down its edge, and the open card widens to `--gentleduck-accordion-content-width`, the width the accordion measured.
+
+<ComponentPreview name="accordion-horizontal" />
 
 ### Right to left
 
-<ComponentPreview
-  name="accordion-rtl"
-  description="dir rtl lays the items out right to left and flips the horizontal arrow keys."
-/>
+`dir="rtl"` lays the accordion out for a language read right to left: the text starts at the right and the chevron sits on the left.
+
+<ComponentPreview name="accordion-rtl" />
+
+### Horizontal, right to left
+
+A horizontal accordion read right to left follows the reading direction: ArrowLeft moves to the next day, and the cards open towards the left.
+
+<ComponentPreview name="accordion-horizontal-rtl" />
 
 ### Found by the browser's search
 
-<ComponentPreview
-  name="accordion-hidden-until-found"
-  description="hiddenUntilFound keeps closed content searchable, and find-in-page opens the item holding a match."
-/>
+Closed content stays in the page as `hidden="until-found"`, so the browser's find-in-page reaches it. Search the page for "puffin" and the browser opens the item that holds it.
+
+<ComponentPreview name="accordion-hidden-until-found" />
+
+### Unmounted when closed
+
+`hiddenUntilFound={false}` takes closed content out of the page, so the browser's search cannot find it.
+
+<ComponentPreview name="accordion-unmounted" />
 
 ### Force mounted
 
-<ComponentPreview
-  name="accordion-force-mount"
-  description="forceMount keeps closed content in the page, for the page's own styles to collapse."
-/>
+`forceMount` keeps closed content in the page for your own styles to hide. Here each item is a grid whose content row grows from `0fr` to `1fr`, with no measured size at all.
 
-### Each item's onOpenChange
+<ComponentPreview name="accordion-force-mount" />
 
-<ComponentPreview
-  name="accordion-item-open-change"
-  description="An item's own onOpenChange hears its trigger, and not another item closing it."
-/>
+### Nested
+
+An accordion inside an item keeps its own state and its own arrow keys: focus moves only between the triggers of one accordion.
+
+<ComponentPreview name="accordion-nested" />
+
+### Turning around mid-animation
+
+Slowed to a second, so you can press a trigger again while its content is still opening or closing. It turns around from the size it has reached, rather than starting its animation over.
+
+<ComponentPreview name="accordion-turn-around" />
+
+### Items added and removed
+
+Items can come and go while one is open. Add a question at the top, or remove Returns, and Warranty stays open.
+
+<ComponentPreview name="accordion-dynamic" />
+
+### Opened from a link
+
+A trigger and its content can take ids of your own, and each still names the other. A link to the content's id opens its item.
+
+<ComponentPreview name="accordion-link" />
+
+### A height of your own
+
+Content whose `style` sets `--gentleduck-accordion-content-height` keeps that value, so this one opens to 120px and scrolls the rest. Its width is still measured. Content that scrolls takes `tabIndex={0}`, so a keyboard can scroll it too.
+
+<ComponentPreview name="accordion-set-height" />
+
+### A section the value refuses
+
+A controlled value can refuse an item. Here `onValueChange` ignores Members only, so it stays shut, even when the browser's search finds its text.
+
+<ComponentPreview name="accordion-locked" />
+
+### Items without values
+
+An item given no `value` gets one from the accordion, so a list nothing controls can leave them out. One item still opens at a time.
+
+<ComponentPreview name="accordion-without-values" />
+
+### Your own elements
+
+`asChild` renders a part as the element you pass. Here the root is a `section`, each item an `article`, each header an `h2` and each content a `section`.
+
+<ComponentPreview name="accordion-as-child" />
+
+---
+
+## Styling
+
+The primitive ships no styles. Every example on this page reads one stylesheet, `accordion.module.css`. Its first part is the base every accordion here shares: the box and its dividers, the trigger, the chevron, the open and close animations, the horizontal cards, and the buttons and readouts beside an accordion. Each section after it holds what one example adds, under that example's name.
+
+<ComponentSource path="packages/registry-internals/src/internal-primitives/accordion.module.css" />
 
 ---
 
 ## API
+
+Every part takes `asChild`, which renders it as the element you pass instead of its own, as [Your own elements](#your-own-elements) shows.
 
 ### `Accordion.Root`
 
@@ -137,7 +298,7 @@ The root container. Accepts either `type="single"` (one item open at a time) or 
 | `value` | `string` | - | Controlled open item value |
 | `defaultValue` | `string` | - | Initial open item value (uncontrolled) |
 | `onValueChange` | `(value: string) => void` | - | Called when the open item changes |
-| `collapsible` | `boolean` | `false` | Allow the open item to be closed by clicking its trigger again |
+| `collapsible` | `boolean` | `true` | Lets the open item close when its trigger is pressed again. Pass `false` to keep one item open |
 
 #### Multiple mode
 
@@ -156,7 +317,7 @@ The root container. Accepts either `type="single"` (one item open at a time) or 
 | `orientation` | `'vertical' \| 'horizontal'` | `'vertical'` | Which arrow keys move focus between triggers |
 | `loop` | `boolean` | `true` | Arrow keys wrap from the last trigger to the first and back |
 | `onFocusChange` | `(value: string \| null) => void` | - | Called with the focused item's value, and with `null` once focus leaves the triggers |
-| `dir` | `'ltr' \| 'rtl'` | - | Text direction; flips the horizontal arrow keys. Lands on the root as its `dir` attribute, and the parts carry none |
+| `dir` | `'ltr' \| 'rtl'` | - | Text direction. The horizontal arrow keys read the nearest `dir` when pressed: this prop, a `DirectionProvider`, `<html dir>` or any element around the root. Lands on the root as its `dir` attribute, and the parts carry none |
 
 Exposes `data-orientation` and `data-disabled` on the root element.
 
@@ -164,13 +325,13 @@ Exposes `data-orientation` and `data-disabled` on the root element.
 
 ### `Accordion.Item`
 
-A single collapsible section. Must be a direct child of `Accordion.Root`. Renders a `<div>`.
+A single collapsible section. Must be inside `Accordion.Root`. Renders a `<div>`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `value` | `string` | - | Unique identifier for the item, used to control open state |
+| `value` | `string` | generated | Names the item for the root's `value` and `defaultValue`. Generated when left out, for an accordion nothing controls |
 | `disabled` | `boolean` | `false` | Prevents the item from being opened or closed |
-| `onOpenChange` | `(open: boolean) => void` | - | Called when the item's trigger, or the browser's find-in-page, opens or closes it. Not called when another item's opening closes it |
+| `onOpenChange` | `(open: boolean) => void` | - | Called with the state the item's trigger, or the browser's find-in-page, asks for, even when a controlled value then refuses it. Not called when another item's opening closes it |
 
 Exposes `data-state` (`open` | `closed`), `data-disabled`, `data-orientation` and `data-value` attributes.
 
@@ -190,7 +351,7 @@ The button that toggles the associated content panel. Must be a descendant of `A
 
 Inherits all standard `<button>` props.
 
-Exposes `data-state` (`open` | `closed`), `data-disabled` and `data-orientation` attributes. Sets `aria-expanded`, `aria-controls` and, when disabled, `aria-disabled` automatically. An `id` given to the trigger is the one the content's `aria-labelledby` names, and an `id={undefined}` passed on, as a wrapper forwarding an optional id does, leaves it the id the accordion made.
+Takes a `disabled` of its own, and is disabled with its item or root. Exposes `data-state` (`open` | `closed`), `data-disabled` and `data-orientation` attributes. Sets `aria-expanded`, `aria-controls` and, when disabled, `disabled` and `aria-disabled` automatically. An `id` given to the trigger is the one the content's `aria-labelledby` names, and an `id={undefined}` passed on, as a wrapper forwarding an optional id does, leaves it the id the accordion made.
 
 ---
 
@@ -209,11 +370,11 @@ The collapsible panel that contains the item's content. Must be a descendant of 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `forceMount` | `boolean` | `false` | Keep the content mounted and visible when closed, for a JavaScript animation library to hide |
-| `hiddenUntilFound` | `boolean` | `false` | Keep closed content in the page as `hidden="until-found"`, so the browser's find-in-page opens the item holding the match. A disabled item stays out of the search |
+| `hiddenUntilFound` | `boolean` | `true`, or `false` with `forceMount` | Keep closed content in the page as `hidden="until-found"`, so the browser's find-in-page opens the item holding the match. A disabled item stays out of the search. Pass `false` to unmount closed content instead |
 
-Exposes `data-state` (`open` | `closed`), `data-disabled` and `data-orientation` attributes. Sets `role="region"` and `aria-labelledby` automatically, and `aria-hidden` while closed content stays in the page. An `id` given to the content is the one the trigger's `aria-controls` names. Content is inert while it animates closed, so `Tab` passes over it.
+Exposes `data-state` (`open` | `closed`), `data-disabled` and `data-orientation` attributes. Sets `role="region"` and `aria-labelledby` automatically, and `aria-hidden` while closed content stays in the page. An `id` given to the content is the one the trigger's `aria-controls` names. Content is inert while it animates closed, and a `tabIndex` given to it applies only while it is open, so `Tab` passes over closed content.
 
-Closing content stays mounted until its CSS exit animation ends. The content's open size is set as `--gentleduck-accordion-content-height` and `--gentleduck-accordion-content-width`, unless its `style` sets one, and an item open on the first render does not play its open animation:
+Closing content stays mounted until its CSS exit animation ends. An item pressed again mid-animation turns around from the size it had reached, rather than starting its keyframes over. The content's open size is set as `--gentleduck-accordion-content-height` and `--gentleduck-accordion-content-width`, unless its `style` sets one, and an item open on the first render does not play its open animation:
 
 ```css
 .content[data-state="open"] {
@@ -252,25 +413,3 @@ Closing content stays mounted until its CSS exit animation ends. The content's o
 
 Disabled triggers are skipped, and so are a nested accordion's and those React has hidden in a suspended `Suspense` boundary or a hidden `Activity`. Focus wraps at either end unless `loop` is `false`. The root and its triggers are found by `data-slot`, so one given another `data-slot` drops out of keyboard navigation.
 
----
-
-## Benchmarks
-
-Measured against every library that ships an accordion, as on the [benchmarks page](/duck-primitives/benchmarks).
-
-{/* benchmarks */}
-
-Smaller than all 4. Faster in all 12 timed comparisons.
-
-| | gentleduck | Radix | Base UI | React Aria | Ark UI |
-|---|--:|--:|--:|--:|--:|
-| Size, gzipped bytes | 4,975 | 8,770 (0.57x) | 9,260 (0.54x) | 14,752 (0.34x) | 11,953 (0.42x) |
-| Mount x100, ms | 11.2 | 23.0 (0.49x) | 25.5 (0.44x) | 34.5 (0.33x) | 19.2 (0.58x) |
-| Update x100, ms | 11.1 | 17.8 (0.62x) | 15.8 (0.71x) | 35.8 (0.31x) | 40.0 (0.28x) |
-| Unmount x100, ms | 2.17 | 2.98 (0.73x) | 2.92 (0.74x) | 4.86 (0.45x) | 2.63 (0.83x) |
-
-Behind nowhere: smaller and faster than every library here, in every case.
-
-Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. Versions: Radix 1.2.20, Base UI 1.0.0-rc.0, React Aria 1.22.1 and Ark UI 5.40.0.
-
-{/* /benchmarks */}

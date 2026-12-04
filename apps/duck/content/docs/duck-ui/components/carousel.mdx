@@ -1,5 +1,5 @@
 ---
-title: carousel
+title: Carousel
 description: A carousel with motion and swipe built using Embla.
 component: true
 links:
@@ -108,6 +108,12 @@ import {
 </Carousel>
 ```
 
+The carousel is a region named "Carousel", and each slide is announced as a slide. Pass `aria-label` to name the carousel after what it shows.
+
+From the `sm` breakpoint the previous and next buttons sit outside the carousel, 48px past its edges, so leave that much room beside it. On a narrower screen they sit inside, over the slides. A button with no slide to go to is marked unavailable rather than disabled, so a keyboard user who pages to the end keeps their place on it.
+
+The arrow keys page the carousel while focus is inside it. A field in a slide, or a widget there that handles the arrow keys itself, keeps them.
+
 ## Examples
 
 ### Sizes
@@ -118,24 +124,29 @@ To set the size of the items, you can use the `basis` utility class on the `<Car
   name="carousel-2"
   title="Carousel"
   description="A carousel with 3 active items of equal size."
+  className="sm:[&_.preview]:px-14"
 />
 
-```tsx showLineNumbers /-ml-4/ /pl-4/
+A third of the carousel's width:
+
+```tsx showLineNumbers {3-5}
 <Carousel>
-  <CarouselContent className="-ms-4">
-    <CarouselItem className="ps-4">...</CarouselItem>
-    <CarouselItem className="ps-4">...</CarouselItem>
-    <CarouselItem className="ps-4">...</CarouselItem>
+  <CarouselContent>
+    <CarouselItem className="basis-1/3">...</CarouselItem>
+    <CarouselItem className="basis-1/3">...</CarouselItem>
+    <CarouselItem className="basis-1/3">...</CarouselItem>
   </CarouselContent>
 </Carousel>
 ```
 
-```tsx showLineNumbers /-ml-2/ /pl-2/ /md:-ml-4/ /md:pl-4/
+Half of it from the `md` breakpoint, and a third from `lg`:
+
+```tsx showLineNumbers {3-5}
 <Carousel>
-  <CarouselContent className="-ms-2 md:-ms-4">
-    <CarouselItem className="ps-2 md:ps-4">...</CarouselItem>
-    <CarouselItem className="ps-2 md:ps-4">...</CarouselItem>
-    <CarouselItem className="ps-2 md:ps-4">...</CarouselItem>
+  <CarouselContent>
+    <CarouselItem className="md:basis-1/2 lg:basis-1/3">...</CarouselItem>
+    <CarouselItem className="md:basis-1/2 lg:basis-1/3">...</CarouselItem>
+    <CarouselItem className="md:basis-1/2 lg:basis-1/3">...</CarouselItem>
   </CarouselContent>
 </Carousel>
 ```
@@ -147,22 +158,19 @@ To set the spacing between the items, we use a `ps-[VALUE]` utility on the `<Car
 Use the logical `ps-` and `-ms-`. The carousel spaces its items with them, so they replace its spacing, where `pl-` and `-ml-` would sit beside it and, in a right-to-left carousel, pull the other way.
 
 <Callout icon={<TriangleAlert />} className="mt-6">
-  **Why:** I have been using the `gap` property or a `grid` layout on the `
-  <CarouselContent />` but it required a lot of math and mental effort to get the
-  spacing right. I found `ps-[VALUE]` and `-ms-[VALUE]` utilities much easier to
-  use.
-
-You can always adjust this in your own project if you need to.
+  **Why padding:** a `gap` or a `grid` on `<CarouselContent />` takes more arithmetic to get the spacing right, where
+  `ps-[VALUE]` and `-ms-[VALUE]` are one pair to change. Adjust it in your own project if you need to.
 
 </Callout>
 
 <ComponentPreview
   name="carousel-3"
   title="Carousel"
-  description="A carousel with 3 items with a spacing of 1rem."
+  description="A carousel showing up to 3 items at a time, 0.25rem apart."
+  className="sm:[&_.preview]:px-14"
 />
 
-```tsx showLineNumbers /-ml-4/ /pl-4/
+```tsx showLineNumbers /-ms-4/ /ps-4/
 <Carousel>
   <CarouselContent className="-ms-4">
     <CarouselItem className="ps-4">...</CarouselItem>
@@ -172,7 +180,7 @@ You can always adjust this in your own project if you need to.
 </Carousel>
 ```
 
-```tsx showLineNumbers /-ml-2/ /pl-2/ /md:-ml-4/ /md:pl-4/
+```tsx showLineNumbers /-ms-2/ /ps-2/ /md:-ms-4/ /md:ps-4/
 <Carousel>
   <CarouselContent className="-ms-2 md:-ms-4">
     <CarouselItem className="ps-2 md:ps-4">...</CarouselItem>
@@ -184,7 +192,7 @@ You can always adjust this in your own project if you need to.
 
 ### Orientation
 
-Use the `orientation` prop to set the orientation of the carousel.
+Use the `orientation` prop to set the orientation of the carousel. A vertical carousel pages with the up and down arrow keys.
 
 <ComponentPreview
   name="carousel-4"
@@ -204,33 +212,39 @@ Use the `orientation` prop to set the orientation of the carousel.
 
 ### Loop, icons and labels
 
-With `opts={{ loop: true }}` the last slide leads back to the first, so neither arrow is ever disabled. `icon` swaps the arrow for one of your own, which follows the direction only if you give it `rtl:rotate-180`, and `text` names the button for a screen reader. The left and right arrow keys move the carousel while focus is inside it.
+With `opts={{ loop: true }}` the last slide leads back to the first, so neither arrow is ever marked unavailable. `icon` swaps the arrow for one of your own, which follows the direction only if you give it `rtl:rotate-180`, and `text` names the button for a screen reader.
 
 <ComponentPreview
-  name="carousel-8"
+  name="carousel-5"
   description="A looping carousel of ponds with chevron buttons named Previous pond and Next pond."
 />
 
 ### Slide Counter (API)
 
+`setApi` hands you the Embla API. Listening to its `select` and `reInit` events keeps the counter under the slides in step with the one in view.
+
 <ComponentPreview
-  name="carousel-5"
+  name="carousel-6"
   title="Carousel"
   description="A carousel with a slide counter."
 />
 
 ### Autoplay Plugin
 
+The Embla autoplay plugin, passed through `plugins`, moves to the next slide every two seconds. It plays only while Reduce motion is off, stops when hovered, focused or swiped, and the button pauses it: WCAG asks for a pause on anything that moves on its own for more than five seconds.
+
 <ComponentPreview
-  name="carousel-6"
+  name="carousel-7"
   title="Carousel"
   description="A carousel with the autoplay plugin."
 />
 
 ### Styled controls
 
+`CarouselPrevious` and `CarouselNext` take a button's `variant` and `size`. Here they are `secondary` icon buttons.
+
 <ComponentPreview
-  name="carousel-9"
+  name="carousel-8"
   description="variant and size on CarouselPrevious and CarouselNext."
 />
 
@@ -268,7 +282,7 @@ You can pass options to the carousel using the `opts` prop. See the [Embla Carou
 
 Use a state and the `setApi` props to get an instance of the carousel API.
 
-```tsx showLineNumbers {1,4,22}
+```tsx showLineNumbers {1,4,25}
 import { type CarouselApi } from "@/components/ui/carousel"
 
 export function Example() {
@@ -281,12 +295,15 @@ export function Example() {
       return
     }
 
-    setCount(api.scrollSnapList().length)
-    setCurrent(api.selectedScrollSnap() + 1)
-
-    api.on("select", () => {
+    const sync = () => {
+      setCount(api.scrollSnapList().length)
       setCurrent(api.selectedScrollSnap() + 1)
-    })
+    }
+    sync()
+    api.on("select", sync).on("reInit", sync)
+    return () => {
+      api.off("select", sync).off("reInit", sync)
+    }
   }, [api])
 
   return (
@@ -305,7 +322,7 @@ export function Example() {
 
 You can listen to events using the api instance from `setApi`.
 
-```tsx showLineNumbers {1,4-14,16}
+```tsx showLineNumbers {1,4,6-19,22}
 import { type CarouselApi } from "@/components/ui/carousel"
 
 export function Example() {
@@ -316,9 +333,14 @@ export function Example() {
       return
     }
 
-    api.on("select", () => {
+    const onSelect = () => {
       // Do something on select.
-    })
+    }
+
+    api.on("select", onSelect)
+    return () => {
+      api.off("select", onSelect)
+    }
   }, [api])
 
   return (
@@ -339,7 +361,7 @@ See the [Embla Carousel docs](https://www.embla-carousel.com/api/events/) for mo
 
 You can use the `plugins` prop to add plugins to the carousel.
 
-```ts showLineNumbers {1,6-10}
+```tsx showLineNumbers {1,6-10}
 import Autoplay from "embla-carousel-autoplay"
 
 export function Example() {
@@ -351,7 +373,7 @@ export function Example() {
         }),
       ]}
     >
-      // ...
+      <CarouselContent>...</CarouselContent>
     </Carousel>
   )
 }
@@ -364,7 +386,7 @@ See the [Embla Carousel docs](https://www.embla-carousel.com/api/plugins/) for m
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the carousel follows: Embla scrolls right-to-left, the previous/next buttons and arrows swap sides, and the arrow keys match what you see. No `opts.direction` needed.
 
 <ComponentPreview
-  name="carousel-7"
+  name="carousel-9"
   description="A carousel with RTL support."
 />
 
@@ -402,8 +424,8 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `variant` | `string` | `'outline'` | Variant prop for the `Button` component |
-| `size` | `string` | `'icon'` | Size prop for the `Button` component |
-| `text` | `string` | `'Previous slide'` | Name of the button, as text only a screen reader reads |
+| `size` | `string` | `'icon-sm'` | Size prop for the `Button` component |
+| `text` | `string` | `'Previous Slide'` | Name of the button, as text only a screen reader reads |
 | `icon` | `React.ReactNode` | arrow | Replaces the arrow, which points the other way in a right-to-left carousel |
 | `...props` | `React.ComponentPropsWithoutRef<typeof Button>` | - | Additional props inherited from `Button`. |
 
@@ -412,8 +434,8 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `variant` | `string` | `'outline'` | Variant prop for the `Button` component |
-| `size` | `string` | `'icon'` | Size prop for the `Button` component |
-| `text` | `string` | `'Next slide'` | Name of the button, as text only a screen reader reads |
+| `size` | `string` | `'icon-sm'` | Size prop for the `Button` component |
+| `text` | `string` | `'Next Slide'` | Name of the button, as text only a screen reader reads |
 | `icon` | `React.ReactNode` | arrow | Replaces the arrow, which points the other way in a right-to-left carousel |
 | `...props` | `React.ComponentPropsWithoutRef<typeof Button>` | - | Additional props inherited from `Button`. |
 

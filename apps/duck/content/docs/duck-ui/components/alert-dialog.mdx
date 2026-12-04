@@ -1,5 +1,5 @@
 ---
-title: alert-dialog
+title: Alert Dialog
 description: A modal dialog temporarily interrupts the user's workflow with important content, requiring immediate attention and a response before allowing further interaction.
 component: true
 section: Overlay
@@ -10,9 +10,25 @@ order: 10
   description="An alert dialog with cancel and continue buttons."
 />
 
+## Features
+
+- Built on the gentleduck alert dialog primitive: focus starts on Cancel, a press outside does nothing, `Escape` closes it, and the page behind is hidden from assistive technology and stops scrolling. The [primitive's page](/duck-primitives/api/alert-dialog#features) lists the rest.
+- `AlertDialogContent` brings its own portal and overlay, fades and zooms in and out on `data-state`, and scrolls inside itself when it is taller than the screen.
+- `container` portals it into an element of your own, or a ref to one, in place of `document.body`.
+- Cancel is an outline button and Action a solid one. On a narrow screen the footer stacks them with Action on top, and on a wider one lines them up at the end.
+- The overlay's colour is `--overlay`, half-transparent black unless you set it.
+- It follows the page's direction from `DirectionProvider` or `<html dir>`, and the footer mirrors.
+- `MotionAlertDialog` and `MotionAlertDialogContent` swap the CSS animation for a stiff spring from [motion](https://motion.dev).
+
+## Benchmarks
+
+The fastest alert dialog we measured, and the second smallest. Its primitive is faster than Radix, Base UI, React Aria, Ark UI and Headless UI at mounting a hundred, opening and closing, and smaller than all but Radix. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/alert-dialog#benchmarks).
+
+<ComponentPreview name="chart-benchmark-alert-dialog" description="Alert dialog size and speed against other libraries" className="[&_.preview]:h-155 max-sm:[&_.preview]:h-288 [&_.preview]:p-6" />
+
 ## Philosophy
 
-Alert dialogs are the nuclear option of UI interruption. Unlike regular dialogs, they can't be dismissed by clicking outside or pressing Escape  -  the user must explicitly choose an action. Reserve them for destructive operations where an accidental dismissal could mean data loss.
+Alert dialogs are the nuclear option of UI interruption. Unlike a regular dialog, a press outside does not dismiss one, so the user answers with Cancel, the action or Escape. Reserve them for destructive operations where an accidental dismissal could mean data loss.
 
 ## Installation
 
@@ -88,6 +104,12 @@ import {
 </AlertDialog>
 ```
 
+A long `AlertDialogTitle` wraps into balanced lines (`text-balance`), so no word is left alone on the last line.
+
+Content taller than the screen scrolls inside the dialog, which stops 1rem from each edge, so its buttons stay in reach.
+
+On a phone the content keeps a 16px gutter on each side, with its corners rounded at every size.
+
 ## Examples
 
 ### Focus
@@ -95,7 +117,7 @@ import {
 An alert dialog focuses its Cancel button on open. `initialFocus` names another element, here the field that asks for the project's name before deleting it. `finalFocus` does the same on close, in place of the trigger.
 
 <ComponentPreview
-  name="alert-dialog-5"
+  name="alert-dialog-2"
   description="An alert dialog that focuses a confirmation field on open."
 />
 
@@ -104,7 +126,7 @@ An alert dialog focuses its Cancel button on open. `initialFocus` names another 
 An action closes the dialog on click unless its `onClick` calls `event.preventDefault()`. Here it deletes first and closes once the work is done, and `onOpenChange` ignores Escape while it runs.
 
 <ComponentPreview
-  name="alert-dialog-6"
+  name="alert-dialog-3"
   description="An alert dialog that stays open until its action finishes."
 />
 
@@ -113,36 +135,62 @@ An action closes the dialog on click unless its `onClick` calls `event.preventDe
 Style the trigger to appear active while the alert dialog is open using `data-[state=open]`:
 
 <ComponentPreview
-  name="alert-dialog-3"
+  name="alert-dialog-4"
   description="An alert dialog with an active trigger style when open."
 />
 
 ### Focus after closing
 
+`finalFocus` decides where focus lands once the dialog closes. Here it skips the trigger and lands on Undo, the next thing the user is likely to need.
+
 <ComponentPreview
-  name="alert-dialog-7"
+  name="alert-dialog-5"
   description="finalFocus sends focus to another button instead of back to the trigger."
+/>
+
+### Nested
+
+An alert dialog opened from a dialog asks before the dialog's work is thrown away. Its own overlay dims the dialog behind it.
+
+<ComponentPreview
+  name="alert-dialog-12"
+  description="Asks before discarding a new project name, over the dialog that holds it."
 />
 
 ### Kept mounted
 
+`forceMount` keeps the content in the page while it is closed, so what was typed survives a cancel. Type part of the name, cancel, and open it again: the text is still there.
+
 <ComponentPreview
-  name="alert-dialog-8"
+  name="alert-dialog-6"
   description="forceMount keeps what was typed when the dialog is cancelled and opened again."
 />
 
 ### Into an element of your own
 
+`container` portals the dialog into an element of your own instead of the end of `body`. Here it renders inside the dark panel and takes its theme.
+
 <ComponentPreview
-  name="alert-dialog-9"
+  name="alert-dialog-7"
   description="container portals the question into the dark panel."
 />
 
 ### Open on mount
 
+`defaultOpen` opens the dialog the moment it mounts, with no trigger. Here it mounts when you try to leave the editor, and `finalFocus` hands focus back to that button.
+
+<ComponentPreview
+  name="alert-dialog-8"
+  description="defaultOpen asks the moment the question mounts, here once you try to leave."
+/>
+
+### Custom Overlay
+
+`overlayClassName` styles the backdrop and keeps the alert dialog's own panel and animation.
+
 <ComponentPreview
   name="alert-dialog-10"
-  description="defaultOpen asks the moment the question mounts, here once you try to leave."
+  description="An alert dialog over a blurred backdrop that still zooms in."
 />
 
 ## Component Composition
@@ -181,7 +229,7 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 ```
 
 <ComponentPreview
-  name="alert-dialog-2"
+  name="alert-dialog-9"
   description="An alert dialog with RTL support."
 />
 
@@ -197,7 +245,7 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionAlertDialog` and `MotionAlertDialogContent` for smooth enter/exit animations powered by [motion](https://motion.dev). Uses a stiffer spring to convey urgency compared to the regular dialog.
 
 <ComponentPreview
-  name="alert-dialog-4"
+  name="alert-dialog-11"
   description="An alert dialog with motion-powered spring animations."
 />
 
@@ -249,11 +297,12 @@ Clear when the alert dialog is opened from a dialog's content, since the dialog'
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `container` | `Element \| DocumentFragment \| RefObject \| null` | `document.body` | Where the content portals to, such as an element carrying another theme |
+| `overlayClassName` | `string` | - | Classes for the overlay behind the alert dialog, such as a lighter or blurred backdrop |
 | `className` | `string` | `-` | Additional class names to apply |
 | `children` | `React.ReactNode` | `-` | Content displayed inside the dialog |
 | `forceMount` | `true` | - | Keeps the content, and what it holds, in the page while the dialog is closed. Its portal is kept with it, and the overlay holds the end of its fade and lets presses through, so it never covers the page |
-| `initialFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on open in place of `AlertDialogCancel`. `false` leaves focus on the trigger |
-| `finalFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on close in place of the trigger. `false` moves focus nowhere |
+| `initialFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on open in place of `AlertDialogCancel`, which still takes it while the element is not rendered. `false` leaves focus on the trigger |
+| `finalFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on close in place of the trigger, which still takes it while the element is not rendered. `false` moves focus nowhere |
 | `...props` | `React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content>` | - | Additional props inherited from `AlertDialogPrimitive.Content` |
 
 ### MotionAlertDialog

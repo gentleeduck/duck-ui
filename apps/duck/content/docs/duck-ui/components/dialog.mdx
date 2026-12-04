@@ -1,5 +1,5 @@
 ---
-title: dialog
+title: Dialog
 description: A window overlaid on either the primary window or another dialog window, rendering the content underneath inert.
 component: true
 section: Overlay
@@ -9,6 +9,12 @@ order: 10
   name="dialog-1"
   description="A dialog for editing profile details."
 />
+
+## Benchmarks
+
+The fastest dialog we measured, and the second smallest. Its primitive is faster than Radix, Base UI, React Aria, Ark UI and Headless UI at mounting a hundred, opening and closing, and smaller than all but Radix. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/dialog#benchmarks).
+
+<ComponentPreview name="chart-benchmark-dialog" description="Dialog size and speed against other libraries" className="[&_.preview]:h-160 max-sm:[&_.preview]:h-289 [&_.preview]:p-6" />
 
 ## Philosophy
 
@@ -98,9 +104,17 @@ import {
 </Dialog>
 ```
 
+A long `DialogTitle` wraps into balanced lines (`text-balance`), with `leading-tight` between them, so no word is left alone on the last line.
+
+Content taller than the screen scrolls inside the dialog, which stops 1rem from each edge, and the close button is a 24px target.
+
+On a phone the content keeps a 16px gutter on each side, with its corners rounded at every size.
+
 ## Examples
 
 ### Controlled Dialog 
+
+`open` and `onOpenChange` keep the dialog's state in your own `useState`, so code of yours can open or close it. The fields sit in a form, with a `DialogClose` to cancel beside the submit button.
 
 <ComponentPreview
   name="dialog-2"
@@ -112,17 +126,17 @@ import {
 Style the trigger to appear active while the dialog is open using `data-[state=open]`:
 
 <ComponentPreview
-  name="dialog-4"
+  name="dialog-3"
   description="A dialog with an active trigger style when open."
 />
 
 ### Nested Dialog
 
-A dialog opened from another dialog's content stacks on it. The one underneath steps back a little for each dialog in front of it, and only the first overlay dims the page. The step is a transition, which `prefers-reduced-motion` turns off.
+A dialog opened from another dialog's content stacks on it, over its own overlay, which dims the dialog behind.
 
 <ComponentPreview
-  name="dialog-6"
-  description="A confirmation dialog opened from a settings dialog, which steps back behind it."
+  name="dialog-4"
+  description="A confirmation dialog opened from a settings dialog."
 />
 
 ### Focus on open and on close
@@ -130,7 +144,7 @@ A dialog opened from another dialog's content stacks on it. The one underneath s
 `initialFocus` names what takes focus when the dialog opens, in place of the first tabbable element, and `finalFocus` what takes it back when it closes, in place of the trigger. `hideClose` drops the corner close button when the footer already has one.
 
 <ComponentPreview
-  name="dialog-7"
+  name="dialog-5"
   description="A rename dialog that focuses its name field and hands focus to Share on close."
 />
 
@@ -139,7 +153,7 @@ A dialog opened from another dialog's content stacks on it. The one underneath s
 `onEscapeKeyDown` and `onPointerDownOutside` on `DialogContent` get the event before the dialog closes, and `event.preventDefault()` keeps it open. A `DialogClose` still closes it.
 
 <ComponentPreview
-  name="dialog-8"
+  name="dialog-6"
   description="A note dialog that Escape and an outside click close only while the note is empty."
 />
 
@@ -148,7 +162,7 @@ A dialog opened from another dialog's content stacks on it. The one underneath s
 A body taller than the screen scrolls inside the dialog while the page behind it stays locked. Cap the content's height and give the middle row `minmax(0, 1fr)`, so the header and footer stay put.
 
 <ComponentPreview
-  name="dialog-10"
+  name="dialog-7"
   description="A terms dialog whose body scrolls between a fixed header and footer."
 />
 
@@ -157,7 +171,7 @@ A body taller than the screen scrolls inside the dialog while the page behind it
 `modal={false}` leaves the page usable while the dialog is open: there is no overlay, focus is not trapped, the page scrolls, and a screen reader still reaches it. A press outside closes it unless `onInteractOutside` prevents that, as it does here.
 
 <ComponentPreview
-  name="dialog-11"
+  name="dialog-8"
   description="A keyboard shortcuts dialog that stays open while the page behind it is used."
 />
 
@@ -166,7 +180,7 @@ A body taller than the screen scrolls inside the dialog while the page behind it
 A `Select`, `Popover` or menu opened from the dialog renders outside it in a portal, and still takes focus and scrolls while the dialog keeps the rest of the page locked. Escape closes the one in front first.
 
 <ComponentPreview
-  name="dialog-12"
+  name="dialog-9"
   description="An invite dialog with a role select and a date in a popover."
 />
 
@@ -175,29 +189,44 @@ A `Select`, `Popover` or menu opened from the dialog renders outside it in a por
 The responsive parts draw a `Dialog` at 768px and wider and a `Drawer` below that, from one tree.
 
 <ComponentPreview
-  name="dialog-9"
+  name="dialog-10"
   description="A share dialog that becomes a bottom drawer on a narrow screen."
 />
 
 ### Kept mounted
 
+`forceMount` keeps the dialog in the page while closed, so the draft survives a close. Write something, close the dialog and open it again: the text is still there.
+
 <ComponentPreview
-  name="dialog-13"
+  name="dialog-11"
   description="forceMount keeps the dialog and its draft while closed, and its overlay lets presses through."
 />
 
 ### Into an element of your own
 
+`container` portals the dialog into an element of your own instead of the end of `body`. Here it renders inside the dark panel and takes its theme.
+
 <ComponentPreview
-  name="dialog-14"
+  name="dialog-12"
   description="container portals the dialog into the dark panel, so it takes that panel's theme."
 />
 
 ### Open on mount
 
+`defaultOpen` opens the dialog the moment it mounts, with no trigger of its own. Here it mounts when the button is pressed, and `finalFocus` hands focus back to that button on close.
+
+<ComponentPreview
+  name="dialog-13"
+  description="defaultOpen opens a dialog the moment it mounts, here one shown on demand."
+/>
+
+### Custom Overlay
+
+`overlayClassName` styles the backdrop and keeps the dialog's own panel and animation.
+
 <ComponentPreview
   name="dialog-15"
-  description="defaultOpen opens a dialog the moment it mounts, here one shown on demand."
+  description="A dialog over a blurred backdrop that still zooms in."
 />
 
 ## Component Composition
@@ -265,7 +294,7 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 ```
 
 <ComponentPreview
-  name="dialog-3"
+  name="dialog-14"
   description="A dialog with RTL support."
 />
 
@@ -281,7 +310,7 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionDialog` and `MotionDialogContent` for smooth enter/exit animations powered by [motion](https://motion.dev). The dialog scales and fades in with a blur effect, and reverses on exit.
 
 <ComponentPreview
-  name="dialog-5"
+  name="dialog-16"
   description="A dialog with motion-powered enter/exit animations."
 />
 
@@ -334,9 +363,10 @@ Clear on a dialog opened from another dialog's content, since the overlay under 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `container` | `Element \| DocumentFragment \| RefObject \| null` | `document.body` | Where the content portals to, such as an element carrying another theme |
+| `overlayClassName` | `string` | - | Classes for the overlay behind the dialog, such as a lighter or blurred backdrop |
 | `forceMount` | `true` | - | Keeps the content, and what it holds, in the page while the dialog is closed. Its portal is kept with it, and the overlay holds the end of its fade and lets presses through, so it never covers the page |
-| `initialFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on open in place of the first tabbable element. `false` leaves focus on the trigger |
-| `finalFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on close in place of the trigger. `false` moves focus nowhere |
+| `initialFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on open in place of the first tabbable element, which still takes it while the element is not rendered. `false` leaves focus on the trigger |
+| `finalFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on close in place of the trigger, which still takes it while the element is not rendered. `false` moves focus nowhere |
 | `closeText` | `string` | `'Close'` | Accessible label for the built-in close button |
 | `hideClose` | `boolean` | `false` | When `true`, hides the built-in close button entirely |
 | `className` | `string` | - | Additional CSS classes applied to the content panel |

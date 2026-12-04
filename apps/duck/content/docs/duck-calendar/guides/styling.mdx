@@ -16,6 +16,8 @@ The calendar outputs `data-*` attributes on every element. These give you full c
 | `data-today` | `"true"` | Day is today |
 | `data-disabled` | `"true"` | Day is disabled |
 | `data-unavailable` | `"true"` | Day is `unavailable`: focusable, but it cannot be picked |
+| `data-out-of-reach` | `"true"` | A press on the day would break `minDays` or `maxDays`, or close the open range across an `unavailable` day |
+| `data-preview` | `"true"` | Day is new to the range a press on the focused day would close, while one is open |
 | `data-invalid` | `"true"` | Selected day while the selection is invalid |
 | `data-outside-month` | `"true"` | Day belongs to adjacent month |
 | `data-hidden` | `"true"` | Outside day hidden because `showOutsideDays` is `false` |

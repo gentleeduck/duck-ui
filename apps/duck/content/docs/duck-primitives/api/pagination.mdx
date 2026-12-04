@@ -8,6 +8,36 @@ order: 10
 import * as Pagination from '@gentleduck/primitives/pagination'
 ```
 
+## Benchmarks
+
+Measured against every library that ships pagination, as on the [benchmarks page](/duck-primitives/benchmarks).
+
+<ComponentPreview name="chart-benchmark-pagination" description="Pagination size and speed against other libraries" className="[&_.preview]:h-auto [&_.preview]:p-6 [&_.preview]:pt-14" />
+
+{/* benchmarks */}
+
+Smaller than Ark UI. Faster in 1 of 3 timed comparisons.
+
+| Measure | gentleduck | Ark UI |
+|---|--:|--:|
+| Size, gzipped bytes | 3,510 | 8,317 (0.42x) |
+| Mount x100, ms | 13.6 | **11.6 (1.18x)** |
+| Update x100, ms | 8.51 | 9.56 (0.89x) |
+| Unmount x100, ms | 1.98 | **1.50 (1.32x)** |
+
+Where gentleduck is behind:
+
+- Unmount x100 against Ark UI: 1.32x, 0.481 ms more.
+- Mount x100 against Ark UI: 1.18x, 2.06 ms more.
+
+Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. Versions: Ark UI 5.40.0.
+
+Page 3 to page 5 of 10, with first, previous, the page range, next and last.
+
+{/* /benchmarks */}
+
+---
+
 ## Anatomy
 
 ```tsx
@@ -175,7 +205,7 @@ A button, or a link under `getPageHref`, that moves to its page. Its label is th
 
 ### `Pagination.First`, `Pagination.Previous`, `Pagination.Next`, `Pagination.Last`
 
-A button, or a link under `getPageHref`, that moves to the first, previous, next or last page. Each is disabled when it has nowhere to go: a button gets `disabled`, and a link loses its address and gets `aria-disabled`, so it leaves the tab order. Each is labelled "First page", "Previous page", "Next page" or "Last page" unless it has an `aria-label`.
+A button, or a link under `getPageHref`, that moves to the first, previous, next or last page. Each is disabled when it has nowhere to go: a button gets `disabled`, and a link loses its address and gets `aria-disabled`, so it leaves the tab order. Each is labelled "First Page", "Previous Page", "Next Page" or "Last Page" unless it has an `aria-label`.
 
 On a button, a click handler that calls `event.preventDefault()` keeps the page where it is. On a link it only stops the browser following the link, and the page still moves. A disabled page or trigger runs no click handler, link or button, a slotted child's included. A click on a link with a modifier key held opens it somewhere else, so the page stays where it is. A child given through `asChild` keeps its own `href`, though a click on it does nothing while the control has nowhere to go.
 

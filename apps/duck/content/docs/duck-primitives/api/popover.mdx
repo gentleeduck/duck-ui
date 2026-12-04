@@ -8,6 +8,37 @@ order: 10
 import * as Popover from '@gentleduck/primitives/popover'
 ```
 
+## Benchmarks
+
+Measured against every library that ships a popover, as on the [benchmarks page](/duck-primitives/benchmarks).
+
+<ComponentPreview name="chart-benchmark-popover" description="Popover size and speed against other libraries" className="[&_.preview]:h-auto [&_.preview]:p-6 [&_.preview]:pt-14" />
+
+{/* benchmarks */}
+
+Smaller than Base UI, React Aria, Ark UI and Headless UI; larger than Radix. Faster in all 22 timed comparisons.
+
+| Measure | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI |
+|---|--:|--:|--:|--:|--:|--:|
+| Size, gzipped bytes | 24,801 | **24,345 (1.02x)** | 41,743 (0.59x) | 32,305 (0.77x) | 32,424 (0.76x) | 30,888 (0.80x) |
+| Mount x100, ms | 2.48 | 2.86 (0.87x) | 7.10 (0.35x) | 5.39 (0.46x) | 7.14 (0.35x) | 18.2 (0.14x) |
+| Unmount x100, ms | 0.488 | 0.656 (0.74x) | 1.18 (0.41x) | 0.933 (0.52x) | 0.827 (0.59x) | 2.74 (0.18x) |
+| Unmount open x100, ms | 2.09 | 4.30 (0.49x) | 6.75 (0.31x) | 4.79 (0.44x) | 823 (0.00x) | - |
+| Open, ms | 1.47 | 1.77 (0.83x) | 3.22 (0.46x) | 2.14 (0.69x) | 2.43 (0.60x) | - |
+| Close, ms | 0.813 | 0.869 (0.94x) | 1.73 (0.47x) | 1.02 (0.80x) | 1.10 (0.74x) | - |
+
+Where gentleduck is behind:
+
+- Size against Radix: 1.02x, 456 bytes more.
+
+Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. The hundred copies mount and unmount closed, Unmount open tears them down once every one shows, and Open and Close time a single copy. Versions: Radix 1.1.23, Base UI 1.0.0-rc.0, React Aria 1.22.1, Ark UI 5.40.0 and Headless UI 2.2.10.
+
+Headless UI has no controlled open state, so its copies are timed mounting and unmounting closed, and no more.
+
+{/* /benchmarks */}
+
+---
+
 ## Anatomy
 
 ```tsx
@@ -160,8 +191,8 @@ The floating content, with `role="dialog"`. Positioned by the Popper engine rela
 | `forceMount` | `true` | - | Keep mounted always |
 | `onOpenAutoFocus` | `(event) => void` | - | Intercept auto-focus |
 | `onCloseAutoFocus` | `(event) => void` | - | Intercept focus restoration |
-| `initialFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on open in place of the first tabbable element. `false` leaves focus on the trigger |
-| `finalFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on close in place of the trigger. `false` moves focus nowhere |
+| `initialFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on open in place of the first tabbable element, which still takes it while the element is not rendered. `false` leaves focus on the trigger |
+| `finalFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on close in place of the trigger, which still takes it while the element is not rendered. `false` moves focus nowhere |
 | `onPointerDownOutside` | `(event) => void` | - | Called for a press outside, once its click lands. Prevent default to block close. |
 | `onFocusOutside` | `(event) => void` | - | Called when focus moves outside |
 | `onInteractOutside` | `(event) => void` | - | Called for any outside interaction |
@@ -170,7 +201,7 @@ The floating content, with `role="dialog"`. Positioned by the Popper engine rela
 | `disableOutsidePointerEvents` | `boolean` | `open` | Modal only. Override whether pointer events outside are blocked |
 | `lockScroll` | `boolean` | `open` | Modal only. Override whether body scroll is locked |
 
-It also takes the rest of [Popper](/duck-primitives/api/popper)'s positioning props, with the same defaults: `arrowPadding`, `avoidCollisions`, `collisionBoundary`, `collisionPadding`, `sticky`, `shiftCrossAxis`, `hideWhenDetached`, `updatePositionStrategy` and `updateOnScroll`.
+It also takes the rest of [Popper](/duck-primitives/api/popper)'s positioning props, with the same defaults: `arrowPadding`, `avoidCollisions`, `collisionBoundary`, `collisionPadding`, `sticky`, `shiftCrossAxis`, `fallbackAxisSide`, `hideWhenDetached`, `updatePositionStrategy` and `updateOnScroll`.
 
 <Callout>
 On a modal popover, `trapFocus`, `disableOutsidePointerEvents` and `lockScroll` follow the open state. Override them when integrating with animation libraries like [motion](https://motion.dev) that need custom lifecycle control during exit animations. A non-modal popover never traps focus, blocks outside pointer events or locks scroll, and ignores all three.

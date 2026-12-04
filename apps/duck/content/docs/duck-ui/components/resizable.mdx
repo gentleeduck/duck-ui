@@ -1,5 +1,5 @@
 ---
-title: resizable
+title: Resizable
 description: Accessible resizable panel groups and layouts with keyboard support.
 component: true
 links:
@@ -156,24 +156,26 @@ export default function Example() {
 
 A size given as a string is a percentage of the group, `"30%"` or just `"30"`, and a size given as a number is pixels. `minSize` and `maxSize` bound a drag. A `collapsible` panel dragged below its `minSize` snaps to `collapsedSize`, and `onResize` reports each new size, so this sidebar swaps its label for an initial once it is a rail.
 
-<ComponentPreview name="resizable-6" description="A sidebar held between 20% and 45% that collapses to a rail." />
+<ComponentPreview name="resizable-4" description="A sidebar held between 20% and 45% that collapses to a rail." />
 
 ### Reading the layout
 
 `onLayoutChange` reports every panel's size, keyed by its `id`, on each move of a drag. `onLayoutChanged` reports once the drag ends, so it is the one to save, and `defaultLayout` takes the same shape back to restore it.
 
-<ComponentPreview name="resizable-7" description="Resizable panels printing their layout as it changes." />
+<ComponentPreview name="resizable-5" description="Resizable panels printing their layout as it changes." />
 
 ### Disabled
 
 A `disabled` handle cannot be dragged or focused, and it dims. It can be locked and unlocked at any time.
 
-<ComponentPreview name="resizable-8" description="A layout locked until a button unlocks its handle." />
+<ComponentPreview name="resizable-6" description="A layout locked until a button unlocks its handle." />
 
 ### Saving the layout
 
+`onLayoutChanged` reports the panel sizes once a drag settles, not on every frame, so it is the place to save a layout. Drag the handle to see the sizes update.
+
 <ComponentPreview
-  name="resizable-9"
+  name="resizable-7"
   description="onLayoutChanged reports the sizes once a drag settles."
 />
 
@@ -190,7 +192,7 @@ A `disabled` handle cannot be dragged or focused, and it dims. It can be locked 
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the panel group follows it: panels mirror, and dragging and arrow keys follow the visual layout. No `dir` prop or `rtl:` classes needed.
 
 <ComponentPreview
-  name="resizable-4"
+  name="resizable-8"
   description="A resizable panel with RTL support."
 />
 
@@ -206,7 +208,7 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionResizablePanelGroup` for a smooth entrance animation powered by [motion](https://motion.dev). The panel group uses a `scaleIn` entrance (fade, scale, and blur) with a `springBouncy` transition on mount.
 
 <ComponentPreview
-  name="resizable-5"
+  name="resizable-9"
   description="Resizable panels with motion-powered entrance animation."
 />
 
@@ -253,7 +255,7 @@ Re-exports `Panel` from `react-resizable-panels` directly.
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `withHandle` | `boolean` | `true` | Whether to render the visible grip icon handle. Set to `false` to show only the thin line. |
-| `aria-label` | `string` | `"Resize panels"` | Name read out for the handle |
+| `aria-label` | `string` | `"Resize Panels"` | Name read out for the handle |
 | `disabled` | `boolean` | `false` | Stops the handle resizing its panels and takes it out of the tab order; it dims while disabled |
 | `className` | `string` | `--` | Additional CSS classes for the resize handle |
 | `...props` | `React.ComponentPropsWithoutRef<typeof Separator>` | - | Additional props inherited from `Separator`. |

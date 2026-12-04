@@ -35,6 +35,9 @@ Module sizes, core engine performance, and adapter benchmarks:
 - **react-day-picker**: measured by the primitives benchmark, its one `DayPicker` component with the date-fns it requires
 - **react-datepicker and react-calendar**: bundlephobia's published sizes, not measured
 - **Performance**: average of 2,000 iterations per operation
+- **Selection**: each `applySelection` row builds March 2026 and marks it: one picked day, a range, a range open across
+  booked days, one held to `minDays` and `maxDays` with its preview, and one left open five years back with the same
+  booked days
 - Sizes are **minified + gzipped**
 
 Regenerate, after the primitives benchmark:

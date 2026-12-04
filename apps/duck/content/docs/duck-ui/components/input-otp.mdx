@@ -1,11 +1,17 @@
 ---
-title: input-otp 
+title: Input OTP
 description: Accessible one-time password component with paste-to-fill support.
 component: true
 section: Forms
 order: 10
 ---
 <ComponentPreview name="input-otp-1" description="A 6-digit input OTP." />
+
+## Benchmarks
+
+The smallest and fastest one-time code field we measured. Its primitive is smaller than Radix's, input-otp and Ark UI's, and faster than all three at mounting, updating and unmounting a hundred fields. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/input-otp#benchmarks).
+
+<ComponentPreview name="chart-benchmark-input-otp" description="Input OTP size and speed against other libraries" className="[&_.preview]:h-137 max-sm:[&_.preview]:h-239 [&_.preview]:p-6" />
 
 ## Philosophy
 
@@ -93,6 +99,10 @@ import {
 </InputOTP>
 ```
 
+Each slot shows its digit in tabular figures (`tabular-nums`), so a code reads evenly across the slots.
+
+The slots turn red when `InputOTP` or a slot has `aria-invalid`, as `Input` does, so a form shows its errors on every field.
+
 ## Examples
 
 ### Pattern
@@ -125,7 +135,7 @@ You can use the `<InputOTPSeparator />` component to add a separator between the
 
 <ComponentPreview
   name="input-otp-3"
-  description="An input OTP with custom separator."
+  description="An input OTP split into three pairs by separators."
 />
 
 ```tsx showLineNumbers {4,15}
@@ -159,9 +169,13 @@ You can use the `value` and `onValueChange` props to control the input value.
 
 ### Custom separator
 
+`InputOTPSeparator` draws whatever it is given between two groups of slots, here a minus icon.
+
 <ComponentPreview name="input-otp-5" description="An input OTP with a custom minus icon as the group separator." />
 
 ### Form
+
+The code fills a field in React Hook Form through a `Controller`, and Zod refuses it until all six characters are in.
 
 <ComponentPreview name="input-otp-6" description="An input OTP integrated with React Hook Form and Zod validation, submitted once the code is complete." />
 
@@ -185,27 +199,30 @@ Every slot carries `autoComplete="one-time-code"`, so the browser can offer the 
 
 `type="password"` hides each character. `onComplete` gets the code once every slot is filled, here to check it, with `disabled` while it is checked and `readOnly` once it is right.
 
-<ComponentPreview name="input-otp-9" description="A hidden four-digit PIN, checked once complete, disabled while it is checked and read-only once right." />
+<ComponentPreview name="input-otp-7" description="A hidden four-digit PIN, checked once complete, disabled while it is checked and read-only once right." />
 
 ### Plain form
 
 `InputOTPHiddenInput` submits the code under the root's `name` with no form library. `Enter` sends it, and the form's reset button empties it.
 
-<ComponentPreview name="input-otp-10" description="A verification code in a plain form, sent on Enter and cleared by the form's reset button." />
+<ComponentPreview name="input-otp-8" description="A verification code in a plain form, sent on Enter and cleared by the form's reset button." />
 
 ### Focus on mount and a starting code
 
+`defaultValue` starts the code with a character already in, and `autoFocus` puts the caret in the slot typing goes to next. Press the button to show the input and start typing straight away.
+
 <ComponentPreview
-  name="input-otp-11"
+  name="input-otp-9"
   description="autoFocus puts the caret in the slot typing goes to, after the defaultValue."
 />
 
 ## Keyboard and paste
 
 - A character goes into the focused slot and focus moves on. One the `pattern` refuses changes nothing.
+- Once every slot is filled, a key typed after the last character is dropped. Moving back to a slot selects its character, and the next key types over it.
 - `Backspace` removes the focused slot's character, or the one before an empty slot. `Delete` removes the focused slot's character.
 - `Enter` submits the form the code sits in, and clicking a slot past the end of the code puts the caret in the first empty one.
-- Pasting fills from the focused slot with the characters the `pattern` accepts.
+- Pasting a whole code replaces the code, wherever focus is. A shorter paste fills from the focused slot. Either keeps only the characters the `pattern` accepts.
 - `onValueChange` is called with the whole code after each change.
 
 ## RTL Support
@@ -213,7 +230,7 @@ Every slot carries `autoComplete="one-time-code"`, so the browser can offer the 
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and `InputOTP` follows it: the first slot is on the right and the Left/Right arrow keys flip. No `dir` prop needed.
 
 <ComponentPreview
-  name="input-otp-7"
+  name="input-otp-10"
   description="An input OTP with RTL support."
 />
 
@@ -229,7 +246,7 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionInputOTP` for a `scaleIn` entrance animation (fade, scale, and blur) with a bouncy spring transition on the entire OTP input, powered by [motion](https://motion.dev).
 
 <ComponentPreview
-  name="input-otp-8"
+  name="input-otp-11"
   description="OTP input with motion-powered entrance animation."
 />
 

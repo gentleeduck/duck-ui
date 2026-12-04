@@ -1,31 +1,46 @@
 ---
-title: button-group 
-description: A container that groups related button like elements together with consistent styling.
+title: Button Group
+description: Joins buttons, inputs and selects into one row or column that shares its borders and corners.
 component: true
 section: Forms
 order: 10
 ---
 <ComponentPreview
   name="button-group-1"
-  description="An email toolbar with nested button groups, featuring archive, report, and snooze actions alongside a dropdown menu for additional options."
+  description="An email toolbar of nested button groups: Back, Archive and Report, then Snooze and a menu of more actions."
 />
+
+## Features
+
+- A `div` with `role="group"`, named by `aria-label` or `aria-labelledby`. Each control inside keeps its own Tab stop and its own behavior.
+- Each item after the first overlaps the one before by a pixel, so their borders merge into one, and only the outer corners stay round.
+- `orientation="vertical"` stacks the items in a column, joined top to bottom.
+- A hovered item rises above its neighbours and a focused one above that, so its whole border and the keyboard's focus ring show.
+- Holds buttons, inputs, selects, input groups, menu and popover triggers, and `ButtonGroupText` for a prefix, a suffix or a label. A group inside a group stands apart from its neighbours with a gap.
+- `ButtonGroupSeparator` draws a line between two items, and the item after it never covers it.
+- It follows the page's direction from `DirectionProvider` or `<html dir>`, so in a right-to-left page the first item's round corners sit on the right, with no `rtl:` classes.
+- `MotionButtonGroup` scales and fades the group in on mount, and shows it at once with the system's Reduce motion setting on.
 
 ## Philosophy
 
-Individual buttons sometimes belong together. ButtonGroup handles the visual joining  -  shared borders, connected radii, consistent spacing  -  so you don't manually manage CSS for grouped actions. It's a layout primitive, not a logic primitive: each button inside still owns its own behavior.
+Individual buttons sometimes belong together. ButtonGroup joins them, with shared borders and connected corners, so you don't write that CSS for each set by hand. It is a layout component, not a logic one: each button inside keeps its own behavior.
 
 ## How It's Built
 
 <MermaidDiagram chart={`graph TD
   ButtonGroup[ButtonGroup]
   ButtonGroup --> variants["@gentleduck/variants"]:::internal
-  ButtonGroup --> primitives["@gentleduck/primitives\n/slot"]:::internal
+  ButtonGroup --> primitives["@gentleduck/primitives\n/slot, /direction"]:::internal
   ButtonGroup --> libs["@gentleduck/libs"]:::internal
-  ButtonGroup --> Button["Button"]:::component
   ButtonGroup --> Separator["Separator"]:::component
+  ButtonGroup --> Direction["Direction"]:::component
+  MotionButtonGroup[MotionButtonGroup] --> motion["@gentleduck/motion"]:::internal
+  MotionButtonGroup --> motionLib["motion"]:::external
   variants --> |"provides"| LayoutVariants["Layout Variants\n(horizontal, vertical)"]
-  primitives --> |"provides"| SlotRendering["Slot Rendering"]
+  primitives --> |"provides"| SlotRendering["Slot Rendering\nand Direction"]
   ButtonGroup --> |"manages"| ConnectedBorders["Connected Borders\n& Radii"]
+  motion --> |"provides"| ScaleIn["Scale-in\nEntrance"]
+  classDef external fill:#818cf8,stroke:#6366f1,color:#fff
   classDef internal fill:#2dd4bf,stroke:#14b8a6,color:#fff
   classDef component fill:#fb923c,stroke:#f97316,color:#fff
 `} />
@@ -53,8 +68,10 @@ npx @gentleduck/cli add button-group
 <Step>Install the following dependencies:</Step>
 
 ```bash
-npm install @gentleduck/libs @gentleduck/variants
+npm install @gentleduck/variants @gentleduck/libs @gentleduck/primitives @gentleduck/motion motion
 ```
+
+<Step>Make sure you have the [`Separator`](/duck-ui/components/separator) and [`Direction`](/duck-ui/components/direction) components installed in your project.</Step>
 
 <Step>Copy and paste the following code into your project.</Step>
 
@@ -71,17 +88,14 @@ npm install @gentleduck/libs @gentleduck/variants
 ## Usage
 
 ```tsx
-import {
-  ButtonGroup,
-  ButtonGroupSeparator,
-  ButtonGroupText,
-} from "@/components/ui/button-group"
+import { Button } from '@/components/ui/button'
+import { ButtonGroup, ButtonGroupSeparator, ButtonGroupText } from '@/components/ui/button-group'
 ```
 
 ```tsx
-<ButtonGroup>
-  <Button>Button 1</Button>
-  <Button>Button 2</Button>
+<ButtonGroup aria-label="Clipboard">
+  <Button variant="outline">Copy</Button>
+  <Button variant="outline">Paste</Button>
 </ButtonGroup>
 ```
 
@@ -89,7 +103,7 @@ import {
 
 ### Orientation
 
-Set the `orientation` prop to change the button group layout.
+`orientation="vertical"` stacks the buttons in a column and joins their top and bottom edges.
 
 <ComponentPreview
   name="button-group-2"
@@ -98,7 +112,7 @@ Set the `orientation` prop to change the button group layout.
 
 ### Size
 
-Control the size of buttons using the `size` prop on individual buttons.
+The group has no size of its own. Set `size` on each button, and keep it the same across the group.
 
 <ComponentPreview
   name="button-group-3"
@@ -107,7 +121,7 @@ Control the size of buttons using the `size` prop on individual buttons.
 
 ### Nested
 
-Nest `<ButtonGroup>` components to create button groups with spacing.
+A `ButtonGroup` inside another is joined on its own and stands apart from the groups beside it with a gap.
 
 <ComponentPreview
   name="button-group-4"
@@ -116,9 +130,7 @@ Nest `<ButtonGroup>` components to create button groups with spacing.
 
 ### Separator
 
-The `ButtonGroupSeparator` component visually divides buttons within a group.
-
-Buttons with variant `outline` do not need a separator since they have a border. For other variants, a separator is recommended to improve the visual hierarchy.
+`ButtonGroupSeparator` draws a line between two buttons. Buttons with the `outline` variant already share a border, so the separator is for variants without one, such as `secondary` here.
 
 <ComponentPreview
   name="button-group-5"
@@ -127,16 +139,25 @@ Buttons with variant `outline` do not need a separator since they have a border.
 
 ### Split
 
-Create a split button group by adding two buttons separated by a `ButtonGroupSeparator`.
+A label button and an icon button with a `ButtonGroupSeparator` between them make a split button.
 
 <ComponentPreview
   name="button-group-6"
-  description="A split button with a primary action and a separator followed by a plus icon button for secondary actions."
+  description="A split button of two secondary buttons, an action and a plus icon button, with a separator between them."
+/>
+
+### Separators in Both Orientations
+
+`ButtonGroupSeparator` is vertical unless you set `orientation`. In a vertical group, set it to `horizontal`.
+
+<ComponentPreview
+  name="button-group-14"
+  description="A row of three buttons with vertical separators, and a column of two buttons with a horizontal one."
 />
 
 ### Input
 
-Wrap an `Input` component with buttons.
+An `Input` joins the group like a button, here with a search button after it.
 
 <ComponentPreview
   name="button-group-7"
@@ -148,56 +169,57 @@ Wrap an `Input` component with buttons.
 `ButtonGroupText` puts a prefix, a suffix or a label in line with the buttons and inputs. With `asChild` it draws on the element you give it, here a `Label` that names the input.
 
 <ComponentPreview
-  name="button-group-14"
+  name="button-group-8"
   description="A site address input between https:// and .com, and a labelled input with a Save button, each in a button group."
 />
 
 ### Input Group
 
-Wrap an `InputGroup` component to create complex input layouts.
+An `InputGroup` joins the group too. Here `[--radius:9999rem]` on the outer group rounds every corner into a pill.
 
 <ComponentPreview
-  name="button-group-8"
+  name="button-group-9"
   description="A messaging input group with a plus button, text input, and a toggleable voice mode addon inside nested button groups."
 />
 
 ### Dropdown Menu
 
-Create a split button group with a `DropdownMenu` component.
+A `DropdownMenu` trigger after a button makes a split button with a menu.
 
 <ComponentPreview
-  name="button-group-9"
+  name="button-group-10"
   description="A split button group with a Follow action and a dropdown menu for conversation options like mute, report, and delete."
 />
 
 ### Select
 
-Pair with a `Select` component.
+`Select` triggers join the group like buttons.
 
 <ComponentPreview
-  name="button-group-10"
-  description="Three currency select dropdowns grouped together with an arrow submit button for currency conversion."
+  name="button-group-11"
+  description="A currency select joined to an amount input, with an arrow button to send it."
 />
 
 ### Popover
 
-Use with a `Popover` component.
+A `Popover` trigger joins the group the same way.
 
 <ComponentPreview
-  name="button-group-11"
+  name="button-group-12"
   description="A Copilot button paired with a popover that opens a task description form for starting agent tasks."
 />
 
 ## Accessibility
 
-- The `ButtonGroup` component has the `role` attribute set to `group`.
-- Use <Kbd>Tab</Kbd> to navigate between the buttons in the group.
-- Use `aria-label` or `aria-labelledby` to label the button group.
+- `ButtonGroup` is a `div` with `role="group"`. Name it with `aria-label` or `aria-labelledby`, so a screen reader says what the buttons are for.
+- Each control keeps its own stop in the tab order, and <Kbd>Tab</Kbd> moves through them in order.
+- `ButtonGroupSeparator` is a `separator` with its `aria-orientation`, and takes no focus.
 
 ```tsx showLineNumbers
-<ButtonGroup aria-label="Button group">
-  <Button>Button 1</Button>
-  <Button>Button 2</Button>
+<ButtonGroup aria-label="Text alignment">
+  <Button variant="outline">Left</Button>
+  <Button variant="outline">Center</Button>
+  <Button variant="outline">Right</Button>
 </ButtonGroup>
 ```
 
@@ -211,9 +233,13 @@ Use with a `Popover` component.
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and `ButtonGroup` follows it, including the joined corners and borders. No `dir` prop or `rtl:` classes needed.
 
 <ComponentPreview
-  name="button-group-12"
-  description="A button group with RTL support."
+  name="button-group-13"
+  description="The email toolbar in Arabic, in a right-to-left DirectionProvider: the groups run from the right."
 />
+
+## Reduced motion
+
+`MotionButtonGroup` follows the system's Reduce motion setting. With it on, the group appears at once, without scaling or fading in. There is nothing to configure. `ButtonGroup` itself does not animate.
 
 ## Motion
 
@@ -224,15 +250,15 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and `But
 Motion components work standalone, but some compositions may behave unexpectedly: this is still under active development. If you find a broken composition, please [file an issue](https://github.com/gentleeduck/gentleduck/issues).
 </Callout>
 
-Use `MotionButtonGroup` for a smooth scale-and-blur entrance animation powered by [motion](https://motion.dev).
+`MotionButtonGroup` scales the group up from 0.95 as it fades in and clears a blur, on a bouncy spring, powered by [motion](https://motion.dev).
 
 <ComponentPreview
-  name="button-group-13"
-  description="A button group with motion-powered fade-up entrance."
+  name="button-group-15"
+  description="The currency select, amount and send button in a MotionButtonGroup, which scales in on mount."
 />
 
 <Callout icon={<Zap />}>
-Requires the `motion` package. Use `MotionButtonGroup` instead of `ButtonGroup`. All other sub-components stay the same.
+Requires the `motion` package. Use `MotionButtonGroup` instead of `ButtonGroup`, with the same props except the four drag and animation handlers motion keeps for itself. `ButtonGroupSeparator` and `ButtonGroupText` stay the same.
 </Callout>
 
 ## API Reference
@@ -241,33 +267,33 @@ Requires the `motion` package. Use `MotionButtonGroup` instead of `ButtonGroup`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `orientation` | `'horizontal' \| 'vertical'` | `'horizontal'` | Layout direction of the button group |
-| `dir` | `'ltr' \| 'rtl'` | - | Text direction override. Resolved via `useDirection` (`dir` prop -> `DirectionProvider` -> `<html dir>`). |
-| `className` | `string` | `--` | Additional class names to apply |
-| `children` | `React.ReactNode` | `--` | Grouped content (buttons, separators, text, or nested groups) |
-| `...props` | `React.HTMLProps<HTMLDivElement>` | - | Additional props to spread to the content div |
+| `orientation` | `'horizontal' \| 'vertical'` | `'horizontal'` | Lays the items out in a row or a column |
+| `dir` | `'ltr' \| 'rtl'` | - | Text direction. Without it the group takes the direction of a `DirectionProvider`, then of `<html dir>` |
+| `className` | `string` | - | Additional class names to apply |
+| `children` | `React.ReactNode` | - | Grouped content: buttons, inputs, selects, separators, text, or nested groups |
+| `...props` | `React.ComponentPropsWithoutRef<'div'>` | - | Passed to the group's `div` |
 
 ### ButtonGroupSeparator
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `orientation` | `'horizontal' \| 'vertical'` | `'vertical'` | Orientation of the separator line |
-| `className` | `string` | `--` | Additional class names to apply |
-| `...props` | `React.ComponentPropsWithoutRef<typeof Separator>` | - | Additional props inherited from `Separator`. |
+| `orientation` | `'horizontal' \| 'vertical'` | `'vertical'` | Direction of the line. Set `'horizontal'` in a vertical group |
+| `className` | `string` | - | Additional class names to apply |
+| `...props` | `React.ComponentPropsWithoutRef<typeof Separator>` | - | Passed to `Separator` |
 
 ### ButtonGroupText
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `asChild` | `boolean` | `false` | If `true`, uses the `Slot` component instead of rendering a `div` |
-| `className` | `string` | `--` | Additional class names to apply |
-| `children` | `React.ReactNode` | `--` | Text content to display |
-| `...props` | `React.HTMLProps<HTMLDivElement>` | - | Additional props to spread to the content div |
+| `asChild` | `boolean` | `false` | Draws on its child element, such as a `Label`, in place of its own `div` |
+| `className` | `string` | - | Additional class names to apply |
+| `children` | `React.ReactNode` | - | The text, or the element `asChild` draws on |
+| `...props` | `React.ComponentPropsWithoutRef<'div'>` | - | Passed to the `div`, or to the child with `asChild` |
 
 ### MotionButtonGroup
 
-Scales up from 0.95 with blur on mount using the `scaleIn` preset and a bouncy spring transition. Requires the `motion` package.
+`ButtonGroup` with the `scaleIn` entrance on a bouncy spring: it fades in, scales up from 0.95 and clears a blur. With the system's Reduce motion setting on, it appears at once. Requires the `motion` package.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `...props` | `ButtonGroupProps` | - | All props from `ButtonGroup` are supported |
+| `...props` | `Omit<React.ComponentPropsWithoutRef<typeof ButtonGroup>, 'onDrag' \| 'onDragStart' \| 'onDragEnd' \| 'onAnimationStart'>` | - | All props from `ButtonGroup` except the four that clash with motion's own |

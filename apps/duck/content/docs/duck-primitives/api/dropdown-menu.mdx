@@ -8,6 +8,35 @@ order: 10
 import * as DropdownMenu from '@gentleduck/primitives/dropdown-menu'
 ```
 
+## Benchmarks
+
+Measured against every library that ships a dropdown menu, as on the [benchmarks page](/duck-primitives/benchmarks).
+
+<ComponentPreview name="chart-benchmark-dropdown-menu" description="Dropdown Menu size and speed against other libraries" className="[&_.preview]:h-auto [&_.preview]:p-6 [&_.preview]:pt-14" />
+
+{/* benchmarks */}
+
+Smaller than all 5. Faster in all 22 timed comparisons.
+
+| Measure | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI |
+|---|--:|--:|--:|--:|--:|--:|
+| Size, gzipped bytes | 31,672 | 31,764 (1.00x) | 51,013 (0.62x) | 52,023 (0.61x) | 35,423 (0.89x) | 33,023 (0.96x) |
+| Mount x100, ms | 3.66 | 4.56 (0.80x) | 9.84 (0.37x) | 7.65 (0.48x) | 5.08 (0.72x) | 16.5 (0.22x) |
+| Unmount x100, ms | 0.634 | 0.758 (0.84x) | 1.41 (0.45x) | 1.12 (0.57x) | 0.957 (0.66x) | 2.55 (0.25x) |
+| Unmount open x100, ms | 4.24 | 12.8 (0.33x) | 12.8 (0.33x) | 18.7 (0.23x) | 908 (0.00x) | - |
+| Open, ms | 1.94 | 3.05 (0.64x) | 3.93 (0.49x) | 4.10 (0.47x) | 2.74 (0.71x) | - |
+| Close, ms | 1.09 | 1.49 (0.73x) | 2.31 (0.47x) | 2.00 (0.55x) | 1.48 (0.74x) | - |
+
+Behind nowhere: smaller and faster than every library here, in every case.
+
+Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. The hundred copies mount and unmount closed, Unmount open tears them down once every one shows, and Open and Close time a single copy. Versions: Radix 2.1.24, Base UI 1.0.0-rc.0, React Aria 1.22.1, Ark UI 5.40.0 and Headless UI 2.2.10.
+
+Headless UI has no controlled open state, so its copies are timed mounting and unmounting closed, and no more.
+
+{/* /benchmarks */}
+
+---
+
 ## Anatomy
 
 ```tsx
@@ -247,7 +276,7 @@ The dropdown content. Handles focus management, keyboard navigation, and dismiss
 On a modal menu, `trapFocus` and `disableOutsidePointerEvents` follow the open state and `disableOutsideScroll` is on. Override them when integrating with animation libraries like [motion](https://motion.dev) that need custom lifecycle control during exit animations. A non-modal menu never traps focus, blocks outside pointer events or locks scroll, and ignores all three.
 </Callout>
 
-It also takes the rest of [Popper](/duck-primitives/api/popper)'s positioning props, with the same defaults: `arrowPadding`, `collisionBoundary`, `sticky`, `shiftCrossAxis`, `hideWhenDetached`, `updatePositionStrategy` and `updateOnScroll`.
+It also takes the rest of [Popper](/duck-primitives/api/popper)'s positioning props, with the same defaults: `arrowPadding`, `collisionBoundary`, `sticky`, `shiftCrossAxis`, `fallbackAxisSide`, `hideWhenDetached`, `updatePositionStrategy` and `updateOnScroll`.
 
 Exposes `data-state="open"` / `data-state="closed"` and `data-side` for CSS animation. A modal menu kept mounted with `forceMount` leaves the page to screen readers while it is closed, and a menu that is closing but still mounted lets no item take focus under the pointer.
 
@@ -269,7 +298,7 @@ Non-interactive label for a group.
 
 ### `DropdownMenu.Item`
 
-An interactive menu item. Fires `onSelect` when activated.
+An interactive menu item. Fires `onSelect` when activated, or when a press of the trigger is dragged onto it and let go. An item the pointer never moved onto takes no release.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -323,7 +352,17 @@ Nested submenus. The sub-trigger points `aria-controls` at its submenu only whil
 | `onOpenChange` | `(open: boolean) => void` | - | Called when open state changes |
 | `closeParentOnEsc` | `boolean` | `true` | Whether Escape inside the submenu closes the whole menu, or only the submenu, focusing its sub-trigger |
 
-`SubContent` takes the same positioning props, `forceMount`, `loop` and outside handlers as `Content`, and exposes the same `--gentleduck-dropdown-menu-*` CSS custom properties. A submenu flipped to the left stays open when the pointer moves straight into it in one jump.
+`SubContent` takes the same positioning props, `forceMount`, `loop` and outside handlers as `Content`, and exposes the same `--gentleduck-dropdown-menu-*` CSS custom properties. A submenu flipped to the left stays open when the pointer moves straight into it in one jump. Where neither side of its sub-trigger has room, as on a phone, it opens below the sub-trigger: its `fallbackAxisSide` is `'end'`.
+
+### `DropdownMenu.Highlight`
+
+The shared [`Highlight`](/duck-primitives/api/highlight), landing on the menu's items, a submenu's trigger among them. Render it in the content, beside the items, and in each `SubContent` for its own: it slides to the item the pointer or the keyboard is on, and passes over a disabled one.
+
+| Attribute | Value |
+| :--- | :--- |
+| `data-slot` | `"menu-highlight"` |
+| `data-visible` | Present while it is on an item |
+| `data-instant` | Present when it has just appeared, so it lands rather than slides in |
 
 ### `DropdownMenu.Separator`
 

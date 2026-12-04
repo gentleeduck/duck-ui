@@ -1,5 +1,5 @@
 ---
-title: switch
+title: Switch
 description: A control that allows the user to toggle between checked and not checked.
 component: true
 section: Forms
@@ -20,8 +20,7 @@ Switches represent immediate, binary state changes  -  unlike checkboxes, which 
   Switch --> libs["@gentleduck/libs"]:::internal
 
   primitives --> |"provides"| SvgIndicator["useSvgIndicator\n(custom icons)"]
-  primitives --> |"provides"| NativeCheckbox["Native Checkbox\nwith role=switch"]
-  motion --> |"provides"| AnimVariants["Slide Animation"]
+  primitives --> |"provides"| CheckedSync["useCheckedSync\n(form sync)"]
   motion --> |"provides"| CheckerStyles["checkersStylePattern"]
   Switch --> |"adds"| A11y["role=switch on\nthe native checked state"]
 
@@ -52,8 +51,10 @@ npx @gentleduck/cli add switch
 <Step>Install the following dependencies:</Step>
 
 ```bash
-npm install @gentleduck/primitives @gentleduck/motion @gentleduck/libs
+npm install @gentleduck/primitives @gentleduck/motion @gentleduck/libs motion
 ```
+
+<Step>Make sure you have the [`Direction`](/duck-ui/components/direction) component installed in your project.</Step>
 
 <Step>Copy and paste the following code into your project.</Step>
 
@@ -77,9 +78,13 @@ import { Switch } from "@/components/ui/switch"
 <Switch />
 ```
 
+A switch turns red with `aria-invalid`, as `Input` does, so a form shows its errors on every field.
+
 ## Examples
 
 ### Form
+
+The switches fill fields in React Hook Form through a `Controller`, each a horizontal `Field` with its label and description beside it.
 
 <ComponentPreview name="switch-2" description="A switch integrated with React Hook Form for toggling email notification preferences." />
 
@@ -89,18 +94,20 @@ Inside a `<form>`, a form reset puts the switch back on `defaultChecked` and cal
 
 With a `name`, a checked switch submits `name=on` and an unchecked one submits nothing, as a checkbox does. Reset puts it back on `defaultChecked` and tells `onCheckedChange`, so the label follows.
 
-<ComponentPreview name="switch-6" description="A switch submitted with a native form and restored by its reset." />
+<ComponentPreview name="switch-3" description="A switch submitted with a native form and restored by its reset." />
 
 ### Icons, controlled and disabled
 
 `indicator` is drawn on the thumb while the switch is off and `checkedIndicator` while it is on. `checked` with `onCheckedChange` holds the value, and `disabled` keeps it where it is.
 
-<ComponentPreview name="switch-5" description="A controlled switch with a sun and moon in its thumb, beside a disabled one." />
+<ComponentPreview name="switch-4" description="A controlled switch with a sun and moon in its thumb, beside a disabled one." />
 
 ### The native change event
 
+`onChange` hears the input's native `change` event, and `name` sends the switch's value with a form. The count shows each event.
+
 <ComponentPreview
-  name="switch-7"
+  name="switch-5"
   description="onChange hears the input's change event, under a name for forms."
 />
 
@@ -109,7 +116,7 @@ With a `name`, a checked switch submits `name=on` and an unchecked one submits n
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and `Switch` follows it: the thumb starts on the right and slides left when checked. No `dir` prop or `rtl:` classes needed.
 
 <ComponentPreview
-  name="switch-3"
+  name="switch-6"
   description="A switch with RTL support."
 />
 
@@ -122,11 +129,13 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and `Swi
 Motion components work standalone, but some compositions may behave unexpectedly: this is still under active development. If you find a broken composition, please [file an issue](https://github.com/gentleeduck/gentleduck/issues).
 </Callout>
 
-Use `MotionSwitch` for a physical-feeling toggle powered by [motion](https://motion.dev). The thumb slides with a bouncy spring, stretches in the direction of travel when pressed, and the track color crossfades between border and primary.
+Use `MotionSwitch` for a physical-feeling toggle powered by [motion](https://motion.dev). The thumb slides with a bouncy spring, stretches in the direction of travel when pressed, and the track fades to `primary` as it turns on.
+
+With Reduce motion turned on in the operating system, the motion version skips its animation and changes at once.
 
 <ComponentPreview
-  name="switch-4"
-  description="Switch with a motion-driven spring thumb, press stretch, and track color fade."
+  name="switch-7"
+  description="Switch with a motion-driven spring thumb, press stretch, and track fade."
 />
 
 <Callout icon={<Zap />}>
@@ -151,7 +160,7 @@ Requires the `motion` package. Use `MotionSwitch` instead of `Switch`. The motio
 
 ### MotionSwitch
 
-Renders its own motion-controlled track and thumb. The thumb slides with a bouncy spring, stretches in the direction of travel while pressed, and the track color crossfades between `border` and `primary`. Requires the `motion` package. Does **not** support the `indicator` / `checkedIndicator` props: use the base `Switch` for custom SVG indicators.
+Renders its own motion-controlled track and thumb. The thumb slides with a bouncy spring, stretches in the direction of travel while pressed, and the track, fill and outline, fades to `primary` as it turns on. Requires the `motion` package. Does **not** support the `indicator` / `checkedIndicator` props: use the base `Switch` for custom SVG indicators.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |

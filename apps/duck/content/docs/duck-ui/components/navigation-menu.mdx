@@ -1,5 +1,5 @@
 ---
-title: navigation-menu
+title: Navigation Menu
 description: A collection of links for navigating websites.
 component: true
 section: Navigation
@@ -8,8 +8,14 @@ order: 10
 <ComponentPreview 
   name="navigation-menu-1" 
   description="A navigation menu with dropdown content panels and a documentation link." 
-  className="[&>div>div>div[duck-preview]]:overflow-visible [&>div>div>div[duck-preview]]:items-start" 
+  className="[&>div>div>div[duck-preview]]:items-start lg:[&>div>div>div[duck-preview]]:overflow-visible" 
 />
+
+## Benchmarks
+
+The smallest and fastest navigation menu we measured. Its primitive is smaller than Radix, Base UI and Ark UI, and faster than all three at mounting, updating and unmounting a hundred menus. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/navigation-menu#benchmarks).
+
+<ComponentPreview name="chart-benchmark-navigation-menu" description="Navigation Menu size and speed against other libraries" className="[&_.preview]:h-132 max-sm:[&_.preview]:h-234 [&_.preview]:p-6" />
 
 ## Philosophy
 
@@ -83,13 +89,24 @@ import {
 
 ## Examples
 
+### Sliding highlight
+
+One highlight slides along the list to the trigger or link the pointer or the keys are on, and stays on the open item's trigger while the pointer is in its content. Each content draws its own behind its links. It appears in place where focus first lands, fades out once focus leaves, and moves without sliding under `prefers-reduced-motion`. It is `aria-hidden`, and the triggers and links keep their focus and `data-state` as before. It is the element marked `data-slot="navigation-menu-highlight"`, in the list and in each content, so a class on `NavigationMenuList` or `NavigationMenuContent` restyles it. A list or content given through `asChild` is left as it is, with none.
+
+`highlight={false}` on `NavigationMenu` draws none, in the list or in any content, and each trigger and link takes its own background on hover, on focus and while it is open. The root carries the setting as `data-highlight`.
+
+<ComponentPreview
+  name="navigation-menu-8"
+  description="A navigation menu with a switch that turns the sliding highlight off in the list and in its content."
+/>
+
 ### Without a viewport
 
 `viewport={false}` drops each item's content right under its own trigger instead of in one shared panel that resizes between items. `NavigationMenuIndicator` in the list draws an arrow under the open trigger, and `active` on a link marks the current page.
 
 <ComponentPreview
-  name="navigation-menu-4"
-  className="[&>div>div>div[duck-preview]]:overflow-visible [&>div>div>div[duck-preview]]:items-start"
+  name="navigation-menu-2"
+  className="[&>div>div>div[duck-preview]]:items-start lg:[&>div>div>div[duck-preview]]:overflow-visible"
   description="A navigation menu with no viewport, an indicator and an active link."
 />
 
@@ -98,8 +115,8 @@ import {
 `orientation="vertical"` stacks the list and opens each item to its side, with the indicator and the chevron pointing at it. `ArrowUp` and `ArrowDown` move between the triggers, the arrow pointing away from the list enters the content, and a new item's content slides in from above or below.
 
 <ComponentPreview
-  name="navigation-menu-5"
-  className="[&>div>div>div[duck-preview]]:overflow-visible [&>div>div>div[duck-preview]]:items-start"
+  name="navigation-menu-3"
+  className="[&>div>div>div[duck-preview]]:items-start lg:[&>div>div>div[duck-preview]]:overflow-visible"
   description="A vertical navigation menu with an indicator."
 />
 
@@ -108,15 +125,17 @@ import {
 `value` and `onValueChange` hold the open item. `activationMode="manual"` opens an item on a click only and keeps it open once the pointer leaves, `closeOnSelect={false}` on a link keeps the menu open after it, and a `disabled` trigger opens nothing and is passed over by the arrow keys.
 
 <ComponentPreview
-  name="navigation-menu-6"
-  className="[&>div>div>div[duck-preview]]:overflow-visible [&>div>div>div[duck-preview]]:items-start"
+  name="navigation-menu-4"
+  className="[&>div>div>div[duck-preview]]:items-start lg:[&>div>div>div[duck-preview]]:overflow-visible"
   description="A controlled navigation menu that opens on a click, with links that keep it open and a disabled trigger."
 />
 
 ### Delays and a kept indicator
 
+`delayDuration` waits half a second before a hover opens a menu, `skipDelayDuration` lets the next one open at once for a second after, and `closeDelay` keeps a menu open 400ms after the pointer leaves. `forceMount` keeps the indicator in the page while no menu is open.
+
 <ComponentPreview
-  name="navigation-menu-7"
+  name="navigation-menu-5"
   description="delayDuration, skipDelayDuration and closeDelay, with the indicator force mounted."
 />
 
@@ -155,8 +174,8 @@ export function NavigationMenuDemo() {
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the navigation menu follows. Content aligns to the right, slides in from the side of the trigger you moved to, and arrow keys move through the list in visual order.
 
 <ComponentPreview
-  name="navigation-menu-2"
-  className="[&>div>div>div[duck-preview]]:overflow-visible [&>div>div>div[duck-preview]]:items-start" 
+  name="navigation-menu-6"
+  className="[&>div>div>div[duck-preview]]:items-start lg:[&>div>div>div[duck-preview]]:overflow-visible" 
   description="A navigation menu with RTL support."
 />
 
@@ -172,8 +191,8 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionNavigationMenu` to open the viewport with a `scaleIn` animation (fade, scale, and blur) on a bouncy spring, powered by [motion](https://motion.dev). The bar itself stays still, and the viewport plays its exit before it leaves.
 
 <ComponentPreview
-  name="navigation-menu-3"
-  className="[&>div>div>div[duck-preview]]:overflow-visible [&>div>div>div[duck-preview]]:items-start"
+  name="navigation-menu-7"
+  className="[&>div>div>div[duck-preview]]:items-start lg:[&>div>div>div[duck-preview]]:overflow-visible"
   description="A navigation menu whose viewport scales in with motion."
 />
 
@@ -199,6 +218,7 @@ Root container that wraps the navigation menu and optionally renders the viewpor
 | `skipDelayDuration` | `number` | `300` | Duration in ms a user has to enter another trigger without incurring a delay again |
 | `closeDelay` | `number` | `150` | Duration in ms an item stays open after the pointer leaves it |
 | `activationMode` | `'automatic' \| 'manual'` | `'automatic'` | `manual` opens and closes an item only on a click of its trigger, and ignores the pointer resting on it |
+| `highlight` | `boolean` | `true` | A highlight that slides to the trigger or link the pointer or the keys are on, in the list and in each content. Off, each draws its own |
 | `className` | `string` | - | Additional CSS classes for the root element |
 | `children` | `React.ReactNode` | - | Navigation menu list and other elements |
 | `...props` | `React.ComponentPropsWithoutRef<typeof NavigationMenuPrimitive.Root>` | - | Additional props inherited from `NavigationMenu.Root`. |

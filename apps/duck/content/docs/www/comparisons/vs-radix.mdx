@@ -106,7 +106,7 @@ gentleduck's Tooltip adds `disableCloseOnClick` on the trigger. In Radix, wrappi
 
 ### What else it adds
 
-- **Accordion**: `onOpenChange` on each item, `hiddenUntilFound` for the browser's find-in-page, `Header` and `Indicator` parts, and `disabled`, `loop` and `onFocusChange` on the root.
+- **Accordion**: closed content the browser's find-in-page opens, on by default (`hiddenUntilFound`), a single accordion that collapses by default, `onOpenChange` on each item, `Header` and `Indicator` parts, and `disabled`, `loop` and `onFocusChange` on the root.
 - **Dialog, Alert Dialog and Sheet**: nested dialogs with `data-nested` and a stacking variable, `initialFocus` and `finalFocus`, and a ref as the portal's `container`.
 - **Popover**: `initialFocus`, `finalFocus`, and `Title` and `Description` parts that name and describe the content.
 - **Menus**: `closeOnSelect` on an item and `closeParentOnEsc` on a submenu; a controlled `open` on Context Menu; `orientation`, `disabled` and `modal` on Menubar.
@@ -117,7 +117,7 @@ gentleduck's Tooltip adds `disableCloseOnClick` on the trigger. In Radix, wrappi
 - **Progress**: `Label`, `Value` and `min`.
 - **Navigation Menu**: `activationMode`, `closeDelay`, and `closeOnSelect` on a link.
 - **Avatar**: the image in the server's HTML, so it downloads before hydration, and `delayMs={0}` shown in the first render.
-- **Popper**: physical sides mirror in right to left, `shiftCrossAxis`, `anchor` and `updateOnScroll`.
+- **Popper**: physical sides mirror in right to left, `shiftCrossAxis`, `fallbackAxisSide`, `anchor` and `updateOnScroll`.
 
 ### Bundled together
 

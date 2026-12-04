@@ -1,5 +1,5 @@
 ---
-title: data-table
+title: Data Table
 description: Powerful table and datagrids built using TanStack Table.
 component: true
 links:
@@ -296,7 +296,7 @@ Let's format the amount cell to display the dollar amount. We'll also align the 
 
 <Steps>
 
-### Update columns definition
+### Format the amount column
 
 Update the `header` and `cell` definitions for amount as follows:
 
@@ -328,7 +328,7 @@ Let's add row actions to our table. We'll use a `<Dropdown />` component for thi
 
 <Steps>
 
-### Update columns definition
+### Add an actions column
 
 Update our columns definition to add a new `actions` column. The `actions` cell returns a `<Dropdown />` component.
 
@@ -392,7 +392,7 @@ Next, we'll add pagination to our table.
 
 <Steps>
 
-### Update `<DataTable>`
+### Add pagination to `<DataTable>`
 
 ```tsx showLineNumbers title="app/payments/data-table.tsx" {5,17}
 import {
@@ -478,7 +478,7 @@ Let's make the email column sortable.
 
 <Steps>
 
-### Update `<DataTable>`
+### Add sorting to `<DataTable>`
 
 ```tsx showLineNumbers title="app/payments/data-table.tsx" {3,6,10,18,25-28}
 "use client"
@@ -560,7 +560,7 @@ Let's add a search input to filter emails in our table.
 
 <Steps>
 
-### Update `<DataTable>`
+### Add filtering to `<DataTable>`
 
 ```tsx showLineNumbers title="app/payments/data-table.tsx" {6,10,17,24-26,35-36,39,45-54}
 "use client"
@@ -635,7 +635,7 @@ Adding column visibility is fairly simple using `@tanstack/react-table` visibili
 
 <Steps>
 
-### Update `<DataTable>`
+### Add column visibility to `<DataTable>`
 
 ```tsx showLineNumbers title="app/payments/data-table.tsx" {8,18-23,33-34,45,49,64-91}
 "use client"
@@ -784,7 +784,7 @@ export const columns: ColumnDef<Payment>[] = [
 ]
 ```
 
-### Update `<DataTable>`
+### Add row selection to `<DataTable>`
 
 ```tsx showLineNumbers title="app/payments/data-table.tsx" {11,23,28}
 export function DataTable<TData, TValue>({

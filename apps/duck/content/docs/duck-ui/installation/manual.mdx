@@ -1,5 +1,5 @@
 ---
-title: manual-installation
+title: Manual Installation
 description: Add dependencies to your project manually.
 section: Installation
 order: 9
@@ -51,80 +51,84 @@ Add the following to your styles/globals.css file. You can learn more about usin
 
 :root {
   --background: oklch(1 0 0);
-  --foreground: oklch(0.141 0.005 285.823);
+  --foreground: oklch(0.204 0 0);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.141 0.005 285.823);
+  --card-foreground: oklch(0.204 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.141 0.005 285.823);
-  --primary: oklch(0.21 0.006 285.885);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.967 0.001 286.375);
-  --secondary-foreground: oklch(0.21 0.006 285.885);
-  --muted: oklch(0.967 0.001 286.375);
-  --muted-foreground: oklch(0.552 0.016 285.938);
-  --accent: oklch(0.967 0.001 286.375);
-  --accent-foreground: oklch(0.21 0.006 285.885);
+  --popover-foreground: oklch(0.204 0 0);
+  --primary: oklch(0.204 0 0);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.962 0 0);
+  --secondary-foreground: oklch(0.204 0 0);
+  --muted: oklch(0.962 0 0);
+  --muted-foreground: oklch(0.418 0 0);
+  --accent: oklch(0.962 0 0);
+  --accent-foreground: oklch(0.204 0 0);
 
-  --destructive: oklch(0.61 0.24 26.05);
-  --destructive-foreground: oklch(0.98 0 0);
-  --warning: oklch(0.79 0.16 75.77);
-  --warning-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.582 0.206 25.08);
+  --destructive-foreground: oklch(1 0 0);
+  --warning: oklch(0.772 0.173 64.16);
+  --warning-foreground: oklch(0.204 0 0);
+  --success: oklch(0.54 0.13 159.36);
+  --success-foreground: oklch(1 0 0);
 
-  --border: oklch(0.92 0.004 286.32);
-  --input: oklch(0.92 0.004 286.32);
-  --ring: oklch(0.705 0.015 286.067);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
+  --border: oklch(0.940 0 0);
+  --input: oklch(0.940 0 0);
+  --ring: oklch(0.579 0.214 257.97);
+  --chart-1: oklch(0.579 0.214 257.97);
+  --chart-2: oklch(0.650 0.114 181.88);
+  --chart-3: oklch(0.817 0.164 75.99);
+  --chart-4: oklch(0.555 0.182 305.87);
+  --chart-5: oklch(0.636 0.212 1.24);
   --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.141 0.005 285.823);
-  --sidebar-primary: oklch(0.21 0.006 285.885);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.967 0.001 286.375);
-  --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
-  --sidebar-border: oklch(0.92 0.004 286.32);
-  --sidebar-ring: oklch(0.705 0.015 286.067);
+  --sidebar-foreground: oklch(0.204 0 0);
+  --sidebar-primary: oklch(0.204 0 0);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.962 0 0);
+  --sidebar-accent-foreground: oklch(0.204 0 0);
+  --sidebar-border: oklch(0.940 0 0);
+  --sidebar-ring: oklch(0.579 0.214 257.97);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.145 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.145 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.985 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
+  --background: oklch(0.146 0 0);
+  --foreground: oklch(0.947 0 0);
+  --card: oklch(0.146 0 0);
+  --card-foreground: oklch(0.947 0 0);
+  --popover: oklch(0.146 0 0);
+  --popover-foreground: oklch(0.947 0 0);
+  --primary: oklch(0.947 0 0);
+  --primary-foreground: oklch(0.146 0 0);
+  --secondary: oklch(0.216 0 0);
+  --secondary-foreground: oklch(0.947 0 0);
+  --muted: oklch(0.216 0 0);
   --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --accent: oklch(0.216 0 0);
+  --accent-foreground: oklch(0.947 0 0);
 
-  --destructive: oklch(0.57 0.2 26.43);
-  --destructive-foreground: oklch(0.98 0 0);
-  --warning: oklch(0.78 0.16 75.9);
-  --warning-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.580 0.204 24.93);
+  --destructive-foreground: oklch(1 0 0);
+  --warning: oklch(0.772 0.173 64.16);
+  --warning-foreground: oklch(0.146 0 0);
+  --success: oklch(0.762 0.154 159.36);
+  --success-foreground: oklch(0.146 0 0);
 
-  --border: oklch(0.269 0 0);
-  --input: oklch(0.269 0 0);
-  --ring: oklch(0.439 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(0.269 0 0);
-  --sidebar-ring: oklch(0.439 0 0);
+  --border: oklch(0.296 0 0);
+  --input: oklch(0.296 0 0);
+  --ring: oklch(0.718 0.152 250.77);
+  --chart-1: oklch(0.579 0.214 257.97);
+  --chart-2: oklch(0.650 0.114 181.88);
+  --chart-3: oklch(0.817 0.164 75.99);
+  --chart-4: oklch(0.555 0.182 305.87);
+  --chart-5: oklch(0.636 0.212 1.24);
+  --sidebar: oklch(0 0 0);
+  --sidebar-foreground: oklch(0.947 0 0);
+  --sidebar-primary: oklch(0.947 0 0);
+  --sidebar-primary-foreground: oklch(0.146 0 0);
+  --sidebar-accent: oklch(0.216 0 0);
+  --sidebar-accent-foreground: oklch(0.947 0 0);
+  --sidebar-border: oklch(0.296 0 0);
+  --sidebar-ring: oklch(0.718 0.152 250.77);
 }
 
 @theme inline {
@@ -151,6 +155,8 @@ Add the following to your styles/globals.css file. You can learn more about usin
   --color-destructive-foreground: var(--destructive-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
 
   --color-border: var(--border);
   --color-input: var(--input);
@@ -180,6 +186,8 @@ Add the following to your styles/globals.css file. You can learn more about usin
   }
 
   html {
+    --gentleduck-motion-ease: cubic-bezier(0.4, 0, 0.2, 1);
+    color-scheme: light;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     scroll-behavior: smooth;
@@ -189,6 +197,7 @@ Add the following to your styles/globals.css file. You can learn more about usin
   }
 
   html.dark {
+    color-scheme: dark;
     scrollbar-color: oklch(0.37 0.013 285.805) transparent;
   }
 
@@ -263,7 +272,7 @@ Create a `duck-ui.config.json` file in the root of your project.
     "project": "."
   },
   "tailwind": {
-    "baseColor": "zinc",
+    "baseColor": "geist",
     "css": "./src/styles/globals.css",
     "cssVariables": true,
     "prefix": ""

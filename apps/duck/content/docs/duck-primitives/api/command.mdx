@@ -8,6 +8,35 @@ order: 10
 import * as Command from '@gentleduck/primitives/command'
 ```
 
+## Benchmarks
+
+Measured against cmdk and the autocompletes of Base UI and React Aria, as on the [benchmarks page](/duck-primitives/benchmarks).
+
+<ComponentPreview name="chart-benchmark-command" description="Command size and speed against other libraries" className="[&_.preview]:h-auto [&_.preview]:p-6 [&_.preview]:pt-14" />
+
+{/* benchmarks */}
+
+Smaller than all 3. Faster in 8 of 9 timed comparisons.
+
+| Measure | gentleduck | Base UI | React Aria | cmdk |
+|---|--:|--:|--:|--:|
+| Size, gzipped bytes | 8,738 | 48,724 (0.18x) | 44,329 (0.20x) | 18,812 (0.46x) |
+| Mount x100, ms | 23.7 | 41.6 (0.57x) | 151 (0.16x) | **21.6 (1.09x)** |
+| Type x100, ms | 9.24 | 32.9 (0.28x) | 30.1 (0.31x) | 14.5 (0.64x) |
+| Unmount x100, ms | 2.00 | 3.28 (0.61x) | 5.75 (0.35x) | 2.14 (0.93x) |
+
+Where gentleduck is behind:
+
+- Mount x100 against cmdk: 1.09x, 2.05 ms more.
+
+Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. Versions: Base UI 1.0.0-rc.0, React Aria 1.22.1 and cmdk 1.1.1.
+
+Timed by typing, not by a prop: cmdk copies a controlled search into its store in an effect, so a redraw would time half its work. Each copy's input gets `item-1` and its input event, and the time runs until every copy shows only the match. React Aria's is its Autocomplete over a Menu, and Base UI's its Autocomplete drawn inline.
+
+{/* /benchmarks */}
+
+---
+
 ## Anatomy
 
 ```tsx
@@ -125,16 +154,23 @@ Moving the highlight renders nothing: the command writes `data-highlighted` and 
 
 ## Loading and the result count
 
-`Command.Loading` marks the list as loading while its items are fetched, as in cmdk. It is a `progressbar` named "Loading", and `progress`, from 0 to 100, sets how far it has come.
+`Command.Loading` marks the list as loading while its items are fetched, as in cmdk. It is a `progressbar` named "Loading", and `progress`, from 0 to 100, sets how far it has come. Render it beside the list, since a listbox holds only options and groups, and leave the items and `Command.Empty` out while it shows, so neither the last search's items nor a "nothing found" shows beside it.
 
 `Command.Status` announces how many items match, as Base UI's `Combobox.Status` does. It is a polite, atomic `status` region, and its children can be a function of the count. Hide it with a class such as `sr-only` to keep it for a screen reader alone.
 
 ```tsx
 <Command.Root shouldFilter={false}>
   <Command.Input />
-  {loading && <Command.Loading>Searching...</Command.Loading>}
   <Command.Status>{(count) => `${count} results`}</Command.Status>
-  <Command.List>...</Command.List>
+  {loading ? <Command.Loading>Searching...</Command.Loading> : null}
+  <Command.List>
+    {loading ? null : (
+      <>
+        <Command.Empty>No results</Command.Empty>
+        <Results />
+      </>
+    )}
+  </Command.List>
 </Command.Root>
 ```
 
@@ -306,6 +342,16 @@ Container for items and groups. Renders a `<ul>`. Handles internal filtering and
 | --- | --- | --- | --- |
 | `virtual` | `{ count: number; scrollToIndex: (index: number) => void }` | - | Draws only some of the items, as a virtualizer does. `count` is how many the whole list holds, and `scrollToIndex` brings one into the DOM |
 | `asChild` | `boolean` | - | Render as child element |
+
+### `Command.Highlight`
+
+The shared [`Highlight`](/duck-primitives/api/highlight), on the item the keyboard or the pointer has highlighted while focus stays in the input: its `active` is `[data-highlighted]`. Render it in `Command.List`, beside the items. It is an `li`, since the list is a `ul`, and the list needs a position of its own, such as `relative`, so that it scrolls with the items.
+
+| Attribute | Value |
+| :--- | :--- |
+| `data-slot` | `"command-highlight"` |
+| `data-visible` | Present while it is on an item |
+| `data-instant` | Present when it has just appeared, so it lands rather than slides in |
 
 ### `Command.Item`
 

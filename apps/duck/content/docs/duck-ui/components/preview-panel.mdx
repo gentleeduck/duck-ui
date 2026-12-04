@@ -1,5 +1,5 @@
 ---
-title: preview-panel
+title: Preview Panel
 description: A pan-zoom container with controls, fullscreen dialog, and synced state between views.
 component: true
 section: Overlay
@@ -169,7 +169,7 @@ Use as a zoomable image viewer.
 `defaultLocked={false}` turns drag, wheel and pinch on from the start, and `minZoom` and `maxZoom` bound every way of zooming. The grid toggle sits in `actions`, before the zoom controls. Unlocked, the wheel over the panel zooms it instead of scrolling the page.
 
 <ComponentPreview
-  name="preview-panel-7"
+  name="preview-panel-5"
   description="An unlocked preview panel with a grid toggle in its actions and zoom limits."
 />
 
@@ -178,7 +178,7 @@ Use as a zoomable image viewer.
 Feed each panel's `onStateChange` into one state and hand that state back as `syncState`, and the panels pan and zoom together. A panel leaves alone a state it already shows, so its own update coming back does nothing.
 
 <ComponentPreview
-  name="preview-panel-8"
+  name="preview-panel-6"
   description="Two preview panels that pan and zoom together."
 />
 
@@ -187,7 +187,7 @@ Feed each panel's `onStateChange` into one state and hand that state back as `sy
 `showControls={false}` hides the zoom controls, and `syncState` moves the view from outside the panel. With the controls hidden there is no lock button, so this view stays locked and only the buttons move it.
 
 <ComponentPreview
-  name="preview-panel-9"
+  name="preview-panel-7"
   description="A preview panel moved by buttons outside it."
 />
 
@@ -196,21 +196,25 @@ Feed each panel's `onStateChange` into one state and hand that state back as `sy
 `syncPanels={false}` gives the fullscreen panel a view of its own. `fullscreenText` names the expand button, and `panelClassName` styles both panels.
 
 <ComponentPreview
-  name="preview-panel-10"
+  name="preview-panel-8"
   description="A preview panel dialog whose fullscreen view is its own."
 />
 
 ### Zoom controls on their own
 
+`ZoomControls` works without a `PreviewPanel`: you hold the zoom and it calls back on each button. `locked` and `onToggleLock` add a lock, here one that stops the zoom from changing.
+
 <ComponentPreview
-  name="preview-panel-11"
+  name="preview-panel-9"
   description="ZoomControls driving a zoom of your own, with a lock."
 />
 
 ### Motion zoom controls
 
+`MotionZoomControls` animates the same controls. `zoomInText`, `zoomOutText` and `resetText` replace the button labels.
+
 <ComponentPreview
-  name="preview-panel-12"
+  name="preview-panel-10"
   description="MotionZoomControls with labels of your own."
 />
 
@@ -219,8 +223,26 @@ Feed each panel's `onStateChange` into one state and hand that state back as `sy
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the panel follows: the zoom controls move to the top-left corner and lay out RTL. Use `zoomInText`, `zoomOutText`, `resetText`, `lockText`, and `unlockText` to translate the control labels.
 
 <ComponentPreview
-  name="preview-panel-5"
+  name="preview-panel-11"
   description="A preview panel with RTL support."
+/>
+
+### Dialog Options and Translated Controls
+
+`PreviewPanelDialog` takes the panel's zoom limits, lock and labels, here in French.
+
+<ComponentPreview
+  name="preview-panel-12"
+  description="A preview panel dialog with zoom limits, a starting lock and French labels."
+/>
+
+### Zoom Controls on Their Own
+
+`ZoomControls` drives any zoom state of your own, with its own labels.
+
+<ComponentPreview
+  name="preview-panel-13"
+  description="Zoom controls scaling a shape outside a preview panel."
 />
 
 ## Motion
@@ -235,13 +257,31 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionPreviewPanel` for a smooth entrance animation powered by [motion](https://motion.dev). The panel uses a `scaleIn` entrance (fade, scale, and blur) with a bouncy spring transition on mount, and its internal controls (buttons, separators, badges, tooltips) use the full motion stack.
 
 <ComponentPreview
-  name="preview-panel-6"
+  name="preview-panel-14"
   description="A preview panel with motion-powered entrance and motion controls."
 />
 
 <Callout icon={<Zap />}>
 Requires the `motion` package. Use `MotionPreviewPanel` instead of `PreviewPanel`. Same props. The internal zoom controls automatically use `MotionButton`, `MotionBadge`, `MotionSeparator`, and `MotionTooltip`.
 </Callout>
+
+### Zoom Limits and a Starting Lock
+
+`minZoom`, `maxZoom` and `defaultLocked` work on the motion panel as on the plain one.
+
+<ComponentPreview
+  name="preview-panel-15"
+  description="A motion preview panel that starts locked between 50% and 200%."
+/>
+
+### Motion Zoom Controls with a Lock
+
+`MotionZoomControls` takes `onToggleLock`, `lockText` and `unlockText` for a lock of your own.
+
+<ComponentPreview
+  name="preview-panel-16"
+  description="Motion zoom controls with a custom lock."
+/>
 
 ## API Reference
 
@@ -265,11 +305,11 @@ The core pan-zoom container.
 | `style` | `React.CSSProperties` | `--` | Inline styles for the outer container |
 | `onStateChange` | `(state: PreviewPanelState) => void` | `--` | Called whenever zoom or position changes. Use to sync with another panel |
 | `syncState` | `PreviewPanelState` | `--` | External state to apply. The panel syncs to this state when set |
-| `zoomInText` | `string` | `'Zoom in'` | Label and tooltip for the zoom-in control |
-| `zoomOutText` | `string` | `'Zoom out'` | Label and tooltip for the zoom-out control |
-| `resetText` | `string` | `'Reset view'` | Label and tooltip for the reset control |
-| `lockText` | `string` | `'Lock the view'` | Label and tooltip for the lock control while the view is unlocked |
-| `unlockText` | `string` | `'Unlock the view'` | Label and tooltip for the lock control while the view is locked |
+| `zoomInText` | `string` | `'Zoom In'` | Label and tooltip for the zoom-in control |
+| `zoomOutText` | `string` | `'Zoom Out'` | Label and tooltip for the zoom-out control |
+| `resetText` | `string` | `'Reset View'` | Label and tooltip for the reset control |
+| `lockText` | `string` | `'Lock the View'` | Label and tooltip for the lock control while the view is unlocked |
+| `unlockText` | `string` | `'Unlock the View'` | Label and tooltip for the lock control while the view is locked |
 | `...props` | `React.HTMLProps<HTMLDivElement>` | - | Spread onto the outer element, the one with `data-slot="preview-panel"` |
 
 ### MotionPreviewPanel
@@ -297,12 +337,12 @@ Combines an inline `PreviewPanel` with a fullscreen `Dialog`. The expand button 
 | `showControls` | `boolean` | `true` | Whether to show zoom controls |
 | `defaultLocked` | `boolean` | `true` | Whether the inline panel starts locked. The fullscreen panel starts unlocked |
 | `syncPanels` | `boolean` | `true` | Whether to sync zoom and position between inline and dialog panels |
-| `fullscreenText` | `string` | `'Open fullscreen'` | Label and tooltip for the expand button |
-| `zoomInText` | `string` | `'Zoom in'` | Label and tooltip for the zoom-in control |
-| `zoomOutText` | `string` | `'Zoom out'` | Label and tooltip for the zoom-out control |
-| `resetText` | `string` | `'Reset view'` | Label and tooltip for the reset control |
-| `lockText` | `string` | `'Lock the view'` | Label and tooltip for the lock control while the view is unlocked |
-| `unlockText` | `string` | `'Unlock the view'` | Label and tooltip for the lock control while the view is locked |
+| `fullscreenText` | `string` | `'Open Fullscreen'` | Label and tooltip for the expand button |
+| `zoomInText` | `string` | `'Zoom In'` | Label and tooltip for the zoom-in control |
+| `zoomOutText` | `string` | `'Zoom Out'` | Label and tooltip for the zoom-out control |
+| `resetText` | `string` | `'Reset View'` | Label and tooltip for the reset control |
+| `lockText` | `string` | `'Lock the View'` | Label and tooltip for the lock control while the view is unlocked |
+| `unlockText` | `string` | `'Unlock the View'` | Label and tooltip for the lock control while the view is locked |
 
 ### PreviewPanelState
 

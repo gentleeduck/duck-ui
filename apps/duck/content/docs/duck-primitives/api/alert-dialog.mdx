@@ -1,14 +1,81 @@
 ---
 title: "Alert Dialog"
-description: "A modal confirmation dialog that requires the user to acknowledge or dismiss before continuing."
+description: "A modal dialog that asks for a decision, which a press outside does not dismiss."
 section: Overlay
 order: 10
 ---
+
+<ComponentPreview name="alert-dialog-confirm" />
+
+## Features
+
+- Focus starts on Cancel wherever it sits, so `Enter` straight after the dialog opens takes the safe answer. With no Cancel, it starts on the first element that takes it.
+- A press outside, on the overlay or the page behind, does nothing. `Escape` closes it unless `onEscapeKeyDown` prevents it, and leaves an input method composing text alone.
+- `initialFocus` and `finalFocus` name where focus starts and where it goes on close, in place of Cancel and the trigger.
+- It carries `aria-modal="true"`, the page behind it is hidden from assistive technology and takes no pointer, `Tab` stays inside it, and its overlay holds the page's scroll.
+- An Action whose click handler calls `event.preventDefault()` keeps it open, so it can wait for the work it starts.
+- Opened from a dialog's content, it is a nested dialog, and the dialog behind it carries `data-nested-dialog-open` so it can step back.
+- In development it logs an error when it has no title, and a warning when it has no description.
+- Plain CSS animates it on `data-state`, and the page gets its pointer and its scroll back as soon as it starts closing.
+- Every part that renders an element takes `asChild`, and none ships a style.
+
+### Against other libraries
+
+Read from each library's own source, at the versions benchmarked below. React Aria, Ark UI and Headless UI have no alert dialog of their own, so each column is that library's dialog with `role="alertdialog"`.
+
+| Feature | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI |
+| --- | --- | --- | --- | --- | --- | --- |
+| An alert dialog of its own | Yes | Yes | Yes | No | No | No |
+| Focus starts on Cancel | Yes | Yes | No | No | Yes | No |
+| A press outside does nothing | Yes | Yes | Yes | Yes | Yes | No |
+| A prop for where focus starts | Yes | No | Yes | No | Yes | Yes |
+| A prop for where focus goes on close | Yes | No | Yes | No | Yes | No |
+| `Escape` waits for an input method | Yes | No | Yes | Yes | Yes | No |
+| Warns when it has no title | Yes | No | No | Yes | No | No |
+| Marks the dialog it opened over | Yes | No | Yes | No | No | No |
+
+Base UI and Headless UI start focus on the first element that takes it, and React Aria on the dialog itself. Ark UI starts on its close trigger, which is Cancel where Cancel is the only one or the first. Headless UI calls its `onClose` for a press outside as it does for `Escape`, so the dialog closes unless that handler tells the two apart. Radix and React Aria move focus elsewhere only from an event handler or an `autoFocus` attribute. Base UI marks the dialog behind with `data-nested-dialog-open`, as gentleduck does.
+
+---
+
+## Benchmarks
+
+Measured against every library that ships a dialog, as on the [benchmarks page](/duck-primitives/benchmarks).
+
+<ComponentPreview name="chart-benchmark-alert-dialog" description="Alert dialog size and speed against other libraries" className="[&_.preview]:h-auto [&_.preview]:p-6 [&_.preview]:pt-14" />
+
+{/* benchmarks */}
+
+Smaller than Base UI, React Aria, Ark UI and Headless UI; larger than Radix. Faster in all 25 timed comparisons.
+
+| Measure | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI |
+|---|--:|--:|--:|--:|--:|--:|
+| Size, gzipped bytes | 14,488 | **14,089 (1.03x)** | 25,060 (0.58x) | 28,852 (0.50x) | 21,680 (0.67x) | 16,899 (0.86x) |
+| Mount x100, ms | 2.38 | 2.51 (0.95x) | 6.25 (0.38x) | 5.52 (0.43x) | 5.56 (0.43x) | 3.46 (0.69x) |
+| Unmount x100, ms | 0.406 | 0.475 (0.85x) | 0.936 (0.43x) | 0.863 (0.47x) | 0.837 (0.49x) | 0.420 (0.97x) |
+| Unmount open x100, ms | 3.22 | 5.53 (0.58x) | 3.58 (0.90x) | 4.05 (0.79x) | 1142 (0.00x) | 17.8 (0.18x) |
+| Open, ms | 1.68 | 1.83 (0.92x) | 2.41 (0.70x) | 2.28 (0.74x) | 2.26 (0.74x) | 1.99 (0.84x) |
+| Close, ms | 1.19 | 1.23 (0.97x) | 2.12 (0.56x) | 1.35 (0.88x) | 1.76 (0.68x) | 1.25 (0.96x) |
+
+Where gentleduck is behind:
+
+- Size against Radix: 1.03x, 399 bytes more.
+
+Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. The hundred copies mount and unmount closed, Unmount open tears them down once every one shows, and Open and Close time a single copy. Versions: Radix 1.1.23, Base UI 1.0.0-rc.0, React Aria 1.22.1, Ark UI 5.40.0 and Headless UI 2.2.10.
+
+React Aria, Ark UI and Headless UI have no alert dialog of their own; each is its dialog with `role="alertdialog"`.
+
+{/* /benchmarks */}
+
+---
+
+## Anatomy
+
+Import the parts and put them together:
+
 ```tsx
 import * as AlertDialog from '@gentleduck/primitives/alert-dialog'
 ```
-
-## Anatomy
 
 ```tsx
 <AlertDialog.Root>
@@ -27,48 +94,22 @@ import * as AlertDialog from '@gentleduck/primitives/alert-dialog'
 
 ---
 
-## How it differs from Dialog
-
-<Callout icon={<Lightbulb />}>
-
-Alert Dialog wraps Dialog with `modal` forced to `true`. It replaces `Dialog.Close` with two explicit actions: **Cancel** (dismiss without action) and **Action** (confirm and proceed).
-
-</Callout>
-
-The key difference: Alert Dialog requires explicit user choice. Clicking the overlay does **NOT** dismiss it (unlike Dialog). The user must press Cancel or Action.
-
-Opened from a dialog's content, it is a [nested dialog](/duck-primitives/api/dialog#nested-dialogs) like any other.
-
----
-
 ## Usage
 
 ```tsx
 import * as AlertDialog from '@gentleduck/primitives/alert-dialog'
 
-function DeleteButton() {
+function DeleteProject({ onDelete }: { onDelete: () => void }) {
   return (
     <AlertDialog.Root>
-      <AlertDialog.Trigger className="px-4 py-2 bg-red-500 text-white rounded">
-        Delete
-      </AlertDialog.Trigger>
-
+      <AlertDialog.Trigger>Delete project</AlertDialog.Trigger>
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 bg-black/50" />
-        <AlertDialog.Content className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-white p-6 rounded-lg max-w-md">
-          <AlertDialog.Title>Delete this item?</AlertDialog.Title>
+        <AlertDialog.Overlay />
+        <AlertDialog.Content>
+          <AlertDialog.Title>Delete the project?</AlertDialog.Title>
           <AlertDialog.Description>This cannot be undone.</AlertDialog.Description>
-          <div className="flex gap-2 justify-end mt-4">
-            <AlertDialog.Cancel className="px-4 py-2 border rounded">
-              Cancel
-            </AlertDialog.Cancel>
-            <AlertDialog.Action
-              className="px-4 py-2 bg-red-500 text-white rounded"
-              onClick={() => deleteItem()}
-            >
-              Delete
-            </AlertDialog.Action>
-          </div>
+          <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
+          <AlertDialog.Action onClick={onDelete}>Delete</AlertDialog.Action>
         </AlertDialog.Content>
       </AlertDialog.Portal>
     </AlertDialog.Root>
@@ -80,87 +121,203 @@ function DeleteButton() {
 
 ## Examples
 
-### Confirm a destructive action
+### Open on load
 
-<ComponentPreview
-  name="alert-dialog-confirm"
-  description="A press outside does nothing, and focus starts on Cancel."
-/>
+`defaultOpen` mounts the dialog open, as one asking before the reader leaves a page would. Here it mounts when you press Load the page, so it does not open over this one, and Load it again mounts it afresh.
 
-### Wait for the action
+<ComponentPreview name="alert-dialog-default-open" />
 
-<ComponentPreview
-  name="alert-dialog-async-action"
-  description="The action prevents the close, runs its work, then closes the dialog, and Escape waits for it too."
-/>
+### Where focus starts
 
-### Start focus elsewhere
+`initialFocus` names the element focused on open in place of Cancel. Publishing is the expected answer here, so focus starts on Publish.
 
-<ComponentPreview
-  name="alert-dialog-initial-focus"
-  description="initialFocus moves the first focus from Cancel to another element."
-/>
+<ComponentPreview name="alert-dialog-initial-focus" />
+
+### Where focus goes on close
+
+`finalFocus` names the element focused on close in place of the trigger. Archiving the thread hands focus to Undo beside it.
+
+<ComponentPreview name="alert-dialog-final-focus" />
+
+### Waiting for the action
+
+The Action's click handler calls `event.preventDefault()`, so the dialog stays open while the work runs, and closes it once the work is done. While it runs, both buttons are disabled and `onOpenChange` turns `Escape` away.
+
+<ComponentPreview name="alert-dialog-async-action" />
+
+### Controlled
+
+`open` and `onOpenChange` hold the state, and each member's Remove button opens the one dialog, with no trigger of its own. `finalFocus` hands focus back to the button that opened it.
+
+<ComponentPreview name="alert-dialog-controlled" />
+
+### An answer it requires
+
+`onEscapeKeyDown` prevents its event, so `Escape` does nothing and the reader answers with one of the two buttons.
+
+<ComponentPreview name="alert-dialog-required" />
+
+### Long content
+
+A long agreement scrolls in a box of its own, which keeps the title and the buttons in view. The box takes `Tab`, so the keyboard can scroll it too.
+
+<ComponentPreview name="alert-dialog-long-content" />
+
+### Nested in a dialog
+
+Discarding a rename asks first. The alert dialog opens from the dialog's content, so it is nested: the dialog behind steps back while it is open, and its Discard closes both.
+
+<ComponentPreview name="alert-dialog-nested" />
+
+### Force mounted
+
+`forceMount` on the portal, the overlay and the content keeps them in the page while closed, as an animation library needs to play an exit. The stylesheet hides them once the exit is over, and the button beside the trigger takes presses again as soon as the dialog starts closing.
+
+<ComponentPreview name="alert-dialog-force-mount" />
+
+### In a container
+
+`AlertDialog.Portal` renders into the element its `container` names, so the dialog opens inside the window it belongs to and its overlay covers only that window.
+
+<ComponentPreview name="alert-dialog-container" />
+
+### Events
+
+Each open change, focus move and `Escape` the dialog reports, newest first, beside the presses of its two buttons.
+
+<ComponentPreview name="alert-dialog-events" />
+
+### A spring
+
+The card scales up out of a blur on a spring, overshoots a little and leaves smaller, all in CSS on `data-state`.
+
+<ComponentPreview name="alert-dialog-motion" />
+
+### Your own elements
+
+`asChild` renders a part as the element you pass. Here the trigger is an icon button, and the Action a link that closes the dialog as the button it stands in for would.
+
+<ComponentPreview name="alert-dialog-as-child" />
 
 ### Right to left
 
-<ComponentPreview
-  name="alert-dialog-rtl"
-  description="dir rtl lays the content and overlay out right to left."
-/>
+`dir="rtl"` lays the content and the overlay out right to left, and without it the dialog takes the nearest `DirectionProvider`, then `<html dir>`.
+
+<ComponentPreview name="alert-dialog-rtl" />
+
+---
+
+## Styling
+
+The primitive ships no styles. Every example on this page reads one stylesheet, `alert-dialog.module.css`. Its first part is the base every alert dialog here shares: the overlay, the card and its header, the icon badge, the footer, the buttons, the open and close animations, and the readouts beside a dialog. Each section after it holds what one example adds, under that example's name.
+
+<ComponentSource path="packages/registry-internals/src/internal-primitives/alert-dialog.module.css" />
 
 ---
 
 ## API
 
+An alert dialog is a [dialog](/duck-primitives/api/dialog) that is always modal, that a press outside does not dismiss, and whose focus starts on Cancel.
+
 ### `AlertDialog.Root`
 
-Same as `Dialog.Root` but `modal` is always `true`.
+Holds the open state. Renders no element.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `open` | `boolean` | - | Controlled open state |
-| `defaultOpen` | `boolean` | `false` | Initial open state |
-| `onOpenChange` | `(open: boolean) => void` | - | Called when open state changes |
+| `open` | `boolean` | - | The open state, when you hold it |
+| `defaultOpen` | `boolean` | `false` | Whether it mounts open, when it holds its own state |
+| `onOpenChange` | `(open: boolean) => void` | - | Called with the state a trigger, a button or `Escape` asks for |
 | `dir` | `'ltr' \| 'rtl'` | - | Direction of the content and the overlay. Falls back to the nearest `DirectionProvider`, then `<html dir>` |
 
-### `AlertDialog.Trigger`
-
-Same as `Dialog.Trigger`.
-
-### `AlertDialog.Portal`
-
-Same as `Dialog.Portal`.
-
-### `AlertDialog.Overlay`
-
-Same as `Dialog.Overlay`.
-
-### `AlertDialog.Content`
-
-Same as `Dialog.Content`, with `role="alertdialog"`, but a press outside does not dismiss, and it focuses `AlertDialog.Cancel` on open. `initialFocus` names another element to focus in its place, or `false` to leave focus on the trigger, and `finalFocus` the element to focus on close in place of the trigger, or `false` to move focus nowhere. Inside a dialog's content it is a [nested dialog](/duck-primitives/api/dialog#nested-dialogs), with `data-nested`. In development, an error is logged when it mounts with no `AlertDialog.Title`, and a warning when it has no `AlertDialog.Description` or `aria-describedby`.
-
-### `AlertDialog.Title`
-
-Same as `Dialog.Title`, and must render inside `AlertDialog.Content`.
-
-### `AlertDialog.Description`
-
-Same as `Dialog.Description`, and must render inside `AlertDialog.Content`.
-
-### `AlertDialog.Cancel`
-
-Closes the dialog without taking action. Focus returns to the trigger.
-
-### `AlertDialog.Action`
-
-Closes the dialog and confirms the action. Attach your `onClick` to execute the destructive operation.
+There is no `modal` prop: an alert dialog is always modal.
 
 ---
 
-## Accessibility
+### `AlertDialog.Trigger`
 
-<Callout icon={<Target />} className="[&_ul]:my-0">
-- Uses `role="alertdialog"` which tells screen readers this requires attention.
-- Focus is trapped and clicking outside does **not** dismiss.
-- `Cancel` should always be present to provide an escape path.
-</Callout>
+Opens the dialog. Renders a `<button type="button">` with `aria-haspopup="dialog"`, `aria-expanded`, and `aria-controls` naming the content while it is open. Exposes `data-state` (`open` | `closed`).
+
+---
+
+### `AlertDialog.Portal`
+
+Renders its children into `document.body`, or the element `container` names.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `container` | `Element \| DocumentFragment \| RefObject \| null` | `document.body` | Where the overlay and content render |
+| `forceMount` | `true` | - | Keeps its children mounted while closed |
+
+---
+
+### `AlertDialog.Overlay`
+
+The layer behind the content. Renders a `<div>`, and a press on it does nothing.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `forceMount` | `true` | - | Keeps it mounted while closed. Closed, it lets the pointer through |
+| `lockScroll` | `boolean` | `open` | Whether it holds the page's scroll |
+
+Exposes `data-state` (`open` | `closed`), and `data-nested` on a [nested dialog](/duck-primitives/api/dialog#nested-dialogs).
+
+---
+
+### `AlertDialog.Content`
+
+The dialog itself. Renders a `<div role="alertdialog">`, with `aria-modal="true"` while open, whose `aria-labelledby` names its titles and whose `aria-describedby` names its descriptions.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `forceMount` | `true` | - | Keeps it mounted while closed. Closed, it takes no focus |
+| `initialFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on open in place of `AlertDialog.Cancel`, which still takes it while the element is not rendered. `false` leaves focus where it was |
+| `finalFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on close in place of the trigger, which still takes it while the element is not rendered. `false` moves focus nowhere |
+| `onOpenAutoFocus` | `(event: Event) => void` | - | Called as focus moves in on open. Preventing it keeps focus where it was |
+| `onCloseAutoFocus` | `(event: Event) => void` | - | Called as focus moves out on close. Preventing it leaves focus to you |
+| `onEscapeKeyDown` | `(event: KeyboardEvent) => void` | - | Called on `Escape`. Preventing it keeps the dialog open |
+| `onFocusOutside` | `(event) => void` | - | Called when focus moves outside. The dialog stays open |
+| `trapFocus` | `boolean` | `open` | Whether `Tab` stays inside it |
+| `disableOutsidePointerEvents` | `boolean` | `open` | Whether the page behind takes no pointer |
+
+An `onOpenAutoFocus` or `onCloseAutoFocus` handler that prevents the default wins over `initialFocus` and `finalFocus`. Exposes `data-state` (`open` | `closed`), and `data-nested`, `data-nested-dialog-open` and `--gentleduck-dialog-nested-dialogs` for [nested dialogs](/duck-primitives/api/dialog#nested-dialogs).
+
+In development, it logs an error when it mounts with no `AlertDialog.Title`, and a warning when it has neither an `AlertDialog.Description` nor an `aria-describedby`.
+
+---
+
+### `AlertDialog.Title`
+
+Names the dialog. Renders an `<h2>`, and must render inside `AlertDialog.Content`.
+
+---
+
+### `AlertDialog.Description`
+
+Describes the dialog. Renders a `<p>`, and must render inside `AlertDialog.Content`.
+
+---
+
+### `AlertDialog.Cancel`
+
+Closes the dialog without taking the action. Renders a `<button type="button">`, focused when the dialog opens unless `initialFocus` names another element.
+
+---
+
+### `AlertDialog.Action`
+
+Closes the dialog and takes the action, in its `onClick`. Renders a `<button type="button">`. A click handler that calls `event.preventDefault()` keeps the dialog open.
+
+---
+
+## Keyboard Interaction
+
+| Key | Description |
+| --- | --- |
+| `Space` | Opens the dialog from the trigger, or presses the focused button |
+| `Enter` | Opens the dialog from the trigger, or presses the focused button |
+| `Tab` | Moves focus to the next element in the dialog, from the last to the first |
+| `Shift + Tab` | Moves focus to the previous element in the dialog, from the first to the last |
+| `Escape` | Closes the dialog without taking the action, unless `onEscapeKeyDown` prevents it |
+
+`Tab` and `Escape` pressed while an input method is composing text are left to it.

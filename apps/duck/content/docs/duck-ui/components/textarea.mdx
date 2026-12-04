@@ -1,5 +1,5 @@
 ---
-title: textarea
+title: Textarea
 description: Displays a form textarea or a component that looks like a textarea.
 component: true
 section: Forms
@@ -62,6 +62,8 @@ import { Textarea } from '@/components/ui/textarea'
 <Textarea />
 ```
 
+The field grows with its text up to 16rem (`max-h-64`), then scrolls inside. Pass another `max-h-*` to move the limit, or `max-h-none` to let it grow.
+
 ## Examples
 
 ### Character count
@@ -75,12 +77,16 @@ import { Textarea } from '@/components/ui/textarea'
 
 ### Disabled
 
+`disabled` dims the textarea and takes it out of the tab order.
+
 <ComponentPreview
   name="textarea-3"
   description="A disabled textarea"
 />
 
 ### With Label
+
+A `Label` above the textarea, tied to it by `htmlFor`, so a click on the label focuses it.
 
 <ComponentPreview
   name="textarea-4"
@@ -89,12 +95,16 @@ import { Textarea } from '@/components/ui/textarea'
 
 ### With Text
 
+A hint under the textarea, tied to it by `aria-describedby`, so a screen reader reads it after the label.
+
 <ComponentPreview
   name="textarea-5"
   description="A textarea with text"
 />
 
 ### With Button
+
+A textarea with a button under it, as a message box.
 
 <ComponentPreview
   name="textarea-6"
@@ -103,19 +113,21 @@ import { Textarea } from '@/components/ui/textarea'
 
 ### Form
 
+The textarea fills a field in React Hook Form through a `Controller`, and Zod holds the bio between 10 and 160 characters. The error shows under the field, and a submit shows the value in a toast.
+
 <ComponentPreview name="textarea-7" description="A textarea integrated with React Hook Form for bio input with validation." />
 
 ### Invalid and warning
 
-`aria-invalid="true"` draws the textarea in the destructive colour and `aria-warning="true"` in the warning colour, as on `Input`. Link the message with `aria-describedby`.
+`aria-invalid="true"` draws the textarea in the destructive colour and `data-warning="true"` in the warning colour, as on `Input`. Link the message with `aria-describedby`.
 
-<ComponentPreview name="textarea-11" description="An invalid textarea and one with a warning, each with its message." />
+<ComponentPreview name="textarea-8" description="An invalid textarea and one with a warning, each with its message." />
 
 ### Grows with its text
 
 The textarea grows with its text through `field-sizing: content`. Cap it with a `max-h-*` class and it scrolls past that. A browser without `field-sizing` keeps it at its minimum height and scrolls.
 
-<ComponentPreview name="textarea-12" description="A textarea that grows with each line up to a maximum height." />
+<ComponentPreview name="textarea-9" description="A textarea that grows with each line up to a maximum height." />
 
 ### Direction from the text
 
@@ -128,7 +140,7 @@ The textarea grows with its text through `field-sizing: content`. Cap it with a 
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and `Textarea` follows it. No `dir` prop needed.
 
 <ComponentPreview
-  name="textarea-8"
+  name="textarea-11"
   description="A textarea with RTL support."
 />
 
@@ -144,7 +156,7 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionTextarea` for a smooth entrance animation powered by [motion](https://motion.dev). The textarea uses a `scaleIn` entrance (fade, scale, and blur) with a `springBouncy` transition on mount.
 
 <ComponentPreview
-  name="textarea-9"
+  name="textarea-12"
   description="Textarea with motion-powered entrance animation."
 />
 
@@ -157,8 +169,8 @@ Requires the `motion` package. Use `MotionTextarea` instead of `Textarea`. Same 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `dir` | `'ltr' \| 'rtl' \| 'auto'` | - | Text direction override. Resolved via `useDirection` (`dir` prop -> `DirectionProvider` -> `<html dir>`). `'auto'` is kept as it is, so the text typed decides |
-| `aria-invalid` | `boolean \| 'true'` | - | Draws the border and ring in the destructive colour |
-| `aria-warning` | `'true'` | - | Draws the border and ring in the warning colour. Not an ARIA attribute, so pair it with a message linked by `aria-describedby` |
+| `aria-invalid` | `boolean \| 'true'` | - | Draws the border and the focus ring in the destructive colour |
+| `data-warning` | `boolean` | - | Draws the border and the focus ring in the warning colour. Not an ARIA attribute, so pair it with a message linked by `aria-describedby` |
 | `className` | `string` | - | Additional CSS class names |
 | `...props` | `React.HTMLProps<HTMLTextAreaElement>` | - | Additional props to spread to the textarea element |
 

@@ -69,6 +69,8 @@ Each `Grid.ICalendarDay<TDate>` has:
 | `isRangeStart` | `boolean` | Whether this day is the start of a range |
 | `isRangeEnd` | `boolean` | Whether this day is the end of a range |
 | `isRangeMiddle` | `boolean` | Whether this day is in the middle of a range |
+| `isPreview` | `boolean` | Whether this day is new to the range a press on the focused day would close, while one is open. The range flags then draw that range, and `isSelected` stays the selection's (set by `applySelection`) |
+| `isOutOfReach` | `boolean` | Whether a press on this day is refused though it can be picked: it would break `minDays` or `maxDays`, or close the open range across an `unavailable` day (set by `applySelection`) |
 
 ---
 
@@ -142,6 +144,20 @@ getLocaleWeekInfo(locale: string | undefined) => Grid.IWeekInfo // { firstDay: W
 
 ```tsx
 getLocaleWeekInfo('de-DE') // { firstDay: 1, weekend: [6, 0] }
+```
+
+---
+
+### `getLocaleDirection`
+
+The direction a locale is written in, read off its script, so Sorani Kurdish (`ckb`) is right to left and Kurmanji (`ku`) left to right. `undefined` with no locale, or a tag the runtime cannot read.
+
+```tsx
+getLocaleDirection(locale: string | undefined) => 'ltr' | 'rtl' | undefined
+```
+
+```tsx
+getLocaleDirection('ar-EG') // 'rtl'
 ```
 
 ---

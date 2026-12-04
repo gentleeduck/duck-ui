@@ -1,5 +1,5 @@
 ---
-title: pagination
+title: Pagination
 description: Pagination with page navigation, next and previous links.
 component: true
 section: Navigation
@@ -9,6 +9,12 @@ order: 10
   name="pagination-1"
   description="A pagination with previous and next links."
 />
+
+## Benchmarks
+
+Smaller than Ark UI's pagination, the only other one we measured, and faster at changing page. Ark UI mounts and unmounts a hundred faster. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/pagination#benchmarks).
+
+<ComponentPreview name="chart-benchmark-pagination" description="Pagination size and speed against other libraries" className="[&_.preview]:h-104 max-sm:[&_.preview]:h-178 [&_.preview]:p-6" />
 
 ## Philosophy
 
@@ -107,14 +113,27 @@ import {
 </Pagination>
 ```
 
+Page numbers use tabular digits (`tabular-nums`), so the buttons keep one width as the numbers change. The built-in names are in Title Case: "Go to Previous Page", "More Pages".
+
 ## Examples
+
+### Sliding highlight
+
+One highlight slides behind the pages and controls to the one the pointer or the keys are on, and leaves a disabled control without one. It appears in place where focus first lands, fades out once focus leaves, and moves without sliding under `prefers-reduced-motion`. It is `aria-hidden`, so it is no page to a screen reader, and the links keep their focus and `aria-current`. It is the element marked `data-slot="pagination-highlight"`, so a class on `PaginationContent` restyles it. A content given through `asChild` is left as it is, with none.
+
+`highlight={false}` on `PaginationContent` draws none, and each page and control takes its own background on hover.
+
+<ComponentPreview
+  name="pagination-11"
+  description="A pagination with a switch that turns the sliding highlight off."
+/>
 
 ### Tracking the page
 
 Pass `pageCount` to the root, and either `defaultPage` or a controlled `page` with `onPageChange`. `PaginationPages` renders a `PaginationItem` per page or gap, so it sits straight in `PaginationContent`. Put each trigger in a `PaginationItem` of its own, since the list holds only list items.
 
 <ComponentPreview
-  name="pagination-5"
+  name="pagination-2"
   description="A pagination that tracks its page, with first, previous, next and last triggers."
 />
 
@@ -145,7 +164,7 @@ const [page, setPage] = React.useState(1)
 To render links rather than buttons, give the root `getPageHref`, which returns the address of a page. A trigger with nowhere to go keeps its place as a link with no address, `aria-disabled` and no tab stop. Read the page back from the address, with `defaultPage` or `page`, so a reload opens on it. A client router's link, or a click handler that prevents the browser from following the link to navigate itself, still moves the page and calls `onPageChange`.
 
 <ComponentPreview
-  name="pagination-6"
+  name="pagination-3"
   description="A pagination whose pages and triggers are links."
 />
 
@@ -158,7 +177,7 @@ To render links rather than buttons, give the root `getPageHref`, which returns 
 `siblingCount` sets how many pages show on either side of the current one, and `boundaryCount` how many always show at each end, `0` for none. Give `PaginationPages` a function to draw the range yourself: it gets each page number and `'start-ellipsis'` or `'end-ellipsis'` for a gap. Children replace a trigger's icon, and an `aria-label` replaces its name.
 
 <ComponentPreview
-  name="pagination-7"
+  name="pagination-4"
   description="A pagination with a wider window, no end pages, its own labels and text triggers."
 />
 
@@ -167,7 +186,7 @@ To render links rather than buttons, give the root `getPageHref`, which returns 
 `PaginationWrapper` lays out first, previous, next and last buttons with nothing between them, for a table footer. It holds no page, so wire each button's `onClick` and `disabled` yourself.
 
 <ComponentPreview
-  name="pagination-8"
+  name="pagination-5"
   description="A pagination wrapper wired to a page count."
 />
 
@@ -203,8 +222,10 @@ const PaginationLink = ({...props }: ) => (
 
 ### Link sizes and the wrapper
 
+`size` on `PaginationLink` sets each link's size, and `isActive` marks the current page. `PaginationWrapper` draws the first, previous, next and last buttons in one piece, and its `content` and `item` props pass a class to each part.
+
 <ComponentPreview
-  name="pagination-9"
+  name="pagination-6"
   description="PaginationLink in each size, and PaginationWrapper with content and item props."
 />
 
@@ -229,8 +250,15 @@ const PaginationLink = ({...props }: ) => (
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the pagination mirrors itself: keep markup in logical order (`Previous`, pages, `Next`) and the chevrons flip automatically. Use the `text` and `aria-label` props on `PaginationPrevious`, `PaginationNext`, and `PaginationEllipsis` to translate the labels.
 
 <ComponentPreview
-  name="pagination-2"
+  name="pagination-7"
   description="A pagination with full RTL and Arabic i18n support."
+/>
+
+Pages drawn by `PaginationPages` take their digits from `locale`. In an Arabic locale they are Arabic-Indic, `١ ٢ ٣`, the digits the calendar uses; leave it out for `1 2 3`.
+
+<ComponentPreview
+  name="pagination-8"
+  description="A pagination in an Arabic locale, its pages written in Arabic-Indic digits."
 />
 
 ## Motion
@@ -245,14 +273,14 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionPagination` with `MotionPaginationLink`, `MotionPaginationPrevious`, and `MotionPaginationNext` for staggered entrance animations and tap feedback powered by [motion](https://motion.dev). Each link fades, scales and sharpens in with a bouncy spring, staggered by 50ms via the `index` prop, and scales to 0.97 on tap. A link scales in on `scaleX` and `scaleY`, so `scale` keeps the 15ms tap tween and a press releases at once.
 
 <ComponentPreview
-  name="pagination-4"
+  name="pagination-9"
   description="Pagination with motion-powered staggered entrance and tap feedback."
 />
 
 `MotionPagination` animates on its own. Around the plain parts, the nav scales in as one piece and the links keep no tap feedback.
 
 <ComponentPreview
-  name="pagination-3"
+  name="pagination-10"
   description="A MotionPagination around the plain links, which enters as one piece."
 />
 
@@ -272,6 +300,7 @@ Requires the `motion` package. Use the `Motion*` variants instead of the base co
 | `onPageChange` | `(page: number) => void` | - | Called with the page a trigger or page asks for |
 | `siblingCount` | `number` | `1` | Pages shown on either side of the current one |
 | `boundaryCount` | `number` | `1` | Pages always shown at each end |
+| `locale` | `string` | - | Formats the page numbers `PaginationPages` draws with `Intl`; an Arabic locale takes Arabic-Indic digits, as the calendar does |
 | `getPageHref` | `(page: number) => string` | - | Renders every page and trigger as a link to the address it returns |
 | `dir` | `'ltr' \| 'rtl'` | - | Text direction override. Resolved via `useDirection` (`dir` prop -> `DirectionProvider` -> `<html dir>`). |
 | `className` | `string` | `--` | Additional CSS classes for the `nav` element |
@@ -281,6 +310,7 @@ Requires the `motion` package. Use the `Motion*` variants instead of the base co
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
+| `highlight` | `boolean` | `true` | A highlight that slides to the page or control the pointer or the keys are on. Off, each draws its own hover |
 | `className` | `string` | `--` | Additional CSS classes for the `ul` element |
 | `...props` | `React.ComponentPropsWithoutRef<'ul'>` | - | Additional props to spread to the ul element |
 
@@ -301,7 +331,7 @@ Requires the `motion` package. Use the `Motion*` variants instead of the base co
 
 ### PaginationPrevious
 
-Extends `PaginationLink` with `aria-label="Go to previous page"`, left arrow icon, and text "Previous". Uses `'default'` size.
+Extends `PaginationLink` with `aria-label="Go to Previous Page"`, left arrow icon, and text "Previous". Uses `'default'` size.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -311,7 +341,7 @@ Extends `PaginationLink` with `aria-label="Go to previous page"`, left arrow ico
 
 ### PaginationNext
 
-Extends `PaginationLink` with `aria-label="Go to next page"`, text "Next", and right arrow icon. Uses `'default'` size.
+Extends `PaginationLink` with `aria-label="Go to Next Page"`, text "Next", and right arrow icon. Uses `'default'` size.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -323,7 +353,7 @@ Extends `PaginationLink` with `aria-label="Go to next page"`, text "Next", and r
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `text` | `string` | `'More pages'` | Screen-reader label text. Override for i18n / RTL support. |
+| `text` | `string` | `'More Pages'` | Screen-reader label text. Override for i18n / RTL support. |
 | `className` | `string` | `--` | Additional CSS classes for the ellipsis element |
 | `...props` | `React.ComponentPropsWithoutRef<'span'>` | - | Additional props to spread to the span element |
 
@@ -347,7 +377,7 @@ A ghost icon button, or a link under `getPageHref`, that moves to its page. The 
 
 ### PaginationFirstTrigger, PaginationPreviousTrigger, PaginationNextTrigger, PaginationLastTrigger
 
-Ghost icon buttons, or links under `getPageHref`, that move to the first, previous, next or last page. Each is disabled when it has nowhere to go and labelled "First page", "Previous page", "Next page" or "Last page". The chevrons flip in right-to-left.
+Ghost icon buttons, or links under `getPageHref`, that move to the first, previous, next or last page. Each is disabled when it has nowhere to go and labelled "First page", "Previous Page", "Next Page" or "Last page". The chevrons flip in right-to-left.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -358,7 +388,7 @@ Ghost icon buttons, or links under `getPageHref`, that move to the first, previo
 
 ### PaginationWrapper
 
-Four outline icon buttons labelled "Go to first page", "Go to previous page", "Go to next page" and "Go to last page". Each takes the `Button` props, an `icon` among them.
+Four outline icon buttons labelled "Go to First Page", "Go to Previous Page", "Go to Next Page" and "Go to Last Page". Each takes the `Button` props, an `icon` among them.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |

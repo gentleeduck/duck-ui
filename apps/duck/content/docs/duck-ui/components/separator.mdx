@@ -1,5 +1,5 @@
 ---
-title: separator
+title: Separator
 description: Visually or semantically separates content.
 component: true
 section: Layout
@@ -65,24 +65,26 @@ import { Separator } from "@/components/ui/separator"
 
 Two separators that share a row with `flex-1` leave the label between them.
 
-<ComponentPreview name="separator-4" description="A divider with a label in the middle." />
+<ComponentPreview name="separator-2" description="A divider with a label in the middle." />
 
 ### Between rows
 
-<ComponentPreview name="separator-5" description="Separators between the rows of a list." />
+A horizontal `Separator` between the rows of a list, drawn before every row but the first.
+
+<ComponentPreview name="separator-3" description="Separators between the rows of a list." />
 
 ### Colour and thickness
 
 The line is the separator's background, so a `bg-*` class colours it and a height class thickens a horizontal one. A dashed line is a top border with the background cleared.
 
-<ComponentPreview name="separator-6" description="Separators in another colour, thicker, and dashed." />
+<ComponentPreview name="separator-4" description="Separators in another colour, thicker, and dashed." />
 
 ## RTL Support
 
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the separator follows it. No `dir` prop or `rtl:` classes needed.
 
 <ComponentPreview
-  name="separator-2"
+  name="separator-5"
   description="A separator with RTL support."
 />
 
@@ -97,8 +99,10 @@ Motion components work standalone, but some compositions may behave unexpectedly
 
 Use `MotionSeparator` for a smooth expand-from-center animation powered by [motion](https://motion.dev). Horizontal separators scale along the X axis, vertical ones along Y.
 
+With Reduce motion turned on in the operating system, the motion version skips its animation and changes at once.
+
 <ComponentPreview
-  name="separator-3"
+  name="separator-6"
   description="Separator with motion-powered expand animation."
 />
 

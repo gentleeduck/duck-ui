@@ -1,5 +1,5 @@
 ---
-title: skeleton
+title: Skeleton
 description: Use to show a placeholder while content is loading.
 component: true
 section: Feedback
@@ -65,6 +65,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 
 ### Card
 
+Skeletons sized like the card they stand in for, an image and two lines of text, so the page does not jump when the content arrives.
+
 <ComponentPreview
   name="skeleton-2"
   description="A card with skeleton showing a loading state."
@@ -75,7 +77,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 Each block is hidden from screen readers and stops pulsing under reduced motion, so the region does the telling: mark it `aria-busy` while it loads and put a visually hidden `role="status"` line in it. Size the blocks to the content they stand in for, so nothing moves when it arrives.
 
 <ComponentPreview
-  name="skeleton-5"
+  name="skeleton-3"
   description="A profile that shows skeletons while it loads, then its content."
 />
 
@@ -84,7 +86,7 @@ Each block is hidden from screen readers and stops pulsing under reduced motion,
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the skeleton follows it. No `dir` prop or `rtl:` classes needed.
 
 <ComponentPreview
-  name="skeleton-3"
+  name="skeleton-4"
   description="A skeleton with RTL support."
 />
 
@@ -100,7 +102,7 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionSkeleton` for staggered entrance animations powered by [motion](https://motion.dev). Each skeleton block uses a `scaleIn` entrance (fade, scale, and blur) with a bouncy spring transition, staggered by 50ms via the `index` prop.
 
 <ComponentPreview
-  name="skeleton-4"
+  name="skeleton-5"
   description="Skeleton with motion-powered staggered entrance."
 />
 

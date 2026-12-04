@@ -1,14 +1,54 @@
 ---
 title: "Avatar"
-description: "An image element with a fallback for representing the user."
+description: "A person's photo, with a fallback such as their initials until it loads and when it fails."
 section: Data Display
 order: 10
 ---
+
+<ComponentPreview name="avatar-fallback" />
+
+## Features
+
+- The `<img>` is in the server's HTML, so the photo starts downloading while the browser parses the page, not after it hydrates. Radix and Base UI load a hidden copy of the image from an effect first.
+- The photo is fetched once, with the `srcSet`, `sizes`, `crossOrigin`, `referrerPolicy` and `loading` the `<img>` has. A `srcSet` alone is enough.
+- Until it loads, the image is hidden but still laid out, so `loading="lazy"` still waits for the viewport. An image that loads as 0 by 0 counts as an error, so the fallback shows instead of an empty box.
+- The image carries `data-state` of `loading`, `loaded` or `error`, and `onLoadingStatusChange` reports each.
+- `delayMs` holds the fallback back so a photo that loads fast never flashes it. At `0` it shows in the first render, with no blank frame, and a new photo after one has shown waits out the delay again.
+- A new `src` hides the image until that one loads, and a load or error for a request since replaced is ignored.
+- Every part takes `asChild`, and none ships a style.
+
+## Benchmarks
+
+Measured against every library that ships an avatar, as on the [benchmarks page](/duck-primitives/benchmarks).
+
+<ComponentPreview name="chart-benchmark-avatar" description="Avatar size and speed against other libraries" className="[&_.preview]:h-auto [&_.preview]:p-6 [&_.preview]:pt-14" />
+
+{/* benchmarks */}
+
+Smaller than all 3. Faster in all 9 timed comparisons.
+
+| Measure | gentleduck | Radix | Base UI | Ark UI |
+|---|--:|--:|--:|--:|
+| Size, gzipped bytes | 2,484 | 3,108 (0.80x) | 2,694 (0.92x) | 7,180 (0.35x) |
+| Mount x100, ms | 1.52 | 2.11 (0.72x) | 2.28 (0.66x) | 3.91 (0.39x) |
+| Update x100, ms | 1.61 | 2.40 (0.67x) | 2.04 (0.79x) | 3.17 (0.51x) |
+| Unmount x100, ms | 1.12 | 1.25 (0.89x) | 1.25 (0.90x) | 1.93 (0.58x) |
+
+Behind nowhere: smaller and faster than every library here, in every case.
+
+Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. Versions: Radix 1.2.6, Base UI 1.0.0-rc.0 and Ark UI 5.40.0.
+
+{/* /benchmarks */}
+
+---
+
+## Anatomy
+
+Import the parts and put them together:
+
 ```tsx
 import * as Avatar from '@gentleduck/primitives/avatar'
 ```
-
-## Anatomy
 
 ```tsx
 <Avatar.Root>
@@ -28,8 +68,8 @@ function UserAvatar() {
   return (
     <Avatar.Root className="relative flex size-10 shrink-0 overflow-hidden rounded-full">
       <Avatar.Image
-        src="https://github.com/wildduck.png"
-        alt="@wildduck"
+        src="https://github.com/wildduck2.png"
+        alt="wildduck"
         className="aspect-square size-full"
       />
       <Avatar.Fallback className="flex size-full items-center justify-center rounded-full bg-muted" delayMs={600}>
@@ -43,13 +83,6 @@ function UserAvatar() {
 ---
 
 ## Examples
-
-### Image and fallback
-
-<ComponentPreview
-  name="avatar-fallback"
-  description="The fallback shows until the image loads, and stays when there is none."
-/>
 
 ### Loading status
 
@@ -112,5 +145,5 @@ Renders until the image loads, and again if the image unmounts. Renders a `<span
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `delayMs` | `number` | - | Delay in milliseconds before showing the fallback. `0` shows it in the first render, with no blank frame. A new value starts the wait over |
+| `delayMs` | `number` | - | Delay in milliseconds before showing the fallback. `0` shows it in the first render, with no blank frame. A new value starts the wait over, and so does a new photo once the last one showed |
 | `asChild` | `boolean` | - | Render as child element |

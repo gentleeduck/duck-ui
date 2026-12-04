@@ -1,5 +1,5 @@
 ---
-title: input-group
+title: Input Group
 description: Group inputs, in layouts, more easily.
 component: true
 section: Forms
@@ -98,6 +98,8 @@ import {
 
 ### Icon
 
+`InputGroupAddon` puts an icon inside the field, at its start by default. `align="inline-end"` puts one at the end, as the check on the domain field does.
+
 <ComponentPreview
   name="input-group-2"
   className="[&_.preview]:p-4"
@@ -173,7 +175,7 @@ Pair input groups with dropdown menus for complex interactions.
 <ComponentPreview
   name="input-group-9"
   className="[&_.preview]:p-4"
-  description="Input groups with dropdown menu buttons for additional actions."
+  description="A commit message with a menu of actions, and a search whose scope a menu picks."
 />
 
 ### Button Group
@@ -182,6 +184,7 @@ Wrap input groups with button groups to create prefixes and suffixes.
 
 <ComponentPreview
   name="input-group-10"
+  description="An endpoint input with an api/v1/ prefix, joined to it by a button group."
   className="[&_.preview]:p-4"
 />
 
@@ -190,7 +193,7 @@ Wrap input groups with button groups to create prefixes and suffixes.
 A `Kbd` in an addon sits closer to the edge, as a button does.
 
 <ComponentPreview
-  name="input-group-14"
+  name="input-group-11"
   className="[&_.preview]:p-4"
   description="A search input with a keyboard shortcut at its end."
 />
@@ -200,7 +203,7 @@ A `Kbd` in an addon sits closer to the edge, as a button does.
 Set `aria-invalid` on the control, and the whole group draws its border in the destructive colour.
 
 <ComponentPreview
-  name="input-group-15"
+  name="input-group-12"
   className="[&_.preview]:p-4"
   description="An input group marked invalid, with its error below."
 />
@@ -212,7 +215,8 @@ Add the `data-slot="input-group-control"` attribute to your custom input for aut
 No style is applied to the custom input. Apply your own styles using the `className` prop.
 
 <ComponentPreview
-  name="input-group-11"
+  name="input-group-13"
+  description="A textarea passed in as the group's control, with a Send button below it."
   className="!mb-4 [&_.preview]:p-4"
 />
 
@@ -225,10 +229,10 @@ export function InputGroupCustom() {
     <InputGroup>
       <TextareaAutosize
         data-slot="input-group-control"
-        className="dark:bg-input/30 flex field-sizing-content min-h-16 w-full resize-none rounded-md bg-transparent px-3 py-2 text-base transition-[color,box-shadow] outline-none"
-        placeholder="Autoresize textarea..."
+        className="dark:bg-input/30 flex field-sizing-content min-h-16 w-full resize-none rounded-md bg-transparent px-3 py-2 text-base transition-[color,box-shadow] outline-hidden"
+        placeholder="Autoresize textarea…"
       />
-      <InputGroupAddon align="block-end">how</InputGroupAddon>
+      <InputGroupAddon align="block-end">Grows as you type</InputGroupAddon>
     </InputGroup>
   )
 }
@@ -239,7 +243,7 @@ export function InputGroupCustom() {
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and `InputGroup` follows it: `inline-start` addons sit on the right and `inline-end` addons on the left. No `dir` prop or `rtl:` classes needed.
 
 <ComponentPreview
-  name="input-group-12"
+  name="input-group-14"
   description="An input group with RTL support."
 />
 
@@ -255,7 +259,7 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionInputGroup` for a `scaleIn` entrance animation (fade, scale, and blur) with a bouncy spring transition, powered by [motion](https://motion.dev). Pass `index` for stagger delay when using multiple groups.
 
 <ComponentPreview
-  name="input-group-13"
+  name="input-group-15"
   description="Input groups with motion-powered staggered entrance."
 />
 

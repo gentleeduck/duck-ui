@@ -25,7 +25,7 @@ tooltip` times those modules alone and keeps the last numbers of the rest.
 
 ## Library Overview
 
-| | gentleduck | Radix UI | Base UI | React Aria | Ark UI | Headless UI |
+| Measure | gentleduck | Radix UI | Base UI | React Aria | Ark UI | Headless UI |
 |---|---|---|---|---|---|---|
 | **Maintainer** | gentleduck | WorkOS | MUI | Adobe | Chakra | Tailwind Labs |
 | **Package model** | Single package | One package per component | Single package | Single package | Single package | Single package |
@@ -43,13 +43,13 @@ code the components share counts once.
 
 | Library | Compared on | Its bundle | gentleduck over the same |
 |---|--:|--:|--:|
-| Radix | 18 components | 69 KB | 64 KB |
-| Base UI | 19 components | 105 KB | 68 KB |
-| React Aria | 16 components | 107 KB | 68 KB |
-| Ark UI | 21 components | 124 KB | 72 KB |
-| Headless UI | 6 components | 48 KB | 44 KB |
+| Radix | 18 components | 69 KB | 66 KB |
+| Base UI | 19 components | 105 KB | 70 KB |
+| React Aria | 17 components | 107 KB | 77 KB |
+| Ark UI | 22 components | 124 KB | 81 KB |
+| Headless UI | 6 components | 48 KB | 45 KB |
 
-gentleduck's whole library, all 36 modules, is 79 KB. Over the components each library is compared on, gentleduck's bundle is the smaller in all 5.
+gentleduck's whole library, all 38 modules, is 89 KB. Over the components each library is compared on, gentleduck's bundle is the smaller in all 5.
 
 {/* /benchmarks:totals */}
 
@@ -103,35 +103,36 @@ Each module against what every other library ships for it, in gzipped KB. Bold i
 
 {/* benchmarks:size */}
 
-| | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI | Other |
+| Component | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI | Other |
 |---|--:|--:|--:|--:|--:|--:|---|
-| Accordion | **4.9** | 8.6 | 9.0 | 14.4 | 11.7 | - | - |
+| Accordion | **5.2** | 8.6 | 9.0 | 14.4 | 11.7 | - | - |
 | Alert Dialog | 14.1 | **13.8** | 24.5 | 28.2 | 21.2 | 16.5 | - |
-| Avatar | **2.5** | 3.0 | 2.6 | - | 7.0 | - | - |
-| Calendar | **10.0** | - | - | 36.9 | 43.3 | - | react-day-picker 20.0 |
+| Avatar | **2.4** | 3.0 | 2.6 | - | 7.0 | - | - |
+| Calendar | **12.9** | - | - | 36.9 | 43.3 | - | react-day-picker 20.0 |
 | Checkers | 1.0 | - | - | - | - | - | - |
-| Command | **7.5** | - | 47.6 | 43.3 | - | - | cmdk 18.4 |
-| Context Menu | **30.5** | 31.3 | 50.6 | - | 34.6 | - | - |
+| Command | **8.5** | - | 47.6 | 43.3 | - | - | cmdk 18.4 |
+| Context Menu | **31.3** | 31.3 | 50.6 | - | 34.6 | - | - |
 | Dialog | 13.7 | **13.4** | 24.6 | 28.2 | 21.2 | 20.3 | - |
-| Dropdown Menu | **30.2** | 31.0 | 49.8 | 50.8 | 34.6 | 32.2 | - |
-| Hover Card | **17.3** | 17.4 | 26.4 | 31.5 | 24.4 | - | - |
+| Drawer | 20.0 | - | - | 32.0 | 31.3 | - | vaul **19.5** |
+| Dropdown Menu | **30.9** | 31.0 | 49.8 | 50.8 | 34.6 | 32.2 | - |
+| Hover Card | 17.4 | **17.4** | 26.4 | 31.5 | 24.4 | - | - |
 | Input OTP | **3.9** | 10.8 | - | - | 11.1 | - | input-otp 4.0 |
-| Menu | **29.1** | - | 49.8 | - | 34.4 | - | - |
-| Menubar | **30.9** | 31.6 | 51.4 | - | - | - | - |
+| Menu | **29.9** | - | 49.8 | - | 34.4 | - | - |
+| Menubar | 31.6 | **31.6** | 51.4 | - | - | - | - |
 | Mount | 0.5 | - | - | - | - | - | - |
-| Navigation Menu | **9.8** | 12.5 | 38.5 | - | 19.1 | - | - |
+| Navigation Menu | **9.9** | 12.5 | 38.5 | - | 19.1 | - | - |
 | Pagination | **3.4** | - | - | - | 8.1 | - | - |
-| Popover | 24.1 | **23.8** | 40.8 | 31.5 | 31.7 | 30.2 | - |
+| Popover | 24.2 | **23.8** | 40.8 | 31.5 | 31.7 | 30.2 | - |
 | Progress | **2.4** | 2.8 | 2.9 | 4.5 | 8.1 | - | - |
 | Radio Group | **7.3** | 10.1 | 11.6 | 17.5 | 11.1 | 11.7 | - |
-| Select | **30.6** | 30.9 | 45.1 | 57.7 | 34.5 | 34.2 | - |
-| Sheet | **13.6** | - | - | 32.0 | 31.3 | - | vaul 19.5 |
+| Select | 31.2 | **30.9** | 45.1 | 57.7 | 34.5 | 34.2 | - |
+| Sheet | **13.7** | - | - | 32.0 | 31.3 | - | vaul 19.5 |
 | Slider | **6.6** | 9.5 | 12.2 | 14.0 | 14.6 | - | - |
 | Toggle | **1.8** | 2.9 | 4.3 | 11.9 | 6.0 | - | - |
 | Toggle Group | **4.9** | 8.2 | 8.4 | 15.3 | 8.9 | - | - |
-| Tooltip | **18.8** | 18.9 | 32.3 | 19.4 | 22.6 | - | - |
+| Tooltip | **18.9** | 18.9 | 32.3 | 19.4 | 22.6 | - | - |
 
-gentleduck is the smallest in 20 of the 23 modules another library ships. The share of each library's size it saves, from its closest component to its furthest: Radix -2% to 64%, Base UI 6% to 84%, React Aria 3% to 85%, Ark UI 12% to 77%, Headless UI 6% to 37%, cmdk 59%, input-otp 2%, vaul 30% and react-day-picker 50%.
+gentleduck is the smallest in 17 of the 24 modules another library ships. The share of each library's size it saves, from its closest component to its furthest: Radix -3% to 64%, Base UI 8% to 82%, React Aria 3% to 85%, Ark UI 10% to 71%, Headless UI 4% to 37%, cmdk 54%, input-otp 2%, vaul -3% to 30% and react-day-picker 36%.
 
 Versions: Radix 0.2.1 to 2.3.7, Base UI 1.0.0-rc.0, React Aria 1.22.1, Ark UI 5.40.0, Headless UI 2.2.10, cmdk 1.1.1, input-otp 1.5.0, vaul 1.1.2 and react-day-picker 10.0.1.
 
@@ -173,12 +174,12 @@ Measured in chromium 153.0.8010.12 with React 19.2.6 on Apple M4, over 12 rounds
 
 ### Mount x100
 
-| | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI | Other |
+| Component | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI | Other |
 |---|--:|--:|--:|--:|--:|--:|---|
-| Accordion | **11.2** | 23.0 | 25.5 | 34.5 | 19.2 | - | - |
-| Alert Dialog | **2.15** | 2.26 | 6.09 | 5.50 | 4.73 | 3.74 | - |
-| Avatar | 1.14 | 1.14 | **1.04** | - | 2.74 | - | - |
-| Calendar | **58.2** | - | - | 237 | 95.5 | - | react-day-picker 97.1 |
+| Accordion | **15.4** | 23.7 | 26.1 | 33.8 | 18.0 | - | - |
+| Alert Dialog | **2.38** | 2.51 | 6.25 | 5.52 | 5.56 | 3.46 | - |
+| Avatar | **1.52** | 2.11 | 2.28 | - | 3.91 | - | - |
+| Calendar | **44.1** | - | - | 229 | 87.1 | - | react-day-picker 89.1 |
 | Command | 23.7 | - | 41.6 | 151 | - | - | cmdk **21.6** |
 | Context Menu | **3.39** | 3.50 | 8.53 | - | 5.08 | - | - |
 | Dialog | **2.08** | 2.17 | 6.24 | 5.37 | 5.23 | 3.59 | - |
@@ -200,11 +201,11 @@ Measured in chromium 153.0.8010.12 with React 19.2.6 on Apple M4, over 12 rounds
 
 ### Update x100
 
-| | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI | Other |
+| Component | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI | Other |
 |---|--:|--:|--:|--:|--:|--:|---|
-| Accordion | **11.1** | 17.8 | 15.8 | 35.8 | 40.0 | - | - |
-| Avatar | 0.873 | 0.824 | **0.783** | - | 1.76 | - | - |
-| Calendar | 42.7 | - | - | 113 | 74.7 | - | react-day-picker **29.1** |
+| Accordion | **12.2** | 17.2 | 16.4 | 32.0 | 39.1 | - | - |
+| Avatar | **1.61** | 2.40 | 2.04 | - | 3.17 | - | - |
+| Calendar | **22.2** | - | - | 99.3 | 66.1 | - | react-day-picker 24.7 |
 | Command, typed | **9.24** | - | 32.9 | 30.1 | - | - | cmdk 14.5 |
 | Input OTP | **4.46** | 14.1 | - | - | 13.4 | - | input-otp 20.2 |
 | Navigation Menu | **15.9** | 42.2 | 108 | - | 86.6 | - | - |
@@ -217,12 +218,12 @@ Measured in chromium 153.0.8010.12 with React 19.2.6 on Apple M4, over 12 rounds
 
 ### Unmount x100
 
-| | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI | Other |
+| Component | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI | Other |
 |---|--:|--:|--:|--:|--:|--:|---|
-| Accordion | **2.17** | 2.98 | 2.92 | 4.86 | 2.63 | - | - |
-| Alert Dialog | **0.448** | 0.491 | 1.10 | 0.954 | 0.940 | 0.513 | - |
-| Avatar | 0.360 | **0.350** | 0.413 | - | 0.760 | - | - |
-| Calendar | **3.54** | - | - | 16.8 | 6.88 | - | react-day-picker 4.55 |
+| Accordion | **2.14** | 2.85 | 2.71 | 4.14 | 2.45 | - | - |
+| Alert Dialog | **0.406** | 0.475 | 0.936 | 0.863 | 0.837 | 0.420 | - |
+| Avatar | **1.12** | 1.25 | 1.25 | - | 1.93 | - | - |
+| Calendar | **3.65** | - | - | 16.3 | 6.43 | - | react-day-picker 5.18 |
 | Command | **2.00** | - | 3.28 | 5.75 | - | - | cmdk 2.14 |
 | Context Menu | **0.549** | 0.743 | 1.04 | - | 0.931 | - | - |
 | Dialog | **0.417** | 0.519 | 1.20 | 1.02 | 0.978 | 0.564 | - |
@@ -244,9 +245,9 @@ Measured in chromium 153.0.8010.12 with React 19.2.6 on Apple M4, over 12 rounds
 
 ### Unmount open x100
 
-| | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI | Other |
+| Component | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI | Other |
 |---|--:|--:|--:|--:|--:|--:|---|
-| Alert Dialog | **3.63** | 6.14 | 4.13 | 4.49 | 1219 | 20.4 | - |
+| Alert Dialog | **3.22** | 5.53 | 3.58 | 4.05 | 1142 | 17.8 | - |
 | Context Menu | **4.01** | 11.7 | 10.9 | - | 922 | - | - |
 | Dialog | **3.67** | 6.21 | 4.55 | 4.31 | 1452 | 20.3 | - |
 | Dropdown Menu | **4.24** | 12.8 | 12.8 | 18.7 | 908 | - | - |
@@ -259,9 +260,9 @@ Measured in chromium 153.0.8010.12 with React 19.2.6 on Apple M4, over 12 rounds
 
 ### Open
 
-| | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI | Other |
+| Component | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI | Other |
 |---|--:|--:|--:|--:|--:|--:|---|
-| Alert Dialog | **1.24** | 1.32 | 2.06 | 1.77 | 1.88 | 1.56 | - |
+| Alert Dialog | **1.68** | 1.83 | 2.41 | 2.28 | 2.26 | 1.99 | - |
 | Context Menu | 1.90 | 2.83 | 3.23 | - | **1.73** | - | - |
 | Dialog | **1.25** | 1.38 | 2.13 | 1.61 | 1.91 | 1.60 | - |
 | Dropdown Menu | **1.94** | 3.05 | 3.93 | 4.10 | 2.74 | - | - |
@@ -274,9 +275,9 @@ Measured in chromium 153.0.8010.12 with React 19.2.6 on Apple M4, over 12 rounds
 
 ### Close
 
-| | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI | Other |
+| Component | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI | Other |
 |---|--:|--:|--:|--:|--:|--:|---|
-| Alert Dialog | **0.903** | 0.960 | 1.48 | 1.03 | 1.49 | 1.07 | - |
+| Alert Dialog | **1.19** | 1.23 | 2.12 | 1.35 | 1.76 | 1.25 | - |
 | Context Menu | **0.930** | 1.35 | 1.93 | - | 1.30 | - | - |
 | Dialog | **0.910** | 1.01 | 1.54 | 0.992 | 1.47 | 1.11 | - |
 | Dropdown Menu | **1.09** | 1.49 | 2.31 | 2.00 | 1.48 | - | - |
@@ -287,7 +288,7 @@ Measured in chromium 153.0.8010.12 with React 19.2.6 on Apple M4, over 12 rounds
 | Sheet | **0.873** | - | - | 1.14 | 1.67 | - | vaul 24.7 |
 | Tooltip | **0.592** | 0.655 | 1.14 | 0.661 | 0.831 | - | - |
 
-gentleduck is the fastest in 74 of these 86 rows.
+gentleduck is the fastest in 78 of these 86 rows.
 
 {/* /benchmarks:runtime */}
 
@@ -297,25 +298,25 @@ gentleduck is the fastest in 74 of these 86 rows.
 
 {/* benchmarks:behind */}
 
-gentleduck loses 17 comparisons, in 15 cases. Each row is one case, worst first, with every library that beats it and gentleduck's figure as a multiple of that library's.
+gentleduck loses 16 comparisons, in 15 cases. Each row is one case, worst first, with every library that beats it and gentleduck's figure as a multiple of that library's.
 
 | Module | Case | Behind |
 |---|---|---|
-| Calendar | Update x100 | react-day-picker 1.47x, +13.7 ms |
 | Pagination | Unmount x100 | Ark UI 1.32x, +0.481 ms |
 | Progress | Unmount x100 | Radix 1.20x, +0.061 ms |
 | Pagination | Mount x100 | Ark UI 1.18x, +2.06 ms |
 | Progress | Mount x100 | Radix 1.15x, +0.151 ms |
 | Tooltip | Unmount open x100 | React Aria 1.13x, +0.181 ms |
-| Avatar | Update x100 | Base UI 1.11x, +0.090 ms; Radix 1.06x, +0.049 ms |
 | Context Menu | Open | Ark UI 1.10x, +0.168 ms |
-| Avatar | Mount x100 | Base UI 1.09x, +0.090 ms |
 | Command | Mount x100 | cmdk 1.09x, +2.05 ms |
 | Slider | Unmount x100 | Radix 1.09x, +0.096 ms; Ark UI 1.05x, +0.058 ms |
-| Avatar | Unmount x100 | Radix 1.03x, +0.010 ms |
-| Alert Dialog | Size | Radix 1.02x, +335 bytes |
-| Dialog | Size | Radix 1.02x, +274 bytes |
-| Popover | Size | Radix 1.01x, +356 bytes |
+| Alert Dialog | Size | Radix 1.03x, +399 bytes |
+| Dialog | Size | Radix 1.03x, +350 bytes |
+| Drawer | Size | vaul 1.03x, +516 bytes |
+| Popover | Size | Radix 1.02x, +456 bytes |
+| Select | Size | Radix 1.01x, +348 bytes |
+| Hover Card | Size | Radix 1.00x, +30 bytes |
+| Menubar | Size | Radix 1.00x, +34 bytes |
 
 {/* /benchmarks:behind */}
 
@@ -326,7 +327,7 @@ gentleduck loses 17 comparisons, in 15 cases. Each row is one case, worst first,
 Radix and Base UI have no calendar, so the calendar is measured against the two headless libraries that do and
 against react-day-picker.
 
-| | gentleduck | React Aria | Ark UI | react-day-picker |
+| Measure | gentleduck | React Aria | Ark UI | react-day-picker |
 |---|---|---|---|---|
 | **What was measured** | The calendar module and `NativeAdapter` | The calendar parts of `react-aria-components` | The DatePicker parts an inline calendar draws | `DayPicker` with the date-fns it requires |
 | **Calendar systems** | 4: Gregorian, Islamic, Persian, Hebrew | 13, through `@internationalized/date` | 13, through `@internationalized/date` | Gregorian, or another through a `dateLib` you supply |
@@ -399,4 +400,4 @@ not show.
   grew. React Aria's calendar leaves 102 elements a run, and the bench prints each run that leaves any.
 
 Output goes to `packages/duck-primitives/public/benchmarks/` and
-`apps/duck/public/data/benchmarks/primitives.json`.
+`apps/duck/data/benchmarks/primitives.json`.

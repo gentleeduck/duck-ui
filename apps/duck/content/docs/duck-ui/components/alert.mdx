@@ -1,19 +1,26 @@
 ---
-title: alert
-description: Displays a callout for user attention.
+title: Alert
+description: A message in the page that draws the reader's attention, with an optional icon, title and description.
 component: true
 section: Feedback
 order: 10
 ---
 <ComponentPreview
   name="alert-1"
-  title="An alert with an icon, title and description."
-  description="An alert with an icon, title and description. The title says 'Heads up!' and the description is 'You can add components to your app using the cli.'."
+  description="A default alert with an icon, a title and a description."
 />
+
+## Features
+
+- Four variants: default, success, warning and destructive. Each tone is mixed from your theme's colours, so it follows the theme in light and dark.
+- A destructive alert is announced at once, as `role="alert"`. The others are `role="status"` and wait for the screen reader to finish. `role` overrides either.
+- An icon placed first takes a column of its own, sized to 16px unless you size it, and drawn in the text's colour. Without one, the title and description take the full width.
+- It follows the page's direction from `DirectionProvider` or `<html dir>`, and the icon moves to the start side.
+- `MotionAlert` scales the alert in, with its title and description just after it, and shows them at once with the system's Reduce motion setting on.
 
 ## Philosophy
 
-Alerts exist to break the user's flow  -  intentionally. When something demands attention, a subtle inline message beats a disruptive modal every time. We keep the API to just `variant` because an alert's job is simple: show a message with visual weight. Anything more complex belongs in a dialog.
+An alert puts a message in the page, beside what it is about, so it is read without stopping the reader. A message that has to stop them belongs in an [alert dialog](/duck-ui/components/alert-dialog). Its one styling prop is `variant`, because an alert has one job: to show a message with the weight it deserves.
 
 ## How It's Built
 
@@ -21,9 +28,17 @@ Alerts exist to break the user's flow  -  intentionally. When something demands 
   Alert[Alert]
   Alert --> variants["@gentleduck/variants"]:::internal
   Alert --> libs["@gentleduck/libs"]:::internal
-  variants --> |"provides"| VariantSystem["Variant System\n(default, destructive)"]
-  Alert --> |"composes"| AlertTitle["AlertTitle"]
-  Alert --> |"composes"| AlertDescription["AlertDescription"]
+  Alert --> primitives["@gentleduck/primitives\n/direction"]:::internal
+  MotionAlert[MotionAlert] --> motion["@gentleduck/motion"]:::internal
+  MotionAlert --> motionLib["motion"]:::external
+
+  variants --> |"provides"| VariantSystem["Variant System\n(default, success,\nwarning, destructive)"]
+  primitives --> |"provides"| Direction["Text Direction"]
+  Alert --> |"adds"| Role["status or alert\nRole"]
+  Alert --> |"adds"| IconColumn["Icon Column"]
+  motion --> |"provides"| Entrance["Scale-in\nEntrance"]
+
+  classDef external fill:#818cf8,stroke:#6366f1,color:#fff
   classDef internal fill:#2dd4bf,stroke:#14b8a6,color:#fff
 `} />
 
@@ -50,8 +65,10 @@ npx @gentleduck/cli add alert
 <Step>Install the following dependencies:</Step>
 
 ```bash
-npm install @gentleduck/variants @gentleduck/libs
+npm install @gentleduck/variants @gentleduck/libs @gentleduck/primitives @gentleduck/motion motion
 ```
+
+<Step>Make sure you have the [`Direction`](/duck-ui/components/direction) component installed in your project.</Step>
 
 <Step>Copy and paste the following code into your project.</Step>
 
@@ -68,36 +85,103 @@ npm install @gentleduck/variants @gentleduck/libs
 ## Usage
 
 ```tsx
-import { Terminal } from "lucide-react"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Terminal } from 'lucide-react'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 ```
 
 ```tsx
 <Alert>
-  <Terminal className="h-4 w-4" />
+  <Terminal aria-hidden="true" />
   <AlertTitle>Heads up!</AlertTitle>
-  <AlertDescription>
-    You can add components and dependencies to your app using the cli.
-  </AlertDescription>
+  <AlertDescription>You can add components to your app using the CLI.</AlertDescription>
 </Alert>
 ```
 
+A destructive alert has `role="alert"` and interrupts a screen reader; the others have `role="status"` and are read when the screen reader is free. Pass `role` to choose.
+
 ## Examples
 
-### Variants
+`success`, `warning` and `destructive` tint the alert's border, background and text with your [theme](/duck-ui/theming)'s `--success`, `--warning` and `--destructive`, so changing a token changes every alert of that variant.
+
+### Default
+
+For a neutral message: a tip, a note, a how-to. A description can hold paragraphs, lists and links.
 
 <ComponentPreview
   name="alert-2"
-  description="Alert variants including default and destructive styles."
+  description="A default alert asking the reader to set up Tailwind CSS first, with a list of three steps and a link to the install guide."
+/>
+
+### Success
+
+For an action that finished.
+
+<ComponentPreview
+  name="alert-3"
+  description="A success alert saying a deployment is complete."
+/>
+
+### Warning
+
+For something that will go wrong if nobody acts.
+
+<ComponentPreview
+  name="alert-4"
+  description="A warning alert saying storage is almost full."
+/>
+
+### Destructive
+
+For an error or a failed action. Only this variant interrupts a screen reader.
+
+<ComponentPreview
+  name="alert-5"
+  description="A destructive alert saying a payment failed, with a list of three things to check."
 />
 
 ### Icon, title and description
 
-An icon placed first takes its own column, and the title and description line up beside it. Either one can be left out, and a description can hold paragraphs and lists.
+An icon placed first takes its own column, and the title and description line up beside it. Any of the three can be left out.
 
 <ComponentPreview
-  name="alert-3"
-  description="Alerts with an icon: one with a title and description, one with a title only, and a destructive one with a list."
+  name="alert-6"
+  description="Three default alerts: an icon with a title only, an icon with a description only, and a title and description with no icon."
+/>
+
+### With actions
+
+Buttons go in the description, under the text.
+
+<ComponentPreview
+  name="alert-7"
+  description="A warning alert saying the trial ends in 3 days, with an Upgrade plan button and a Remind me later button."
+/>
+
+### Dismissible
+
+The alert has no close button of its own. Put a `Button` in it with an `aria-label`, leave room for it with `pe-12`, and move focus to whatever takes the alert's place, so a keyboard user is not left on nothing.
+
+<ComponentPreview
+  name="alert-8"
+  description="A success alert saying the profile was updated, with a close button in its top corner. Closing it shows a button that brings it back."
+/>
+
+### Form errors
+
+A summary that appears when the form is submitted. Being destructive, it is read out at once, and each problem links to its field. Submit the form empty, then fill it in.
+
+<ComponentPreview
+  name="alert-9"
+  description="A sign-up form with email and password. Submitting it with problems shows a destructive alert listing them, each a link to its field; submitting it filled in shows a success alert."
+/>
+
+### Banner
+
+Centre the items and trim the padding for a one-line alert with an action at its end.
+
+<ComponentPreview
+  name="alert-10"
+  description="A one-line alert saying version 2.4 is ready, with an Update now button at its end."
 />
 
 ## RTL Support
@@ -105,8 +189,8 @@ An icon placed first takes its own column, and the title and description line up
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the alert follows it: the icon moves to the start side. No `dir` prop or `rtl:` classes needed.
 
 <ComponentPreview
-  name="alert-4"
-  description="An alert with RTL support."
+  name="alert-11"
+  description="Success, warning and destructive alerts in Arabic, inside a right-to-left DirectionProvider."
 />
 
 ## Motion
@@ -118,15 +202,15 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 Motion components work standalone, but some compositions may behave unexpectedly: this is still under active development. If you find a broken composition, please [file an issue](https://github.com/gentleeduck/gentleduck/issues).
 </Callout>
 
-Use `MotionAlert` for a staggered entrance animation powered by [motion](https://motion.dev). The alert, title, and description each use a `scaleIn` entrance (fade, scale, and blur) with a bouncy spring transition, staggered by delay.
+Use `MotionAlert` for a staggered entrance animation powered by [motion](https://motion.dev). The alert, title, and description each use a `scaleIn` entrance (fade, scale, and blur) with a bouncy spring transition, the title 100ms after the alert and the description 180ms after it. With the system's Reduce motion setting on, they appear at once.
 
 <ComponentPreview
-  name="alert-5"
-  description="Alerts with motion-powered fade-up entrance."
+  name="alert-12"
+  description="A success and a destructive alert scaling in, the title and description after the alert."
 />
 
 <Callout icon={<Zap />}>
-Requires the `motion` package. Use `MotionAlert` instead of `Alert`, `MotionAlertTitle` instead of `AlertTitle`, and `MotionAlertDescription` instead of `AlertDescription`. The icon stays as a plain SVG.
+Requires the `motion` package. Use `MotionAlert` instead of `Alert`, `MotionAlertTitle` instead of `AlertTitle`, and `MotionAlertDescription` instead of `AlertDescription`. The icon stays as a plain SVG. `MotionAlertTitle` and `MotionAlertDescription` also animate inside a plain `Alert`.
 </Callout>
 
 ## API Reference
@@ -135,8 +219,9 @@ Requires the `motion` package. Use `MotionAlert` instead of `Alert`, `MotionAler
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `variant` | `'default' \| 'destructive'` | `'default'` | Visual style variant for the alert |
-| `dir` | `'ltr' \| 'rtl'` | - | Text direction override. Resolved via `useDirection` (`dir` prop -> `DirectionProvider` -> `<html dir>`). |
+| `variant` | `'default' \| 'success' \| 'warning' \| 'destructive'` | `'default'` | The alert's colour |
+| `role` | `string` | `'alert'` when destructive, else `'status'` | How a screen reader announces the alert |
+| `dir` | `'ltr' \| 'rtl'` | - | Text direction. Without it, the nearest `DirectionProvider`, then `<html dir>`. Any other value is ignored |
 | `className` | `string` | - | Additional CSS classes applied to the alert container |
 | `children` | `React.ReactNode` | - | Alert content, typically an icon, AlertTitle, and AlertDescription |
 | `...props` | `React.ComponentProps<'div'>` | - | Additional standard component props. |
@@ -163,20 +248,20 @@ Requires the `motion` package. Use `MotionAlert` instead of `Alert`, `MotionAler
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `...props` | `AlertProps` | - | All props from `Alert` are supported |
+| `...props` | `React.ComponentPropsWithoutRef<typeof Alert>` | - | All props from `Alert` but `onDrag`, `onDragStart`, `onDragEnd` and `onAnimationStart` |
 
 ### MotionAlertTitle
 
-`scaleIn` entrance (fade, scale, and blur) with a `springBouncy` transition, delayed 100ms after the container. Requires the `motion` package.
+`scaleIn` entrance (fade, scale, and blur) with a `springBouncy` transition, delayed 100ms after the alert. Requires the `motion` package.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `...props` | `AlertTitleProps` | - | All props from `AlertTitle` are supported |
+| `...props` | `React.ComponentPropsWithoutRef<typeof AlertTitle>` | - | All props from `AlertTitle` but `onDrag`, `onDragStart`, `onDragEnd` and `onAnimationStart` |
 
 ### MotionAlertDescription
 
-`scaleIn` entrance (fade, scale, and blur) with a `springBouncy` transition, delayed 180ms after the title. Requires the `motion` package.
+`scaleIn` entrance (fade, scale, and blur) with a `springBouncy` transition, delayed 180ms after the alert. Requires the `motion` package.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `...props` | `AlertDescriptionProps` | - | All props from `AlertDescription` are supported |
+| `...props` | `React.ComponentPropsWithoutRef<typeof AlertDescription>` | - | All props from `AlertDescription` but `onDrag`, `onDragStart`, `onDragEnd` and `onAnimationStart` |

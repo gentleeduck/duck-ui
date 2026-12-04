@@ -1,6 +1,6 @@
 ---
-title: avatar
-description: An image element with a fallback for representing the user.
+title: Avatar
+description: A person's photo, with their initials or an icon in its place until it loads and when it fails.
 component: true
 section: Data Display
 order: 10
@@ -8,12 +8,47 @@ order: 10
 <ComponentPreview
   name="avatar-1"
   title="Avatar"
-  description="An avatar with a fallback."
+  description="A round avatar showing a photo, with the initials WD as its fallback."
 />
+
+## Features
+
+- Built on the [Avatar primitive](/duck-primitives/api/avatar#features): the photo is in the server's HTML, so it starts downloading before the page hydrates, and `data-state` says whether it is `loading`, `loaded` or `error`.
+- The fallback shows until the photo loads and when it fails. `delayMs` holds it back, so a photo that loads fast never flashes the initials first.
+- A muted circle sits under the photo, so one still on its way leaves no hole.
+- A photo of another shape is cropped to fill the circle. A rounded square is one class on `Avatar`: the photo and the fallback both take its shape.
+- `AvatarGroup` overlaps the first `maxVisible` people and counts the rest. Someone with no photo shows the initials of their first and last names, and a screen reader hears their name before and after the photo loads.
+- The `+N` counter is read as "N more", or in the page's language with `getOverflowLabel`.
+- It follows the page's direction from `DirectionProvider` or `<html dir>`, so a group stacks from the start side.
+- `MotionAvatar` scales in on mount and `MotionAvatarGroup` staggers each avatar in turn. Both appear at once with the system's Reduce motion setting on.
+
+## Benchmarks
+
+The smallest and fastest avatar we measured. Its primitive is smaller than Radix, Base UI and Ark UI, and faster than all three at mounting, updating and unmounting a hundred avatars. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/avatar#benchmarks).
+
+<ComponentPreview name="chart-benchmark-avatar" description="Avatar size and speed against other libraries" className="[&_.preview]:h-132 max-sm:[&_.preview]:h-234 [&_.preview]:p-6" />
 
 ## Philosophy
 
-Identity in UI starts with a face. Avatars humanize interfaces by giving users a visual anchor. We support both single avatars and groups because social context  -  seeing who else is involved  -  is a fundamental interaction pattern. The fallback-to-initials behavior ensures graceful degradation when images fail.
+A face or a name is how people find each other in an interface. An avatar shows a person's photo where there is one and their initials where there is not, in the same circle, so a list of people keeps its shape while the photos arrive and when one fails. A group shows a few faces and a count of the rest, since knowing who else is involved matters more than seeing every face.
+
+## How It's Built
+
+<MermaidDiagram chart={`graph TD
+  Avatar[Avatar]
+  Avatar --> primitives["@gentleduck/primitives\n/avatar"]:::internal
+  Avatar --> libs["@gentleduck/libs"]:::internal
+  primitives --> |"provides"| Loading["Image Loading\n(data-state)"]
+  primitives --> |"provides"| Fallback["Fallback\n(delayMs)"]
+  AvatarGroup[AvatarGroup] --> Avatar
+  AvatarGroup --> |"adds"| Initials["Initials\n(whole letters)"]
+  AvatarGroup --> |"adds"| Counter["+N Counter"]
+  MotionAvatar[MotionAvatar] --> motion["@gentleduck/motion"]:::internal
+  MotionAvatar --> motionLib["motion"]:::external
+  motion --> |"provides"| Entrance["Scale-in\nEntrance"]
+  classDef external fill:#818cf8,stroke:#6366f1,color:#fff
+  classDef internal fill:#2dd4bf,stroke:#14b8a6,color:#fff
+`} />
 
 ## Installation
 
@@ -38,8 +73,12 @@ npx @gentleduck/cli add avatar
 <Step>Install the following dependencies:</Step>
 
 ```bash
-npm install @gentleduck/primitives @gentleduck/libs
+npm install @gentleduck/primitives @gentleduck/libs @gentleduck/motion motion
 ```
+
+<Step>Copy the motion shell that `MotionAvatar` wraps itself in to `_internal/motion-shell.tsx`, beside the component's folder.</Step>
+
+<ComponentSource path="packages/registry-ui/src/_internal/motion-shell.tsx" />
 
 <Step>Copy and paste the following code into your project.</Step>
 
@@ -56,7 +95,7 @@ npm install @gentleduck/primitives @gentleduck/libs
 ## Usage
 
 ```tsx showLineNumbers
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback, AvatarGroup, AvatarImage } from "@/components/ui/avatar"
 ```
 
 ```tsx showLineNumbers
@@ -64,21 +103,30 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
   <AvatarImage src="https://github.com/wildduck2.png" alt="wildduck" />
   <AvatarFallback>WD</AvatarFallback>
 </Avatar>
+
+<AvatarGroup
+  imgs={[
+    { alt: "wildduck", src: "https://github.com/wildduck2.png" },
+    { alt: "Ada Lovelace" },
+  ]}
+/>
 ```
 
 ## Examples
 
 ### Fallback and a group
 
-A photo that fails to load leaves the fallback in its place. `delayMs` holds the fallback back for that long, so a photo that loads quickly never flashes the initials first. `AvatarGroup` draws the first `maxVisible` of `imgs` and a count of the rest.
+A photo that fails to load leaves the fallback in its place. `delayMs` holds the fallback back for that long, so a photo that loads quickly never flashes the initials first, the first photo or any that replaces it. `AvatarGroup` draws the first `maxVisible` of `imgs` and a count of the rest. Someone with no photo shows the initials of the name in their `alt`, unless their `fallback` sets them.
 
-<ComponentPreview name="avatar-4" description="An avatar falling back to its initials, and a group of five showing three." />
+<ComponentPreview name="avatar-2" description="An avatar falling back to its initials, and a group of five showing three." />
 
 ### srcSet and an overflow label
 
+A `srcSet` alone is enough: the browser picks the candidate for the screen, and `onLoadingStatusChange` reports how the photo is doing. `getOverflowLabel` names the `+N` counter in the page's language, here Spanish.
+
 <ComponentPreview
-  name="avatar-5"
-  description="An image from srcSet alone with onLoadingStatusChange, and getOverflowLabel naming the +N counter in another language."
+  name="avatar-3"
+  description="A photo picked from srcSet, with its loading status, and a group whose +N counter is named in Spanish."
 />
 
 ## RTL Support
@@ -86,8 +134,8 @@ A photo that fails to load leaves the fallback in its place. `delayMs` holds the
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the avatar follows it: groups stack from the start side. No `dir` prop or `rtl:` classes needed.
 
 <ComponentPreview
-  name="avatar-2"
-  description="An avatar with RTL support."
+  name="avatar-4"
+  description="An avatar beside an Arabic name, and a group stacking from the right."
 />
 
 ## Motion
@@ -99,11 +147,11 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 Motion components work standalone, but some compositions may behave unexpectedly: this is still under active development. If you find a broken composition, please [file an issue](https://github.com/gentleeduck/gentleduck/issues).
 </Callout>
 
-Use `MotionAvatar` and `MotionAvatarGroup` for animated entrance powered by [motion](https://motion.dev). Avatars scale and blur in on mount. The group staggers each avatar 80ms apart.
+Use `MotionAvatar` and `MotionAvatarGroup` for an entrance powered by [motion](https://motion.dev). Avatars scale and unblur on mount, and the group brings each one in 80ms after the one before it. With the system's Reduce motion setting on, they appear at once.
 
 <ComponentPreview
-  name="avatar-3"
-  description="Avatars and avatar group with motion-powered spin-in entrance."
+  name="avatar-5"
+  description="Avatars and an avatar group scaling in on mount."
 />
 
 <Callout icon={<Zap />}>
@@ -114,36 +162,37 @@ Requires the `motion` package. Use `MotionAvatar` instead of `Avatar` and `Motio
 
 ### Avatar
 
-The root container rendered as a `span`. Provides context for `AvatarImage` and `AvatarFallback`.
+The root, a `span`. It clips the photo and the fallback to its shape and draws a muted circle under them.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `className` | `string` | - | Additional class names for styling the avatar container |
-| `...props` | `React.ComponentPropsWithoutRef<typeof AvatarPrimitive.Root>` | - | Additional props inherited from the avatar primitive root (span element) |
+| `dir` | `string` | - | Sets the `dir` attribute, `auto` included. Leave it out and the avatar follows the page |
+| `className` | `string` | - | Classes for the root, merged with its own. A rounded square is `rounded-lg` here alone |
+| `...props` | `React.ComponentPropsWithoutRef<typeof AvatarPrimitive.Root>` | - | Passed on to the `span` |
 
 ### AvatarImage
 
-The `img` element inside the avatar. It is in the server's HTML, so the download starts before hydration, and it stays hidden until it loads and when it fails. `data-state` is `loading`, `loaded` or `error`.
+The `img` element inside the avatar. It is in the server's HTML, so the download starts before hydration, and it stays hidden until it loads and when it fails. A photo of another shape is cropped to fill the avatar. `data-state` is `loading`, `loaded` or `error`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `src` | `string` | - | Image source URL |
 | `srcSet` | `string` | - | Candidate images for other pixel densities or widths. Enough on its own, without a `src` |
-| `alt` | `string` | - | Alternate text for the image |
-| `onLoadingStatusChange` | `(status: 'idle' \| 'loading' \| 'loaded' \| 'error') => void` | - | Callback when the image loading status changes |
-| `className` | `string` | - | Additional class names for styling the image |
-| `...props` | `React.ComponentPropsWithoutRef<typeof AvatarPrimitive.Image>` | - | Additional props inherited from the avatar image primitive |
+| `alt` | `string` | - | The person's name |
+| `onLoadingStatusChange` | `(status: 'idle' \| 'loading' \| 'loaded' \| 'error') => void` | - | Called each time the photo's status changes |
+| `className` | `string` | - | Classes for the image, merged with its own |
+| `...props` | `React.ComponentPropsWithoutRef<typeof AvatarPrimitive.Image>` | - | Passed on to the `img` |
 
 ### AvatarFallback
 
-Content displayed when the image has not loaded. Typically initials or an icon.
+Shown until the photo loads, and when it fails: initials or an icon. It takes the avatar's shape.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `delayMs` | `number` | - | Optional delay in milliseconds before showing the fallback (avoids flicker for fast-loading images) |
-| `className` | `string` | - | Additional class names for styling the fallback |
-| `children` | `React.ReactNode` | - | Fallback content (e.g. initials) |
-| `...props` | `React.ComponentPropsWithoutRef<typeof AvatarPrimitive.Fallback>` | - | Additional props inherited from the avatar fallback primitive |
+| `delayMs` | `number` | - | How long to wait before showing the fallback, so a photo that loads fast never flashes it. `0` shows it in the first render |
+| `className` | `string` | - | Classes for the fallback, merged with its own |
+| `children` | `React.ReactNode` | - | The initials or icon |
+| `...props` | `React.ComponentPropsWithoutRef<typeof AvatarPrimitive.Fallback>` | - | Passed on to the `span` |
 
 ### AvatarGroup
 
@@ -151,15 +200,15 @@ Shows the first `maxVisible` people and a `+N` counter for the rest. Each fallba
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `imgs` | `{ src?: string; alt?: string; fallback?: string; id?: string }[]` | (required) | Array of avatar data objects. Each fallback shows the first 2 letters of `fallback`, or of `alt` when there is none, never half of a flag, an emoji or an accented letter |
-| `maxVisible` | `number` | `3` | Maximum number of avatars to display before showing a `+N` overflow counter |
+| `imgs` | `{ src?: string; alt?: string; fallback?: string; id?: string }[]` | (required) | The people to show. A fallback shows the initials of the first and last names in `alt`, or the first two letters of `fallback`, never half of a flag, an emoji or an accented letter |
+| `maxVisible` | `number` | `3` | How many avatars to show before the `+N` counter |
 | `getOverflowLabel` | `(count: number) => string` | `` count => `${count} more` `` | Names the `+N` counter for a screen reader, in the page's language |
-| `className` | `string` | - | Additional class names for styling the avatar group container |
-| `...props` | `React.HTMLAttributes<HTMLDivElement>` | - | Additional props to spread to the container div |
+| `className` | `string` | - | Classes for the group, merged with its own |
+| `...props` | `React.HTMLAttributes<HTMLDivElement>` | - | Passed on to the group's `div` |
 
 ### MotionAvatar
 
-Content scales and blurs in on mount using the `scaleIn` preset. Requires the `motion` package.
+Wraps `Avatar` in an inline `div` that scales in from 0.95 with an 8px blur fade on mount, using the `scaleIn` preset and a bouncy spring (stiffness 500, damping 28). With the system's Reduce motion setting on, it appears at once. Requires the `motion` package.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -167,7 +216,7 @@ Content scales and blurs in on mount using the `scaleIn` preset. Requires the `m
 
 ### MotionAvatarGroup
 
-Each avatar staggers in 80ms apart with `scaleIn` animation. The overflow counter staggers last. Requires the `motion` package.
+Each avatar scales in 80ms after the one before it, and the `+N` counter comes last. With the system's Reduce motion setting on, they all appear at once. Requires the `motion` package.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |

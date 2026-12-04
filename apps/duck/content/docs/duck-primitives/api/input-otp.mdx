@@ -8,6 +8,31 @@ order: 10
 import * as InputOTP from '@gentleduck/primitives/input-otp'
 ```
 
+## Benchmarks
+
+Measured against every library that ships a one-time code field, as on the [benchmarks page](/duck-primitives/benchmarks).
+
+<ComponentPreview name="chart-benchmark-input-otp" description="Input OTP size and speed against other libraries" className="[&_.preview]:h-auto [&_.preview]:p-6 [&_.preview]:pt-14" />
+
+{/* benchmarks */}
+
+Smaller than all 3. Faster in all 9 timed comparisons.
+
+| Measure | gentleduck | Radix | Ark UI | input-otp |
+|---|--:|--:|--:|--:|
+| Size, gzipped bytes | 4,032 | 11,051 (0.36x) | 11,375 (0.35x) | 4,101 (0.98x) |
+| Mount x100, ms | 6.34 | 29.1 (0.22x) | 16.6 (0.38x) | 18.1 (0.35x) |
+| Update x100, ms | 4.46 | 14.1 (0.32x) | 13.4 (0.33x) | 20.2 (0.22x) |
+| Unmount x100, ms | 0.841 | 2.30 (0.37x) | 1.41 (0.60x) | 0.948 (0.89x) |
+
+Behind nowhere: smaller and faster than every library here, in every case.
+
+Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. Versions: Radix 0.2.1, Ark UI 5.40.0 and input-otp 1.5.0.
+
+{/* /benchmarks */}
+
+---
+
 ## Anatomy
 
 ```tsx
@@ -45,17 +70,17 @@ import * as InputOTP from '@gentleduck/primitives/input-otp'
 
 | Input | Result |
 | --- | --- |
-| A character the `pattern` accepts | Goes into the focused slot, or the first empty one when the slot is past the end of the code, and focus moves on. Typing on in the last slot of a full code replaces its character, so the code keeps its length |
+| A character the `pattern` accepts | Goes into the focused slot, or the first empty one when the slot is past the end of the code, and focus moves on. Typing on after the last character of a full code is dropped, so the code keeps its length |
 | A character it refuses | Nothing changes |
 | `Backspace` | Removes the character in the focused slot, or the one before an empty slot, and focus lands where it was |
 | `Delete` | Removes the character in the focused slot, and the rest of the code moves back one |
 | `Tab` | Stops once in the code, at the slot typing goes to: the first empty one, or the last |
 | `ArrowLeft` / `ArrowRight` | Moves focus one slot, flipped in RTL |
 | `Enter` | Submits the form the slots sit in. A form with a submit button is left to the browser, which presses that button |
-| Paste | Fills from the focused slot with the characters the `pattern` accepts, as far as the slots go |
+| Paste | A whole code replaces the code, wherever focus is. A shorter paste fills from the focused slot. Either keeps only the characters the `pattern` accepts |
 | Autofill or an on-screen keyboard | Read from the input event, so a code the browser fills into one slot spreads across all of them |
 
-A slot selects its character when it takes focus. A key held with `Ctrl`, `Meta` or `Alt` is left to the browser, and the code follows what it does to the slot, so the key that deletes a word removes the slot's character.
+A slot selects its character when it takes focus, so the next key types over it. A key held with `Ctrl`, `Meta` or `Alt` is left to the browser, and the code follows what it does to the slot, so the key that deletes a word removes the slot's character.
 
 Pressing a slot past the end of the code puts the caret in the first empty slot, where typing goes. The arrow keys still reach every slot.
 

@@ -1,5 +1,5 @@
 ---
-title: direction
+title: Direction
 description: Set RTL or LTR once and every component follows.
 component: true
 section: Misc
@@ -104,6 +104,8 @@ A provider inside another wins for its subtree. Here an Arabic card keeps its in
 />
 
 ### Reading the direction
+
+`useDirection` reads the direction a component should use: its own `dir` if it has one, otherwise the nearest provider's. `toDirection` drops a value that is neither `ltr` nor `rtl`, so the third arrow falls back to the provider. `Provider` is the same component under the name Radix uses.
 
 <ComponentPreview
   name="direction-4"

@@ -1,5 +1,5 @@
 ---
-title: combobox
+title: Combobox
 description: Autocomplete input and command palette with a list of suggestions.
 component: true
 section: Selection
@@ -12,13 +12,14 @@ order: 10
 
 ## Philosophy
 
-Comboboxes solve the "too many options" problem  -  they combine a text input with a filterable dropdown. Compose `Popover` and `Command` by hand for full control, or use `Combobox`, which composes them for you: it keeps the value, shows the picked items' labels in the trigger, and picks one item or many.
+Comboboxes solve the "too many options" problem: they combine a text input with a filterable dropdown. Compose `Popover` and `Command` by hand for full control, or use `Combobox`, which composes them for you: it keeps the value, shows the picked items' labels in the trigger, and picks one item or many.
 
 ## How It's Built
 
 <MermaidDiagram chart={`graph TD
   Combobox[Combobox]
   Combobox --> libs["@gentleduck/libs"]:::internal
+  Combobox --> primitives["@gentleduck/primitives"]:::internal
   Combobox --> Popover["Popover"]:::component
   Combobox --> CommandComp["Command"]:::component
   Combobox --> Badge["Badge"]:::component
@@ -26,6 +27,7 @@ Comboboxes solve the "too many options" problem  -  they combine a text input wi
   Combobox --> Checkbox["Checkbox"]:::component
   Combobox --> Separator["Separator"]:::component
 
+  primitives --> |"provides"| State["useControllableState\n(value and open)"]
   Popover --> |"provides"| Positioning["Dropdown\nPositioning"]
   CommandComp --> |"provides"| Search["Search Filtering"]
   CommandComp --> |"provides"| KeyNav["Keyboard\nNavigation"]
@@ -39,9 +41,45 @@ Comboboxes solve the "too many options" problem  -  they combine a text input wi
 
 ## Installation
 
-The Combobox is built using a composition of the `<Popover />` and the `<Command />` components.
+<Tabs defaultValue="cli">
 
-See installation instructions for the [Popover](/duck-ui/components/popover#installation) and the [Command](/duck-ui/components/command#installation) components.
+<TabsList>
+  <TabsTrigger value="cli">CLI</TabsTrigger>
+  <TabsTrigger value="manual">Manual</TabsTrigger>
+</TabsList>
+<TabsContent value="cli">
+
+```bash
+npx @gentleduck/cli add combobox
+```
+
+</TabsContent>
+
+<TabsContent value="manual">
+
+<Steps>
+
+<Step>Install the following dependencies:</Step>
+
+```bash
+npm install @gentleduck/libs @gentleduck/primitives
+```
+
+<Step>Add the components it is built from to your project.</Step>
+
+The `Combobox` component uses the [`Badge`](/duck-ui/components/badge), [`Button`](/duck-ui/components/button), [`Checkbox`](/duck-ui/components/checkbox), [`Command`](/duck-ui/components/command), [`Direction`](/duck-ui/components/direction), [`Popover`](/duck-ui/components/popover) and [`Separator`](/duck-ui/components/separator) components. Make sure you have them installed in your project.
+
+<Step>Copy and paste the following code into your project.</Step>
+
+<ComponentSource path="packages/registry-ui/src/combobox" />
+
+<Step>Update the import paths to match your project setup.</Step>
+
+</Steps>
+
+</TabsContent>
+
+</Tabs>
 
 ## Usage
 
@@ -52,7 +90,7 @@ See installation instructions for the [Popover](/duck-ui/components/popover#inst
 import * as React from "react"
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react"
 
-import { cn } from "@/lib/utils"
+import { cn } from "@gentleduck/libs/cn"
 import { Button } from "@/components/ui/button"
 import {
   Command,
@@ -101,18 +139,19 @@ export function ExampleCombobox() {
         <Button
           variant="outline"
           role="combobox"
+          aria-label="Framework"
           aria-expanded={open}
-          className="w-[200px] justify-between"
+          className="w-50 justify-between"
         >
           {value
             ? frameworks.find((framework) => framework.value === value)?.label
-            : "Select framework..."}
-          <ChevronsUpDownIcon className="ms-2 h-4 w-4 shrink-0 opacity-50" />
+            : "Select framework…"}
+          <ChevronsUpDownIcon aria-hidden="true" className="opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-[200px] p-0">
+      <PopoverContent className="w-50 p-0">
         <Command>
-          <CommandInput placeholder="Search framework..." />
+          <CommandInput placeholder="Search framework…" />
           <CommandList>
             <CommandEmpty>No framework found.</CommandEmpty>
             <CommandGroup>
@@ -125,13 +164,14 @@ export function ExampleCombobox() {
                     setOpen(false)
                   }}
                 >
+                  {framework.label}
                   <CheckIcon
+                    aria-hidden="true"
                     className={cn(
-                      "me-2 h-4 w-4",
+                      "ms-auto",
                       value === framework.value ? "opacity-100" : "opacity-0"
                     )}
                   />
-                  {framework.label}
                 </CommandItem>
               ))}
             </CommandGroup>
@@ -146,9 +186,19 @@ export function ExampleCombobox() {
 
 The `Combobox` component (`@/components/ui/combobox`) does this composition for you. It takes item `value`s for `value`, `defaultValue` and `onValueChange`, and shows each item's `label`.
 
+A long selected label ends in an ellipsis inside the trigger.
+
+Give the trigger a name, an `aria-label` through `popoverTrigger` or a `Label` pointing at its `id`. It is a `combobox`, which is never named by the text inside it: it reads that text out as its value. The open popover is named after the trigger, and so is the list when there is no search to name it, which works for an `aria-label` alone. A trigger named by a `Label` would lend them its text instead, so pass the label's `id` as `aria-labelledby` in `popoverContent`, which names both, as the form example does on its own `PopoverContent`.
+
 ## Examples
 
+### Sliding highlight
+
+The list is `CommandList`, so [Command's sliding highlight](/duck-ui/components/command#sliding-highlight) slides behind the items here too.
+
 ### Combobox
+
+Built from parts: a `Popover` holding a `Command`. The trigger carries `role="combobox"`, typing filters the frameworks, and picking the chosen one again clears it.
 
 <ComponentPreview
   name="combobox-2"
@@ -157,12 +207,16 @@ The `Combobox` component (`@/components/ui/combobox`) does this composition for 
 
 ### Popover
 
+The same parts behind a button that reads "+ Set status" until a status is picked, then shows it. The popover opens below the button and lines up with its end.
+
 <ComponentPreview
   name="combobox-3"
   description="A combobox using a popover to select a status from a filterable list."
 />
 
 ### Dropdown menu
+
+A searchable list inside a dropdown menu. The Apply label submenu holds a `Command`, and picking a label sets the tag beside the title and closes the menu.
 
 <ComponentPreview
   name="combobox-4"
@@ -180,6 +234,8 @@ You can create a responsive combobox by using the `<Popover />` on desktop and t
 
 ### Form
 
+The combobox fills a field in React Hook Form through a `Controller`, and Zod refuses the form until a language is picked. The trigger turns invalid with the field.
+
 <ComponentPreview
   name="combobox-6"
   description="A combobox integrated with React Hook Form for language selection with validation."
@@ -190,31 +246,44 @@ You can create a responsive combobox by using the `<Popover />` on desktop and t
 `Combobox` takes the `items` and a function that renders a `ComboboxItem` for each. It keeps the value itself, or takes `value` and `onValueChange`, and shows the picked item's label in the trigger. A pick closes the popover, and picking the picked item again clears the value to an empty string.
 
 <ComponentPreview
-  name="combobox-9"
+  name="combobox-7"
   description="A controlled combobox built with the Combobox component."
 />
 
 ### Multiple
 
-`type="multiple"` picks any number of items and keeps the popover open while it does. The trigger shows each pick as a badge after the trigger's own `children`, and folds them into a count past two. `ComboboxGroup` puts a heading over the items.
+`type="multiple"` picks any number of items and keeps the popover open while it does. The trigger shows each pick as a badge, after a separator when the trigger has `children` of its own, and folds them into a count past two. `ComboboxGroup` puts a heading over the items.
 
 <ComponentPreview
-  name="combobox-10"
+  name="combobox-8"
   description="A status filter that picks several items, grouped under a heading."
 />
 
 ### No search, a controlled popover
 
+`withSearch={false}` drops the search box, which three items do not need, and `showSelected={false}` keeps the trigger on its own text. `popover` and `command` pass props on: here a controlled `open`, and `loop` so the arrow keys wrap around.
+
 <ComponentPreview
-  name="combobox-11"
+  name="combobox-9"
   description="withSearch and showSelected off, with popover and command props passed through."
 />
 
 ### An item checked of its own
 
+`checked` on a `ComboboxItem` overrides what the value says. Cheese stays ticked whatever is picked, while the other toppings follow the value.
+
+<ComponentPreview
+  name="combobox-10"
+  description="checked on a ComboboxItem overrides what the value says."
+/>
+
+### Reacting to a pick
+
+`onSelect` on `ComboboxItem` receives the value of the item picked.
+
 <ComponentPreview
   name="combobox-12"
-  description="checked on a ComboboxItem overrides what the value says."
+  description="A combobox that shows the last region picked."
 />
 
 ## Component Composition
@@ -234,11 +303,11 @@ You can create a responsive combobox by using the `<Popover />` on desktop and t
 
 ## RTL Support
 
-Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the combobox follows. The popover content and the command list inside it get the resolved `dir` without any extra props.
+Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the combobox follows. The popover content and the command list inside it get the resolved `dir` without any extra props. Pass the text through `commandTriggerPlaceholder`, `commandEmpty` and `selectedText` to translate it.
 
 <ComponentPreview
-  name="combobox-7"
-  description="A combobox with RTL support."
+  name="combobox-11"
+  description="An Arabic multiple combobox whose count badge is translated with selectedText."
 />
 
 ## Motion
@@ -253,7 +322,7 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionCombobox` and `MotionComboboxItem` for motion-powered popover and checkbox animations. The trigger uses `MotionButton`, the dropdown uses `MotionPopoverContent`, and each item's checkbox bounces on toggle. Pass each `MotionComboboxItem` its `index` to stagger their entrance.
 
 <ComponentPreview
-  name="combobox-8"
+  name="combobox-13"
   description="A combobox with motion-powered animations."
 />
 
@@ -276,12 +345,13 @@ A combobox built on `Popover` and `Command`, picking one item or many.
 | `defaultValue` | `string` (single) or `string[]` (multiple) | - | Value to start from when uncontrolled. |
 | `onValueChange` | `(value: string) => void` (single) or `(value: string[]) => void` (multiple) | - | Called with the new value on each pick. |
 | `withSearch` | `boolean` | `true` | Whether to show the search input inside the command list. |
-| `showSelected` | `boolean` | `true` | Whether to show the picked items' labels in the trigger. In multiple mode, more than 2 are collapsed into a "+N Selected" badge. |
-| `commandTriggerPlaceholder` | `string` | `'Select item...'` | Placeholder text shown in the trigger button when no value is selected. |
+| `showSelected` | `boolean` | `true` | Whether the trigger shows the picked items' labels, or the placeholder while none is picked. Off, it shows only `popoverTrigger.children`. In multiple mode, more than 2 are collapsed into a "+N Selected" badge. |
+| `selectedText` | `(count: number) => ReactNode` | `` (count) => `+${count} Selected` `` | The badge shown once more items are picked than fit, for translation. |
+| `commandTriggerPlaceholder` | `string` | `'Select item…'` | Placeholder text shown in the trigger button when no value is selected. |
 | `commandEmpty` | `string` | `'Nothing found.'` | Text shown inside the command list when no results match the search query. |
 | `popover` | `React.ComponentPropsWithoutRef<typeof Popover>` | - | Props spread onto the root `Popover`. Its `open`, `defaultOpen` and `onOpenChange` control the popover, which a single pick closes. |
-| `popoverTrigger` | `React.ComponentPropsWithoutRef<typeof Button>` | - | Props spread onto the trigger `Button`. The `variant` defaults to `'dashed'` when not provided. |
-| `popoverContent` | `React.ComponentPropsWithoutRef<typeof PopoverContent>` | - | Props spread onto `PopoverContent`. `className` is merged with the default `'w-(--gentleduck-popover-trigger-width) p-0'`. |
+| `popoverTrigger` | `React.ComponentPropsWithoutRef<typeof Button>` | - | Props spread onto the trigger `Button`, which has `role="combobox"` and needs an `aria-label` or a `Label`. With no `children` it shows its value as a select does: `outline`, a chevron at its end, and no narrower than its list. Its own `children` make it a `dashed` filter button with no chevron. A `variant` or `className` given wins. |
+| `popoverContent` | `React.ComponentPropsWithoutRef<typeof PopoverContent>` | - | Props spread onto `PopoverContent`. `className` is merged with the default `'w-(--gentleduck-popover-trigger-width) min-w-36 rounded-xl p-0'`, the trigger's width and no narrower than 9rem. |
 | `command` | `React.ComponentPropsWithoutRef<typeof Command>` | - | Props spread onto the inner `Command` component. |
 | `commandInput` | `React.ComponentPropsWithoutRef<typeof CommandInput>` | - | Props spread onto `CommandInput` when `withSearch` is `true`. `className` is merged with the default. |
 
@@ -293,7 +363,7 @@ A single selectable item inside the combobox list. Renders a `CommandItem` with 
 | --- | --- | --- | --- |
 | `item` | `{ label: string; value: string }` | - | (required) The item object. Its `label` is displayed as text and `value` is used for selection. |
 | `onSelect` | `(value: string) => void` | - | Called with the item's `value` when it is picked, after the combobox updates its value. |
-| `checked` | `boolean` | - | Whether the checkbox shows as checked. Inside a `Combobox` it follows the combobox's value unless given. |
+| `checked` | `boolean \| 'indeterminate'` | - | Whether the checkbox shows as checked, or as mixed when `'indeterminate'`. Inside a `Combobox` it follows the combobox's value unless given. |
 | `...props` | `Omit<React.ComponentPropsWithoutRef<typeof CommandItem>, 'onSelect'>` | - | Additional props inherited from `CommandItem` (excluding `onSelect`). |
 
 ### ComboboxGroup
@@ -311,7 +381,7 @@ Uses `MotionButton` for the trigger and `MotionPopoverContent` for the dropdown 
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `...props` | `ComboboxProps` | - | All props from `Combobox` are supported |
+| `...props` | `IComboboxProps` | - | All props from `Combobox` are supported. |
 
 ### MotionComboboxItem
 
@@ -319,5 +389,5 @@ Uses `MotionCheckbox` with bounce animation on toggle. Requires the `motion` pac
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `index` | `number` | - | Stagger delay index for entrance animation |
-| `...props` | `ComboboxItemProps` | - | All props from `ComboboxItem` are supported |
+| `index` | `number` | `0` | Stagger delay index for entrance animation. |
+| `...props` | `IComboboxItemProps` | - | All props from `ComboboxItem` are supported. |

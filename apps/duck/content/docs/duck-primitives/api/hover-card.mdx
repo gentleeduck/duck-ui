@@ -8,6 +8,37 @@ order: 10
 import * as HoverCard from '@gentleduck/primitives/hover-card'
 ```
 
+## Benchmarks
+
+Measured against every library that ships a hover card, as on the [benchmarks page](/duck-primitives/benchmarks).
+
+<ComponentPreview name="chart-benchmark-hover-card" description="Hover Card size and speed against other libraries" className="[&_.preview]:h-auto [&_.preview]:p-6 [&_.preview]:pt-14" />
+
+{/* benchmarks */}
+
+Smaller than Base UI, React Aria and Ark UI; larger than Radix. Faster in all 20 timed comparisons.
+
+| Measure | gentleduck | Radix | Base UI | React Aria | Ark UI |
+|---|--:|--:|--:|--:|--:|
+| Size, gzipped bytes | 17,800 | **17,770 (1.00x)** | 27,024 (0.66x) | 32,258 (0.55x) | 24,964 (0.71x) |
+| Mount x100, ms | 2.65 | 3.02 (0.88x) | 6.99 (0.38x) | 6.91 (0.38x) | 4.71 (0.56x) |
+| Unmount x100, ms | 0.511 | 0.671 (0.76x) | 0.793 (0.64x) | 1.07 (0.48x) | 0.800 (0.64x) |
+| Unmount open x100, ms | 1.51 | 3.70 (0.41x) | 1.86 (0.81x) | 3.25 (0.47x) | 768 (0.00x) |
+| Open, ms | 1.18 | 1.46 (0.81x) | 2.02 (0.58x) | 1.69 (0.70x) | 2.09 (0.56x) |
+| Close, ms | 0.530 | 0.653 (0.81x) | 0.929 (0.57x) | 0.780 (0.68x) | 0.944 (0.56x) |
+
+Where gentleduck is behind:
+
+- Size against Radix: 1.00x, 30 bytes more.
+
+Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. The hundred copies mount and unmount closed, Unmount open tears them down once every one shows, and Open and Close time a single copy. Versions: Radix 1.1.23, Base UI 1.0.0-rc.0, React Aria 1.22.1 and Ark UI 5.40.0.
+
+React Aria's hover card is its PreviewTrigger.
+
+{/* /benchmarks */}
+
+---
+
 ## Anatomy
 
 ```tsx
@@ -133,7 +164,7 @@ Positioned floating content. Positioned by the Popper engine.
 | `onFocusOutside` | `(event) => void` | - | Called when focus moves outside |
 | `onInteractOutside` | `(event) => void` | - | Called for any outside interaction |
 
-It also takes the rest of [Popper](/duck-primitives/api/popper)'s positioning props, with the same defaults: `arrowPadding`, `avoidCollisions`, `collisionBoundary`, `collisionPadding`, `sticky`, `shiftCrossAxis`, `hideWhenDetached`, `updatePositionStrategy` and `updateOnScroll`.
+It also takes the rest of [Popper](/duck-primitives/api/popper)'s positioning props, with the same defaults: `arrowPadding`, `avoidCollisions`, `collisionBoundary`, `collisionPadding`, `sticky`, `shiftCrossAxis`, `fallbackAxisSide`, `hideWhenDetached`, `updatePositionStrategy` and `updateOnScroll`.
 
 <Callout icon={<Lightbulb />}>
 

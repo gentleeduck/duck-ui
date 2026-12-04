@@ -1,11 +1,17 @@
 ---
-title: slider
+title: Slider
 description: An input where the user selects a value from within a given range.
 component: true
 section: Forms
 order: 10
 ---
 <ComponentPreview name="slider-1" description="A slider component." />
+
+## Benchmarks
+
+The smallest slider we measured. Its primitive is smaller than Radix, Base UI, React Aria and Ark UI, and faster than all four at mounting and updating a hundred sliders. Radix and Ark UI unmount a hundred faster. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/slider#benchmarks).
+
+<ComponentPreview name="chart-benchmark-slider" description="Slider size and speed against other libraries" className="[&_.preview]:h-151 max-sm:[&_.preview]:h-267 [&_.preview]:p-6" />
 
 ## Philosophy
 
@@ -81,13 +87,19 @@ import { Slider } from "@/components/ui/slider"
 
 ### Range
 
+Two values in `defaultValue` give the slider two thumbs, for a range. `step` moves them five at a time.
+
 <ComponentPreview name="slider-2" description="A range slider component." />
 
 ### Horizontal
 
+`orientation="horizontal"` is the default, and the slider fills the width it is given.
+
 <ComponentPreview name="slider-3" description="A horizontal slider component." />
 
 ### Vertical
+
+`orientation="vertical"` stands the slider up, and its height comes from a class.
 
 <ComponentPreview name="slider-4" description="A vertical slider component." />
 
@@ -95,31 +107,31 @@ import { Slider } from "@/components/ui/slider"
 
 Hold the values with `value` and `onValueChange`, and save them in `onValueCommit`, which fires once when a drag ends or a key moves a thumb. `min`, `max` and `step` set the scale, and `largeStep` sets how far <Kbd>PageUp</Kbd> and <Kbd>PageDown</Kbd> move. Name it with `aria-labelledby` when the label is on the page.
 
-<ComponentPreview name="slider-7" description="A controlled slider with a visible label, its value, and a saved value." />
+<ComponentPreview name="slider-5" description="A controlled slider with a visible label, its value, and a saved value." />
 
 ### Form
 
 Inside a `<form>`, or with `form`, the slider submits its values under `name`, a range as `name[]`, and a form reset restores the values it started with. A change the user makes fires the form's `change` event and bubbles `input` to ancestors; a value set through `value` fires the form's `change` but not an ancestor's `input`.
 
-<ComponentPreview name="slider-8" description="A range slider submitted with a form and restored by its reset." />
+<ComponentPreview name="slider-6" description="A range slider submitted with a form and restored by its reset." />
 
 ### Keeping thumbs in order
 
 By default a range thumb dragged past its neighbour swaps places with it. Set `preserveThumbOrder` to stop it at the neighbour instead, `minStepsBetweenThumbs` away. <Kbd>Home</Kbd> and <Kbd>End</Kbd> move the focused thumb, as far as its neighbour allows.
 
-<ComponentPreview name="slider-9" description="A range slider whose thumbs stay in order, two steps apart." />
+<ComponentPreview name="slider-7" description="A range slider whose thumbs stay in order, two steps apart." />
 
 ### Disabled
 
 `disabled` fades the whole slider once and marks each thumb `aria-disabled`, so assistive technology reads it as unavailable.
 
-<ComponentPreview name="slider-10" description="A disabled slider." />
+<ComponentPreview name="slider-8" description="A disabled slider." />
 
 ### Inverted
 
 `inverted` runs the scale the other way: a vertical slider then grows downwards, and a horizontal one from the right.
 
-<ComponentPreview name="slider-11" description="An inverted vertical slider that fills from the top." />
+<ComponentPreview name="slider-9" description="An inverted vertical slider that fills from the top." />
 
 ## Component Composition
 
@@ -134,7 +146,7 @@ By default a range thumb dragged past its neighbour swaps places with it. Set `p
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and `Slider` follows it: the range fills from the right, and `ArrowRight` decreases the value while `ArrowLeft` increases it. No `dir` prop needed.
 
 <ComponentPreview
-  name="slider-5"
+  name="slider-10"
   description="A slider with RTL support."
 />
 
@@ -150,7 +162,7 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionSlider` for a smooth entrance animation powered by [motion](https://motion.dev). The slider uses a `scaleIn` entrance (fade, scale, and blur) with a `springBouncy` transition on mount.
 
 <ComponentPreview
-  name="slider-6"
+  name="slider-11"
   description="Slider with motion-powered entrance animation."
 />
 

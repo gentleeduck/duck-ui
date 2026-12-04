@@ -42,7 +42,9 @@ const { state, actions, getDayProps, getGridProps, getNavProps, getHeaderProps, 
 | `disabled` | `TDate[] \| (date) => boolean` | - | Dates that cannot be selected |
 | `fromDate` | `TDate` | - | Earliest selectable date |
 | `toDate` | `TDate` | - | Latest selectable date |
-| `unavailable` | `TDate[] \| (date) => boolean` | - | Dates that stay focusable but cannot be picked, such as a booked day. A range cannot span one |
+| `unavailable` | `TDate[] \| (date) => boolean` | - | Dates that stay focusable but cannot be picked, such as a booked day. A range cannot span one, so while one is open the days past the nearest are out of reach |
+| `minDays` | `number` | - | Fewest days a range may span, ends included. While one is open, the days closing it shorter are out of reach |
+| `maxDays` | `number` | - | Most days a range may span, ends included, or in `multi`, most days that can be picked. The days a press would take past it are out of reach |
 | `readOnly` | `boolean` | `false` | Focus still moves, but no day can be picked |
 | `invalid` | `boolean` | `false` | Marks the selection invalid. It is also invalid while it holds a day that cannot be picked |
 | `pageBehavior` | `'single' \| 'visible'` | `'single'` | How far `goToNext`, `goToPrevious` and <Kbd>PageUp</Kbd>/<Kbd>PageDown</Kbd> move: one month, or every shown month |
@@ -53,7 +55,8 @@ const { state, actions, getDayProps, getGridProps, getNavProps, getHeaderProps, 
 | :--- | :--- | :--- |
 | `locale` | `string` | BCP 47 locale tag (e.g. 'en-US', 'ar-SA', 'fa-IR') |
 | `weekStartDay` | `0 \| 1 \| 2 \| 3 \| 4 \| 5 \| 6` | Day the week starts on (0 = Sunday). Defaults to the locale's first day, or Sunday with no locale |
-| `direction` | `'ltr' \| 'rtl'` | Text direction |
+| `weekdayFormat` | `'long' \| 'short' \| 'narrow'` | How `state.weekdays` is written. `'short'`, or `'narrow'` for Arabic, Persian, Hebrew and Urdu, whose short names are the whole word |
+| `direction` | `'ltr' \| 'rtl'` | Text direction. Defaults to the direction `locale` is written in (`getLocaleDirection`) |
 
 ---
 
@@ -82,7 +85,7 @@ const { state, actions, getDayProps, getGridProps, getNavProps, getHeaderProps, 
 | `setViewMode` | `(mode: Calendar.ViewMode) => void` | Switch between day/month/year view |
 | `goToNext` | `() => void` | Navigate to next month |
 | `goToPrevious` | `() => void` | Navigate to previous month |
-| `selectDate` | `(date: TDate, options?: { shiftKey?: boolean }) => void` | Select a date. In `multi-range` mode, `shiftKey: true` splits an existing range longer than 5 days to exclude the clicked date; ignored in other modes |
+| `selectDate` | `(date: TDate, options?: { shiftKey?: boolean }) => void` | Select a date. In `multi-range` mode, `shiftKey: true` adds or takes out the one day, as [`selectDay`](/duck-calendar/api/selection#several-ranges) describes; ignored in other modes |
 | `focusDate` | `(date: TDate) => void` | Move keyboard focus to a date |
 
 ### Prop getters
@@ -121,6 +124,38 @@ const { state } = useCalendar({ adapter, mode: 'range' })
 ```tsx showLineNumbers
 const { state } = useCalendar({ adapter, mode: 'multi' })
 // state.value: Date[]
+```
+
+### Range length and a cap
+
+```tsx showLineNumbers
+const { state } = useCalendar({ adapter, mode: 'range', minDays: 3, maxDays: 7 })
+// with a start picked, a day closing the range shorter than 3 days or longer than 7
+// has isOutOfReach, getDayProps gives it aria-disabled, and a press on it is refused aloud
+
+useCalendar({ adapter, mode: 'multi', maxDays: 3 })
+// once 3 days are picked, the rest are out of reach until one is dropped
+
+useCalendar({ adapter, mode: 'range', unavailable: [booked] })
+// with a start picked, the days past the booked day nearest it, on either side, are out of reach
+```
+
+### Range preview
+
+```tsx showLineNumbers
+const { state } = useCalendar({ adapter, mode: 'range', defaultSelected: { from: adapter.today(), to: null } })
+// while the range is open, the range flags draw the range a press on the focused day would close,
+// and the days it would add have isPreview. isSelected stays the selection's
+```
+
+---
+
+## Direction
+
+```tsx showLineNumbers
+useCalendar({ adapter, mode: 'single', locale: { locale: 'ar-EG' } })
+// right to left, read off the locale's script, so ArrowLeft moves to the next day
+// locale.direction overrides it
 ```
 
 ---

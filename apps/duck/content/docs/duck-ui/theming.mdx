@@ -1,5 +1,5 @@
 ---
-title: theming
+title: Theming
 description: Using CSS Variables and color utilities for theming.
 section: Getting Started
 order: 20
@@ -11,7 +11,7 @@ You can choose between using CSS variables (recommended) or utility classes for 
     B --> C["--background / --foreground"]
     B --> D["--primary / --primary-foreground"]
     B --> E["--muted / --accent / --card"]
-    B --> F["--destructive / --warning"]
+    B --> F["--destructive / --warning\n--success"]
     B --> G["--border / --input / --ring"]
     C -->|"mapped in @theme"| H["Tailwind Classes"]
     D -->|"mapped in @theme"| H
@@ -39,7 +39,7 @@ To use CSS variables for theming set `tailwind.cssVariables` to `true` in your `
     "project": "."
   },
   "tailwind": {
-    "baseColor": "zinc",
+    "baseColor": "geist",
     "css": "./src/styles/globals.css",
     "cssVariables": true,
     "prefix": ""
@@ -72,7 +72,7 @@ To use utility classes for theming set `tailwind.cssVariables` to `false` in you
     "project": "."
   },
   "tailwind": {
-    "baseColor": "zinc",
+    "baseColor": "geist",
     "css": "./src/styles/globals.css",
     "cssVariables": false,
     "prefix": ""
@@ -124,6 +124,7 @@ Here's the list of variables available for customization:
 | `--accent` | `bg-accent` | Hover and active states |
 | `--destructive` | `bg-destructive` | Error and danger actions |
 | `--warning` | `bg-warning` | Warning states |
+| `--success` | `bg-success` | Success states |
 | `--card` | `bg-card` | Card backgrounds |
 | `--popover` | `bg-popover` | Popover backgrounds |
 | `--border` | `border-border` | Default borders |
@@ -132,7 +133,7 @@ Here's the list of variables available for customization:
 
 ```css title="app/globals.css" showLineNumbers
 :root {
-  --radius: 0.625rem;
+  --radius: 0.5rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -144,13 +145,15 @@ Here's the list of variables available for customization:
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.540 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.55 0.24 26.05);
   --destructive-foreground: oklch(0.98 0 0);
-  --warning: oklch(0.68 0.14 75.83);
+  --warning: oklch(0.79 0.16 75.77);
   --warning-foreground: oklch(0.205 0 0);
+  --success: oklch(0.54 0.13 159.36);
+  --success-foreground: oklch(1 0 0);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
@@ -184,10 +187,12 @@ Here's the list of variables available for customization:
   --muted-foreground: oklch(0.708 0 0);
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
+  --destructive: oklch(0.68 0.2 26.43);
   --destructive-foreground: oklch(0.98 0 0);
-  --warning: oklch(0.68 0.14 75.83);
-  --warning-foreground: oklch(0.205 0 0);
+  --warning: oklch(0.78 0.16 75.9);
+  --warning-foreground: oklch(0.98 0 0);
+  --success: oklch(0.762 0.154 159.36);
+  --success-foreground: oklch(0.98 0 0);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
@@ -213,41 +218,134 @@ To add new colors, you need to add them to your CSS file.
 
 ```css title="app/globals.css" showLineNumbers
 :root {
-  --warning: oklch(0.84 0.16 84);
-  --warning-foreground: oklch(0.28 0.07 46);
+  --brand: oklch(0.84 0.16 84);
+  --brand-foreground: oklch(0.28 0.07 46);
 }
 
 .dark {
-  --warning: oklch(0.41 0.11 46);
-  --warning-foreground: oklch(0.99 0.02 95);
+  --brand: oklch(0.41 0.11 46);
+  --brand-foreground: oklch(0.99 0.02 95);
 }
 
 @theme inline {
-  --color-warning: var(--warning);
-  --color-warning-foreground: var(--warning-foreground);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
 }
 ```
 
-You can now use the `warning` utility class in your components.
+You can now use the `brand` utility class in your components.
 
-```tsx /bg-warning/ /text-warning-foreground/
-<div className="bg-warning text-warning-foreground" />
+```tsx /bg-brand/ /text-brand-foreground/
+<div className="bg-brand text-brand-foreground" />
 ```
 
 ## Other color formats
 
 See the [Tailwind CSS documentation](https://tailwindcss.com/docs/colors) for more information on using colors in Tailwind CSS.
 
+## Dark mode and the browser
+
+The base styles set `color-scheme` on `html`, light by default and dark under `.dark`, so the browser draws its scrollbars, native pickers and autofill in the theme too.
+
+## High Contrast
+
+In Windows High Contrast the browser replaces the theme's colours with the system's. A state drawn only by a background would vanish there, so each one is drawn again in system colours: a checked checkbox, switch or radio, the progress and slider fills, a pressed toggle and a selected calendar day take `Highlight`, with `HighlightText` on top. No setup is needed.
+
 ## Base Colors
 
 For reference, here's a list of the base colors that are available.
+
+### Geist
+
+The default. Neutral greys with no tint and a blue focus ring, taken from Vercel's Geist design system.
+
+```css title="app/globals.css" showLineNumbers
+:root {
+  --radius: 0.5rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.204 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.204 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.204 0 0);
+  --primary: oklch(0.204 0 0);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.962 0 0);
+  --secondary-foreground: oklch(0.204 0 0);
+  --muted: oklch(0.962 0 0);
+  --muted-foreground: oklch(0.418 0 0);
+  --accent: oklch(0.962 0 0);
+  --accent-foreground: oklch(0.204 0 0);
+  --destructive: oklch(0.582 0.206 25.08);
+  --destructive-foreground: oklch(1 0 0);
+  --warning: oklch(0.772 0.173 64.16);
+  --warning-foreground: oklch(0.204 0 0);
+  --success: oklch(0.54 0.13 159.36);
+  --success-foreground: oklch(1 0 0);
+  --border: oklch(0.940 0 0);
+  --input: oklch(0.940 0 0);
+  --ring: oklch(0.579 0.214 257.97);
+  --chart-1: oklch(0.579 0.214 257.97);
+  --chart-2: oklch(0.650 0.114 181.88);
+  --chart-3: oklch(0.817 0.164 75.99);
+  --chart-4: oklch(0.555 0.182 305.87);
+  --chart-5: oklch(0.636 0.212 1.24);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.204 0 0);
+  --sidebar-primary: oklch(0.204 0 0);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.962 0 0);
+  --sidebar-accent-foreground: oklch(0.204 0 0);
+  --sidebar-border: oklch(0.940 0 0);
+  --sidebar-ring: oklch(0.579 0.214 257.97);
+}
+
+.dark {
+  --background: oklch(0.146 0 0);
+  --foreground: oklch(0.947 0 0);
+  --card: oklch(0.146 0 0);
+  --card-foreground: oklch(0.947 0 0);
+  --popover: oklch(0.146 0 0);
+  --popover-foreground: oklch(0.947 0 0);
+  --primary: oklch(0.947 0 0);
+  --primary-foreground: oklch(0.146 0 0);
+  --secondary: oklch(0.216 0 0);
+  --secondary-foreground: oklch(0.947 0 0);
+  --muted: oklch(0.216 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.216 0 0);
+  --accent-foreground: oklch(0.947 0 0);
+  --destructive: oklch(0.640 0.204 24.93);
+  --destructive-foreground: oklch(1 0 0);
+  --warning: oklch(0.772 0.173 64.16);
+  --warning-foreground: oklch(1 0 0);
+  --success: oklch(0.762 0.154 159.36);
+  --success-foreground: oklch(1 0 0);
+  --border: oklch(0.296 0 0);
+  --input: oklch(0.296 0 0);
+  --ring: oklch(0.718 0.152 250.77);
+  --chart-1: oklch(0.579 0.214 257.97);
+  --chart-2: oklch(0.650 0.114 181.88);
+  --chart-3: oklch(0.817 0.164 75.99);
+  --chart-4: oklch(0.555 0.182 305.87);
+  --chart-5: oklch(0.636 0.212 1.24);
+  --sidebar: oklch(0 0 0);
+  --sidebar-foreground: oklch(0.947 0 0);
+  --sidebar-primary: oklch(0.947 0 0);
+  --sidebar-primary-foreground: oklch(0.146 0 0);
+  --sidebar-accent: oklch(0.216 0 0);
+  --sidebar-accent-foreground: oklch(0.947 0 0);
+  --sidebar-border: oklch(0.296 0 0);
+  --sidebar-ring: oklch(0.718 0.152 250.77);
+}
+```
 
 ### Neutral
 
 
 ```css title="app/globals.css" showLineNumbers
 :root {
-  --radius: 0.625rem;
+  --radius: 0.5rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -259,13 +357,15 @@ For reference, here's a list of the base colors that are available.
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.540 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.55 0.24 26.05);
   --destructive-foreground: oklch(0.98 0 0);
-  --warning: oklch(0.68 0.14 75.83);
+  --warning: oklch(0.79 0.16 75.77);
   --warning-foreground: oklch(0.205 0 0);
+  --success: oklch(0.54 0.13 159.36);
+  --success-foreground: oklch(1 0 0);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
@@ -299,10 +399,12 @@ For reference, here's a list of the base colors that are available.
   --muted-foreground: oklch(0.708 0 0);
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
+  --destructive: oklch(0.68 0.2 26.43);
   --destructive-foreground: oklch(0.98 0 0);
-  --warning: oklch(0.68 0.14 75.83);
-  --warning-foreground: oklch(0.205 0 0);
+  --warning: oklch(0.78 0.16 75.9);
+  --warning-foreground: oklch(0.98 0 0);
+  --success: oklch(0.762 0.154 159.36);
+  --success-foreground: oklch(0.98 0 0);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
@@ -328,7 +430,7 @@ For reference, here's a list of the base colors that are available.
 
 ```css title="app/globals.css" showLineNumbers
 :root {
-  --radius: 0.625rem;
+  --radius: 0.5rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.147 0.004 49.25);
   --card: oklch(1 0 0);
@@ -340,13 +442,15 @@ For reference, here's a list of the base colors that are available.
   --secondary: oklch(0.97 0.001 106.424);
   --secondary-foreground: oklch(0.216 0.006 56.043);
   --muted: oklch(0.97 0.001 106.424);
-  --muted-foreground: oklch(0.553 0.013 58.071);
+  --muted-foreground: oklch(0.540 0.013 58.071);
   --accent: oklch(0.97 0.001 106.424);
   --accent-foreground: oklch(0.216 0.006 56.043);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.55 0.24 26.05);
   --destructive-foreground: oklch(0.98 0 0);
-  --warning: oklch(0.68 0.14 75.83);
+  --warning: oklch(0.79 0.16 75.77);
   --warning-foreground: oklch(0.205 0 0);
+  --success: oklch(0.54 0.13 159.36);
+  --success-foreground: oklch(1 0 0);
   --border: oklch(0.923 0.003 48.717);
   --input: oklch(0.923 0.003 48.717);
   --ring: oklch(0.709 0.01 56.259);
@@ -380,10 +484,12 @@ For reference, here's a list of the base colors that are available.
   --muted-foreground: oklch(0.709 0.01 56.259);
   --accent: oklch(0.268 0.007 34.298);
   --accent-foreground: oklch(0.985 0.001 106.423);
-  --destructive: oklch(0.704 0.191 22.216);
+  --destructive: oklch(0.68 0.2 26.43);
   --destructive-foreground: oklch(0.98 0 0);
-  --warning: oklch(0.68 0.14 75.83);
-  --warning-foreground: oklch(0.205 0 0);
+  --warning: oklch(0.78 0.16 75.9);
+  --warning-foreground: oklch(0.98 0 0);
+  --success: oklch(0.762 0.154 159.36);
+  --success-foreground: oklch(0.98 0 0);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.553 0.013 58.071);
@@ -409,6 +515,7 @@ For reference, here's a list of the base colors that are available.
 
 ```css title="app/globals.css" showLineNumbers
 :root {
+  --radius: 0.5rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.141 0.005 285.823);
   --card: oklch(1 0 0);
@@ -420,23 +527,23 @@ For reference, here's a list of the base colors that are available.
   --secondary: oklch(0.967 0.001 286.375);
   --secondary-foreground: oklch(0.21 0.006 285.885);
   --muted: oklch(0.967 0.001 286.375);
-  --muted-foreground: oklch(0.552 0.016 285.938);
+  --muted-foreground: oklch(0.540 0.016 285.938);
   --accent: oklch(0.967 0.001 286.375);
   --accent-foreground: oklch(0.21 0.006 285.885);
-
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.55 0.24 26.05);
   --destructive-foreground: oklch(0.98 0 0);
-  --warning: oklch(0.68 0.14 75.83);
+  --warning: oklch(0.79 0.16 75.77);
   --warning-foreground: oklch(0.205 0 0);
-
+  --success: oklch(0.54 0.13 159.36);
+  --success-foreground: oklch(1 0 0);
   --border: oklch(0.92 0.004 286.32);
   --input: oklch(0.92 0.004 286.32);
-  --ring: oklch(0.705 0.015 286.067);
+  --ring: oklch(0.67 0.015 286.067);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.666 0.189 84.429);
+  --chart-5: oklch(0.677 0.188 70.08);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.141 0.005 285.823);
   --sidebar-primary: oklch(0.21 0.006 285.885);
@@ -444,7 +551,7 @@ For reference, here's a list of the base colors that are available.
   --sidebar-accent: oklch(0.967 0.001 286.375);
   --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
   --sidebar-border: oklch(0.92 0.004 286.32);
-  --sidebar-ring: oklch(0.705 0.015 286.067);
+  --sidebar-ring: oklch(0.67 0.015 286.067);
 }
 
 .dark {
@@ -462,16 +569,16 @@ For reference, here's a list of the base colors that are available.
   --muted-foreground: oklch(0.708 0 0);
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
-
-  --destructive: oklch(0.704 0.191 22.216);
+  --destructive: oklch(0.68 0.2 26.43);
   --destructive-foreground: oklch(0.98 0 0);
-  --warning: oklch(0.68 0.14 75.83);
-  --warning-foreground: oklch(0.205 0 0);
-
+  --warning: oklch(0.78 0.16 75.9);
+  --warning-foreground: oklch(0.98 0 0);
+  --success: oklch(0.762 0.154 159.36);
+  --success-foreground: oklch(0.98 0 0);
   --border: oklch(0.269 0 0);
   --input: oklch(0.269 0 0);
-  --ring: oklch(0.439 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
+  --ring: oklch(0.478 0 0);
+  --chart-1: oklch(0.496 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);
@@ -483,7 +590,7 @@ For reference, here's a list of the base colors that are available.
   --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(0.269 0 0);
-  --sidebar-ring: oklch(0.439 0 0);
+  --sidebar-ring: oklch(0.478 0 0);
 }
 ```
 
@@ -493,7 +600,7 @@ For reference, here's a list of the base colors that are available.
 
 ```css title="app/globals.css" showLineNumbers
 :root {
-  --radius: 0.625rem;
+  --radius: 0.5rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.13 0.028 261.692);
   --card: oklch(1 0 0);
@@ -505,13 +612,15 @@ For reference, here's a list of the base colors that are available.
   --secondary: oklch(0.967 0.003 264.542);
   --secondary-foreground: oklch(0.21 0.034 264.665);
   --muted: oklch(0.967 0.003 264.542);
-  --muted-foreground: oklch(0.551 0.027 264.364);
+  --muted-foreground: oklch(0.540 0.027 264.364);
   --accent: oklch(0.967 0.003 264.542);
   --accent-foreground: oklch(0.21 0.034 264.665);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.55 0.24 26.05);
   --destructive-foreground: oklch(0.98 0 0);
-  --warning: oklch(0.68 0.14 75.83);
+  --warning: oklch(0.79 0.16 75.77);
   --warning-foreground: oklch(0.205 0 0);
+  --success: oklch(0.54 0.13 159.36);
+  --success-foreground: oklch(1 0 0);
   --border: oklch(0.928 0.006 264.531);
   --input: oklch(0.928 0.006 264.531);
   --ring: oklch(0.707 0.022 261.325);
@@ -545,10 +654,12 @@ For reference, here's a list of the base colors that are available.
   --muted-foreground: oklch(0.707 0.022 261.325);
   --accent: oklch(0.278 0.033 256.848);
   --accent-foreground: oklch(0.985 0.002 247.839);
-  --destructive: oklch(0.704 0.191 22.216);
+  --destructive: oklch(0.68 0.2 26.43);
   --destructive-foreground: oklch(0.98 0 0);
-  --warning: oklch(0.68 0.14 75.83);
-  --warning-foreground: oklch(0.205 0 0);
+  --warning: oklch(0.78 0.16 75.9);
+  --warning-foreground: oklch(0.98 0 0);
+  --success: oklch(0.762 0.154 159.36);
+  --success-foreground: oklch(0.98 0 0);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.551 0.027 264.364);
@@ -574,7 +685,7 @@ For reference, here's a list of the base colors that are available.
 
 ```css title="app/globals.css" showLineNumbers
 :root {
-  --radius: 0.625rem;
+  --radius: 0.5rem;
   --background: oklch(1 0 0);
   --foreground: oklch(0.129 0.042 264.695);
   --card: oklch(1 0 0);
@@ -586,13 +697,15 @@ For reference, here's a list of the base colors that are available.
   --secondary: oklch(0.968 0.007 247.896);
   --secondary-foreground: oklch(0.208 0.042 265.755);
   --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
+  --muted-foreground: oklch(0.540 0.046 257.417);
   --accent: oklch(0.968 0.007 247.896);
   --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.55 0.24 26.05);
   --destructive-foreground: oklch(0.98 0 0);
-  --warning: oklch(0.68 0.14 75.83);
+  --warning: oklch(0.79 0.16 75.77);
   --warning-foreground: oklch(0.205 0 0);
+  --success: oklch(0.54 0.13 159.36);
+  --success-foreground: oklch(1 0 0);
   --border: oklch(0.929 0.013 255.508);
   --input: oklch(0.929 0.013 255.508);
   --ring: oklch(0.704 0.04 256.788);
@@ -626,10 +739,12 @@ For reference, here's a list of the base colors that are available.
   --muted-foreground: oklch(0.704 0.04 256.788);
   --accent: oklch(0.279 0.041 260.031);
   --accent-foreground: oklch(0.984 0.003 247.858);
-  --destructive: oklch(0.704 0.191 22.216);
+  --destructive: oklch(0.68 0.2 26.43);
   --destructive-foreground: oklch(0.98 0 0);
-  --warning: oklch(0.68 0.14 75.83);
-  --warning-foreground: oklch(0.205 0 0);
+  --warning: oklch(0.78 0.16 75.9);
+  --warning-foreground: oklch(0.98 0 0);
+  --success: oklch(0.762 0.154 159.36);
+  --success-foreground: oklch(0.98 0 0);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.551 0.027 264.364);

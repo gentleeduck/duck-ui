@@ -6,7 +6,7 @@ order: 10
 ---
 ```tsx
 import type { Selection, Adapter, Grid } from '@gentleduck/calendar'
-import { selectDay, applySelection } from '@gentleduck/calendar'
+import { applySelection, fitsSize, selectDay, trySelectDay } from '@gentleduck/calendar'
 ```
 
 ## Functions
@@ -25,7 +25,7 @@ selectDay(adapter: Adapter.IDateAdapter<TDate>, mode: Selection.SelectionMode, c
 | `mode` | `Selection.SelectionMode` | `'single'`, `'range'`, `'multi'`, or `'multi-range'` |
 | `current` | `Selection.CalendarValue<TDate, M>` | Current selection value |
 | `date` | `TDate` | The clicked date |
-| `options` | `{ shiftKey?: boolean }` | Optional. In `multi-range` mode only: if `shiftKey` is true and the clicked date falls within an existing completed range longer than 5 days, splits that range to exclude the clicked date (shrinks from an edge, or splits in two if clicked in the middle); ignored otherwise |
+| `options` | `{ shiftKey?: boolean }` | Optional. In `multi-range` mode only, `shiftKey: true` adds or takes out the one day, as [below](#several-ranges); ignored in other modes |
 
 **Returns** the updated selection value. Shape depends on mode:
 
@@ -36,11 +36,51 @@ selectDay(adapter: Adapter.IDateAdapter<TDate>, mode: Selection.SelectionMode, c
 | `'multi'` | `TDate[]` | Array of selected dates |
 | `'multi-range'` | `Selection.DateRange<TDate>[]` | Array of range objects |
 
+#### Several ranges
+
+In `'multi-range'` the finished ranges come back in order, any two that overlap or touch joined into one, followed by the range still open, if there is one. A value handed in out of order is put in order on the next press.
+
+With no range open, a press:
+
+- outside every range opens a new one on that day, or, on a day touching a range, joins the day on, so a one-day gap between two ranges fills into one
+- on a range's start or end reopens the range from its other end, so the next press says where that end goes
+- inside a range pulls its nearer end in to the day, the end when both are as near
+
+With a range open, a press on another day closes it there, and a press on the day it opened on cancels it, as in `'range'`. So pressing a range's two ends in turn clears it, and pressing a one-day range twice clears that.
+
+With `shiftKey`, a press takes a picked day out, shrinking its range at an end or splitting it around a middle day, or puts an unpicked day in as a one-day range joined with the ranges either side, so a day taken out goes back with a second Shift-press. A range left open stays open.
+
+---
+
+### `trySelectDay`
+
+`selectDay` held to the constraints: what a press on `date` gives, or the day that refuses it. `useCalendar` presses through it, and draws its preview with it.
+
+```tsx
+trySelectDay(adapter: Adapter.IDateAdapter<TDate>, mode: M, value: Selection.CalendarValue<TDate, M>, date: TDate, constraints: Selection.ISelectionConstraints<TDate>, options?: { shiftKey?: boolean }) => { value: Selection.CalendarValue<TDate, M> } | { refusedBy: TDate }
+```
+
+A press is refused, with `refusedBy` naming the day to announce, when:
+
+- `date` is disabled or `unavailable`
+- it closes an open range across an `unavailable` day, which names the first one met from the range's start. A Shift-press in `'multi-range'` closes nothing, so it is not checked
+- the value it gives breaks `minDays` or `maxDays` while `value` keeps them. A value handed in that already breaks them can still be mended
+
+---
+
+### `fitsSize`
+
+Whether every closed range in `value` spans `minDays` to `maxDays` days, ends included, and in `'multi'` whether it holds at most `maxDays`. A range still open and a `'single'` value always fit.
+
+```tsx
+fitsSize(adapter: Adapter.IDateAdapter<TDate>, mode: M, value: Selection.CalendarValue<TDate, M>, constraints: Selection.ISelectionConstraints<TDate>) => boolean
+```
+
 ---
 
 ### `applySelection`
 
-Decorate an array of weeks with selection flags (`isSelected`, `isRangeStart`, `isRangeMiddle`, `isRangeEnd`, `isDisabled`, `isUnavailable`). This is what makes the `data-*` attributes work.
+Decorate an array of weeks with selection flags (`isSelected`, `isRangeStart`, `isRangeMiddle`, `isRangeEnd`, `isDisabled`, `isUnavailable`, `isOutOfReach`, `isPreview`). This is what makes the `data-*` attributes work.
 
 ```tsx
 applySelection(
@@ -48,7 +88,8 @@ applySelection(
   adapter: Adapter.IDateAdapter<TDate>,
   mode: Selection.SelectionMode,
   selected: Selection.CalendarValue<TDate, M>,
-  constraints?: Selection.ISelectionConstraints<TDate> // default: {}
+  constraints?: Selection.ISelectionConstraints<TDate>, // default: {}
+  preview?: Selection.CalendarValue<TDate, M>
 ) => Grid.ICalendarWeek<TDate>[]
 ```
 
@@ -58,7 +99,8 @@ applySelection(
 | `adapter` | `Adapter.IDateAdapter<TDate>` | Date adapter |
 | `mode` | `Selection.SelectionMode` | Selection mode |
 | `selected` | `Selection.CalendarValue<TDate, M>` | Current selection |
-| `constraints` | `Selection.ISelectionConstraints<TDate>` | Optional. Disabled and unavailable dates, fromDate, toDate. Defaults to `{}` |
+| `constraints` | `Selection.ISelectionConstraints<TDate>` | Optional. Disabled and unavailable dates, fromDate, toDate, minDays, maxDays. Defaults to `{}` |
+| `preview` | `Selection.CalendarValue<TDate, M>` | Optional. The value a press would give. The range flags draw it, `isSelected` stays `selected`'s, and its new days are `isPreview` |
 
 **Selection.ISelectionConstraints:**
 
@@ -68,6 +110,8 @@ applySelection(
 | `fromDate` | `TDate` | Earliest selectable date |
 | `toDate` | `TDate` | Latest selectable date |
 | `unavailable` | `TDate[] \| (date) => boolean` | Dates that stay focusable but cannot be picked |
+| `minDays` | `number` | Fewest days a closed range may span, ends included |
+| `maxDays` | `number` | Most days a closed range may span, ends included, or in `multi`, most days that can be picked |
 
 ---
 

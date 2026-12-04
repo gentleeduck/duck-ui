@@ -1,5 +1,5 @@
 ---
-title: radio-group
+title: Radio Group
 description: A set of checkable buttons - known as radio buttons - where no more than one of the buttons can be checked at a time.
 component: true
 section: Forms
@@ -10,9 +10,15 @@ order: 10
   description="A radio group with 3 items."
 />
 
+## Benchmarks
+
+The smallest and fastest radio group we measured. Its primitive is smaller than Radix, Base UI, React Aria, Ark UI and Headless UI, and faster than all five at mounting, updating and unmounting a hundred groups. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/radio-group#benchmarks).
+
+<ComponentPreview name="chart-benchmark-radio-group" description="Radio Group size and speed against other libraries" className="[&_.preview]:h-160 max-sm:[&_.preview]:h-290 [&_.preview]:p-6" />
+
 ## Philosophy
 
-Radio groups enforce single selection from a set  -  the constraint is the feature. Unlike checkboxes (multi-select) or selects (dropdown), radio groups make all options visible simultaneously. The primitive layer handles keyboard navigation (arrow keys plus Home/End/PageUp/PageDown navigation, auto-selecting on focus), form integration via hidden native radio inputs, and RTL direction support.
+Radio groups enforce single selection from a set  -  the constraint is the feature. Unlike checkboxes (multi-select) or selects (dropdown), radio groups make all options visible simultaneously. The primitive layer handles keyboard navigation (arrow keys plus Home/End/PageUp/PageDown navigation, selecting the item a key lands on), form integration via hidden native radio inputs, and RTL direction support.
 
 ## How It's Built
 
@@ -24,10 +30,9 @@ Radio groups enforce single selection from a set  -  the constraint is the featu
   RadioGroup --> libs["@gentleduck/libs"]:::internal
 
   primitives --> |"provides"| RovingFocus["RovingFocusGroup\n(keyboard nav)"]
-  primitives --> |"provides"| Presence["Presence\n(animation)"]
   primitives --> |"provides"| BubbleInput["Hidden Radio\n(form submit)"]
   checkers --> |"provides"| SvgIndicator["useSvgIndicator\n(dot indicator)"]
-  motion --> |"provides"| AnimVariants["Selection\nAnimation"]
+  motion --> |"provides"| MotionPresets["Motion presets\n(MotionRadioGroupItem)"]
 
   classDef external fill:#818cf8,stroke:#6366f1,color:#fff
   classDef internal fill:#2dd4bf,stroke:#14b8a6,color:#fff
@@ -56,7 +61,7 @@ npx @gentleduck/cli add radio-group
 <Step>Install the following dependencies:</Step>
 
 ```bash
-npm install @gentleduck/primitives @gentleduck/motion @gentleduck/libs
+npm install @gentleduck/primitives @gentleduck/motion @gentleduck/libs motion
 ```
 
 <Step>Copy and paste the following code into your project.</Step>
@@ -84,41 +89,53 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 </RadioGroup>
 ```
 
+A radio item turns red with `aria-invalid`, as `Input` does, so a form shows its errors on every field.
+
 ## Examples
 
 ### Form
 
-<ComponentPreview name="radio-group-2" description="A radio group integrated with React Hook Form for notification type selection." />
+The group fills a field in React Hook Form through a `Controller`, and Zod refuses the form until a type is picked. Each option is a `Field` with a title and a description.
+
+<ComponentPreview
+  name="radio-group-2"
+  description="A radio group integrated with React Hook Form for notification type selection."
+  className="[&_.preview]:h-auto [&_.preview]:min-h-[502px] [&_.preview]:pt-14"
+/>
 
 ### Horizontal, with a disabled option
 
 `orientation="horizontal"` lays the items in a row and keeps the arrow keys to Left and Right. A disabled item is skipped by the arrow keys, and its label dims with it.
 
-<ComponentPreview name="radio-group-5" description="A horizontal radio group with one disabled option." />
+<ComponentPreview name="radio-group-3" description="A horizontal radio group with one disabled option." />
 
 ### Custom indicators
 
 `indicator` draws an icon on an item while it is not selected, and `checkedIndicator` replaces the dot once it is.
 
-<ComponentPreview name="radio-group-6" description="A radio group drawing a cross and a tick in place of the dot." />
+<ComponentPreview name="radio-group-4" description="A radio group drawing a cross and a tick in place of the dot." />
 
 ### Read-only until edited
 
 `readOnly` keeps the selection fixed while the items stay focusable and readable, which suits a setting shown before it is edited. Here `value` and `onValueChange` hold the plan outside the group.
 
-<ComponentPreview name="radio-group-7" description="A controlled radio group that is read-only until Change plan is pressed." />
+<ComponentPreview name="radio-group-5" description="A controlled plan setting whose radio group is read-only until Change is pressed." />
 
 ### Required, without looping
 
+`required` keeps the form from submitting until a plan is picked, and `name` sends the pick with it. `loop={false}` stops the arrow keys at the first and last option, and `textValue` names an option for typeahead.
+
 <ComponentPreview
-  name="radio-group-8"
+  name="radio-group-6"
   description="required in a form, loop off, and textValue for typeahead."
 />
 
 ### Stagger in an order of your own
 
+`index` on each `MotionRadioGroupItem` sets the order the options stagger in, here from the last plan up.
+
 <ComponentPreview
-  name="radio-group-9"
+  name="radio-group-7"
   description="index on each MotionRadioGroupItem, here from the last plan up."
 />
 
@@ -158,7 +175,7 @@ In a `readOnly` group these keys move focus without selecting.
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and `RadioGroup` follows it, including flipped Left/Right arrow keys. No `dir` prop needed.
 
 <ComponentPreview
-  name="radio-group-3"
+  name="radio-group-8"
   description="A radio group with RTL support."
 />
 
@@ -173,14 +190,25 @@ Motion components work standalone, but some compositions may behave unexpectedly
 
 Use `MotionRadioGroup` and `MotionRadioGroupItem` for staggered entrance animations powered by [motion](https://motion.dev). Each item uses a `scaleIn` entrance (fade, scale, and blur) with a bouncy spring transition, staggered by 50ms.
 
+With Reduce motion turned on in the operating system, the motion version skips its animation and changes at once.
+
 <ComponentPreview
-  name="radio-group-4"
+  name="radio-group-9"
   description="Radio group with motion-powered staggered entrance."
 />
 
 <Callout icon={<Zap />}>
 Requires the `motion` package. Use `MotionRadioGroup` + `MotionRadioGroupItem` instead of `RadioGroup` + `RadioGroupItem`. Same props. The regular components are perfectly fine - this is an optional enhancement.
 </Callout>
+
+### Custom Indicators
+
+`indicator` and `checkedIndicator` take an icon for each state.
+
+<ComponentPreview
+  name="radio-group-10"
+  description="A motion radio group with a cross and a tick."
+/>
 
 ## API Reference
 
@@ -190,7 +218,7 @@ Requires the `motion` package. Use `MotionRadioGroup` + `MotionRadioGroupItem` i
 | --- | --- | --- | --- |
 | `value` | `string \| null` | - | Controlled value of the selected radio item. `null` or `''` selects nothing |
 | `defaultValue` | `string` | - | Initial selected value when uncontrolled |
-| `onValueChange` | `(value: string) => void` | - | Callback fired when selection changes |
+| `onValueChange` | `(value: string \| null) => void` | - | Callback fired when selection changes |
 | `disabled` | `boolean` | `false` | Whether the entire group is disabled |
 | `readOnly` | `boolean` | `false` | Keeps the selection fixed while the items stay focusable |
 | `required` | `boolean` | `false` | Whether the form refuses to submit with nothing selected |

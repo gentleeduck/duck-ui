@@ -1,5 +1,5 @@
 ---
-title: calendar
+title: Calendar
 description: A date field component that allows users to enter and edit date.
 component: true
 links:
@@ -13,6 +13,12 @@ order: 10
   description="A calendar showing the current date with month/year dropdowns."
 />
 
+## Benchmarks
+
+The smallest and fastest calendar we measured. Its primitive is smaller than React Aria, Ark UI and react-day-picker, and faster than all three at mounting, updating and unmounting a hundred calendars. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/calendar#benchmarks).
+
+<ComponentPreview name="chart-benchmark-calendar-primitive" description="Calendar size and speed against other libraries" className="[&_.preview]:h-132 max-sm:[&_.preview]:h-234 [&_.preview]:p-6" />
+
 ## Philosophy
 
 Calendars are complex accessibility challenges disguised as simple grids. We own the calendar stack from the headless engine ([`@gentleduck/calendar`](/duck-calendar)) to this styled component. The adapter pattern lets you swap date libraries, the hook layer handles state management, and this component applies Tailwind styling via `data-*` attribute selectors.
@@ -25,6 +31,7 @@ Calendars are complex accessibility challenges disguised as simple grids. We own
   Calendar --> libs["@gentleduck/libs"]:::internal
   Calendar --> lucide["lucide-react"]:::external
   Calendar --> dropdown["VirtualizedDropdown"]:::internal
+  dropdown --> popover["Popover primitive"]:::internal
 
   hook --> adapter["DateAdapter"]:::internal
   hook --> grid["buildCalendarMonth"]:::internal
@@ -64,7 +71,7 @@ npm install @gentleduck/calendar @gentleduck/libs
 
 <Step>Add the `Button` component to your project.</Step>
 
-The `Calendar` uses the [`Button`](/duck-ui/components/button) variant styles for navigation. Month/year dropdowns are a self-contained virtualized list built into the component, not the shared [`Select`](/duck-ui/components/select) component.
+The `Calendar` uses the [`Button`](/duck-ui/components/button) variant styles for navigation. Month/year dropdowns are a self-contained virtualized list built into the component, not the shared [`Select`](/duck-ui/components/select) component. Each opens through the Popover primitive, in a layer of its own, so a popover or dialog the calendar sits in never cuts it off, and it turns above its button where the window has no room below.
 
 <Step>Copy and paste the following code into your project.</Step>
 
@@ -99,132 +106,212 @@ return (
 
 See the [@gentleduck/calendar package docs](/duck-calendar) for more information on the headless engine, date adapters, and advanced features.
 
+Day numbers use tabular digits (`tabular-nums`), so every number takes the same width and the columns stay straight.
+
+The month and year lists in the caption take the hover tint when focused from the keyboard, so Tab shows where you are.
+
 ## Examples
 
 ### Date Picker (Popover)
 
+A button opens the calendar in a `Popover`, and picking a day fills the button and closes it. `yearRange` runs the year dropdown from 1920 to this year, so a date of birth is a few presses away.
+
 <ComponentPreview
-  name="calendar-5"
+  name="calendar-2"
   title="Date Picker"
   description="Date picker in a popover with year dropdown."
 />
 
 ### Date Picker (Input)
 
+The date comes from a calendar in a popover, with `showDropdowns={false}` to keep its header plain. The time sits beside it in a native `type="time"` input with seconds.
+
 <ComponentPreview
-  name="calendar-6"
+  name="calendar-3"
   title="Date and Time Picker"
-  description="Date and time picker in popovers."
+  description="A date picker in a popover beside a time input."
 />
 
 ### Date Input (Natural Language)
 
+Type a date in words, such as "tomorrow" or "in 2 days", and `parseDate` turns it into a day the calendar moves to. The icon button, or the down arrow in the field, opens the calendar to pick one instead.
+
 <ComponentPreview
-  name="calendar-7"
+  name="calendar-4"
   title="Schedule Date Input"
   description="Schedule date input with natural language parsing."
 />
 
 ### Form Integration
 
+The calendar fills a field in React Hook Form through a `Controller`, and Zod refuses the form until a day is picked. The trigger turns invalid with the field, and a submit shows the value in a toast.
+
 <ComponentPreview
-  name="calendar-8"
+  name="calendar-5"
   title="Form Integration"
   description="Date picker with React Hook Form and Zod validation."
 />
 
 ### Multi-Month Range Picker
 
+Each month is named over its own grid. The months sit side by side where the nearest `@container` above the calendar has room for them, and one over the other where it does not, as in this example's wrapper. With no container, they sit side by side from the `md` breakpoint.
+
 <ComponentPreview
-  name="calendar-2"
+  name="calendar-6"
+  className="[&_.preview]:h-auto [&_.preview]:min-h-[502px] [&_.preview]:pt-14"
   title="Multi-Month Range Picker"
-  description="Two months side-by-side with range selection."
+  description="Two months with range selection, one over the other where they do not fit side by side."
 />
 
 ### Range Calendar
 
+`mode="range"` picks a start and an end with two presses. The days between them are drawn as one band.
+
 <ComponentPreview
-  name="calendar-3"
+  name="calendar-7"
   title="Range Calendar"
   description="Select a date range with start and end dates."
 />
 
-### Date Constraints
+### Range Preview
+
+Once a start is picked, the range a press would close is drawn before the press, under the pointer or on the day the arrow keys reach.
 
 <ComponentPreview
-  name="calendar-4"
+  name="calendar-36"
+  title="Range Preview"
+  description="With a start picked, the range a press would close is drawn under the pointer, or on the day the arrow keys reach, before the press."
+/>
+
+### Range Length
+
+`minDays` and `maxDays` hold a range between three and seven days. Once a start is picked, the days too near or too far fade and cannot be picked.
+
+<ComponentPreview
+  name="calendar-34"
+  title="Range Length"
+  description="A stay of three to seven days, set by minDays and maxDays. Once a start is picked, the days too near or too far fade and cannot be picked."
+/>
+
+### Date Constraints
+
+`fromDate` and `toDate` bound what can be picked, here today to three months ahead. Days outside the bounds fade, and the month buttons stop at them.
+
+<ComponentPreview
+  name="calendar-8"
   title="Date Constraints"
   description="Calendar with min/max date boundaries (today to 3 months ahead)."
 />
 
 ### Multi-Select
 
+`mode="multi"` picks any number of single days, and a press on a picked day drops it. The count under the calendar reads the selection back.
+
 <ComponentPreview
-  name="calendar-10"
+  name="calendar-9"
   title="Multi-Select Calendar"
   description="Select multiple individual dates."
 />
 
-### Event Calendar
+### Multi-Select with a Cap
+
+`maxDays` caps `multi` at three days. Once it holds three, the other days fade until one is dropped.
 
 <ComponentPreview
-  name="calendar-11"
+  name="calendar-35"
+  title="Multi-Select with a Cap"
+  description="maxDays caps multi at three days. Once it holds them, the rest fade until one is dropped."
+/>
+
+### Event Calendar
+
+`renderDay` draws a dot under a day for each of its events, up to three. Picking a day lists its events in the panel beside the calendar, which moves under it when the room is narrow.
+
+<ComponentPreview
+  name="calendar-10"
   title="Event Calendar"
   description="Calendar with event dots via renderDay and a detail sidebar."
 />
 
 ### Custom Cell Size
 
+The `--gentleduck-calendar-cell` variable sets the size of each day. Here the cells are larger, and shrink back where the calendar's container is narrow.
+
 <ComponentPreview
-  name="calendar-14"
+  name="calendar-11"
+  className="[&_.preview]:h-auto [&_.preview]:min-h-[502px] [&_.preview]:pt-14 max-sm:[&_.preview]:px-4"
   title="Custom Cell Size"
-  description="Calendar with larger cells using the --gentleduck-calendar-cell CSS variable."
+  description="Calendar with larger cells using the --gentleduck-calendar-cell CSS variable, smaller where the room it is given is narrow."
 />
 
 ### Click to View Events (Popover)
 
+Days with events carry dots from `renderDay`, and pressing one opens a small popover listing its events under that day. Escape or a press outside closes it.
+
 <ComponentPreview
-  name="calendar-15"
+  name="calendar-12"
   title="Click to View Events"
-  description="Click a day cell to open a popover with event details. Uses renderDay for event dots and inline Popover."
+  description="Click a day with dots to open a popover of its events under it. renderDay draws the dots."
 />
 
 ### Booked Dates (Strikethrough)
 
+`unavailable` marks booked days: they stay reachable with the keyboard, draw struck through, and cannot be picked. `renderFooter` adds a legend under the month.
+
 <ComponentPreview
-  name="calendar-16"
+  name="calendar-13"
   title="Booked Dates"
   description="Booked dates passed as unavailable: they keep focus, draw struck through and cannot be picked. Legend via renderFooter."
 />
 
-### Booking Calendar
+### Booking a Stay
+
+A range around booked days. Once a start is picked, the days past the nearest booked day on either side fade, since no stay can run through it.
 
 <ComponentPreview
-  name="calendar-12"
+  name="calendar-37"
+  title="Booking a Stay"
+  description="A range around booked days. Once a start is picked, the days past the nearest booked day on either side fade, since no stay can run through it."
+/>
+
+### Booking Calendar
+
+`disabled` takes a function that returns true for a booked day, and those days cannot be focused or picked. Picking a free day shows a confirmation under the calendar.
+
+<ComponentPreview
+  name="calendar-14"
   title="Booking Calendar"
   description="Booking calendar with disabled dates."
 />
 
 ### Multi-Range Selection
 
+`mode="multi-range"` keeps several separate ranges. The list under the calendar names each finished range, with a button to remove it.
+
 <ComponentPreview
-  name="calendar-13"
+  name="calendar-15"
   title="Multi-Range Calendar"
   description="Select multiple separate date ranges."
 />
 
 ### Multi-Range with Shift+Click
 
+Click two days for a range, or a day touching one to join it on. Click a range's end to move it, inside it to pull it in, or both its ends to clear it. Shift+click adds or takes out one day, and the panel beside the calendar lists the ranges and the days they cover.
+
 <ComponentPreview
-  name="calendar-24"
+  name="calendar-16"
+  className="[&_.preview]:h-auto [&_.preview]:min-h-[502px] [&_.preview]:pt-14"
   title="Multi-Range Selection"
-  description="Click to start a range, click again to complete. Shift+click to exclude days. Supports multiple disjoint ranges."
+  description="Click two days for a range, or a day touching one to join it on. Click a range's end to move it, inside it to pull it in, or both its ends to clear it. Shift+click adds or takes out one day, so a day taken out goes back with a second one."
 />
 
 ### Presets
 
+Buttons under the calendar pick a day relative to today, from today to a month ahead. Each one sets the selection and, through the controlled `month`, turns the calendar to the month it lands in.
+
 <ComponentPreview
   name="calendar-17"
+  className="[&_.preview]:h-auto [&_.preview]:min-h-[502px] [&_.preview]:pt-14"
   title="Calendar with Presets"
   description="Quick date selection with preset buttons (Today, Tomorrow, In 3 days, etc.)."
 />
@@ -234,9 +321,19 @@ See the [@gentleduck/calendar package docs](/duck-calendar) for more information
 `weekStartDay` sets the first column, `showWeekNumber` puts each week's ISO number at the start of its row, and `renderWeekday` draws the column headings. `fixedWeeks` keeps six rows in every month so the calendar does not change height as it pages, and `showOutsideDays={false}` leaves the days of the months either side blank.
 
 <ComponentPreview
-  name="calendar-26"
+  name="calendar-18"
   title="Week Layout"
   description="Weeks from Monday with week numbers, six rows every month, and the weekend headings marked."
+/>
+
+### Weekday Names
+
+`weekdayFormat` writes the weekday headings short or narrow, or long where the columns are wide enough. Without it they are short, shortened further for Persian and Hebrew, and narrow for Arabic, whose short names are too wide for a day's column. Each day is numbered in the calendar its adapter keeps, in the locale's digits.
+
+<ComponentPreview
+  name="calendar-33"
+  title="Weekday Names"
+  description="The weekday headings short or narrow, switched by weekdayFormat."
 />
 
 ### Custom Header
@@ -244,7 +341,7 @@ See the [@gentleduck/calendar package docs](/duck-calendar) for more information
 `renderHeader` replaces the header and is handed the title, the paging handlers and whether each way is disabled.
 
 <ComponentPreview
-  name="calendar-27"
+  name="calendar-19"
   title="Custom Header"
   description="A header of your own, with the title at the start and both buttons at the end."
 />
@@ -254,7 +351,8 @@ See the [@gentleduck/calendar package docs](/duck-calendar) for more information
 With `numberOfMonths`, the buttons and PageUp/PageDown move one month at a time. `pageBehavior="visible"` moves by every month shown. `buttonVariant` sets the variant of the paging buttons.
 
 <ComponentPreview
-  name="calendar-28"
+  name="calendar-20"
+  className="[&_.preview]:h-auto [&_.preview]:min-h-[502px] [&_.preview]:pt-14"
   title="Paging Every Month Shown"
   description="Two months that page two at a time, with outline paging buttons."
 />
@@ -264,67 +362,89 @@ With `numberOfMonths`, the buttons and PageUp/PageDown move one month at a time.
 `onDismiss` is called on Escape, for a calendar shown in place rather than in a popover, which closes on Escape by itself.
 
 <ComponentPreview
-  name="calendar-29"
+  name="calendar-21"
   title="Closing on Escape"
   description="A due date edited in place, closed by a pick or by Escape."
 />
 
 ### Read-Only
 
-`readOnly` keeps the selection and the keyboard moving, but refuses a pick.
+`readOnly` keeps the selection and the keyboard moving, but refuses a pick. The days it did not pick step back, and the pointer moves neither the highlight nor focus, so the picked days carry the view and a press leaves no mark.
 
 <ComponentPreview
-  name="calendar-30"
+  name="calendar-22"
   title="Read-Only"
   description="A confirmed stay that cannot be changed until the booking is unlocked."
 />
 
 ### Persian (Jalali) Calendar
 
+`PersianAdapter` with `locale="fa-IR"` draws the Solar Hijri calendar with Persian numerals. A `DirectionProvider` set to `rtl` lays it out right to left.
+
 <ComponentPreview
-  name="calendar-18"
+  name="calendar-23"
   title="Persian Calendar"
   description="Solar Hijri / Jalali calendar with Persian numerals and RTL layout."
 />
 
 ### Islamic (Hijri) Calendar
 
+`IslamicAdapter` with `locale="ar-SA"` draws the Hijri calendar with Arabic numerals, laid out right to left by a `DirectionProvider`.
+
 <ComponentPreview
-  name="calendar-19"
+  name="calendar-24"
+  className="max-sm:[&_.preview]:px-4"
   title="Islamic Calendar"
   description="Hijri calendar with Arabic numerals and RTL layout."
 />
 
 ### Hebrew Calendar
 
+`HebrewAdapter` with `locale="he-IL"` draws the Hebrew calendar with Hebrew numerals, right to left, and its year and month dropdowns.
+
 <ComponentPreview
-  name="calendar-20"
+  name="calendar-25"
   title="Hebrew Calendar"
   description="Hebrew calendar with Hebrew numerals, RTL layout, and year/month dropdowns."
 />
 
 ### Hebrew Calendar (English)
 
+The same Hebrew calendar with `HebrewAdapter('en-US')`: English month names, left to right.
+
 <ComponentPreview
-  name="calendar-21"
+  name="calendar-26"
   title="Hebrew Calendar (English)"
   description="Hebrew calendar system with English month names and LTR layout."
 />
 
 ### Islamic Calendar (English)
 
+The Hijri calendar with `IslamicAdapter('en-US')`: English month names, left to right.
+
 <ComponentPreview
-  name="calendar-22"
+  name="calendar-27"
   title="Islamic Calendar (English)"
   description="Hijri calendar system with English month names and LTR layout."
 />
 
 ### Persian Calendar (English)
 
+The Solar Hijri calendar with `PersianAdapter('en-US')`: English month names, left to right.
+
 <ComponentPreview
-  name="calendar-23"
+  name="calendar-28"
   title="Persian Calendar (English)"
   description="Jalali calendar system with English month names and LTR layout."
+/>
+
+### Invalid Selection
+
+`invalid` marks the selection invalid, as for a required date that is still missing. The border turns the destructive colour, as an invalid field's does, and `aria-describedby` points the calendar at the message saying why.
+
+<ComponentPreview
+  name="calendar-30"
+  description="A calendar marked invalid until a date is picked."
 />
 
 ## Notes
@@ -347,11 +467,11 @@ You can use the `<Calendar>` component to build a date picker. See the [Date Pic
 
 ## RTL Support
 
-Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the calendar follows: the grid runs right-to-left, the month chevrons swap, and ArrowLeft/ArrowRight move in the direction you see. Pass `locale` for localized month names and numerals.
+A `locale` written right to left, such as `ar-EG`, `fa-IR` or `he-IL`, lays the calendar out right to left on its own: the grid runs right-to-left, the month chevrons swap, and ArrowLeft/ArrowRight move in the direction you see. With a left-to-right locale or none, the calendar follows `DirectionProvider` (or `<html dir="rtl">`), and `dir` overrides both.
 
 <ComponentPreview
-  name="calendar-9"
-  description="A calendar with RTL support."
+  name="calendar-29"
+  description="The locale sets the direction, with no DirectionProvider: Arabic and Hebrew lay the calendar out right to left, English left to right."
 />
 
 ## Motion
@@ -363,16 +483,34 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 Motion components work standalone, but some compositions may behave unexpectedly: this is still under active development. If you find a broken composition, please [file an issue](https://github.com/gentleeduck/gentleduck/issues).
 </Callout>
 
-Use `MotionCalendar` for a mount entrance plus smooth month navigation transitions and staggered day cell entry powered by [motion](https://motion.dev). The whole calendar uses a `scaleIn` entrance (fade, scale, and blur) on mount, the grid slides directionally when navigating months, and day cells fade in with a stagger effect.
+Every calendar moves between months as the navigation menu moves between its contents: the new month slides in from the side it was paged toward, the end for next and the start for previous, while the old one leaves by the other side, and the calendar resizes to the new month's height. A highlight slides from day to day under the pointer and the keyboard, as `Select`'s does from option to option, tinting the day it is on so it shows on a range's band too; `highlight={false}` turns it off, there and in the month and year lists, and gives each day and each entry its own hover back. A picked day grows into place on the highlight's curve, over a band that holds still, so as a range joins or splits its ends sink into the band or grow out of it.
 
 <ComponentPreview
-  name="calendar-25"
-  description="A calendar with motion-powered month transitions and staggered day entry."
+  name="calendar-38"
+  description="A calendar with a switch that turns the sliding highlight off on its days and in its month and year lists."
+/>
+
+Use `MotionCalendar` for a spring entrance as it mounts, powered by [motion](https://motion.dev), and for page buttons and days that scale down a little under a press.
+
+With Reduce motion turned on in the operating system, the months change, the highlight moves and the days change at once.
+
+<ComponentPreview
+  name="calendar-31"
+  description="A calendar that springs in as it mounts, its buttons scaling under a press."
 />
 
 <Callout icon={<Zap />}>
 Requires the `motion` package. Use `MotionCalendar` instead of `Calendar`. All props stay the same.
 </Callout>
+
+### Invalid Days and Escape
+
+`MotionCalendar` takes `invalid`, and `onDismiss`, which runs when Escape is pressed.
+
+<ComponentPreview
+  name="calendar-32"
+  description="A motion calendar that marks Sundays invalid and counts Escape presses."
+/>
 
 ## API Reference
 
@@ -390,17 +528,22 @@ Requires the `motion` package. Use `MotionCalendar` instead of `Calendar`. All p
 | `onMonthChange` | `(month: Date) => void` | - | Called when the displayed month changes |
 | `showOutsideDays` | `boolean` | `true` | Show days from adjacent months |
 | `fixedWeeks` | `boolean` | `false` | Always show 6 weeks |
-| `numberOfMonths` | `number` | `1` | How many months to show side by side |
+| `numberOfMonths` | `number` | `1` | How many months to show, each named over its own grid. Side by side where the nearest `@container` has room for two, one over the other where it does not, and from the `md` breakpoint with no container |
 | `showDropdowns` | `boolean` | `true` | Show month/year dropdown selectors |
 | `yearRange` | `{ from: number; to: number }` | `{ from: now-100, to: now+10 }` | Range of years in the year dropdown |
 | `locale` | `string` | - | BCP 47 locale tag (e.g. `'ar-SA'`, `'ja-JP'`) |
-| `dir` | `'ltr' \| 'rtl'` | - | Direction override. Defaults to the nearest `DirectionProvider`, then `<html dir>`. |
+| `dir` | `'ltr' \| 'rtl'` | - | Direction override. Defaults to the direction the `locale` is written in, then the nearest `DirectionProvider`, then `<html dir>`. |
 | `fromDate` | `Date` | - | Earliest selectable date |
 | `toDate` | `Date` | - | Latest selectable date |
-| `unavailable` | `Date[] \| ((date: Date) => boolean)` | - | Dates that stay focusable but cannot be picked, such as booked days, drawn struck through. A range cannot span one |
+| `unavailable` | `Date[] \| ((date: Date) => boolean)` | - | Dates that stay focusable but cannot be picked, such as booked days, drawn struck through. A range cannot span one, so while one is open the days past the nearest booked day fade |
+| `minDays` | `number` | - | In `range` and `multi-range`, the fewest days a range may span, ends included. While one is open, the days closing it shorter fade and cannot be picked |
+| `maxDays` | `number` | - | In `range` and `multi-range`, the most days a range may span, ends included. In `multi`, the most days that can be picked |
 | `readOnly` | `boolean` | `false` | Keeps the selection as it is, while the keys still move focus |
-| `invalid` | `boolean` | `false` | Marks the selection invalid and draws it in the destructive colour. A selection holding a day that cannot be picked is invalid without it |
+| `invalid` | `boolean` | `false` | Marks the selection invalid and draws it, and the calendar's border, in the destructive colour. A selection holding a day that cannot be picked is invalid without it |
+| `aria-describedby` | `string` | - | The id of what describes the calendar, such as the message saying why its selection is invalid |
 | `weekStartDay` | `0 \| 1 \| 2 \| 3 \| 4 \| 5 \| 6` | locale's first day | First day of the week, 0 for Sunday. Sunday with no `locale` |
+| `weekdayFormat` | `'long' \| 'short' \| 'narrow'` | - | How the weekday headings are written. Without it they are short, shortened further for Persian and Hebrew, and narrow for Arabic |
+| `highlight` | `boolean` | `true` | A highlight that slides to the day the pointer or the keyboard is on, and to the entry in the month and year lists. Off, each day and entry takes its own hover |
 | `showWeekNumber` | `boolean` | `false` | Starts each week with its ISO week number |
 | `pageBehavior` | `'single' \| 'visible'` | `'single'` | With several months shown, whether the nav buttons and <Kbd>PageUp</Kbd>/<Kbd>PageDown</Kbd> move one month or the whole view |
 | `buttonVariant` | `string` | `'ghost'` | Variant style for navigation buttons |
@@ -480,24 +623,29 @@ Add content below the calendar grid. Receives the current months array for conte
 
 ### Data Attributes
 
-The calendar uses `data-*` attributes on day cells for styling. Target these in your CSS:
+Each day is a button with the grid's `gridcell` role, and carries these for styling:
 
 | Attribute | When Present |
 | --- | --- |
-| `data-selected="true"` | Day is selected |
-| `data-selected-single="true"` | Day is selected (single mode, not part of range) |
-| `data-today="true"` | Day is today |
-| `data-unavailable="true"` | Day is `unavailable` |
-| `data-invalid="true"` | Day is selected while the selection is invalid |
-| `data-focused="true"` | Day has keyboard focus |
+| `data-selected="true"` | Day is selected, alone or as part of a range |
 | `data-range-start="true"` | Day is the start of a range |
-| `data-range-end="true"` | Day is the end of a range |
 | `data-range-middle="true"` | Day is between range start and end |
-| `data-day` | Formatted date string for the day (always present) |
+| `data-range-end="true"` | Day is the end of a range |
+| `data-today="true"` | Day is today |
+| `data-outside-month="true"` | Day belongs to the month before or after |
+| `data-hidden="true"` | An outside day kept in the grid, invisible, with `showOutsideDays={false}` |
+| `data-unavailable="true"` | Day is `unavailable` |
+| `data-out-of-reach="true"` | A press on the day would break `minDays` or `maxDays`, or close the open range across an `unavailable` day |
+| `data-preview="true"` | Day is new to the range a press on the focused day would close, while one is open |
+| `data-invalid="true"` | Day is selected while the selection is invalid |
+| `data-focused="true"` | Day is the one the keyboard is on |
+| `data-day` | The day's date as `YYYY-MM-DD`, the same on the server and in every locale (always present) |
+
+Each month's weeks sit in a `data-slot="calendar-page"` element, which carries `data-motion` (`from-start`, `from-end`, `to-start` or `to-end`) as the months change, and the highlight is `data-slot="calendar-highlight"`, with `data-visible` while it is on a day.
 
 ### MotionCalendar
 
-Adds a `scaleIn` entrance (fade, scale, and blur) with a `springBouncy` transition on mount, directional slide transitions on month navigation (with blur), and staggered day cell entry animation. Uses `LazyMotion` for a lightweight bundle (~5KB). Requires the `motion` package.
+Adds a `scaleIn` entrance (fade, scale, and blur) with a `springBouncy` transition on mount, and a tap scale on its page buttons and days. Inside a `MotionPopover` or `MotionDialog`, which springs in already, it rides that entrance instead of playing its own. It pages, resizes and highlights as `Calendar` does. Uses `LazyMotion` for a lightweight bundle (~5KB). Requires the `motion` package.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -508,3 +656,5 @@ Adds a `scaleIn` entrance (fade, scale, and blur) with a `springBouncy` transiti
 | Variable | Default | Description |
 | --- | --- | --- |
 | `--gentleduck-calendar-cell` | `--spacing(8)` (32px) | Size of day cells and nav buttons |
+| `--gentleduck-calendar-viewport-width` | measured | Width of the month or months shown, which the calendar resizes to |
+| `--gentleduck-calendar-viewport-height` | measured | Height of the month or months shown, which the calendar resizes to |

@@ -1,11 +1,11 @@
 ---
-title: card
+title: Card
 description: Displays a card with header, content, and footer.
 component: true
 section: Layout
 order: 10
 ---
-<ComponentPreview name="card-1" description="A card with a form" />
+<ComponentPreview name="card-1" description="A card with a form" className="max-sm:[&_.preview]:px-4" />
 
 ## Philosophy
 
@@ -34,8 +34,14 @@ npx @gentleduck/cli add card
 <Step>Install the following dependencies:</Step>
 
 ```bash
-npm install @gentleduck/libs
+npm install @gentleduck/libs @gentleduck/primitives @gentleduck/motion motion
 ```
+
+<Step>Make sure you have the [`Direction`](/duck-ui/components/direction) component installed in your project.</Step>
+
+<Step>Copy the motion shell, whose prop types `MotionCard` takes, to `_internal/motion-shell.tsx`, beside the component's folder.</Step>
+
+<ComponentSource path="packages/registry-ui/src/_internal/motion-shell.tsx" />
 
 <Step>Copy and paste the following code into your project.</Step>
 
@@ -79,17 +85,26 @@ import {
 </Card>
 ```
 
+A long `CardTitle` wraps into balanced lines (`text-balance`), with `leading-tight` between them, so no word is left alone on the last line.
+
 ## Examples
 
-<ComponentPreview name="card-2" description="A card with a form" />
+A notifications card: a title and a count in the header, a row with a switch for push notifications, a list of unread messages, and a full-width button in the footer.
+
+<ComponentPreview
+  name="card-2"
+  description="A notifications card with a switch for push notifications and a list of unread messages."
+  className="[&_.preview]:h-auto [&_.preview]:min-h-[502px] [&_.preview]:pt-14 max-sm:[&_.preview]:px-4"
+/>
 
 ### Action, and borders
 
 `CardAction` puts a control at the end of the header, beside the title and the description. A `border-b` on the header or a `border-t` on the footer draws a rule and adds the padding beside it.
 
 <ComponentPreview
-  name="card-5"
+  name="card-3"
   description="A card whose header has a Follow button beside its title, ruled off from the content above a footer."
+  className="max-sm:[&_.preview]:px-4"
 />
 
 ## Component Composition
@@ -108,8 +123,9 @@ import {
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the card follows it. No `dir` prop or `rtl:` classes needed.
 
 <ComponentPreview
-  name="card-3"
+  name="card-4"
   description="A card with RTL support."
+  className="max-sm:[&_.preview]:px-4"
 />
 
 ## Motion
@@ -124,8 +140,9 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionCard`, `MotionCardHeader`, `MotionCardContent`, and `MotionCardFooter` for staggered scale-and-blur entrance animations powered by [motion](https://motion.dev).
 
 <ComponentPreview
-  name="card-4"
+  name="card-5"
   description="A card with motion-powered staggered entrance animation."
+  className="max-sm:[&_.preview]:px-4"
 />
 
 <Callout icon={<Zap />}>

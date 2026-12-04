@@ -1,5 +1,5 @@
 ---
-title: dropdown-menu
+title: Dropdown Menu
 description: Displays a menu to the user - such as a set of actions or functions - triggered by a button.
 component: true
 section: Navigation
@@ -7,8 +7,14 @@ order: 10
 ---
 <ComponentPreview
   name="dropdown-menu-1"
-  description="A dropdown menu with icons, shortcuts and sub menu items."
+  description="A dropdown menu with groups, shortcuts and a submenu."
 />
+
+## Benchmarks
+
+The smallest and fastest dropdown menu we measured. Its primitive is smaller than Radix, Base UI, React Aria, Ark UI and Headless UI, and faster than every library it was timed against at mounting a hundred, opening and closing. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/dropdown-menu#benchmarks).
+
+<ComponentPreview name="chart-benchmark-dropdown-menu" description="Dropdown Menu size and speed against other libraries" className="[&_.preview]:h-153 max-sm:[&_.preview]:h-280 [&_.preview]:p-6" />
 
 ## Philosophy
 
@@ -97,9 +103,24 @@ import {
 </DropdownMenu>
 ```
 
+A long menu stops its scroll at its own end (`overscroll-contain`) rather than scrolling the page behind it.
+
 ## Examples
 
+### Sliding highlight
+
+One highlight slides behind the items to each one that takes focus, from the pointer or the keyboard, so a fast swipe passes over every item in between, and a submenu draws its own. It appears in place on the first item focus reaches, fades out once focus leaves the items, and moves without sliding under `prefers-reduced-motion`. It is `aria-hidden`, and the items keep their focus and `data-highlighted` as before. It is the element marked `data-slot="menu-highlight"` inside the content, so a class on `DropdownMenuContent` restyles it, as `[&_[data-slot=menu-highlight]]:bg-primary/10` does. A content given through `asChild` is left as it is, with none.
+
+`highlight={false}` on `DropdownMenuContent` draws none, and each item takes its own background as it takes focus: the accent colour, or a faint red under a destructive item. A submenu takes its menu's setting unless its own content is given one. The items keep their focus and `data-highlighted` either way.
+
+<ComponentPreview
+  name="dropdown-menu-18"
+  description="A dropdown menu with a switch that turns the sliding highlight off in the menu and its submenu."
+/>
+
 ### Checkboxes
+
+`DropdownMenuCheckboxItem` toggles a setting without closing the menu, each with its own `checked` and `onCheckedChange`. Activity Bar is `disabled`, so it dims and the arrow keys skip it.
 
 <ComponentPreview
   name="dropdown-menu-2"
@@ -107,6 +128,8 @@ import {
 />
 
 ### Radio Group
+
+`DropdownMenuRadioGroup` holds `DropdownMenuRadioItem`s, and one of them is picked at a time. `value` and `onValueChange` keep the pick in your own state.
 
 <ComponentPreview
   name="dropdown-menu-3"
@@ -118,20 +141,20 @@ import {
 Style the trigger to appear active while the menu is open using `data-[state=open]`:
 
 <ComponentPreview
-  name="dropdown-menu-5"
+  name="dropdown-menu-4"
   description="A dropdown menu with an active trigger style when open."
 />
 
 ### Arrow
 
-Add a directional caret pointing at the trigger. Place `<DropdownMenuArrow />` anywhere inside `DropdownMenuContent`: it positions itself automatically.
+Add a directional caret pointing at the trigger. Place `<DropdownMenuArrow />` anywhere inside `DropdownMenuContent`: it positions itself automatically. Inside `DropdownMenuSubContent`, it points at the submenu's trigger.
 
 <ComponentPreview
-  name="dropdown-menu-7"
-  description="A dropdown menu with an arrow pointing at the trigger."
+  name="dropdown-menu-5"
+  description="A dropdown menu whose arrow points at the trigger, and whose Invite users submenu points its own at Invite users."
 />
 
-The arrow fills with `--popover` and outlines its curve in `--dropdown-menu-border-color`, the content's border colour. Change both with a class such as `[--dropdown-menu-border-color:#5865f2]` on `DropdownMenuContent`, or in its `style`. `MotionDropdownMenuContent` takes it too:
+The arrow fills with `--popover` and outlines its curve in `--dropdown-menu-border-color`, the content's border colour and a submenu's ring. Change both with a class such as `[--dropdown-menu-border-color:#5865f2]` on `DropdownMenuContent`, or in its `style`. `MotionDropdownMenuContent` takes it too:
 
 ```tsx
 <DropdownMenuContent className="[--dropdown-menu-border-color:#5865f2]">
@@ -145,7 +168,7 @@ The arrow fills with `--popover` and outlines its curve in `--dropdown-menu-bord
 Escape inside a submenu closes the whole menu by default. With `closeParentOnEsc={false}` on `DropdownMenuSub`, it closes only the submenu and puts focus back on its trigger, as the WAI-ARIA menu pattern describes.
 
 <ComponentPreview
-  name="dropdown-menu-8"
+  name="dropdown-menu-6"
   description="A dropdown menu whose submenu closes on its own on Escape."
 />
 
@@ -154,8 +177,17 @@ Escape inside a submenu closes the whole menu by default. With `closeParentOnEsc
 `DropdownMenuShortcut` with `keys` spells the keys out for the platform, and with `onKeysPressed` runs it on them while the menu is open, with no `KeyProvider` needed. `closeOnSelect={false}` keeps the menu open after an item, and `variant="destructive"` marks one that deletes.
 
 <ComponentPreview
-  name="dropdown-menu-9"
+  name="dropdown-menu-7"
   description="A controlled file menu with live shortcuts, an item that keeps it open and a destructive item."
+/>
+
+### Row actions
+
+`variant="destructive"` draws a delete in the destructive colour, and the highlight turns red as it slides under it. `ContextMenuItem` takes the same variant, so one list of row actions reads the same in either menu.
+
+<ComponentPreview
+  name="dropdown-menu-17"
+  description="A row's actions menu with Rename, Duplicate and a red Delete."
 />
 
 ### Non-modal and disabled
@@ -163,7 +195,7 @@ Escape inside a submenu closes the whole menu by default. With `closeParentOnEsc
 `modal={false}` leaves the page scrolling and taking clicks while the menu is open, and `disabled` on the trigger keeps it shut.
 
 <ComponentPreview
-  name="dropdown-menu-10"
+  name="dropdown-menu-8"
   description="A non-modal actions menu whose trigger a switch disables."
 />
 
@@ -172,7 +204,7 @@ Escape inside a submenu closes the whole menu by default. With `closeParentOnEsc
 The menu closes once the item is selected, so the dialog has no trigger of its own to give focus back to. `finalFocus` on `DialogContent` hands it back to the menu's trigger.
 
 <ComponentPreview
-  name="dropdown-menu-11"
+  name="dropdown-menu-9"
   description="An actions menu whose Delete item asks in a dialog, then gives focus back to Actions."
 />
 
@@ -181,29 +213,44 @@ The menu closes once the item is selected, so the dialog has no trigger of its o
 `asChild` renders an item as a link, so it follows the link on Enter as on a click. A disabled one follows nothing.
 
 <ComponentPreview
-  name="dropdown-menu-12"
+  name="dropdown-menu-10"
   description="An account menu of links, one disabled, and one opening a new tab."
 />
 
 ### Inset items and a submenu open from the start
 
+`inset` pads an item without an icon so its text lines up with the ones that have one. `textValue` names an item for typeahead when it holds more than text, and `defaultOpen` on `DropdownMenuSub` opens the submenu along with the menu.
+
 <ComponentPreview
-  name="dropdown-menu-13"
+  name="dropdown-menu-11"
   description="inset lines up items without icons, textValue names an item for typeahead, and a submenu opens by default."
 />
 
 ### Offsets and collision padding
 
+`sideOffset` and `alignOffset` move the menu 12px off the trigger and 12px along it. With `avoidCollisions` it flips or shifts to stay in view, and `collisionPadding` keeps it 24px off the edge of the viewport.
+
 <ComponentPreview
-  name="dropdown-menu-14"
+  name="dropdown-menu-12"
   description="sideOffset, alignOffset, avoidCollisions and collisionPadding on the content."
 />
 
 ### Kept mounted
 
+`forceMount` keeps the content in the page while closed, for an animation or state of your own. It turns invisible once its exit animation ends, so a closed menu takes no clicks.
+
+<ComponentPreview
+  name="dropdown-menu-13"
+  description="forceMount keeps the content in the page while closed, for an animation or state of your own."
+/>
+
+### Controlled Submenu
+
+`DropdownMenuSub` takes `open` and `onOpenChange`, and `DropdownMenuPortal` renders its content at the end of the document.
+
 <ComponentPreview
   name="dropdown-menu-15"
-  description="forceMount keeps the content in the page while closed, for an animation or state of your own."
+  description="A dropdown menu whose Move to submenu reports when it opens."
 />
 
 ## Component Composition
@@ -229,7 +276,7 @@ The menu closes once the item is selected, so the dialog has no trigger of its o
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the dropdown menu follows. The portaled content gets the resolved `dir`, the trigger keeps the page's, sub-menus open to the left, the sub-menu chevron flips, and the arrow keys that open and close sub-menus swap.
 
 <ComponentPreview
-  name="dropdown-menu-4"
+  name="dropdown-menu-14"
   description="A dropdown menu with RTL support."
 />
 
@@ -245,7 +292,7 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionDropdownMenu` and `MotionDropdownMenuContent` for smooth enter/exit animations powered by [motion](https://motion.dev). For animated sub-menus, use `MotionDropdownMenuSub` and `MotionDropdownMenuSubContent`.
 
 <ComponentPreview
-  name="dropdown-menu-6"
+  name="dropdown-menu-16"
   description="A dropdown menu with motion-powered spring animations."
 />
 
@@ -290,7 +337,8 @@ The dropdown content area. Handles positioning, focus management, keyboard navig
 | `align` | `'start' \| 'center' \| 'end'` | `'start'` | Cross-axis alignment |
 | `alignOffset` | `number` | - | Cross-axis offset |
 | `avoidCollisions` | `boolean` | `true` | Flip to avoid viewport overflow |
-| `collisionPadding` | `number` | - | Padding from viewport edges |
+| `collisionPadding` | `number` | `10` | Space kept between the content and the edge of the screen |
+| `highlight` | `boolean` | `true` | A highlight that slides to the item the pointer or the keys are on. Off, each item draws its own focus |
 | `className` | `string` | - | Additional CSS class names. The arrow fills with `--popover` and draws a 1px outline in `--dropdown-menu-border-color` |
 
 The items scroll inside the content rather than the content itself, so the arrow is never clipped.
@@ -328,7 +376,7 @@ An individual menu action item. Renders a `<div>` with `role="menuitem"`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `variant` | `'default' \| 'destructive'` | `'default'` | Style variant for the item |
+| `variant` | `'default' \| 'destructive'` | `'default'` | `'destructive'` draws the item in the destructive colour and turns the highlight red under it, or its own focus red with the highlight off, for an action such as a delete |
 | `inset` | `boolean` | - | Adds start padding to align with items that have icons |
 | `disabled` | `boolean` | - | Prevents interaction and styles the item as disabled |
 | `onSelect` | `(event: Event) => void` | - | Called when the item is selected via click or keyboard |
@@ -410,12 +458,14 @@ Trigger element for a submenu. Displays a chevron icon indicating a nested menu.
 
 ### DropdownMenuSubContent
 
-Content container for a submenu. Positioned to the side of the sub-trigger, and scrolls when taller than the space it has.
+Content container for a submenu. Positioned to the side of the sub-trigger, or below it where neither side has room, as on a phone, and scrolls when taller than the space it has. Automatically wrapped in a `Portal`, so the menu closing around it cannot clip it.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `sideOffset` | `number` | - | Main-axis offset from trigger |
 | `alignOffset` | `number` | - | Cross-axis offset |
+| `collisionPadding` | `number` | `10` | Space kept between the submenu and the edge of the screen |
+| `highlight` | `boolean` | The menu's | As the menu's `highlight`, which the submenu takes unless given its own |
 | `className` | `string` | - | Additional CSS class names |
 
 Exposes the same `--gentleduck-dropdown-menu-*` CSS custom properties as `DropdownMenuContent`.

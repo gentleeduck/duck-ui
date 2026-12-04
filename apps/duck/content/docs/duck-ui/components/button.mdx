@@ -1,27 +1,31 @@
 ---
-title: button
-description: A customizable button component for triggering actions in your application.
+title: Button
+description: A control that does something when pressed, such as saving a form or opening a dialog.
 component: true
 section: Forms
 order: 10
 ---
 <ComponentPreview
   name="button-1"
-  description="A button"
+  description="A default button reading Button."
 />
+
+## Features
+
+- Fifteen variants drawn from your [theme](/duck-ui/theming)'s tokens: `default`, `secondary`, `outline`, `dashed`, `ghost`, `link`, `destructive`, `warning` and `success`, soft tints of those three, `destructiveGhost` for a delete that stays quiet, `expandIcon` for an icon that slides in, and `nothing`, which draws no colours of its own.
+- Six sizes: `sm`, `default` and `lg`, and `icon-sm`, `icon` and `icon-lg`, square buttons for an icon alone.
+- A native `button` of type `button` unless you set `type`, so a button inside a form never submits it by accident.
+- The theme's focus ring when the keyboard reaches it, and none from the browser.
+- Disabled, by `disabled` or by `aria-disabled`, it dims and takes no pointer, so it never shows a hover.
+- `loading` swaps the leading icon for a spinner, marks the button busy and ignores presses, and keeps the focus where it was. The spinner holds still with the system's Reduce motion setting on.
+- `icon` before the label and `secondIcon` after it, following the page's direction from `DirectionProvider` or `<html dir>`.
+- With `asChild` it draws onto a link. A disabled or loading link is marked `aria-disabled`, dims, and ignores a click or Enter, while staying in the tab order.
+- `touch-action: manipulation`, so a quick second tap on a phone never zooms the page, and no grey tap highlight on iOS.
+- `MotionButton` scales in on mount and presses down on tap, and appears at once with the system's Reduce motion setting on.
 
 ## Philosophy
 
-Buttons are the primary call to action in any interface. We ship an intentionally rich variant system because buttons carry the most visual weight in UI decisions  -  primary, destructive, ghost, and outline each communicate different levels of commitment. The `asChild` pattern lets you render any element as a button, because sometimes a link needs to look like one.
-
-- Multiple **styles**, **sizes**, and **border** options out of the box
-- Built-in **loading state** with spinner and auto-disable
-- Supports **icons**, **dual icons**, and **collapsed icon-only mode**
-- Flexible `asChild` rendering for links and custom wrappers
-- Smooth **hover animations** with optional `AnimationIcon`
-- Fully **typed**, **accessible**, and **responsive**
-- Powered by `@gentleduck/variants` for scalable theming
-- Clean, composable, and **Tailwind-optimized**
+A button does something: it saves, sends, deletes or opens. When pressing it should take the reader somewhere else, it is a link, and `asChild` draws the button's look onto that link while it keeps its own meaning. The variant says how much the action matters, so a screen has one `default` button for its main action, quieter variants beside it, and `destructive` for what cannot be undone. While an action runs, the button stays where the reader left their focus and says it is busy, so a keyboard user does not lose their place.
 
 ## How It's Built
 
@@ -31,13 +35,13 @@ Buttons are the primary call to action in any interface. We ship an intentionall
   Button --> primitives["@gentleduck/primitives\n/slot"]:::internal
   Button --> libs["@gentleduck/libs"]:::internal
   Button --> lucide["lucide-react"]:::external
-
-  variants --> |"provides"| VariantSystem["Type-safe Variants\n(size, style, border)"]
-  primitives --> |"provides"| AsChild["asChild Rendering"]
-  Button --> |"built-in"| Loading["Loading State\n& Spinner"]
-  Button --> |"built-in"| Icons["Icon Slots\n(left, right)"]
-  Button --> |"built-in"| AnimIcon["AnimationIcon\nHover Effects"]
-
+  variants --> |"provides"| VariantSystem["Type-safe Variants\n(variant, size)"]
+  primitives --> |"provides"| AsChild["asChild Rendering\n(a link)"]
+  Button --> |"adds"| Loading["Loading State\n(busy, keeps focus)"]
+  Button --> |"adds"| Icons["Icon Slots\n(start, end)"]
+  MotionButton[MotionButton] --> motion["@gentleduck/motion"]:::internal
+  MotionButton --> motionLib["motion"]:::external
+  motion --> |"provides"| Entrance["Scale-in Entrance\nand Tap"]
   classDef external fill:#818cf8,stroke:#6366f1,color:#fff
   classDef internal fill:#2dd4bf,stroke:#14b8a6,color:#fff
 `} />
@@ -65,7 +69,7 @@ npx @gentleduck/cli add button
 <Step>Install the following dependencies:</Step>
 
 ```bash
-npm install @gentleduck/primitives @gentleduck/variants @gentleduck/libs lucide-react
+npm install @gentleduck/primitives @gentleduck/variants @gentleduck/libs lucide-react @gentleduck/motion motion
 ```
 
 <Step>Copy and paste the following code into your project.</Step>
@@ -90,120 +94,136 @@ import { Button } from '@/components/ui/button'
 <Button>Button</Button>
 ```
 
-### Button
-
-`Button` is a versatile and customizable React component designed to render a button with various styles and functionalities. It supports different sizes, variants, and additional features like loading states and icons. The component is flexible and can be used in a variety of scenarios, from simple buttons to complex interactive elements.
-
-#### Example Usage:
-
-```tsx
-import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-
-const MyButton = () => {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button size="lg" variant="default">
-          Submit
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>Submit Button</TooltipContent>
-    </Tooltip>
-  )
-}
-```
-
 ### Link
 
-You can use the `buttonVariants` helper to create any element like a link that looks like a button.
+To draw a link as a button, set `asChild` and nest the link, your router's included.
+
+```tsx
+<Button asChild>
+  <Link href="/terms">Terms of service</Link>
+</Button>
+```
+
+`buttonVariants` gives the same classes for an element you draw yourself.
 
 ```tsx
 import { buttonVariants } from '@/components/ui/button'
 ```
 
 ```tsx
-<Link className={buttonVariants({ variant: 'outline' })}>I'm a Link 🦆</Link>
+<Link className={buttonVariants({ variant: 'outline' })} href="/terms">
+  Terms of service
+</Link>
 ```
 
-Alternatively, you can set the `asChild` parameter and nest the link component.
-
-```tsx
-<Button asChild>
-  <Link href="/tos">I'm a Link to ToS 🦆</Link>
-</Button>
-```
-
-A link has no `disabled` of its own, so with `disabled` or `loading` the button marks it `aria-disabled`, dims it, and stops its click, from a pointer or from Enter, before the link or anything around it hears it. The link stays in the tab order, so a screen reader still finds it.
+A link has no `disabled` of its own, so with `disabled` or `loading` the button marks it `aria-disabled`, dims it, and stops its click, from a pointer or from Enter, so neither the link nor an `onClick` around it hears it. The link stays in the tab order, so a screen reader still finds it. With `asChild`, `icon`, `secondIcon` and the spinner are not drawn; put an icon inside the link.
 
 <ComponentPreview
-  name="button-25"
-  description="Two links drawn as buttons, the second disabled."
+  name="button-2"
+  description="Two links drawn as outline buttons, Ponds and Lakes, the second disabled."
 />
 
 ## Examples
 
+Each variant takes its colours from your [theme](/duck-ui/theming)'s tokens, so changing `--destructive` changes every destructive button. `destructive`, `warning` and `success` darken on hover in light mode, and in dark mode their fills dim so white text reads on them.
+
 ### Primary
 
+For the one main action on a screen.
+
 <ComponentPreview
-  name="button-2"
-  description="Simple button"
+  name="button-3"
+  description="A default button reading Create project."
 />
 
 ### Secondary
 
+For an action beside the main one.
+
 <ComponentPreview
-  name="button-3"
-  description="secondary button"
+  name="button-4"
+  description="A secondary button reading Save draft."
 />
 
 ### Ghost
 
+For an action that should not draw the eye, such as Cancel beside a form's main button.
+
 <ComponentPreview
-  name="button-4"
-  description="ghost button"
+  name="button-5"
+  description="A ghost button reading Cancel."
 />
 
 ### Outline
 
+For an action of its own that is not the main one on the screen.
+
 <ComponentPreview
-  name="button-5"
-  description="outline button"
+  name="button-6"
+  description="An outline button reading Export."
 />
 
 ### Link
 
+For a quiet action drawn as text, such as Show more under a list. If it takes the reader to another page, draw a link with `asChild` instead.
+
 <ComponentPreview
-  name="button-6"
-  description="link button"
+  name="button-7"
+  description="A link-styled button reading Show more."
 />
 
 ### Destructive
 
+For an action that cannot be undone.
+
 <ComponentPreview
-  name="button-7"
-  description="destructive button"
+  name="button-8"
+  description="A destructive button reading Delete project."
+/>
+
+### Destructive ghost
+
+Red text on no background until a hover tints it, for a delete repeated on every row, such as a trash icon on an option or a photo.
+
+<ComponentPreview
+  name="button-26"
+  description="Three size options, each with a red ghost trash button that removes it."
 />
 
 ### Warning
 
+For an action that needs care but can be undone.
+
 <ComponentPreview
-  name="button-8"
-  description="warning button"
+  name="button-9"
+  description="A warning button reading Reset settings."
+/>
+
+### Success
+
+For an action that approves or completes something.
+
+<ComponentPreview
+  name="button-24"
+  description="A success button reading Approve request."
 />
 
 ### Dashed
 
+For adding something that is not there yet.
+
 <ComponentPreview
-  name="button-9"
-  description="dashed button"
+  name="button-10"
+  description="A dashed button with a plus icon reading Add section."
 />
 
 ### Nothing
 
+No colours, border or shadow of its own, for a button you style yourself. It keeps the size's height and padding and the focus ring.
+
 <ComponentPreview
-  name="button-22"
-  description="A button with no variant styles of its own."
+  name="button-11"
+  description="A button with no variant styles of its own, reading Skip."
 />
 
 ### Sizes
@@ -211,59 +231,62 @@ A link has no `disabled` of its own, so with `disabled` or `loading` the button 
 `sm`, `default` and `lg` set the height and padding, and `icon-sm`, `icon` and `icon-lg` make a square button for an icon alone, which takes an `aria-label`.
 
 <ComponentPreview
-  name="button-23"
+  name="button-12"
   description="Small, default and large outline buttons, and the three square icon sizes."
 />
 
-### With Border
+### Soft destructive
 
-<ComponentPreview
-  name="button-11"
-  description="with border default button"
-/>
-
-### With Border Destructive
-
-<ComponentPreview
-  name="button-12"
-  description="with border destructive button"
-/>
-
-### With Border Warning
+A tinted fill and border, for a destructive action that is not the main one on the screen.
 
 <ComponentPreview
   name="button-13"
-  description="with border warning button"
+  description="A soft destructive button reading Remove member."
 />
 
-### With Border Secondary
+### Soft warning
+
+A tinted fill and border, for a careful action that is not the main one.
 
 <ComponentPreview
   name="button-14"
-  description="with border Secondary button"
+  description="A soft warning button reading Pause syncing."
+/>
+
+### Soft success
+
+A tinted fill and border, for an approving action that is not the main one.
+
+<ComponentPreview
+  name="button-25"
+  description="A soft success button reading Mark as paid."
 />
 
 ### With Icon
 
+`icon` is drawn before the label. An icon beside text is 16px unless it has a `size-*` class of its own.
+
 <ComponentPreview
   name="button-15"
-  description="icon button"
+  description="A button with an inbox icon reading Inbox."
 />
 
 ### Loading
 
+While `loading` is `true`, the spinner takes the place of `icon`, the button is marked `aria-busy` and `aria-disabled`, and a click, Enter or Space does nothing. It is not `disabled`, so it keeps the focus a keyboard user pressed it with. The spinner holds still with the system's Reduce motion setting on.
+
 <ComponentPreview
   name="button-16"
-  description="loading button"
+  description="A Save button that shows a spinner for two seconds when pressed."
 />
-
-When `loading` is `true`, `Button` renders a `lucide-react` `<Loader />` with `animate-spin`, disables interaction, and replaces the leading `icon` until loading completes. The spinner holds still when the user has asked for reduced motion.
 
 ### With Second Icon
 
+`secondIcon` is drawn after the label.
+
 <ComponentPreview
   name="button-17"
-  description="second icon button"
+  description="A button reading Continue with an arrow after the label."
 />
 
 ### Collapsible
@@ -278,26 +301,26 @@ When `loading` is `true`, `Button` renders a `lucide-react` `<Loader />` with `a
 A row of collapsed buttons shows each one's name in a tooltip, the eye's copy of the `aria-label`. Once the labels show, the tooltips go.
 
 <ComponentPreview
-  name="button-20"
+  name="button-19"
   description="Inbox, Sent and Archive buttons collapsed to icons with tooltips, and a toggle that shows their labels."
 />
 
 ### Expand Icon
 
-The `expandIcon` variant makes the button a hover group, and `AnimationIcon` slides its icon in on hover, before the label or after it as `iconPlacement` says.
+The `expandIcon` variant makes the button the group `AnimationIcon` answers to, so its icon slides in when the pointer is over that button or the keyboard focuses it, and stays hidden while only a card around the button is hovered. It goes before the label or after it as `iconPlacement` says. With the system's Reduce motion setting on, the icon appears without sliding.
 
 <ComponentPreview
-  name="button-19"
-  description="Back and Next buttons whose arrows slide in on hover, one before the label and one after."
+  name="button-20"
+  description="Back and Next buttons whose arrows slide in on hover or focus, one before the label and one after."
 />
 
 ## RTL Support
 
-Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and `Button` follows it: `icon` sits at the start and `secondIcon` at the end. Icons you pass render as-is, so choose ones that point the right way, such as `ChevronRight` for "Previous" in RTL.
+Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and `Button` follows it: `icon` sits at the start and `secondIcon` at the end. Icons render as they are drawn, so give an arrow `rtl:rotate-180` to turn it with the page: `ChevronLeft` for "Previous" then points right in RTL.
 
 <ComponentPreview
   name="button-21"
-  description="button with RTL direction support"
+  description="Five buttons in Arabic inside a right-to-left DirectionProvider, with Previous and Next arrows that point the way the page reads."
 />
 
 ## Motion
@@ -309,54 +332,57 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and `But
 Motion components work standalone, but some compositions may behave unexpectedly: this is still under active development. If you find a broken composition, please [file an issue](https://github.com/gentleeduck/gentleduck/issues).
 </Callout>
 
-Use `MotionButton` for a mount entrance plus press feedback powered by [motion](https://motion.dev). The button fades, scales and sharpens in on mount with a bouncy spring, and scales to 0.97 on tap for a physical press feel. The entrance scales on `scaleX` and `scaleY`, so `scale` keeps the 15ms tap tween and a press releases at once.
+Use `MotionButton` for an entrance and press feedback powered by [motion](https://motion.dev). The button fades in, scales up from 0.95 and loses its blur on mount with a bouncy spring, and scales to 0.97 while pressed. A press releases at once. Its icon and the spinner spin in and out as `loading` changes. With the system's Reduce motion setting on, it appears at once and its icons change without spinning.
 
 <ComponentPreview
-  name="button-10"
-  description="Buttons with motion-powered tap feedback."
+  name="button-22"
+  description="Six motion buttons: plain, with icons, two that load for two seconds when pressed, and one that collapses to its icon."
 />
 
 <Callout icon={<Zap />}>
-Requires the `motion` package. Use `MotionButton` instead of `Button`, with the same props. The regular `Button` is perfectly fine - this is an optional enhancement.
+Requires the `motion` package. Use `MotionButton` instead of `Button`, with the same props except the four drag and animation handlers motion keeps for itself.
 </Callout>
 
-With `asChild`, `MotionButton` animates a wrapper around the element you give it, and disables a link the way `Button` does.
+With `asChild`, `MotionButton` animates a `span` around the element you give it, and disables a link the way `Button` does.
 
 <ComponentPreview
-  name="button-24"
-  description="Two links drawn as motion buttons, the second disabled."
+  name="button-23"
+  description="Two links drawn as motion buttons, Ponds and Lakes, the second disabled."
 />
 
 ## API Reference
 
 ### Button
 
+A `button`, or the one element it is given with `asChild`.
+
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `variant` | `'default' \| 'destructive' \| 'warning' \| 'outline' \| 'dashed' \| 'secondary' \| 'ghost' \| 'link' \| 'expandIcon' \| 'nothing'` | `'default'` | Visual style variant |
-| `size` | `'default' \| 'sm' \| 'lg' \| 'icon' \| 'icon-sm' \| 'icon-lg'` | `'default'` | Size of the button |
-| `border` | `'default' \| 'primary' \| 'secondary' \| 'destructive' \| 'warning'` | `'default'` | Border style variant |
-| `asChild` | `boolean` | `-` | If `true`, renders using a custom child element via `Slot` (e.g. a `Link`) |
-| `loading` | `boolean` | `-` | If `true`, renders `<Loader className="animate-spin motion-reduce:animate-none" />`, disables the button, and temporarily overrides `icon` |
-| `disabled` | `boolean` | `-` | Disables the button manually |
-| `icon` | `React.ReactNode` | `-` | Primary icon displayed before the content (or centered if collapsed) |
-| `secondIcon` | `React.ReactNode` | `-` | Secondary icon displayed after the content |
-| `isCollapsed` | `boolean` | `-` | Draws the icon alone, at the `icon` size, and drops `children` and `secondIcon`. Pair it with an `aria-label`. |
-| `type` | `'button' \| 'submit' \| 'reset'` | `'button'` | Native HTML button type |
-| `...props` | `Omit<React.HTMLProps<HTMLButtonElement>, 'size'>` | - | Additional props to spread to the button element |
+| `variant` | `'default' \| 'secondary' \| 'outline' \| 'dashed' \| 'ghost' \| 'link' \| 'destructive' \| 'destructiveGhost' \| 'destructive-soft' \| 'warning' \| 'warning-soft' \| 'success' \| 'success-soft' \| 'expandIcon' \| 'nothing'` | `'default'` | The colours. `expandIcon` makes the button a group for `AnimationIcon`; `nothing` draws no colours of its own |
+| `size` | `'default' \| 'sm' \| 'lg' \| 'icon' \| 'icon-sm' \| 'icon-lg'` | `'default'` | The height and padding. The `icon` sizes are square, for an icon alone |
+| `asChild` | `boolean` | `false` | Draws the button onto its one child, such as a link, in place of a `button`. `icon`, `secondIcon` and the spinner are not drawn |
+| `loading` | `boolean` | `false` | Shows a spinner in place of `icon`, sets `aria-busy` and `aria-disabled`, and ignores presses. The button keeps its focus |
+| `disabled` | `boolean` | `false` | Disables the button and takes it out of the tab order. With `asChild`, marks the child `aria-disabled` and stops its click instead |
+| `icon` | `React.ReactNode` | - | Drawn before the label, or alone while collapsed |
+| `secondIcon` | `React.ReactNode` | - | Drawn after the label |
+| `isCollapsed` | `boolean` | `false` | Draws `icon` alone at the `icon` size, and drops `children` and `secondIcon`. Pair it with an `aria-label` |
+| `type` | `'button' \| 'submit' \| 'reset'` | `'button'` | The native type. A button inside a form submits it only when this is `'submit'` |
+| `className` | `string` | - | Classes for the button, merged with its own |
+| `...props` | `React.ButtonHTMLAttributes<HTMLButtonElement>` | - | Passed on to the `button` |
 
 ### AnimationIcon
 
+Put it inside a button with the `expandIcon` variant. Outside one, its icon stays hidden.
+
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `children` | `React.ReactNode` | (required) | Content inside the animation icon wrapper |
-| `animationIcon` | `{ icon?: React.ReactNode; iconPlacement?: 'left' \| 'right' }` | `-` | Animation icon configuration with icon element and placement direction |
-
+| `children` | `React.ReactNode` | (required) | The label the icon slides in beside |
+| `animationIcon` | `{ icon?: React.ReactNode; iconPlacement?: 'left' \| 'right' }` | - | The icon, and whether it slides in before the label (`left`) or after it (`right`). Hidden from screen readers |
 
 ### MotionButton
 
-Adds a `scaleIn` entrance with a `springBouncy` transition on mount, `whileTap` press feedback (scale 0.97) that `useMotionPreset`'s `tap` releases at once, and animated icon/text transitions via `AnimatePresence`. With `asChild` it animates a wrapper around the child and marks the child `aria-disabled` while `disabled` or `loading`. Requires the `motion` package.
+`Button` with a `scaleIn` entrance on a bouncy spring, a 0.97 press scale that releases at once, and icons that spin in and out with `loading`. With `asChild` it animates a `span` around the child. With the system's Reduce motion setting on, it appears at once. Requires the `motion` package.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `...props` | `ButtonProps` | - | All props from `Button` |
+| `...props` | `Omit<ButtonProps, 'onDrag' \| 'onDragStart' \| 'onDragEnd' \| 'onAnimationStart'>` | - | All props from `Button` except the four that clash with motion's own |

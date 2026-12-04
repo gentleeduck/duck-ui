@@ -8,6 +8,37 @@ order: 10
 import * as ContextMenu from '@gentleduck/primitives/context-menu'
 ```
 
+## Benchmarks
+
+Measured against every library that ships a context menu, as on the [benchmarks page](/duck-primitives/benchmarks).
+
+<ComponentPreview name="chart-benchmark-context-menu" description="Context Menu size and speed against other libraries" className="[&_.preview]:h-auto [&_.preview]:p-6 [&_.preview]:pt-14" />
+
+{/* benchmarks */}
+
+Smaller than all 3. Faster in 14 of 15 timed comparisons.
+
+| Measure | gentleduck | Radix | Base UI | Ark UI |
+|---|--:|--:|--:|--:|
+| Size, gzipped bytes | 32,050 | 32,057 (1.00x) | 51,777 (0.62x) | 35,423 (0.90x) |
+| Mount x100, ms | 3.39 | 3.50 (0.97x) | 8.53 (0.40x) | 5.08 (0.67x) |
+| Unmount x100, ms | 0.549 | 0.743 (0.74x) | 1.04 (0.53x) | 0.931 (0.59x) |
+| Unmount open x100, ms | 4.01 | 11.7 (0.34x) | 10.9 (0.37x) | 922 (0.00x) |
+| Open, ms | 1.90 | 2.83 (0.67x) | 3.23 (0.59x) | **1.73 (1.10x)** |
+| Close, ms | 0.930 | 1.35 (0.69x) | 1.93 (0.48x) | 1.30 (0.71x) |
+
+Where gentleduck is behind:
+
+- Open against Ark UI: 1.10x, 0.168 ms more.
+
+Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. The hundred copies mount and unmount closed, Unmount open tears them down once every one shows, and Open and Close time a single copy. Versions: Radix 2.3.7, Base UI 1.0.0-rc.0 and Ark UI 5.40.0.
+
+Ark UI's context menu is its Menu opened from a `ContextTrigger`.
+
+{/* /benchmarks */}
+
+---
+
 ## Anatomy
 
 ```tsx
@@ -187,13 +218,13 @@ The menu content. Positioned at the cursor location.
 On a modal menu, `trapFocus` and `disableOutsidePointerEvents` follow the open state and `disableOutsideScroll` is on. Override them when integrating with animation libraries like [motion](https://motion.dev) that need custom lifecycle control during exit animations. A non-modal menu never traps focus, blocks outside pointer events or locks scroll, and ignores all three.
 </Callout>
 
-It opens at the pointer, so it takes no `side`, `sideOffset` or `align`, and takes the rest of [Popper](/duck-primitives/api/popper)'s positioning props with the same defaults: `alignOffset`, `arrowPadding`, `avoidCollisions`, `collisionBoundary`, `collisionPadding`, `sticky`, `shiftCrossAxis`, `hideWhenDetached`, `updatePositionStrategy` and `updateOnScroll`.
+It opens at the pointer, so it takes no `side`, `sideOffset` or `align`, and takes the rest of [Popper](/duck-primitives/api/popper)'s positioning props with the same defaults: `alignOffset`, `arrowPadding`, `avoidCollisions`, `collisionBoundary`, `collisionPadding`, `sticky`, `shiftCrossAxis`, `hideWhenDetached`, `updatePositionStrategy` and `updateOnScroll`. It also takes `fallbackAxisSide`, set to `'end'`, so where neither side of the pointer has room, as in the middle of a phone, the menu opens below it.
 
 The menu closes, with any open submenu, when the window loses focus. Kept mounted with `forceMount`, it takes focus each time it opens rather than when it mounts closed, and a modal one leaves the page to screen readers while it is closed. A menu that is closing but still mounted lets no item take focus under the pointer.
 
 ### `ContextMenu.Item`
 
-A menu item. Fires `onSelect` when activated.
+A menu item. Fires `onSelect` when activated. A release on an item chooses it only once the pointer has moved onto it, so the press that opened the menu, let go at once, chooses nothing, even where the menu slid in under it.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -234,7 +265,17 @@ A radio item takes `disabled`, `onSelect`, `closeOnSelect` and `textValue` as `C
 
 Nested submenus. The sub-trigger points `aria-controls` at its submenu only while the submenu is open, since the id names nothing while it is closed.
 
-`ContextMenu.Sub` takes `open`, `defaultOpen`, `onOpenChange` and `closeParentOnEsc`, as `DropdownMenu.Sub` does. With `closeParentOnEsc={false}`, Escape inside the submenu closes only the submenu and focuses its sub-trigger. `ContextMenu.SubTrigger` takes `disabled` and `textValue`. `ContextMenu.SubContent` takes `forceMount`, `loop`, the outside handlers and Popper's positioning props, `sideOffset` and `alignOffset` included. A submenu flipped to the left stays open when the pointer moves straight into it in one jump.
+`ContextMenu.Sub` takes `open`, `defaultOpen`, `onOpenChange` and `closeParentOnEsc`, as `DropdownMenu.Sub` does. With `closeParentOnEsc={false}`, Escape inside the submenu closes only the submenu and focuses its sub-trigger. `ContextMenu.SubTrigger` takes `disabled` and `textValue`. `ContextMenu.SubContent` takes `forceMount`, `loop`, the outside handlers and Popper's positioning props, `sideOffset` and `alignOffset` included. A submenu flipped to the left stays open when the pointer moves straight into it in one jump. Where neither side of its sub-trigger has room, as on a phone, it opens below the sub-trigger: its `fallbackAxisSide` is `'end'`.
+
+### `ContextMenu.Highlight`
+
+The shared [`Highlight`](/duck-primitives/api/highlight), landing on the menu's items, a submenu's trigger among them. Render it in the content, beside the items, and in each `SubContent` for its own: it slides to the item the pointer or the keyboard is on, and passes over a disabled one.
+
+| Attribute | Value |
+| :--- | :--- |
+| `data-slot` | `"menu-highlight"` |
+| `data-visible` | Present while it is on an item |
+| `data-instant` | Present when it has just appeared, so it lands rather than slides in |
 
 ### `ContextMenu.Separator`
 

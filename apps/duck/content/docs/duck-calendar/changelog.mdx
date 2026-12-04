@@ -9,25 +9,53 @@ order: 999
 
 Merged, and out with the next release.
 
+### Minor Changes
+
+`multi-range` presses are reworked. A press on a day touching a range joins the day on, so the one day between two ranges fills them into one, where it opened a range of its own that drew three range ends side by side. A press on a range's start or end reopens the range from its other end, so the next press moves that end, and a press inside a range pulls its nearer end in to the day; both started a second range over the first. Pressing a range's two ends in turn clears it, where there was no way to. Shift with a press takes one day out of a range of any length, where a range of five days or fewer ignored it, and puts an unpicked day back in joined with the ranges either side, so a day split out can be joined again.
+
+A Shift-press while a range was open moved the open range out of last place, so the next press opened a second one and every later press left another start day stranded. The open range now stays last, and a value handed in out of order is put back in order on the next press.
+
+`minDays` and `maxDays` hold a range to a length, ends included, and `maxDays` caps how many days `multi` picks. A day a press would break either on is out of reach: it carries `data-out-of-reach` and `aria-disabled`, the highlight passes over it, and a press on it is refused aloud. While a range is open, the days past the booked day nearest its start are out of reach the same way, since no range can run through an `unavailable` day. A stay of three nights or a week at most had to be checked after the pick and the pick thrown away, and a stay across a booked day was refused only once pressed, with nothing on the grid saying which days would do.
+
+A list of `unavailable` days is searched for the one nearest a range's start rather than walked to day by day, so a range left open years back costs a month no more than one opened in it, where a list took 2 ms a month twenty years back. A function is still asked day by day, once rather than twice.
+
+While a range is open, the range a press on the focused day would close is drawn before the press, its new days marked `data-preview`, so the pointer or the keys show where the range will end. `aria-selected` stays the selection's, so a screen reader reads only what is picked.
+
+With no direction given, the calendar takes it from the script its locale is written in, read by the new `getLocaleDirection`, so an Arabic calendar lays out right to left on a left-to-right page, where it followed the page and ran its Arabic names left to right. Pass `dir="ltr"` to keep a calendar left to right.
+
+`Calendar` and `MotionCalendar` take `minDays` and `maxDays`, and a day out of reach inside a range's band fades only its number, so the band runs through it unbroken.
+
+- The locale config takes `weekdayFormat`, `'long'`, `'short'` or `'narrow'`, for how `state.weekdays` is written. Without it the names are short, as before, except in Arabic, Persian, Hebrew and Urdu, which get narrow ones: their short names are the whole word and ran into each other in a day's column. A keyboard move no longer pulls focus back into the calendar when focus left it within the same frame, as a popover closing on a picked day sends it to its trigger; focus fell to the page once the popover unmounted. It also passes over a day inside an inert element, as a month leaving the page is, which may hold the same date.
+
+### Patch Changes
+
+- An announcement no longer renders the calendar. `useCalendar` rendered itself and every day it holds twice for each one, once to clear the live region and again 150 ms later to say the message, so picking a day drew the whole calendar three times. The live region keeps its own text now, and a pick costs a calendar half what it did.
+
+A read-only calendar's pointer no longer moves focus or the highlight, and a press leaves focus where it was. A press on a day it could not pick left the highlight parked on that day, a grey mark that read as half a pick. `Highlight` takes `pointer`, which turned off makes it follow focus alone.
+
+The calendar root writes its locale as `lang`, so a screen reader reads the month and weekday names in their language. CSS lowered for older browsers, as Bun and Lightning CSS lower `inset-inline-start`, reads the direction off `lang`, so a right-to-left calendar laid its page buttons out left to right, both chevrons pointing in.
+
+## 1.0.0
+
 ### Major Changes
 
-Each calendar system keeps the dates it is given, right at its edges, and the engine gains locale weeks, paging and unavailable days.
+- 3390968: Each calendar system keeps the dates it is given, right at its edges, and the engine gains locale weeks, paging and unavailable days.
 
-**Added**
+  **Added**
 
-- The week starts on the locale's first day and marks its weekend, and week numbers follow the ISO week of each row's Thursday.
-- `pageBehavior` pages every shown month at once, unavailable days stay focusable but cannot be picked or spanned, `readOnly` keeps any day from being picked, and `invalid` marks the selection.
-- The tab stop sits on a shown selection, then today, then the first day of the month, and every day of a range, its ends and the days between, reads as selected.
+  - The week starts on the locale's first day and marks its weekend, and week numbers follow the ISO week of each row's Thursday.
+  - `pageBehavior` pages every shown month at once, unavailable days stay focusable but cannot be picked or spanned, `readOnly` keeps any day from being picked, and `invalid` marks the selection.
+  - The tab stop sits on a shown selection, then today, then the first day of the month, and every day of a range, its ends and the days between, reads as selected.
 
-**Fixed**
+  **Fixed**
 
-- A year under 100 stays that year in every adapter, the Hebrew leap months keep their places, and a date a system lacks is refused. The Persian adapter refuses a year past its range.
-- A range Shift-click no longer spans a booked day, and a page turned from the keyboard keeps inside `fromDate` and `toDate`.
+  - A year under 100 stays that year in every adapter, the Hebrew leap months keep their places, and a date a system lacks is refused. The Persian adapter refuses a year past its range.
+  - A range Shift-click no longer spans a booked day, and a page turned from the keyboard keeps inside `fromDate` and `toDate`.
 
-**Breaking**
+  **Breaking**
 
-- With a locale and no `weekStartDay`, the week starts on the locale's first day where it started on Sunday.
-- `HEBREW_MONTHS` is `hebrewMonthName`, and every time field takes `tabIndex` 0.
+  - With a locale and no `weekStartDay`, the week starts on the locale's first day where it started on Sunday.
+  - `HEBREW_MONTHS` is `hebrewMonthName`, and every time field takes `tabIndex` 0.
 
 ## 0.5.1
 

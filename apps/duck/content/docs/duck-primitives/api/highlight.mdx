@@ -1,0 +1,66 @@
+---
+title: "Highlight"
+description: "One element under a list's items that slides to the item the pointer is over or the keyboard is on."
+section: Misc
+order: 6
+---
+```tsx
+import { Highlight } from '@gentleduck/primitives/highlight'
+```
+
+## Usage
+
+Render it inside the element that holds the items, and name the items with a selector. It moves itself there by its
+own position and size, so a CSS transition on them makes it slide; it does nothing to how the items look.
+
+```tsx
+<div className="relative" role="listbox">
+  <Highlight className="rounded bg-accent transition-[transform,width,height] data-instant:transition-none" items='[role="option"]' />
+  <div role="option">Mallard</div>
+  <div role="option">Teal</div>
+</div>
+```
+
+`Select.Highlight`, `Calendar.Highlight`, the menus' `Highlight` and `Command.Highlight` are this part with their items already named.
+
+## Behaviour
+
+- It lands on an item the pointer moves over, and on an item that takes focus, so it follows the pointer and the
+  keyboard alike.
+- It passes over an item that is disabled, `aria-disabled`, `data-disabled` or `data-hidden`.
+- It goes a frame after the pointer leaves the list with no item focused, or focus leaves it, so the next item can
+  take it over in between and it slides there rather than fading out and in. When the pointer leaves with an item
+  focused, it goes back to that item.
+- It keeps to its own list's items. A list with a highlight of its own inside it, as a submenu sits inside its menu,
+  moves only its own.
+- An item marked `aria-expanded="true"` keeps it while what it opened is open, as a sub-trigger keeps it while its
+  submenu is open. The pointer crossing other items on the way into the submenu does not move it, and it stays while
+  the pointer or focus is in the submenu. It moves on when another of its items takes focus. With `hold` off it does
+  not, for items that expand in place and stay expanded as the pointer moves on, as a sidebar's groups do.
+- Given `active`, it follows the item the list marks as active instead of the pointer and focus, for a list whose
+  focus stays elsewhere, as a combobox keeps it in its input. It watches the list, so it moves as the mark moves and
+  as filtering hides or shows items.
+- Its place comes from the items' `offsetLeft` and `offsetTop`, not their rendered boxes, so a list zooming in or a
+  page sliding past does not throw it off.
+
+## API
+
+| Prop | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `items` | `string` | - | A selector for the items it lands on, inside the element it is rendered in |
+| `active` | `string` | - | A selector for the item the list marks as active. Given it, the highlight sits on that item rather than following the pointer and focus |
+| `pointer` | `boolean` | `true` | Whether it follows the pointer as well as focus. Off for items a press cannot act on, as a read-only calendar's days |
+| `hold` | `boolean` | `true` | Whether an item marked `aria-expanded="true"` keeps it while what it opened is open. Off for items that expand in place, as a sidebar's groups |
+
+It renders a `div` with `aria-hidden`, positioned absolutely at the top left of its offset parent, with no pointer
+events.
+
+| Attribute | Value |
+| :--- | :--- |
+| `data-slot` | `"highlight"` |
+| `data-visible` | Present while it is on an item |
+| `data-instant` | Present when it has just appeared, so it lands rather than slides in |
+| `data-variant` | The `data-variant` of the item it is on, such as `"destructive"`, so it can take that item's colour |
+
+It writes the item's `border-radius` to `--gentleduck-highlight-radius`, so `rounded-(--gentleduck-highlight-radius)`
+takes the corners of the item it is on, for items shaped by where they sit, as a joined toggle group's are.

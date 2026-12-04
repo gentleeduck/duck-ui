@@ -110,6 +110,7 @@ The floating content. Positioned relative to the anchor, inside a wrapper with `
 | `collisionPadding` | `number \| Partial<Record<Side, number>>` | `0` | Space kept from the boundary's edges (px), on every side or per side |
 | `sticky` | `'partial' \| 'always'` | `'partial'` | `'partial'` stops shifting once the content would leave its anchor; `'always'` keeps it in the boundary regardless |
 | `shiftCrossAxis` | `boolean` | `false` | Also shift along the side's own axis, such as vertically for a top or bottom placement |
+| `fallbackAxisSide` | `'none' \| 'start' \| 'end'` | `'none'` | Where neither `side` nor its opposite has room, also try the two sides across from them: `'end'` the bottom, or the inline end, first; `'start'` the top, or the inline start |
 | `hideWhenDetached` | `boolean` | `false` | Hide content once the anchor is out of view: scrolled out of a scrolling box or the viewport, or out of `collisionBoundary` when set |
 | `updatePositionStrategy` | `'optimized' \| 'always'` | `'optimized'` | `'optimized'` measures again on scroll, resize and layout changes; `'always'` on every animation frame, for an anchor that moves by itself |
 | `updateOnScroll` | `boolean` | `true` | Measure again when a box around the anchor scrolls. Off for content that closes when its anchor scrolls, such as a tooltip, which has no scroll to follow |
@@ -123,7 +124,7 @@ The wrapper sets these variables for the content to read:
 
 | Variable | Value |
 | --- | --- |
-| `--gentleduck-popper-transform-origin` | The point the content grows from: the arrow's tip, or the anchor's edge when there is no arrow |
+| `--gentleduck-popper-transform-origin` | The point the content grows from: the arrow's tip, or the anchor's edge when there is no arrow, followed onto the anchor when a shift moved the content to fit |
 | `--gentleduck-popper-available-width` | Room left inside the boundary along the width |
 | `--gentleduck-popper-available-height` | Room left inside the boundary along the height |
 | `--gentleduck-popper-anchor-width` | The anchor's width |

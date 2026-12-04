@@ -1,26 +1,52 @@
 ---
-title: accordion
-description: A vertically stacked set of interactive headings that each reveal a section of content.
+title: Accordion
+description: A set of headings that each show or hide a section of content, stacked or side by side.
 component: true
 section: Disclosure
 order: 10
 ---
-<ComponentPreview
-  name="accordion-1"
-  className="[&_.preview>[data-orientation=vertical]]:sm:max-w-[70%]"
-  description="An accordion with three items"
-/>
+<ComponentPreview name="accordion-1" className="[&_.preview>[data-orientation=vertical]]:sm:max-w-[70%]" />
+
+## Features
+
+- Built on the gentleduck accordion primitive, so the arrow keys, `Home` and `End`, the browser's find-in-page and the WAI-ARIA accordion pattern come with it. The [primitive's page](/duck-primitives/api/accordion#features) lists the rest.
+- Each trigger sits in a heading, an `h3` unless `level` says otherwise, with a chevron that turns as its item opens. `icon` puts your own in its place.
+- The height animates with `tw-animate-css`, an item pressed again mid-animation turns around from where it got to, and with the system's Reduce motion setting on it opens and closes at once.
+- `renderOnce` mounts an item's content the first time it opens and keeps it after.
+- It follows the page's direction from `DirectionProvider` or `<html dir>`, with no `dir` prop or `rtl:` classes.
+- `MotionAccordion` and its parts animate the height with [motion](https://motion.dev) and bring the items in one after another.
+
+## Benchmarks
+
+The smallest and fastest accordion we measured. Its primitive is smaller than Radix, Base UI, React Aria and Ark UI, and faster than all four at mounting, updating and unmounting a hundred accordions. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/accordion#benchmarks).
+
+<ComponentPreview name="chart-benchmark-accordion" description="Accordion size and speed against other libraries" className="[&_.preview]:h-145 max-sm:[&_.preview]:h-270 [&_.preview]:p-6" />
 
 ## Philosophy
 
-Accordions solve the progressive disclosure problem  -  show the outline, hide the details until requested. We use a compound component pattern (Accordion -> AccordionItem -> AccordionTrigger + AccordionContent) because each piece needs independent control while sharing open/close state. The `type="single"` vs `type="multiple"` distinction maps directly to whether sections are mutually exclusive.
+Accordions solve the progressive disclosure problem: show the outline, hide the details until requested. We use a compound component pattern (Accordion -> AccordionItem -> AccordionTrigger + AccordionContent) because each piece needs independent control while sharing open/close state. The `type="single"` vs `type="multiple"` distinction maps directly to whether sections are mutually exclusive.
 
 ## How It's Built
 
 <MermaidDiagram chart={`graph TD
-    A[Accordion] --> B[AccordionItem]
-    B --> C[AccordionTrigger]
-    B --> D[AccordionContent]
+  Accordion[Accordion]
+  Accordion --> primitives["@gentleduck/primitives\n/accordion"]:::internal
+  Accordion --> libs["@gentleduck/libs"]:::internal
+  Accordion --> icons["lucide-react"]:::external
+  MotionAccordion[MotionAccordion] --> motion["@gentleduck/motion"]:::internal
+  MotionAccordion --> motionLib["motion"]:::external
+
+  primitives --> |"provides"| OpenState["Open/Close\nState"]
+  primitives --> |"provides"| Keys["Arrow-key\nFocus"]
+  primitives --> |"provides"| Find["Find-in-page\n(hidden until found)"]
+  primitives --> |"provides"| Size["Content Size\nVariables"]
+  Accordion --> |"adds"| Heading["Heading Level\nand Chevron"]
+  Accordion --> |"adds"| HeightAnim["Height Animation"]
+  Accordion --> |"adds"| Once["Built on\nFirst Open"]
+  motion --> |"provides"| Stagger["Stagger and\nSpring Animation"]
+
+  classDef external fill:#818cf8,stroke:#6366f1,color:#fff
+  classDef internal fill:#2dd4bf,stroke:#14b8a6,color:#fff
 `} />
 
 ## Installation
@@ -47,7 +73,7 @@ npx @gentleduck/cli add accordion
 <Step>Install the following dependencies:</Step>
 
 ```bash
-npm install @gentleduck/primitives @gentleduck/libs lucide-react
+npm install @gentleduck/primitives @gentleduck/libs lucide-react @gentleduck/motion motion
 ```
 
 <Step>Copy and paste the following code into your project.</Step>
@@ -69,7 +95,7 @@ import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from '@/
 ```
 
 ```tsx
-<Accordion type="single" collapsible>
+<Accordion type="single">
   <AccordionItem value="item-1">
     <AccordionTrigger>Is it accessible?</AccordionTrigger>
     <AccordionContent>Yes. It adheres to the WAI-ARIA design pattern.</AccordionContent>
@@ -79,59 +105,77 @@ import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from '@/
 
 ## Examples
 
-### Default
+### Open on load
 
-<ComponentPreview
-  name="accordion-2"
-  description="default accordion"
-/>
+`defaultValue` picks the item that starts open. Here the product details show as soon as the page loads, and pressing their trigger closes them like any other.
 
-### ChevronDown Icon
+<ComponentPreview name="accordion-2" />
 
-<ComponentPreview
-  name="accordion-3"
-  description="accordion with chevron icon"
-/>
+### Your own icon
 
-### multiple
+Each trigger shows a chevron by default. Pass `icon` to draw your own instead. Here it is a larger circled chevron, and it still turns over as its item opens.
 
-<ComponentPreview
-  name="accordion-4"
-  description="accordion multiple"
-/>
+<ComponentPreview name="accordion-3" />
+
+### Heading level
+
+Each trigger sits inside a heading, so a screen reader can list the sections and jump between them. It is an `h3` unless `level` says otherwise. Pick the level that follows the heading above the accordion. Here the accordion sits under its own `h3`, Billing, so `level={4}` makes each trigger an `h4`.
+
+<ComponentPreview name="accordion-15" />
+
+### Multiple
+
+`type="multiple"` lets any number of items stay open at once: opening one leaves the others as they are. Two start open here. Each trigger shows a plus in place of the chevron, and the plus turns into a minus while its item is open.
+
+<ComponentPreview name="accordion-4" />
 
 ### Active Trigger on Open
 
-Style the trigger to appear highlighted when its section is expanded using `data-[state=open]`:
+An open item's trigger carries `data-state="open"`, so the `data-[state=open]:` variant styles it. Here each item is a card: closed ones are muted, and the open one turns full strength on a raised background.
 
-<ComponentPreview name="accordion-6" description="An accordion with active trigger styling when expanded." />
+<ComponentPreview name="accordion-5" />
 
 ### Controlled, with a disabled item
 
-`value` and `onValueChange` hold which item is open in your own state. A `disabled` item stays shut, and the arrow keys pass over it.
+`value` and `onValueChange` keep which item is open in your own state. The line above the accordion reads that state back as you open and close items. Gift wrapping is sold out, so it is `disabled`: it dims, it will not open, and the arrow keys skip it.
 
-<ComponentPreview name="accordion-8" description="A controlled accordion with a disabled item." />
+<ComponentPreview name="accordion-6" />
+
+### One item always open
+
+By default, pressing the open item's trigger closes it and leaves nothing open. With `collapsible={false}` one item always stays open. The cart starts open, and pressing it again does nothing until you open another item.
+
+<ComponentPreview name="accordion-12" />
+
+### Opened from a link
+
+A closed item's content stays in the page, only hidden. The browser's find-in-page can still reach its text and opens the item when it does, and so does a link to an `id` inside it. Press "Read the returns policy" to open Returns.
+
+<ComponentPreview name="accordion-13" />
+
+### Nested
+
+An item can hold an accordion of its own. Orders holds two questions. Open one, close Orders and open it again: the question you opened is still open.
+
+<ComponentPreview name="accordion-14" />
 
 ### Horizontal, without looping
 
-<ComponentPreview
-  name="accordion-9"
-  description="orientation horizontal with loop off, onFocusChange reporting the focused trigger and each item's onOpenChange."
-/>
+Items can sit side by side, as cards that unfold sideways. `orientation="horizontal"` moves focus between them with ArrowLeft and ArrowRight instead of ArrowUp and ArrowDown. `loop={false}` stops the arrows at the first and last card rather than wrapping round. Below the cards, `onFocusChange` shows which card has focus and each item's `onOpenChange` shows the last one opened or closed. A card that closes because another opened does not report it.
+
+<ComponentPreview name="accordion-7" />
 
 ### Built on first open
 
-<ComponentPreview
-  name="accordion-10"
-  description="renderOnce builds an item's content the first time it opens and keeps it after."
-/>
+An item's content is normally built with the page, even while it is closed. With `renderOnce`, it is built the first time its item opens and kept after that, which saves the work for content that is costly to build. Open Sales and note the time it was built, then close it and open it again: the time stays the same. Until an item has opened once, find-in-page cannot reach its text.
+
+<ComponentPreview name="accordion-8" />
 
 ### Stagger in an order of your own
 
-<ComponentPreview
-  name="accordion-11"
-  description="index on each MotionAccordionItem sets its place in the entrance, here from the last up."
-/>
+`MotionAccordionItem`s appear one after another when the accordion first shows, 50ms apart. Each item's `index` sets its place in that order. Here the count runs from the bottom, so the last question appears first. Press the reload button on the preview to watch it again.
+
+<ComponentPreview name="accordion-9" />
 
 ## Component Composition
 
@@ -143,12 +187,13 @@ Style the trigger to appear highlighted when its section is expanded using `data
 
 ## RTL Support
 
-Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the accordion follows it. No `dir` prop or `rtl:` classes needed.
+Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the accordion follows it. No `dir` prop or `rtl:` classes needed. Here an Arabic accordion sits in a right-to-left `DirectionProvider`: the text reads from the right and the chevrons sit on the left.
 
-<ComponentPreview
-  name="accordion-5"
-  description="An accordion with RTL support."
-/>
+<ComponentPreview name="accordion-10" />
+
+## Reduced motion
+
+`AccordionContent` follows the system's Reduce motion setting. With it on, the height animation is skipped and each item opens and closes at once, for people who find movement uncomfortable. There is nothing to configure: turn the setting on in your operating system and open an item above. `MotionAccordionContent` and its chevron do the same: with Reduce motion on they open, close and turn at once.
 
 ## Motion
 
@@ -159,12 +204,9 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 Motion components work standalone, but some compositions may behave unexpectedly: this is still under active development. If you find a broken composition, please [file an issue](https://github.com/gentleeduck/gentleduck/issues).
 </Callout>
 
-Use `MotionAccordionItem`, `MotionAccordionTrigger`, and `MotionAccordionContent` for smooth height animations powered by [motion](https://motion.dev). The content animates from height 0 to auto with a fade, using a 250ms expo-out curve.
+Use `MotionAccordionItem`, `MotionAccordionTrigger`, and `MotionAccordionContent` for smooth height animations powered by [motion](https://motion.dev). The content animates from height 0 to auto with a fade, using a 250ms expo-out curve. Inside `MotionAccordion`, the items also appear one after another when the accordion first shows.
 
-<ComponentPreview
-  name="accordion-7"
-  description="An accordion with motion-powered height animations."
-/>
+<ComponentPreview name="accordion-11" />
 
 <Callout icon={<Zap />}>
 Requires the `motion` package. Replace `AccordionItem` with `MotionAccordionItem`, `AccordionTrigger` with `MotionAccordionTrigger`, and `AccordionContent` with `MotionAccordionContent`. The `Accordion` root stays the same.
@@ -180,16 +222,16 @@ Requires the `motion` package. Replace `AccordionItem` with `MotionAccordionItem
 | `defaultValue` | `string \| string[]` | - | Sets initial open state(s); string for single type, array for multiple |
 | `value` | `string \| string[]` | - | Controlled open state(s); requires `onValueChange` for updates |
 | `onValueChange` | `(value: string \| string[]) => void` | - | Callback fired when open state changes |
-| `collapsible` | `boolean` | `false` | Allows collapsing the currently open item by clicking again (single type only) |
+| `collapsible` | `boolean` | `true` | Lets the open item close when its trigger is pressed again (single type only). Pass `false` to keep one item open |
 | `renderOnce` | `boolean` | `false` | Mounts content only on first expand and preserves it afterward |
 | `disabled` | `boolean` | `false` | Disables every item |
 | `orientation` | `'vertical' \| 'horizontal'` | `'vertical'` | Which arrow keys move focus between triggers |
 | `loop` | `boolean` | `true` | Arrow keys wrap from the last trigger to the first and back |
 | `onFocusChange` | `(value: string \| null) => void` | - | Called with the focused item's value, and with `null` once focus leaves the triggers |
-| `dir` | `'ltr' \| 'rtl'` | - | Text direction override. Resolved via `useDirection` (`dir` prop -> `DirectionProvider` -> `<html dir>`). |
+| `dir` | `'ltr' \| 'rtl'` | - | Text direction. The arrow keys read the nearest `dir` when pressed: this prop, a `DirectionProvider`, `<html dir>` or any element around the root |
 | `className` | `string` | - | Additional CSS classes applied to the root div |
 | `children` | `React.ReactNode` | - | AccordionItem elements to render inside the accordion |
-| `...props` | `React.HTMLProps<HTMLDivElement>` | - | Additional props to spread to the content div |
+| `...props` | `React.ComponentPropsWithoutRef<'div'>` | - | Passed to the root div |
 
 ### AccordionItem
 
@@ -198,7 +240,7 @@ Requires the `motion` package. Replace `AccordionItem` with `MotionAccordionItem
 | `value` | `string` | a generated id | Identifies the item in the root's `value` |
 | `children` | `React.ReactNode` | - | The item's `AccordionTrigger` and `AccordionContent` |
 | `disabled` | `boolean` | `false` | Prevents the item from being opened or closed |
-| `onOpenChange` | `(open: boolean) => void` | - | Called when the item's trigger, or the browser's find-in-page, opens or closes it |
+| `onOpenChange` | `(open: boolean) => void` | - | Called with the state the item's trigger, or the browser's find-in-page, asks for, even when a controlled value then refuses it. Not called when another item's opening closes it |
 | `className` | `string` | - | Additional CSS classes applied to the item div |
 | `...props` | `React.ComponentPropsWithoutRef<typeof AccordionPrimitive.Item>` | - | Additional props inherited from `Accordion.Item` |
 
@@ -207,11 +249,12 @@ Requires the `motion` package. Replace `AccordionItem` with `MotionAccordionItem
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `icon` | `React.ReactNode` | - | Custom icon component; defaults to a rotating ChevronDown |
+| `level` | `2 \| 3 \| 4 \| 5 \| 6` | `3` | The heading level of the item's header |
 | `className` | `string` | - | Additional CSS classes applied to the trigger button |
 | `children` | `React.ReactNode` | - | Content rendered as the trigger label |
-| `...props` | `React.HTMLProps<HTMLButtonElement>` | - | Additional props to spread to the trigger button |
+| `...props` | `React.ComponentPropsWithoutRef<'button'>` | - | Passed to the trigger button |
 
-The trigger sits in an `h3`, so assistive technology lists each section, and its icon is hidden from it.
+The trigger sits in a heading, an `h3` unless `level` says otherwise, so assistive technology lists each section, and its icon is hidden from it.
 
 ### AccordionContent
 
@@ -219,9 +262,9 @@ The trigger sits in an `h3`, so assistive technology lists each section, and its
 | --- | --- | --- | --- |
 | `className` | `string` | - | Additional CSS classes applied to the content div |
 | `children` | `React.ReactNode` | - | Content to reveal when the accordion item is expanded |
-| `...props` | `React.HTMLProps<HTMLDivElement>` | - | Additional props to spread to the content div |
+| `...props` | `React.ComponentPropsWithoutRef<'div'>` | - | Passed to the content div |
 
-Closed content stays in the page as `hidden="until-found"`, so the browser's find-in-page opens the item holding the match. Its height animates with `tw-animate-css`'s `animate-accordion-down` and `animate-accordion-up`, which every browser runs.
+Closed content stays in the page as `hidden="until-found"`, so the browser's find-in-page opens the item holding the match. An item pressed again mid-animation turns around from the height it had reached. Its height animates with `tw-animate-css`'s `animate-accordion-down` and `animate-accordion-up`, which every browser runs. With the system's Reduce motion setting on, it opens and closes at once instead.
 
 ### MotionAccordion
 
@@ -238,20 +281,20 @@ Replaces `AccordionItem`. Renders with a staggered `scaleIn` entrance (fade, sca
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `index` | `number` | `0` | Stagger delay index (50ms per index) for entrance animation. Auto-injected when used inside `MotionAccordion`. |
-| `...props` | `AccordionItemProps` | - | All props from `AccordionItem` are supported |
+| `...props` | `React.ComponentPropsWithoutRef<typeof AccordionItem>` | - | All props from `AccordionItem` but `asChild` |
 
 ### MotionAccordionTrigger
 
-Replaces `AccordionTrigger`. The trigger label uses a `scaleIn` entrance (fade, scale, and blur) with a bouncy spring transition, and chevron rotation is driven by motion instead of CSS `group-open`. Requires the `motion` package.
+Replaces `AccordionTrigger`. The trigger label uses a `scaleIn` entrance (fade, scale, and blur) with a bouncy spring transition, and chevron rotation is driven by motion instead of a CSS transition. Requires the `motion` package.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `...props` | `AccordionTriggerProps` | - | All props from `AccordionTrigger` are supported |
+| `...props` | `React.ComponentPropsWithoutRef<typeof AccordionTrigger>` | - | All props from `AccordionTrigger` are supported |
 
 ### MotionAccordionContent
 
-Replaces `AccordionContent`. Animates height from 0 to auto with staggered blur and opacity fade using the `heightAuto` preset. Requires the `motion` package.
+Replaces `AccordionContent`. Animates height from 0 to auto with staggered blur and opacity fade using the `heightAuto` preset. Closed content stays in the page but inert, so find-in-page does not reach it. Requires the `motion` package.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `...props` | `AccordionContentProps` | - | All props from `AccordionContent` are supported |
+| `...props` | `React.ComponentPropsWithoutRef<typeof AccordionContent>` | - | All props from `AccordionContent` are supported |

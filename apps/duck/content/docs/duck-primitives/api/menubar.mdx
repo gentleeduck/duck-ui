@@ -8,6 +8,37 @@ order: 10
 import * as Menubar from '@gentleduck/primitives/menubar'
 ```
 
+## Benchmarks
+
+Measured against every library that ships a menubar, as on the [benchmarks page](/duck-primitives/benchmarks).
+
+<ComponentPreview name="chart-benchmark-menubar" description="Menubar size and speed against other libraries" className="[&_.preview]:h-auto [&_.preview]:p-6 [&_.preview]:pt-14" />
+
+{/* benchmarks */}
+
+Smaller than Base UI; larger than Radix. Faster in all 10 timed comparisons.
+
+| Measure | gentleduck | Radix | Base UI |
+|---|--:|--:|--:|
+| Size, gzipped bytes | 32,373 | **32,339 (1.00x)** | 52,659 (0.61x) |
+| Mount x100, ms | 10.4 | 20.5 (0.51x) | 52.5 (0.20x) |
+| Unmount x100, ms | 1.32 | 2.37 (0.55x) | 5.49 (0.24x) |
+| Unmount open x100, ms | 4.09 | 13.2 (0.31x) | 15.4 (0.27x) |
+| Open, ms | 1.63 | 2.64 (0.62x) | 4.28 (0.38x) |
+| Close, ms | 1.04 | 1.49 (0.70x) | 2.73 (0.38x) |
+
+Where gentleduck is behind:
+
+- Size against Radix: 1.00x, 34 bytes more.
+
+Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. The hundred copies mount and unmount closed, Unmount open tears them down once every one shows, and Open and Close time a single copy. Versions: Radix 1.1.24 and Base UI 1.0.0-rc.0.
+
+Base UI's Menubar is only the bar, so its figures include the Menu each entry opens. Ark UI and React Aria ship no menubar.
+
+{/* /benchmarks */}
+
+---
+
 ## Anatomy
 
 ```tsx
@@ -170,7 +201,18 @@ The pointer moving onto a trigger focuses it, one with no menu content included,
 | `onFocusOutside` | `(event: FocusOutsideEvent) => void` | - | Called when focus moves outside the content |
 | `onInteractOutside` | `(event: PointerDownOutsideEvent \| FocusOutsideEvent) => void` | - | Called on any outside interaction |
 
-It also takes the rest of [Popper](/duck-primitives/api/popper)'s positioning props, with the same defaults: `arrowPadding`, `avoidCollisions`, `collisionBoundary`, `collisionPadding`, `sticky`, `shiftCrossAxis`, `hideWhenDetached`, `updatePositionStrategy` and `updateOnScroll`. It takes no `trapFocus`, `disableOutsidePointerEvents` or `disableOutsideScroll`: the root's `modal` decides all three for every menu.
+It also takes the rest of [Popper](/duck-primitives/api/popper)'s positioning props, with the same defaults: `arrowPadding`, `avoidCollisions`, `collisionBoundary`, `collisionPadding`, `sticky`, `shiftCrossAxis`, `fallbackAxisSide`, `hideWhenDetached`, `updatePositionStrategy` and `updateOnScroll`. It takes no `trapFocus`, `disableOutsidePointerEvents` or `disableOutsideScroll`: the root's `modal` decides all three for every menu.
+
+### `Menubar.Highlight`
+
+The shared [`Highlight`](/duck-primitives/api/highlight), landing on the menu's items, a submenu's trigger among them. Render it in the content, beside the items, and in each `SubContent` for its own: it slides to the item the pointer or the keyboard is on, and passes over a disabled one.
+
+| Attribute | Value |
+| :--- | :--- |
+| `data-slot` | `"menu-highlight"` |
+| `data-visible` | Present while it is on an item |
+| `data-instant` | Present when it has just appeared, so it lands rather than slides in |
+
 
 <Callout icon={<Lightbulb />}>
 

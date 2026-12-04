@@ -1,5 +1,5 @@
 ---
-title: checkbox
+title: Checkbox
 description: A control that allows the user to toggle between checked and not checked.
 component: true
 section: Forms
@@ -19,9 +19,9 @@ Checkboxes are deceptively complex. A simple checked/unchecked state becomes ind
   Checkbox --> motion["@gentleduck/motion"]:::internal
   Checkbox --> libs["@gentleduck/libs"]:::internal
 
-  primitives --> |"provides"| SvgIndicator["useSvgIndicator\n(check/indeterminate)"]
-  primitives --> |"provides"| NativeInput["Native Checkbox\nInput"]
-  motion --> |"provides"| AnimVariants["Check Animation"]
+  primitives --> |"provides"| SvgIndicator["useSvgIndicator\n(custom icons)"]
+  primitives --> |"provides"| CheckedSync["useCheckedSync\n(form sync)"]
+  motion --> |"provides"| CheckerStyles["checkersStylePattern"]
   Checkbox --> |"adds"| WithLabel["CheckboxWithLabel\ncomposition"]
   Checkbox --> |"adds"| Group["CheckboxGroup\nmulti-select"]
 
@@ -52,10 +52,12 @@ npx @gentleduck/cli add checkbox
 <Step>Install the following dependencies:</Step>
 
 ```bash
-npm install @gentleduck/primitives @gentleduck/motion @gentleduck/libs
+npm install @gentleduck/primitives @gentleduck/motion @gentleduck/libs motion
 ```
 
 <Step>Make sure you have the [`Label`](/duck-ui/components/label) component installed in your project.</Step>
+
+<Step>Make sure you have the [`Direction`](/duck-ui/components/direction) component installed in your project.</Step>
 
 <Step>Copy and paste the following code into your project.</Step>
 
@@ -79,59 +81,80 @@ import { Checkbox } from "@/components/ui/checkbox"
 <Checkbox />
 ```
 
+Checking draws the tick on the library's own easing (`--gentleduck-motion-ease`) in 200ms, so it settles in place rather than springing past its size.
+
+A checkbox turns red with `aria-invalid`, as `Input` does, so a form shows its errors on every field.
+
 ## Examples
 
 ### Basic uncontrolled checkbox
+
+`defaultChecked` sets where an uncontrolled checkbox starts, and from there the checkbox keeps its own state.
+
 <ComponentPreview name="checkbox-2" description="A basic uncontrolled checkbox with a default unchecked state." />
 
 ### Controlled checkbox
 
+`checked` and `onCheckedChange` keep the state in your own `useState`. A controlled checkbox shows `checked` and nothing else. A click calls `onCheckedChange` with the value it asks for, and the box moves only once `checked` does, so a handler that ignores the click keeps it where it is.
+
 <ComponentPreview name="checkbox-3" description="A controlled checkbox with state managed via useState and onCheckedChange." />
 
-A controlled checkbox shows `checked` and nothing else. A click calls `onCheckedChange` with the value it asks for, and the box moves only once `checked` does, so a handler that ignores the click keeps it where it is.
-
 ### Checkbox with label
+
+`CheckboxWithLabel` pairs a checkbox with a `Label` tied to it by `id`, so a press on the text toggles the box. Each change shows a toast here.
 
 <ComponentPreview name="checkbox-4" description="A checkbox paired with a label using the CheckboxWithLabel composition." />
 
 ### Indeterminate state
 
-<ComponentPreview name="checkbox-5" description="A checkbox demonstrating the indeterminate state." />
+`checked="indeterminate"` draws the mixed state. It sets the input's own `indeterminate` property, so assistive technology announces it as mixed, and the input carries `data-checked="indeterminate"` for styling. A click leaves the mixed state for checked, and here a click on an unchecked box turns it mixed again.
 
-`'indeterminate'` sets the input's own `indeterminate` property, so assistive technology announces it as mixed, and the input carries `data-checked="indeterminate"` for styling. A click leaves the mixed state for checked.
+<ComponentPreview name="checkbox-5" description="A checkbox demonstrating the indeterminate state." />
 
 ### Select all
 
-<ComponentPreview name="checkbox-11" description="A select-all checkbox that turns mixed while only some of its children are ticked, with its own icon for each state." />
+The parent box is checked when every permission is, mixed while only some are, and unchecked when none are. Pressing it grants or clears them all. The mixed state draws a short bar, which grows out of the middle of the box and shrinks back into it as the tick grows in, and `indeterminateIndicator` swaps in an icon of your own.
 
-`indeterminateIndicator` draws the mixed state with an icon of your own. Without one the checkbox draws a short bar.
+<ComponentPreview name="checkbox-6" description="A select-all checkbox that turns mixed while only some of its children are ticked." />
 
-###  Checkbox group
+### Checkbox group
 
-<ComponentPreview name="checkbox-6" description="A group of labeled checkboxes for multi-select subtask items." />
+`CheckboxGroup` draws a column of labeled checkboxes from `subtasks`, and `defaults` passes the same props to every checkbox and label. A `className` on `CheckboxGroup` merges into its column layout, and each checkbox keeps any class given through `defaults.checkbox`.
+
+<ComponentPreview name="checkbox-7" description="A group of labeled checkboxes for multi-select subtask items." />
 
 ### Custom indicator icons
 
-<ComponentPreview name="checkbox-7" description="A checkbox with custom indicator icons for checked and unchecked states." />
+`indicator` draws an icon in the unchecked box and `checkedIndicator` one in the checked box. Here a dash fades out as a gem pops in.
+
+<ComponentPreview name="checkbox-8" description="A checkbox with custom indicator icons for checked and unchecked states." />
+
+`indeterminateIndicator` draws its own icon in place of the mixed bar.
+
+<ComponentPreview name="checkbox-13" description="A tri-state checkbox whose mixed state draws an ellipsis." />
 
 ### Form
 
-<ComponentPreview name="checkbox-8" description="A checkbox group integrated with React Hook Form and Zod validation." />
+A list of checkboxes fills one array field in React Hook Form through a `Controller`, and Zod refuses the form until at least one is ticked.
+
+<ComponentPreview name="checkbox-9" description="A checkbox group integrated with React Hook Form and Zod validation." />
 
 Inside a `<form>`, or with `form`, the checkbox submits under `name`, and a form reset puts it back on `defaultChecked`, or on the `checked` it was first given, and calls `onCheckedChange` with that state. A click fires the form's `change` event, even when its handler stops propagation, as a native input's does. A value set through `checked` fires it too, as a click would, without running the checkbox's own `onChange`, `onClick` or `onCheckedChange`; a move between unchecked and mixed fires nothing, since the form sees the box unchecked both times. If the owner does not follow a reset, the checkbox goes back to its `checked` before the next paint.
 
 ### Motion checkbox group
 
+`MotionCheckboxGroup` draws the same list as `CheckboxGroup`, with the rows scaling in one after another and each box bouncing as it is pressed.
+
 <ComponentPreview
-  name="checkbox-12"
+  name="checkbox-10"
   description="MotionCheckboxGroup draws a list of subtasks with checkboxes."
 />
 
 ## Component Composition
 
 <MermaidDiagram chart={`graph TD
-    A[Checkbox] --> B[Hidden Input]
-    A --> C[SVG Indicator]
+    A[Checkbox] --> B[Native input]
+    A --> C[Hidden indicator markup]
     D[CheckboxWithLabel] --> A
     D --> E[Label]
     F[CheckboxGroup] --> D
@@ -142,7 +165,7 @@ Inside a `<form>`, or with `form`, the checkbox submits under `name`, and a form
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and `Checkbox` follows it. No `dir` prop or `rtl:` classes needed.
 
 <ComponentPreview
-  name="checkbox-9"
+  name="checkbox-11"
   description="A checkbox with RTL support."
 />
 
@@ -155,10 +178,12 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and `Che
 Motion components work standalone, but some compositions may behave unexpectedly: this is still under active development. If you find a broken composition, please [file an issue](https://github.com/gentleeduck/gentleduck/issues).
 </Callout>
 
-Use `MotionCheckboxWithLabel` for staggered fade-up entrance animations powered by [motion](https://motion.dev). Pass `index` for stagger delay.
+Use `MotionCheckboxWithLabel` for staggered scale-in entrance animations powered by [motion](https://motion.dev). Pass `index` for stagger delay.
+
+With Reduce motion turned on in the operating system, the motion version skips its animation and changes at once.
 
 <ComponentPreview
-  name="checkbox-10"
+  name="checkbox-12"
   description="Checkboxes with motion-powered staggered entrance."
 />
 
@@ -193,17 +218,17 @@ Requires the `motion` package. Use `MotionCheckboxWithLabel` instead of `Checkbo
 | `label` | `React.ComponentPropsWithoutRef<typeof Label>` | (required) | Props passed to the internal `Label` component |
 | `className` | `string` | - | Additional CSS classes applied to the wrapping div |
 | `ref` | `React.Ref<HTMLDivElement>` | - | Ref forwarded to the wrapping div |
-| `...props` | `React.HTMLProps<HTMLDivElement>` | - | Additional props to spread to the content div |
+| `...props` | `React.HTMLProps<HTMLDivElement>` | - | Additional props to spread to the wrapping div |
 
 ### CheckboxGroup
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `subtasks` | `CheckboxGroupSubtasks[]` | (required) | Array of subtasks to render as individual checkboxes with labels. Each `checked` is where that checkbox starts |
-| `defaults` | `CheckboxWithLabelProps` | - | Default props applied to each checkbox and label in the group |
+| `defaults` | `{ checkbox?, label? }` | - | Props given to every checkbox (`checkbox`) and label (`label`) in the group |
 | `className` | `string` | - | Additional CSS classes applied to the wrapping div |
 | `ref` | `React.Ref<HTMLDivElement>` | - | Ref forwarded to the wrapping div |
-| `...props` | `React.HTMLProps<HTMLDivElement>` | - | Additional props to spread to the content div |
+| `...props` | `React.HTMLProps<HTMLDivElement>` | - | Additional props to spread to the wrapping div |
 
 ### CheckboxGroupSubtasks
 
@@ -222,7 +247,7 @@ type CheckboxGroupSubtasks = {
 | `onCheckedChange` | `(checked: boolean \| 'indeterminate') => void` | - | Callback fired when checked state changes. Also triggers the bounce animation. |
 | `...props` | `CheckboxProps` | - | All props from `Checkbox` are supported |
 
-Wraps `Checkbox` with a bounce animation (scale + rotate) on check. Requires the `motion` package.
+Wraps `Checkbox` with a bounce animation (scale + rotate) on every change. Requires the `motion` package.
 
 ### MotionCheckboxWithLabel
 

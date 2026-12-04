@@ -1,5 +1,5 @@
 ---
-title: chart
+title: Chart
 description: Beautiful charts. Built using Recharts. Copy and paste into your apps.
 component: true
 section: Data Display
@@ -7,13 +7,13 @@ order: 10
 ---
 <Callout icon={<Zap />}>
 
-**Recharts v3 is here.** Charts have been upgraded to [Recharts v3](https://recharts.org/) with server-side rendering via `next/dynamic`, improved accessibility (enabled by default), and smaller client bundles. No changes needed on your end  -  the API is the same.
+**Built on Recharts v3.** Charts use [Recharts v3](https://recharts.org/), which renders on the server and reaches every chart from the keyboard by default. The API is the same as before.
 
 </Callout>
 
 <ComponentPreview
   name="chart-1"
-  className="[&_.preview]:h-auto [&_.preview]:p-0 [&_.preview]:lg:min-h-101 [&_.preview>div]:w-full [&_.preview>div]:border-none [&_.preview>div]:shadow-none"
+  className="[&_.preview]:h-auto [&_.preview]:p-0 [&_.preview]:pt-14 [&_.preview]:lg:min-h-101 [&_.preview>div]:border-none [&_.preview>div]:shadow-none"
   hideCode
 />
 
@@ -25,7 +25,7 @@ Charts are designed to look great out of the box. They work well with the other 
 
 ## Philosophy
 
-Charts turn data into stories. We wrap Recharts because building accessible, responsive, animated SVG charts from scratch is a multi-month project  -  not a component library feature. Our layer adds consistent theming (via ChartConfig), accessible tooltips and legends, and the visual polish that makes charts feel native to your design system.
+Charts turn data into stories. We build on Recharts because building accessible, responsive, animated SVG charts from scratch is a multi-month project, not a component library feature. Our layer adds consistent theming (via ChartConfig), accessible tooltips and legends, and the visual polish that makes charts feel native to your design system.
 
 ## How It's Built
 
@@ -95,12 +95,16 @@ npx @gentleduck/cli add chart
 <Step>Install the following dependencies:</Step>
 
 ```bash
-npm install recharts @gentleduck/libs 
+npm install recharts @gentleduck/libs @gentleduck/primitives
 ```
 
-<Step>Copy and paste the following code into `components/ui/chart.tsx`.</Step>
+<Step>Make sure you have the [`Direction`](/duck-ui/components/direction) component installed in your project.</Step>
+
+<Step>Copy and paste the following code into your project.</Step>
 
 <ComponentSource path="packages/registry-ui/src/chart" />
+
+<Step>Update the import paths to match your project setup.</Step>
 
 <Step>Add the following colors to your CSS file</Step>
 
@@ -139,13 +143,17 @@ We designed the `chart` component with composition in mind. **You build your cha
 ```tsx showLineNumbers /ChartContainer/ /ChartTooltipContent/
 import { Bar, BarChart } from "recharts"
 
-import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart"
+import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
 
-export function MyChart() {
+const chartConfig = {
+  value: { label: "Value", color: "var(--chart-1)" },
+} satisfies ChartConfig
+
+export function MyChart({ data }: { data: { value: number }[] }) {
   return (
-    <ChartContainer>
+    <ChartContainer config={chartConfig} className="min-h-[200px] w-full">
       <BarChart data={data}>
-        <Bar dataKey="value" />
+        <Bar dataKey="value" fill="var(--color-value)" />
         <ChartTooltip content={<ChartTooltipContent />} />
       </BarChart>
     </ChartContainer>
@@ -210,11 +218,11 @@ You can now build your chart using Recharts components.
 
 <Callout icon={<TriangleAlert />} className="mt-4 bg-amber-50 border-amber-200 dark:bg-amber-950/50 dark:border-amber-950">
 
-**Important:** Remember to set a `min-h-[VALUE]` on the `ChartContainer` component. This is required for the chart be responsive.
+**Important:** The `ChartContainer` needs a height for the chart to draw and resize. Its default `aspect-video` takes one from its width; set `min-h-[VALUE]` or `h-[VALUE]` to fix one instead.
 
 </Callout>
 
-<ComponentSource path="packages/registry-examples/src/chart/chart-1.tsx" />
+<ComponentSource path="packages/registry-examples/src/chart/chart-2.tsx" />
 
 <ComponentPreview
   name="chart-2"
@@ -306,7 +314,7 @@ To add a tooltip, we'll use the custom `ChartTooltip` and `ChartTooltipContent` 
 import { ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
 ```
 
-<Step>Add the components to your chart.</Step>
+<Step>Add the tooltip to your chart.</Step>
 
 ```tsx showLineNumbers {11}
 <ChartContainer config={chartConfig} className="h-50 w-full">
@@ -347,7 +355,7 @@ We'll do the same for the legend. We'll use the `ChartLegend` and `ChartLegendCo
 import { ChartLegend, ChartLegendContent } from "@/components/ui/chart"
 ```
 
-<Step>Add the components to your chart.</Step>
+<Step>Add the legend to your chart.</Step>
 
 ```tsx showLineNumbers {12}
 <ChartContainer config={chartConfig} className="h-50 w-full">
@@ -383,9 +391,38 @@ Done. You've built your first chart! What's next?
 
 ### Tooltip and legend options
 
+`labelKey` picks the field that titles the tooltip, `hideIndicator` drops the colour swatch beside each value, and `labelClassName` styles the title. `hideIcon` on the legend shows the series names without their icons.
+
+<ComponentPreview
+  name="chart-7"
+  description="labelKey, hideIndicator and labelClassName on the tooltip, and hideIcon on the legend."
+/>
+
+### Line Indicator and a Custom Label
+
+`indicator="line"` draws a bar beside each value, and `label` replaces the heading.
+
+<ComponentPreview
+  name="chart-8"
+  description="A bar chart whose tooltip uses the line indicator and its own label."
+/>
+
+### Dashed Indicator Without a Label
+
+`hideLabel` drops the heading, `indicator="dashed"` outlines the swatch, and `color` sets it.
+
+<ComponentPreview
+  name="chart-9"
+  description="A line chart whose tooltip has a dashed indicator and no label."
+/>
+
+### Legend on Top
+
+`verticalAlign="top"` puts the legend above the chart, and `nameKey` reads each entry's name from the data.
+
 <ComponentPreview
   name="chart-10"
-  description="labelKey, hideIndicator and labelClassName on the tooltip, and hideIcon on the legend."
+  description="A pie chart with its legend above it."
 />
 
 ## Chart Config
@@ -394,7 +431,7 @@ The chart config is where you define the labels, icons and colors for a chart.
 
 It is intentionally decoupled from chart data.
 
-This allows you to share config and color tokens between charts. It can also works independently for cases where your data or color tokens live remotely or in a different format.
+This allows you to share config and color tokens between charts. It also works on its own when your data or color tokens live remotely or in a different format.
 
 ```tsx showLineNumbers /ChartConfig/
 import { Monitor } from "lucide-react"
@@ -405,9 +442,12 @@ const chartConfig = {
   desktop: {
     label: "Desktop",
     icon: Monitor,
-    // A color like 'hsl(220, 98%, 61%)' or 'var(--color-name)'
+    // Any CSS color: "#2563eb", "oklch(0.62 0.19 260)" or "var(--chart-1)"
     color: "#2563eb",
-    // OR a theme object with 'light' and 'dark' keys
+  },
+  mobile: {
+    label: "Mobile",
+    // Or one color for each theme, in place of color
     theme: {
       light: "#2563eb",
       dark: "#dc2626",
@@ -418,7 +458,7 @@ const chartConfig = {
 
 ## Theming
 
-Charts has built-in support for theming. You can use css variables (recommended) or color values in any color format, such as hex, hsl or oklch.
+Charts have built-in support for theming. You can use CSS variables (recommended) or color values in any color format, such as hex, hsl or oklch.
 
 ### CSS Variables
 
@@ -433,7 +473,7 @@ Charts has built-in support for theming. You can use css variables (recommended)
     --chart-2: oklch(0.6 0.118 184.704);
   }
 
-  .dark  {
+  .dark {
     --chart-1: oklch(0.488 0.243 264.376);
     --chart-2: oklch(0.696 0.17 162.48);
   }
@@ -459,7 +499,7 @@ const chartConfig = {
 
 ### hex, hsl or oklch
 
-You can also define your colors directly in the chart config. Use the color format you prefer.
+You can also define your colors directly in the chart config. Use the color format you prefer: hex, a named color, or any CSS color function such as `rgb()`, `hsl()`, `oklch()` or `color-mix()`, with `var()` inside it.
 
 ```tsx showLineNumbers
 const chartConfig = {
@@ -467,8 +507,14 @@ const chartConfig = {
     label: "Desktop",
     color: "#2563eb",
   },
+  mobile: {
+    label: "Mobile",
+    color: "oklch(0.62 0.19 260)",
+  },
 } satisfies ChartConfig
 ```
+
+A color is written into the chart's `<style>` tag, so a value that is not a color, such as `url()`, is left out and its series draws without one.
 
 ### Using Colors
 
@@ -500,7 +546,7 @@ const chartData = [
 A chart tooltip contains a label, name, indicator and value. You can use a combination of these to customize your tooltip.
 
 <ComponentPreview
-  name="chart-7"
+  name="chart-11"
   className="[&_.preview]:py-0"
   hideCode
 />
@@ -541,11 +587,11 @@ const chartConfig = {
   },
   chrome: {
     label: "Chrome",
-    color: "hsl(var(--chart-1))",
+    color: "var(--chart-1)",
   },
   safari: {
     label: "Safari",
-    color: "hsl(var(--chart-2))",
+    color: "var(--chart-2)",
   },
 } satisfies ChartConfig
 ```
@@ -587,11 +633,11 @@ const chartData = [
 const chartConfig = {
   chrome: {
     label: "Chrome",
-    color: "hsl(var(--chart-1))",
+    color: "var(--chart-1)",
   },
   safari: {
     label: "Safari",
-    color: "hsl(var(--chart-2))",
+    color: "var(--chart-2)",
   },
 } satisfies ChartConfig
 ```
@@ -607,28 +653,28 @@ This will use `Chrome` and `Safari` for the legend names.
 A series given an `icon` in the config shows it in the legend and the tooltip in place of its colour swatch; `hideIcon` on `ChartLegendContent` keeps the swatch. `verticalAlign="top"` on `ChartLegend` puts the legend above the chart, and `ChartLegendContent` pads it from below. `formatter` on `ChartTooltipContent` draws each tooltip row itself, and a series given a `theme` takes its light or dark colour from the page.
 
 <ComponentPreview
-  name="chart-9"
+  name="chart-12"
   description="A stacked bar chart of mallards and swans, with icons in a legend above it and tooltip rows that count birds."
 />
 
 ## Accessibility
 
-You can turn on the `accessibilityLayer` prop to add an accessible layer to your chart.
-
-This prop adds keyboard access and screen reader support to your charts.
+Recharts turns on its accessibility layer by default: Tab reaches the chart and the arrow keys move the tooltip from point to point. `ChartContainer` names the chart for screen readers from its `aria-label`, or else from the labels in its config.
 
 ```tsx
-<LineChart accessibilityLayer />
+<ChartContainer aria-label="Visitors by month" config={chartConfig}>
 ```
+
+Pass `accessibilityLayer={false}` to the chart to take it out of the Tab order.
 
 ## RTL Support
 
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the chart follows: the tooltip and legend lay out right-to-left, and axis labels stay anchored where Recharts placed them. The axes themselves are not mirrored; use Recharts' `reversed` and `orientation` props if you want that.
 
 <ComponentPreview
-  name="chart-8"
+  name="chart-13"
   description="A chart with RTL support."
-  className="[&_.preview]:h-auto [&_.preview]:p-0 [&_.preview]:lg:min-h-[404px] [&_.preview>div]:w-full [&_.preview>div]:border-none [&_.preview>div]:shadow-none"
+  className="[&_.preview]:h-auto [&_.preview]:p-0 [&_.preview]:pt-14 [&_.preview]:lg:min-h-[404px] [&_.preview>div]:border-none [&_.preview>div]:shadow-none"
   hideCode
 />
 
@@ -643,10 +689,11 @@ The top-level wrapper component for all charts. Provides chart context and appli
 | `dir` | `'ltr' \| 'rtl'` | - | Direction override. Resolved via `useDirection` (`dir` prop -> `DirectionProvider` -> `<html dir>`). |
 | `config` | `ChartConfig` | - | (required) Chart configuration object mapping data keys to labels, icons, and colors. |
 | `id` | `string` | - | Optional id used to scope CSS custom properties. Auto-generated when omitted. |
+| `aria-label` | `string` | - | Names the chart for screen readers, on the chart's svg. Defaults to the labels in `config`. |
 | `children` | `React.ComponentProps<typeof ResponsiveContainer>['children']` | - | (required) Recharts chart element(s) to render inside the responsive container. |
 | `className` | `string` | - | Additional CSS classes applied to the outer `div`. |
 | `ref` | `React.Ref<HTMLDivElement>` | - | Ref forwarded to the outer `div`. |
-| `...props` | `React.HTMLProps<HTMLDivElement>` | - | Additional props to spread to the content div. |
+| `...props` | `React.HTMLProps<HTMLDivElement>` | - | Additional props spread onto the outer `div`. |
 
 ### ChartTooltip
 
@@ -674,7 +721,6 @@ Custom content renderer for `<ChartTooltip>` (Recharts `Tooltip`). Reads theme c
 | `labelClassName` | `string` | - | Additional CSS classes applied to the label element. |
 | `className` | `string` | - | Additional CSS classes applied to the tooltip container. |
 | `ref` | `React.Ref<HTMLDivElement>` | - | Ref forwarded to the tooltip container `div`. |
-| `...props` | `React.HTMLProps<HTMLDivElement>` | - | Additional props to spread to the content div. |
 
 ### ChartLegend
 
@@ -696,7 +742,6 @@ Custom content renderer for `<ChartLegend>` (Recharts `Legend`). Reads theme col
 | `payload` | `RechartsPrimitive.LegendProps['payload']` | - | Legend payload provided automatically by Recharts. |
 | `className` | `string` | - | Additional CSS classes applied to the legend container. |
 | `ref` | `React.Ref<HTMLDivElement>` | - | Ref forwarded to the legend container `div`. |
-| `...props` | `React.HTMLProps<HTMLDivElement>` | - | Additional props to spread to the content div. |
 
 ### ChartStyle
 
@@ -723,4 +768,4 @@ type ChartConfig = {
 }
 ```
 
-Each key maps to a data series. Use either `color` (single value) or `theme` (light/dark pair)  -  never both.
+Each key maps to a data series. Use either `color` (one value) or `theme` (a light and dark pair), never both.

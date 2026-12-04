@@ -1,5 +1,5 @@
 ---
-title: context-menu
+title: Context Menu
 description: Displays a context menu of actions triggered by right-click on a target.
 component: true
 section: Navigation
@@ -9,6 +9,12 @@ order: 10
   name="context-menu-1"
   description="A context menu with sub menu items."
 />
+
+## Benchmarks
+
+The smallest context menu we measured. Its primitive is smaller than Radix, Base UI and Ark UI, and faster than all three at mounting a hundred and closing one. Ark UI opens one faster. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/context-menu#benchmarks).
+
+<ComponentPreview name="chart-benchmark-context-menu" description="Context Menu size and speed against other libraries" className="[&_.preview]:h-132 max-sm:[&_.preview]:h-238 [&_.preview]:p-6" />
 
 ## Philosophy
 
@@ -20,6 +26,8 @@ Context menus are power-user shortcuts that surface relevant actions where the u
   ContextMenu[ContextMenu]
   ContextMenu --> primitives["@gentleduck/primitives\n/context-menu"]:::internal
   ContextMenu --> libs["@gentleduck/libs"]:::internal
+  ContextMenu --> vim["@gentleduck/vim"]:::internal
+  ContextMenu --> motion["@gentleduck/motion\n+ motion"]:::internal
   ContextMenu --> lucide["lucide-react"]:::external
 
   primitives --> |"wraps"| Menu["@gentleduck/primitives\n/menu"]:::internal
@@ -27,6 +35,8 @@ Context menus are power-user shortcuts that surface relevant actions where the u
   primitives --> |"provides"| Dismiss["Click Outside\nDismiss"]
   primitives --> |"provides"| A11y["ARIA\nAttributes"]
   primitives --> |"provides"| Keyboard["Keyboard Nav\n& Focus"]
+  vim --> |"provides"| KeyBindings["Key Bindings\n(ContextMenuShortcut)"]
+  motion --> |"provides"| Animations["MotionContextMenu\nAnimations"]
 
   classDef external fill:#818cf8,stroke:#6366f1,color:#fff
   classDef internal fill:#2dd4bf,stroke:#14b8a6,color:#fff
@@ -55,8 +65,14 @@ npx @gentleduck/cli add context-menu
 <Step>Install the following dependencies:</Step>
 
 ```bash
-npm install @gentleduck/libs @gentleduck/primitives lucide-react
+npm install @gentleduck/primitives @gentleduck/libs @gentleduck/vim @gentleduck/motion motion lucide-react
 ```
+
+<Step>Copy the two files `ContextMenuShortcut` writes and binds its keys with to `_internal/keys-label.ts` and `_internal/shortcut-binder.tsx`, beside the component's folder.</Step>
+
+<ComponentSource path="packages/registry-ui/src/_internal/keys-label.ts" />
+
+<ComponentSource path="packages/registry-ui/src/_internal/shortcut-binder.tsx" />
 
 <Step>Copy and paste the following code into your project.</Step>
 
@@ -83,7 +99,7 @@ import {
 
 ```tsx showLineNumbers
 <ContextMenu>
-  <ContextMenuTrigger>Right click</ContextMenuTrigger>
+  <ContextMenuTrigger>Right-click here</ContextMenuTrigger>
   <ContextMenuContent>
     <ContextMenuItem>Profile</ContextMenuItem>
     <ContextMenuItem>Billing</ContextMenuItem>
@@ -93,27 +109,84 @@ import {
 </ContextMenu>
 ```
 
+A long menu stops its scroll at its own end (`overscroll-contain`) rather than scrolling the page behind it.
+
 ## Examples
 
+### Sliding highlight
+
+One highlight slides behind the items to each one that takes focus, from the pointer or the keyboard, so a fast swipe passes over every item in between, and a submenu draws its own. It appears in place on the first item focus reaches, fades out once focus leaves the items, and moves without sliding under `prefers-reduced-motion`. It is `aria-hidden`, and the items keep their focus and `data-highlighted` as before. It is the element marked `data-slot="menu-highlight"` inside the content, so a class on `ContextMenuContent` restyles it, as `[&_[data-slot=menu-highlight]]:bg-primary/10` does. A content given through `asChild` is left as it is, with none.
+
+`highlight={false}` on `ContextMenuContent` draws none, and each item takes its own background as it takes focus: the accent colour, or a faint red under a destructive item. A submenu takes its menu's setting unless its own content is given one. The items keep their focus and `data-highlighted` either way.
+
+<ComponentPreview
+  name="context-menu-12"
+  description="A context menu with a switch that turns the sliding highlight off in the menu and its submenu."
+/>
 
 ### Groups and submenu offsets
 
+`variant="destructive"` on `ContextMenuItem` draws an action that cannot be taken back, such as a delete, in the destructive colour.
+
 <ComponentPreview
-  name="context-menu-6"
-  description="A labelled group, and sideOffset and alignOffset on a submenu."
+  name="context-menu-2"
+  description="A labelled group, sideOffset and alignOffset on a submenu, and a destructive item."
+/>
+
+### Row actions
+
+The dropdown menu's row actions, opened with a right-click on the row. The highlight turns red as it slides under the delete, as it does in the dropdown menu.
+
+<ComponentPreview
+  name="context-menu-11"
+  description="A row's right-click menu with Rename, Duplicate and a red Delete."
+/>
+
+### Shortcuts and a controlled menu
+
+A `ContextMenuShortcut` with `keys` spells them out for the platform, the Command symbol on a Mac and `Ctrl` elsewhere, and with `onKeysPressed` it also runs on them while the menu is open. `closeOnSelect={false}` keeps the menu open after an item is chosen, which suits a setting toggled in place. `open` and `onOpenChange` hand the open state to you.
+
+<ComponentPreview name="context-menu-5" description="A context menu with bound shortcuts, a controlled open state and an item that keeps it open." />
+
+### Non-modal and disabled
+
+`modal={false}` leaves the page scrollable and clickable while the menu is open, and a press outside still closes it. A disabled `ContextMenuTrigger` lets the browser's own menu show instead.
+
+<ComponentPreview name="context-menu-6" description="A non-modal context menu whose trigger can be disabled." />
+
+### Controlled submenu
+
+`ContextMenuSub` takes `open` and `onOpenChange`, and `ContextMenuPortal` renders its content at the end of the document.
+
+<ComponentPreview
+  name="context-menu-8"
+  description="A context menu whose Share submenu reports when it opens."
+/>
+
+### A submenu open from the start
+
+`defaultOpen` on `ContextMenuSub` opens it whenever the menu opens.
+
+<ComponentPreview
+  name="context-menu-9"
+  description="A context menu that opens with its Sort submenu showing."
 />
 
 ### Kept mounted
 
+`forceMount` keeps the menu in the page while closed. It turns invisible once its exit animation ends, so a closed menu takes no clicks.
+
 <ComponentPreview
-  name="context-menu-7"
+  name="context-menu-3"
   description="forceMount keeps the menu in the page while closed."
 />
 
 ### Into an element of your own
 
+`container` portals the menu into an element of your own. Here it renders inside the dark panel it opens from and takes its theme.
+
 <ComponentPreview
-  name="context-menu-8"
+  name="context-menu-4"
   description="container portals the menu into the dark panel it opens from."
 />
 
@@ -141,24 +214,14 @@ import {
 - Right-clicking or control-clicking while the menu is open closes it.
 - Right-clicking outside closes the menu and allows the native browser menu to appear.
 - With trigger areas nested inside each other, only the innermost one opens.
-
-## Shortcuts and a controlled menu
-
-A `ContextMenuShortcut` with `keys` spells them out for the platform, the Command symbol on a Mac and `Ctrl` elsewhere, and with `onKeysPressed` it also runs on them while the menu is open. `closeOnSelect={false}` keeps the menu open after an item is chosen, which suits a setting toggled in place. `open` and `onOpenChange` hand the open state to you.
-
-<ComponentPreview name="context-menu-4" description="A context menu with bound shortcuts, a controlled open state and an item that keeps it open." />
-
-## Non-modal and disabled
-
-`modal={false}` leaves the page scrollable and clickable while the menu is open, and a press outside still closes it. A disabled `ContextMenuTrigger` lets the browser's own menu show instead.
-
-<ComponentPreview name="context-menu-5" description="A non-modal context menu whose trigger can be disabled." />
+- Where neither side of the pointer has room, as in the middle of a phone, the menu opens below it.
+- Letting go of the press that opened the menu chooses nothing. A press dragged onto an item and let go there chooses it.
 
 ## RTL Support
 
-Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the context menu follows. It opens to the left of the pointer, sub-menus open to the left, and the arrow keys that open and close sub-menus swap.
+Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the context menu follows. It opens to the left of the pointer, sub-menus open to the left, and the arrow keys that open and close sub-menus swap. A shortcut still reads left to right, as `Ctrl+[`.
 
-<ComponentPreview name="context-menu-2" description="A context menu with RTL support." />
+<ComponentPreview name="context-menu-7" description="A context menu with RTL support." />
 
 ## Motion
 
@@ -169,9 +232,9 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 Motion components work standalone, but some compositions may behave unexpectedly: this is still under active development. If you find a broken composition, please [file an issue](https://github.com/gentleeduck/gentleduck/issues).
 </Callout>
 
-Use `MotionContextMenu` and `MotionContextMenuContent` for smooth enter/exit animations powered by [motion](https://motion.dev). It grows from the corner at the cursor, whichever way the menu flips to fit. For animated sub-menus, use `MotionContextMenuSub` and `MotionContextMenuSubContent`.
+Use `MotionContextMenu` and `MotionContextMenuContent` for smooth enter/exit animations powered by [motion](https://motion.dev). It grows from the cursor, whichever way the menu flips or shifts to fit. For animated sub-menus, use `MotionContextMenuSub` and `MotionContextMenuSubContent`.
 
-<ComponentPreview name="context-menu-3" description="A context menu with motion-powered spring animations." />
+<ComponentPreview name="context-menu-10" description="A context menu with motion-powered spring animations." />
 
 <Callout icon={<Zap />}>
 Requires the `motion` package. Use `MotionContextMenu` instead of `ContextMenu` and `MotionContextMenuContent` instead of `ContextMenuContent`. For sub-menus, use `MotionContextMenuSub` and `MotionContextMenuSubContent`. All other sub-components stay the same.
@@ -217,15 +280,18 @@ Components in this file wrap `@gentleduck/primitives/context-menu`.
 | `className` | `string` | - | Additional CSS classes |
 | `children` | `React.ReactNode` | - | Menu items and groups |
 | `forceMount` | `true` | - | Keeps the content in the page while closed, as `data-state="closed"`, for an exit animation to run on |
+| `collisionPadding` | `number` | `10` | Space kept between the content and the edge of the screen |
+| `highlight` | `boolean` | `true` | A highlight that slides to the item the pointer or the keys are on. Off, each item draws its own focus |
 | `...props` | `React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.Content>` | - | Additional props inherited from `ContextMenuPrimitive.Content` |
 
-`ContextMenuContent` is positioned by the primitive as `side="right"`, `align="start"`, and `sideOffset={2}`. It scrolls when taller than the space it has, and so does `ContextMenuSubContent`.
+`ContextMenuContent` is positioned by the primitive as `side="right"`, `align="start"`, and `sideOffset={2}`, and opens below the pointer where neither side has room, as a submenu opens below its sub-trigger. It scrolls when taller than the space it has, and so does `ContextMenuSubContent`.
 
 ### ContextMenuItem
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `inset` | `boolean` | `false` | Adds start padding for alignment with items that render indicators/icons |
+| `variant` | `'default' \| 'destructive'` | `'default'` | `'destructive'` draws the item in the destructive colour and turns the highlight red under it, or its own focus red with the highlight off, for an action such as a delete |
 | `onSelect` | `(event: Event) => void` | - | Called when the item is chosen. `event.preventDefault()` keeps the menu open |
 | `closeOnSelect` | `boolean` | `true` | Closes the menu once the item is chosen. Checkbox and radio items take it too |
 | `disabled` | `boolean` | `false` | Skipped by the keyboard and ignores clicks |
@@ -305,11 +371,15 @@ Components in this file wrap `@gentleduck/primitives/context-menu`.
 
 ### ContextMenuSubContent
 
+Automatically wrapped in a `Portal`, into the `container` its menu was given, so the menu closing around it cannot clip it.
+
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `className` | `string` | - | Additional CSS classes |
 | `sideOffset` | `number` | - | Main-axis offset from sub-trigger |
 | `alignOffset` | `number` | - | Cross-axis offset from sub-trigger |
+| `collisionPadding` | `number` | `10` | Space kept between the submenu and the edge of the screen |
+| `highlight` | `boolean` | The menu's | As the menu's `highlight`, which the submenu takes unless given its own |
 | `...props` | `React.ComponentPropsWithoutRef<typeof ContextMenuPrimitive.SubContent>` | - | Additional props inherited from `ContextMenuPrimitive.SubContent` |
 
 ### MotionContextMenu
@@ -318,7 +388,7 @@ Same props as `ContextMenu`, a controlled `open` included. Wraps with `useMotion
 
 ### MotionContextMenuContent
 
-Same props as `ContextMenuContent`. Adds scale, blur, and opacity enter/exit animation with springBouncy transition, from the corner at the cursor. Requires the `motion` package.
+Same props as `ContextMenuContent`. Adds scale, blur, and opacity enter/exit animation with springBouncy transition, from the cursor. Requires the `motion` package.
 
 ### MotionContextMenuSub
 

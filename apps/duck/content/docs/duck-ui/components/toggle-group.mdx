@@ -1,5 +1,5 @@
 ---
-title: toggle-group
+title: Toggle Group
 description: A set of two-state buttons that can be toggled on or off.
 component: true
 section: Toggle
@@ -9,6 +9,12 @@ order: 10
   name="toggle-group-1"
   description="A toggle group with three items."
 />
+
+## Benchmarks
+
+The smallest and fastest toggle group we measured. Its primitive is smaller than Radix, Base UI, React Aria and Ark UI, and faster than all four at mounting, updating and unmounting a hundred groups. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/toggle-group#benchmarks).
+
+<ComponentPreview name="chart-benchmark-toggle-group" description="Toggle Group size and speed against other libraries" className="[&_.preview]:h-146 max-sm:[&_.preview]:h-262 [&_.preview]:p-6" />
 
 ## Philosophy
 
@@ -88,7 +94,22 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
 ## Examples
 
+### Sliding highlight
+
+One highlight slides behind the items to the one the pointer or the keys are on, and takes that item's corners, so it rounds at the ends of the group and squares off between them. It appears in place where focus first lands, fades out once focus leaves, and moves without sliding under `prefers-reduced-motion`. It is `aria-hidden`, and the items keep their focus and `data-state`. It is the element marked `data-slot="toggle-group-highlight"`, so a class on `ToggleGroup` restyles it, as `[&_[data-slot=toggle-group-highlight]]:bg-accent` does. A group given through `asChild` is left as it is, with none.
+
+In a `type="single"` group the fill of the item that is on slides too, from item to item as the value moves, taking each item's width and corners. Until the page has measured it, as on a page drawn on the server, the item that is on draws its own fill. It is the element marked `data-slot="toggle-group-indicator"`. In a `type="multiple"` group, where several items can be on at once, each draws its own fill.
+
+`highlight={false}` on `ToggleGroup` draws neither, and each item takes its own background on hover and its own fill when on.
+
+<ComponentPreview
+  name="toggle-group-15"
+  description="An outline toggle group with a switch that turns the sliding highlight off."
+/>
+
 ### Default
+
+`type="multiple"` lets any number of items be on at once, as bold, italic and underline can be.
 
 <ComponentPreview
   name="toggle-group-2"
@@ -97,12 +118,16 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
 ### Outline
 
+`variant="outline"` draws a border around each item.
+
 <ComponentPreview
   name="toggle-group-3"
   description="A toggle group using the outline variant."
 />
 
 ### Single
+
+`type="single"` keeps one item on at a time, and `defaultValue` picks the one it starts on.
 
 <ComponentPreview
   name="toggle-group-4"
@@ -111,12 +136,16 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
 ### Small
 
+`size="sm"` makes each item smaller.
+
 <ComponentPreview
   name="toggle-group-5"
   description="A toggle group using the small size."
 />
 
 ### Large
+
+`size="lg"` makes each item larger.
 
 <ComponentPreview
   name="toggle-group-6"
@@ -137,7 +166,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 Hold the value with `value` and `onValueChange`. `deselectable={false}` keeps the item that is on from being turned off, so the group always has a value.
 
 <ComponentPreview
-  name="toggle-group-10"
+  name="toggle-group-8"
   description="A toggle group switching a file list between a list and a grid."
 />
 
@@ -146,7 +175,7 @@ Hold the value with `value` and `onValueChange`. `deselectable={false}` keeps th
 `orientation="vertical"` stacks the items, rounds the group at its top and bottom, and moves focus with `ArrowDown` and `ArrowUp`. Arrow keys pass over a disabled item.
 
 <ComponentPreview
-  name="toggle-group-11"
+  name="toggle-group-9"
   description="A vertical toggle group with a disabled item."
 />
 
@@ -155,14 +184,16 @@ Hold the value with `value` and `onValueChange`. `deselectable={false}` keeps th
 With `type="multiple"` each item turns on and off by itself, and `onValueChange` hands over every value that is on.
 
 <ComponentPreview
-  name="toggle-group-12"
+  name="toggle-group-10"
   description="A weekday picker that says which days it repeats on."
 />
 
 ### Without roving focus or looping
 
+`rovingFocus={false}` makes each item a Tab stop of its own, instead of one stop for the group with the arrow keys moving inside it. `loop={false}` stops the arrows at the first and last item.
+
 <ComponentPreview
-  name="toggle-group-13"
+  name="toggle-group-11"
   description="rovingFocus off makes each item a Tab stop, and loop off stops the arrows at either end."
 />
 
@@ -186,8 +217,17 @@ The arrows skip a disabled item and wrap at either end unless `loop={false}`. A 
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and `ToggleGroup` follows it, including the joined corners and flipped Left/Right arrow keys. No `dir` prop needed.
 
 <ComponentPreview
-  name="toggle-group-8"
+  name="toggle-group-12"
   description="A toggle group with RTL support."
+/>
+
+### Per-Item Variant and Size
+
+An item's own `variant` and `size` override the group's.
+
+<ComponentPreview
+  name="toggle-group-13"
+  description="Toggle groups where one item takes its own variant and size."
 />
 
 ## Motion
@@ -201,8 +241,10 @@ Motion components work standalone, but some compositions may behave unexpectedly
 
 Use `MotionToggleGroup` and `MotionToggleGroupItem` for a sliding active-item indicator and tap press feedback powered by [motion](https://motion.dev). In a single group one background indicator slides between items via `layoutId`. In a multiple group each item that is on fades in its own. Each item presses to 0.97 on tap.
 
+With Reduce motion turned on in the operating system, the motion version skips its animation and changes at once.
+
 <ComponentPreview
-  name="toggle-group-9"
+  name="toggle-group-14"
   description="Toggle group with a motion-powered sliding indicator and tap feedback."
 />
 
@@ -228,6 +270,7 @@ A `type="single"` group is a `radiogroup` of radios, and a `type="multiple"` one
 | `deselectable` | `boolean` | `true` | Lets the last item that is on be turned off. `false` keeps one item on |
 | `rovingFocus` | `boolean` | `true` | Whether to use roving focus for keyboard navigation |
 | `loop` | `boolean` | `true` | Whether keyboard navigation should loop at boundaries |
+| `highlight` | `boolean` | `true` | A highlight that slides to the item the pointer or the keys are on, and in a `single` group a fill that slides to the item that is on. Off, each item draws its own hover and fill |
 | `orientation` | `'horizontal' \| 'vertical'` | - | The axis of the arrow keys. `'vertical'` also stacks the items in a column |
 | `dir` | `'ltr' \| 'rtl'` | - | Text direction. Resolved by primitives `useDirection` (`dir` prop -> `DirectionProvider` -> `<html dir>`). |
 | `className` | `string` | - | Additional CSS class names to apply |

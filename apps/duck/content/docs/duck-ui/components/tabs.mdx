@@ -1,5 +1,5 @@
 ---
-title: tabs
+title: Tabs
 description: A set of layered sections of content - known as tab panels - that are displayed one at a time.
 component: true
 section: Disclosure
@@ -17,9 +17,21 @@ Tabs organize content into parallel views  -  only one is visible at a time, but
 ## How It's Built
 
 <MermaidDiagram chart={`graph TD
-    A[Tabs] --> B[TabsList]
-    B --> C[TabsTrigger]
-    A --> D[TabsContent]
+  Tabs[Tabs]
+  Tabs --> hooks["@gentleduck/primitives\n/hooks"]:::internal
+  Tabs --> direction["@gentleduck/primitives\n/direction"]:::internal
+  Tabs --> libs["@gentleduck/libs"]:::internal
+  MotionTabs[MotionTabs] --> motion["@gentleduck/motion"]:::internal
+
+  hooks --> |"provides"| State["Controlled or\nUncontrolled Value"]
+  direction --> |"provides"| Dir["Text Direction"]
+  Tabs --> |"adds"| Keys["Arrow-key\nRoving Focus"]
+  Tabs --> |"adds"| Aria["Tab and Panel\nARIA Wiring"]
+  Tabs --> |"adds"| Mount["forceMount and\nrenderOnce Panels"]
+  motion --> |"provides"| Slide["Sliding Indicator\nand Panel Slide"]
+
+  classDef external fill:#818cf8,stroke:#6366f1,color:#fff
+  classDef internal fill:#2dd4bf,stroke:#14b8a6,color:#fff
 `} />
 
 ## Installation
@@ -80,26 +92,40 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 </Tabs>
 ```
 
+The tab list stands 36px: each tab is 28px (`h-7`) inside the list's 4px padding, the height of `Input` and `Button`, so tabs line up with the controls beside them. An inactive tab brightens to `text-foreground` under the pointer.
+
+A list wider than its container scrolls sideways, so five tabs on a phone stay inside the page.
+
 ## Examples
 
 ### Controlled
 
 Pass `value` and `onValueChange` to drive the tabs from your own state. A click or an arrow key calls `onValueChange`, and the selection moves when `value` does, so buttons outside the tabs can move it too. `onValueChange` runs only when the tab changes, never on mount.
 
-<ComponentPreview name="tabs-6" description="A three-step flow whose Back and Next buttons move the tabs." />
+<ComponentPreview name="tabs-2" description="A three-step flow whose Back and Next buttons move the tabs." />
 
 ### Vertical, with a disabled tab
 
 `orientation="vertical"` stacks the list, moves between tabs on `ArrowUp` and `ArrowDown`, and sets `aria-orientation` for screen readers. Lay the list beside the panels on `Tabs` itself, as `className="flex gap-4"` does here. The arrow keys skip a disabled tab.
 
-<ComponentPreview name="tabs-7" description="Vertical settings tabs with icons and a disabled Billing tab." />
+<ComponentPreview name="tabs-3" description="Vertical settings tabs with icons and a disabled Billing tab." />
 
 ### Kept mounted
 
+`forceMount` on a `TabsContent` keeps it mounted while another tab shows, so its state survives a switch. Type a draft, switch to Preview and back: the text is still there.
+
 <ComponentPreview
-  name="tabs-8"
+  name="tabs-4"
   description="forceMount keeps a tab's content mounted, so its state survives a switch."
 />
+
+### Sliding highlight
+
+The selected tab's fill is one highlight that slides from tab to tab and takes each tab's width as the selection moves, by click, key or a `value` set from outside. It moves without sliding under `prefers-reduced-motion`. Until the page has measured it, as on a page drawn on the server, the selected tab draws its own fill. It is `aria-hidden` and the element marked `data-slot="tabs-highlight"`, so a class on `TabsList` restyles it, as `[&_[data-slot=tabs-highlight]]:bg-primary` does.
+
+`highlight={false}` on `TabsList` draws none, and the selected tab draws its own fill. Turn it off for tabs that style the selected tab themselves, as underlined tabs do: while the highlight is shown, it takes over the selected tab's background, border and shadow. `MotionTabsList` slides its own indicator, and takes no `highlight`.
+
+<ComponentPreview name="tabs-10" description="Tabs with a switch that turns the sliding highlight off." />
 
 ## Component Composition
 
@@ -157,8 +183,17 @@ Type in the Draft tab, switch to Activity, and come back: the draft keeps its te
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the tabs follow it: the list mirrors, arrow keys move in the visual direction, and motion content slides from the matching side. No `dir` prop or `rtl:` classes needed.
 
 <ComponentPreview
-  name="tabs-2"
+  name="tabs-6"
   description="Tabs with RTL support."
+/>
+
+### Selected Without a Default Value
+
+`defaultChecked` on a trigger selects it when the tabs have no `defaultValue`.
+
+<ComponentPreview
+  name="tabs-7"
+  description="Tabs whose middle trigger starts selected."
 />
 
 ## Motion
@@ -172,8 +207,10 @@ Motion components work standalone, but some compositions may behave unexpectedly
 
 Use `MotionTabs`, `MotionTabsList`, `MotionTabsTrigger`, and `MotionTabsContent` for a sliding active indicator and direction-aware content crossfade powered by [motion](https://motion.dev). The indicator slides between tabs via `layoutId` and content panels crossfade with a directional shift, a slight scale-down, and blur. The shift runs the way the tabs do: sideways for a horizontal list, mirrored in RTL, and up and down for a vertical one.
 
+With Reduce motion turned on in the operating system, the motion version skips its animation and changes at once.
+
 <ComponentPreview
-  name="tabs-3"
+  name="tabs-8"
   description="Tabs with motion-powered sliding indicator and content transitions."
 />
 
@@ -182,7 +219,7 @@ Use `MotionTabs`, `MotionTabsList`, `MotionTabsTrigger`, and `MotionTabsContent`
 A pill-shaped segmented control with a sliding indicator and disabled tab support.
 
 <ComponentPreview
-  name="tabs-4"
+  name="tabs-9"
   description="A segmented control with sliding pill indicator and disabled tab."
 />
 
@@ -209,6 +246,7 @@ Requires the `motion` package. Replace `Tabs` with `MotionTabs`, `TabsList` with
 | --- | --- | --- | --- |
 | `className` | `string` | - | Additional CSS class names |
 | `children` | `React.ReactNode` | - | `TabsTrigger` elements |
+| `highlight` | `boolean` | `true` | A highlight that slides to the selected tab. Off, the selected tab draws its own fill |
 | `...props` | `React.HTMLProps<HTMLDivElement>` | - | Additional props to spread to the container div (renders with `role="tablist"`) |
 
 ### TabsTrigger

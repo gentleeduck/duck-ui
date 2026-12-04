@@ -58,6 +58,7 @@ import { DismissableLayer, DismissableLayerBranch, useDismissableLayerSurface } 
 | `onDismiss` | `() => void` | - | Called when the layer should be dismissed |
 | `disableOutsidePointerEvents` | `boolean` | `false` | Block pointer events on elements outside this layer |
 | `deferPointerDownOutside` | `boolean` | `false` | Wait for the click after a primary press outside, so code that stops the pointerup, mouse, touch or click events after it cancels the dismissal |
+| `active` | `boolean` | `true` | Off, the layer leaves the stack: a closed content kept mounted dismisses nothing and takes no <Kbd>Escape</Kbd> |
 
 A touch always waits for its click, so that click does not land on what the closing layer uncovered. A right or control press never waits, since macOS sends no click for it. A press that waits and gets no click, such as a touch that turns into a scroll, is let go when the mouse lifts or the touch is cancelled, so focus leaving the layer dismisses it again and a later click does not.
 

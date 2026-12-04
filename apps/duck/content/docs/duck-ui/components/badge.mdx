@@ -1,27 +1,28 @@
 ---
-title: badge
-description: A versatile badge component for labels, statuses, and more.
-
+title: Badge
+description: A short label on something else, such as a status, a version or a category.
 component: true
 section: Feedback
 order: 10
 ---
 <ComponentPreview
   name="badge-1"
-  description="A badge component"
+  title="Badge"
+  description="A default badge reading New."
 />
 
 ## Features
 
-- Supports multiple **styles**, **sizes**, and **borders** with Tailwind theming
-- Built-in **hover**, **focus**, and **ring** states for accessibility
-- **Icon-ready** with circular `icon` mode and smart sizing
-- Lightweight, **ref-forwarding**, and easily composable
-- Powered by `@gentleduck/variants` for scalable, consistent design
+- Eleven variants drawn from your [theme](/duck-ui/theming)'s tokens: `default`, `secondary`, `destructive`, `warning` and `success`, soft tints of those three, `outline`, `dashed`, and `nothing`, which draws the text alone.
+- Every variant has the same border, transparent where none shows, so badges of different variants in one row line up.
+- Four sizes: `sm`, `default`, `lg`, and `icon`, a round badge for a single icon. An icon beside text is 12px unless it has a `size-*` class of its own.
+- A `span`, so it sits in a line of text and takes no focus. With `asChild` it draws onto a link or a button, which gains a focus ring, and a link gains a hover state.
+- It follows the page's direction from `DirectionProvider` or `<html dir>`.
+- `MotionBadge` pops in on mount inside a `span`, so it can still sit in a paragraph, and appears at once with the system's Reduce motion setting on.
 
 ## Philosophy
 
-A badge is metadata made visible. It labels, categorizes, and quantifies without demanding interaction. We deliberately keep badges non-interactive by default  -  if you need a clickable label, compose it with a button. This constraint keeps the component's purpose clear and its accessibility story simple.
+A badge labels something beside it: a feature that is new, a build that failed, the version of a package. It is a `span`, so it reads as part of the line it sits in, and a screen reader reads its words with the rest. The colour backs up the words rather than standing in for them: a failed build's badge says "Failed", not only red. A plain badge does not react to the pointer, so nobody mistakes a label for a control. When a badge should go somewhere, `asChild` draws it onto a link, and the link brings its hover and focus states.
 
 ## How It's Built
 
@@ -30,9 +31,12 @@ A badge is metadata made visible. It labels, categorizes, and quantifies without
   Badge --> variants["@gentleduck/variants"]:::internal
   Badge --> primitives["@gentleduck/primitives\n/slot"]:::internal
   Badge --> libs["@gentleduck/libs"]:::internal
-  variants --> |"provides"| VariantSystem["Type-safe Variants\n(style, size, border)"]
-  primitives --> |"provides"| AsChild["asChild Rendering"]
-  Badge --> |"adds"| NonInteractive["Non-interactive\nby Default"]
+  variants --> |"provides"| VariantSystem["Type-safe Variants\n(variant, size)"]
+  primitives --> |"provides"| AsChild["asChild Rendering\n(a link or a button)"]
+  Badge --> |"adds"| Label["A span\n(no focus, no hover)"]
+  MotionBadge[MotionBadge] --> motion["@gentleduck/motion"]:::internal
+  MotionBadge --> motionLib["motion"]:::external
+  motion --> |"provides"| Entrance["Pop-in\nEntrance"]
   classDef external fill:#818cf8,stroke:#6366f1,color:#fff
   classDef internal fill:#2dd4bf,stroke:#14b8a6,color:#fff
 `} />
@@ -60,8 +64,12 @@ npx @gentleduck/cli add badge
 <Step>Install the following dependencies:</Step>
 
 ```bash
-npm install @gentleduck/variants @gentleduck/primitives @gentleduck/libs
+npm install @gentleduck/variants @gentleduck/primitives @gentleduck/libs @gentleduck/motion motion
 ```
+
+<Step>Copy the motion shell that `MotionBadge` wraps itself in to `_internal/motion-shell.tsx`, beside the component's folder.</Step>
+
+<ComponentSource path="packages/registry-ui/src/_internal/motion-shell.tsx" />
 
 <Step>Copy and paste the following code into your project.</Step>
 
@@ -82,88 +90,101 @@ import { Badge } from '@/components/ui/badge'
 ```
 
 ```tsx
-<Badge variant="secondary">Badge</Badge>
+<Badge variant="secondary">Draft</Badge>
 ```
 
 ## Examples
 
-### Badge with Tooltip
-
-`Badge` is a flexible and customizable React component used to display small status indicators with
-`Tooltip`, ..etc.
-
-```tsx
-import { Badge } from '@/components/ui/badge'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-
-const MyBadge = () => {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Badge aria-label="Badge" className="rounded-full" size="icon" variant="outline">
-          <Info />
-        </Badge>
-      </TooltipTrigger>
-      <TooltipContent>Info Badge</TooltipContent>
-    </Tooltip>
-  )
-}
-```
+Each variant takes its colours from your [theme](/duck-ui/theming)'s tokens, so changing `--destructive` changes every destructive badge. In dark mode the `destructive`, `warning` and `success` fills dim so white text reads on them.
 
 ### Default
 
+For something new or worth noticing, beside the thing it labels.
+
 <ComponentPreview
   name="badge-2"
-  description="default badge"
+  description="A New badge beside the words Dark mode."
 />
 
-### Secondary 
+### Secondary
+
+For a quiet state that needs nothing from the reader: a draft, an archived item.
 
 <ComponentPreview
   name="badge-3"
-  description="secondary badge"
+  description="A Draft badge beside the words Quarterly report."
 />
 
 ### Destructive
 
+For a failure or a refusal.
+
 <ComponentPreview
   name="badge-4"
-  description="destructive badge"
+  description="A Failed badge beside the words Build #1042."
 />
 
 ### Warning
 
+For something that needs attention soon.
+
 <ComponentPreview
   name="badge-5"
-  description="warning badge"
+  description="An Expires in 3 days badge beside the words API key."
+/>
+
+### Success
+
+For something done or healthy: a passed build, a paid invoice.
+
+<ComponentPreview
+  name="badge-13"
+  description="A Passed badge beside the words Build #1043."
 />
 
 ### Dashed
 
+For something optional, or not set yet.
+
 <ComponentPreview
   name="badge-6"
-  description="dashed badge"
+  description="An Optional badge beside the words Phone number."
 />
 
 ### Outline
 
+For a neutral fact that should not draw the eye: a version, a count, a category.
+
 <ComponentPreview
   name="badge-7"
-  description="outline badge"
+  description="A version number badge beside a package name."
 />
 
 ### Icon
 
+An icon beside text is 12px unless you give it a `size-*` class of its own, so it sits on the text's line. The `icon` size draws one icon in a round badge. An icon alone says nothing to a screen reader, so draw it onto a button with `asChild`, name the button, and add a tooltip for everyone else.
+
 <ComponentPreview
   name="badge-8"
-  description="icon badge"
+  description="A Verified badge with a check icon, and a round icon badge whose tooltip reads Verified account."
 />
 
-### Borders and sizes
+### Soft variants and sizes
+
+`destructive-soft`, `warning-soft` and `success-soft` tint the background rather than fill it, for a row of statuses that should not shout. `sm` and `lg` scale the text and the padding together.
 
 <ComponentPreview
-  name="badge-11"
-  description="Every border style, the sm and lg sizes, and the unstyled variant."
+  name="badge-9"
+  description="An Overdue, a Low stock and a Paid soft badge, and a small, a default and a large badge."
+/>
+
+### As a link
+
+A plain badge does not react to the pointer. Draw it onto a link with `asChild` and it gains a hover state and a focus ring.
+
+<ComponentPreview
+  name="badge-12"
+  description="An outline badge reading New in 1.1 that links to the changelog."
 />
 
 ## RTL Support
@@ -171,8 +192,8 @@ const MyBadge = () => {
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the badge follows it. No `dir` prop or `rtl:` classes needed.
 
 <ComponentPreview
-  name="badge-9"
-  description="A badge with RTL support."
+  name="badge-10"
+  description="Four badges in Arabic, two with an icon, inside a right-to-left DirectionProvider."
 />
 
 ## Motion
@@ -184,34 +205,35 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 Motion components work standalone, but some compositions may behave unexpectedly: this is still under active development. If you find a broken composition, please [file an issue](https://github.com/gentleeduck/gentleduck/issues).
 </Callout>
 
-Use `MotionBadge` for a smooth pop-in entrance animation powered by [motion](https://motion.dev). The badge scales and fades in with a bouncy spring on mount.
+Use `MotionBadge` for a pop-in entrance powered by [motion](https://motion.dev). The badge scales up from 0.8 and fades in with a bouncy spring on mount. With the system's Reduce motion setting on, it appears at once.
 
 <ComponentPreview
-  name="badge-10"
-  description="Badges with motion-powered pop-in entrance."
+  name="badge-11"
+  description="Four badges popping in on mount."
 />
 
 <Callout icon={<Zap />}>
-Requires the `motion` package. Use `MotionBadge` instead of `Badge`. Same props except `asChild` is not supported.
+Requires the `motion` package. Use `MotionBadge` instead of `Badge`, with the same props.
 </Callout>
 
 ## API Reference
 
 ### Badge
 
+A `span`, or the one element it is given with `asChild`.
+
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `variant` | `'default' \| 'secondary' \| 'destructive' \| 'warning' \| 'dashed' \| 'outline' \| 'nothing'` | `'default'` | Visual style of the badge |
-| `size` | `'default' \| 'sm' \| 'lg' \| 'icon'` | `'default'` | Size of the badge |
-| `border` | `'default' \| 'primary' \| 'secondary' \| 'destructive' \| 'warning'` | `'default'` | Border style variant |
-| `asChild` | `boolean` | `false` | If `true`, renders using a `Slot` instead of a `span` element |
-| `className` | `string` | `--` | Additional class names to apply |
-| `...props` | `Omit<React.HTMLProps<HTMLSpanElement>, 'size'>` | - | Additional props to spread to the span element |
+| `variant` | `'default' \| 'secondary' \| 'destructive' \| 'destructive-soft' \| 'warning' \| 'warning-soft' \| 'success' \| 'success-soft' \| 'dashed' \| 'outline' \| 'nothing'` | `'default'` | The colours. `nothing` draws the text alone, with no background, visible border or side padding |
+| `size` | `'default' \| 'sm' \| 'lg' \| 'icon'` | `'default'` | The text size and padding. `icon` is a round badge for a single icon |
+| `asChild` | `boolean` | `false` | Draws the badge onto its one child, such as a link or a button, in place of a `span` |
+| `className` | `string` | - | Classes for the badge, merged with its own |
+| `...props` | `React.ComponentPropsWithoutRef<'span'>` | - | Passed on to the `span` |
 
 ### MotionBadge
 
-Pops in with a scale-and-fade animation on mount using the `popIn` preset and a `springBouncy` transition. `asChild` is not supported. Requires the `motion` package.
+Wraps `Badge` in an inline `span` that scales up from 0.8 and fades in on mount, using the `popIn` preset and a bouncy spring (stiffness 500, damping 28). With the system's Reduce motion setting on, it appears at once. Requires the `motion` package.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `...props` | `Omit<BadgeProps, 'asChild'>` | - | All props from `Badge` except `asChild` |
+| `...props` | `React.ComponentPropsWithoutRef<typeof Badge>` | - | All props from `Badge` are supported |

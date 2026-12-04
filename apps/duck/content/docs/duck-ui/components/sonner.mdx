@@ -1,5 +1,5 @@
 ---
-title: sonner
+title: Sonner
 description: An opinionated toast component for React.
 component: true
 links:
@@ -146,6 +146,8 @@ toast('Event has been created.')
 
 ### Upload
 
+`SonnerUpload` draws an upload's progress inside a toast, with a button to cancel it. The toast keeps one `id`, so each tick updates it in place instead of stacking a new one.
+
 <ComponentPreview
   name="sonner-3"
   description="An upload progress toast component."
@@ -153,12 +155,16 @@ toast('Event has been created.')
 
 ### Toast Types
 
+`toast.success`, `toast.error`, `toast.warning` and `toast.info` each carry their own icon. `toast.promise` shows a loading toast that turns into success or error once the promise settles.
+
 <ComponentPreview
   name="sonner-4"
   description="Toast types: success, error, warning, info, and promise."
 />
 
 ### Multi-File Upload
+
+The same upload toast for several files, with `attachments` counting them and `remainingTime` counting down the seconds left.
 
 <ComponentPreview
   name="sonner-5"
@@ -170,7 +176,7 @@ toast('Event has been created.')
 A toast's `position` overrides the `Toaster`'s for that toast alone.
 
 <ComponentPreview
-  name="sonner-7"
+  name="sonner-6"
   description="Toasts shown in each of the six positions."
 />
 
@@ -179,7 +185,7 @@ A toast's `position` overrides the `Toaster`'s for that toast alone.
 `richColors` tints success, error, warning and info toasts, `closeButton` gives each toast a close button, and `expand` shows the stack open. These are `Toaster` props, so this example mounts its own `Toaster` with an `id` and sends its toasts there with `toasterId`, leaving the page's `Toaster` as it is.
 
 <ComponentPreview
-  name="sonner-8"
+  name="sonner-7"
   description="A Toaster with rich colours, a close button and an expanded stack."
 />
 
@@ -188,7 +194,7 @@ A toast's `position` overrides the `Toaster`'s for that toast alone.
 `toast.loading` returns the toast's id. Pass it as `id` to `toast.success` or `toast.error` and the same toast changes in place, rather than a second one appearing.
 
 <ComponentPreview
-  name="sonner-9"
+  name="sonner-8"
   description="A loading toast that turns into a success toast."
 />
 
@@ -197,14 +203,16 @@ A toast's `position` overrides the `Toaster`'s for that toast alone.
 `action` and `cancel` each add a button. Both close the toast; `cancel` is drawn quieter, for the choice that changes nothing.
 
 <ComponentPreview
-  name="sonner-10"
+  name="sonner-9"
   description="A toast with an Undo action and a Dismiss button."
 />
 
 ### Position and theme
 
+`position` and `theme` on a `Toaster` place its toasts and set their look. The buttons change both, on a toaster of its own named by `id`.
+
 <ComponentPreview
-  name="sonner-11"
+  name="sonner-10"
   description="position and theme on a Toaster of its own, picked from buttons."
 />
 
@@ -213,7 +221,7 @@ A toast's `position` overrides the `Toaster`'s for that toast alone.
 Set the direction once with `<html dir="rtl">` (or a `DirectionProvider` around the `Toaster`) and toasts follow: text, icons and the action button mirror, and left/right positions mirror, so the default `bottom-right` becomes `bottom-left`.
 
 <ComponentPreview
-  name="sonner-6"
+  name="sonner-11"
   description="A toast notification with RTL support."
 />
 
@@ -221,7 +229,7 @@ Set the direction once with `<html dir="rtl">` (or a `DirectionProvider` around 
 
 ### Toaster
 
-The `Toaster` component wraps the `Sonner` `Toaster` from the `sonner` library, applying theme synchronization via `next-themes` and default styling.
+The `Toaster` component wraps the `Sonner` `Toaster` from the `sonner` library, taking its theme from `next-themes` when a `ThemeProvider` is mounted and from the page's `.dark` class when none is, and applying default styling.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -238,10 +246,11 @@ The `Toaster` component wraps the `Sonner` `Toaster` from the `sonner` library, 
 | `progress` | `number` | (required) | Current upload progress percentage (0--100) |
 | `attachments` | `number` | (required) | Number of files being uploaded |
 | `remainingTime` | `number` | - | Estimated remaining upload time in seconds |
+| `labels` | `Partial<IUploadSonnerLabels>` | English | The toast's text, for translation: `complete`, `uploading(count)`, `remaining(time)`, `safeToClose`, `keepOpen`, `completeAction`, `cancelAction` and the bar's name, `progress`. Each one left out keeps its English default |
 | `onCancel` | `(e: React.MouseEvent<HTMLButtonElement>, dismiss: (id: string) => void) => void` | - | Callback triggered when the Cancel button is clicked. Receives the click event and a function to dismiss the toast by ID |
 | `onComplete` | `(e: React.MouseEvent<HTMLButtonElement>, dismiss: (id: string) => void) => void` | - | Callback triggered when the Complete button is clicked. Receives the click event and a function to dismiss the toast by ID |
 
-While `progress` is under 100, `SonnerUpload` shows a spinning `Loader`, the time left when `remainingTime` is above zero, and a Cancel button. From 100 up it shows a `CircleCheck`, a full bar at 100%, reads "Upload complete", says it is safe to close the browser, and offers Complete. The bar is named "Upload progress". It adds no live region of its own, since the `Toaster` already announces what changes in a toast.
+While `progress` is under 100, `SonnerUpload` shows a spinning `Loader`, the time left when `remainingTime` is above zero, and a Cancel button. From 100 up it shows a `CircleCheck`, a full bar at 100%, reads "Upload complete", says it is safe to close the browser, and offers Complete. The bar is named "Upload Progress". It adds no live region of its own, since the `Toaster` already announces what changes in a toast.
 
 ### Utility Function
 

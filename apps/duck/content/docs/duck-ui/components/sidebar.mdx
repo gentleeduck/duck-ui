@@ -143,44 +143,61 @@ export function AppSidebar() {
 
 `side="right"` puts the sidebar on the inline-end edge; render it after `SidebarInset` so its gap lands on that side. `SidebarInput` filters the menu, `SidebarGroupAction` adds a channel, and `SidebarMenuBadge` shows the unread count beside each item.
 
-<ComponentPreview name="sidebar-8" description="A right-hand sidebar with a search field, a group action and unread badges." className="[&_[duck-preview]]:!p-0 [&_[duck-preview]]:!items-stretch" />
+<ComponentPreview name="sidebar-6" description="A right-hand sidebar with a search field, a group action and unread badges." className="[&_[duck-preview]]:!p-0 [&_[duck-preview]]:!items-stretch" />
 
 ### Loading
 
 `SidebarMenuSkeleton` holds each row's place while the menu loads. Pass `index` to vary the widths, which are fixed so the server and the client render the same markup, and `showIcon` for the icon's place.
 
-<ComponentPreview name="sidebar-9" description="A sidebar showing skeleton rows while its menu loads." className="[&_[duck-preview]]:!p-0 [&_[duck-preview]]:!items-stretch" />
+<ComponentPreview name="sidebar-7" description="A sidebar showing skeleton rows while its menu loads." className="[&_[duck-preview]]:!p-0 [&_[duck-preview]]:!items-stretch" />
 
 ### Collapsible groups
 
 A `Collapsible` around each group folds it away, with the group label as its trigger. `SidebarMenuSub` nests the pages under each item, and `size="sm"` makes the sub buttons smaller.
 
-<ComponentPreview name="sidebar-17" description="A sidebar whose groups fold open and closed." className="[&_[duck-preview]]:!p-0 [&_[duck-preview]]:!items-stretch" />
+<ComponentPreview name="sidebar-8" description="A sidebar whose groups fold open and closed." className="[&_[duck-preview]]:!p-0 [&_[duck-preview]]:!items-stretch" />
 
 ### Non-collapsing
 
 `collapsible="none"` renders a plain column with no fixed position and no toggle, for a sidebar inside a page such as a settings panel. Give the provider `min-h-0`, since it fills the viewport's height by default.
 
-<ComponentPreview name="sidebar-18" description="A settings panel with a sidebar that does not collapse." />
+<ComponentPreview name="sidebar-9" description="A settings panel with a sidebar that does not collapse." />
 
 ### Naming the mobile sheet
 
+On a phone the sidebar becomes a sheet, and `mobileTitle` and `mobileDescription` name that sheet for a screen reader. Narrow the window to see it.
+
 <ComponentPreview
-  name="sidebar-19"
+  name="sidebar-17"
   description="mobileTitle and mobileDescription name the sheet the sidebar becomes on a phone."
 />
 
 ### Controlled from the hook
 
+`useSidebar` hands the state to any part inside the provider: `toggleSidebar` and `setOpen` drive the desktop sidebar, `openMobile` and `setOpenMobile` the phone sheet, and `isMobile` says which one is showing.
+
 <ComponentPreview
-  name="sidebar-20"
+  name="sidebar-18"
   description="useSidebar's toggleSidebar, setOpen, isMobile, openMobile and setOpenMobile around an offcanvas sidebar."
+/>
+
+### Sliding highlight
+
+One highlight slides behind a menu's buttons to the one the pointer or the keys are on, and a sub-menu draws its own behind its sub-buttons. A collapsible group left open does not hold it, so it follows the pointer on past the group. It appears in place where focus first lands, fades out once focus leaves, and moves without sliding under `prefers-reduced-motion`. It is `aria-hidden`, and the buttons keep their focus, `data-active` and the fill of the active one. It is the element marked `data-slot="sidebar-menu-highlight"`, or `sidebar-menu-sub-highlight` in a sub-menu, so a class on `SidebarMenu` restyles it.
+
+`highlight={false}` on `SidebarMenu` draws none, in it or in its sub-menus, and each button takes its own background on hover. A `SidebarMenuSub` takes its menu's setting unless it is given one of its own.
+
+<ComponentPreview
+  name="sidebar-23"
+  description="A sidebar menu and sub-menu with a switch that turns the sliding highlight off."
 />
 
 ### A visible scrollbar
 
+`noScroll={false}` on `SidebarContent` shows the scrollbar over a long list, which the sidebar hides by default.
+
 <ComponentPreview
-  name="sidebar-21"
+  name="sidebar-19"
   description="noScroll off on SidebarContent shows the scrollbar over a long list."
 />
 
@@ -231,7 +248,7 @@ For multiple sidebars in your application, you can use the `--sidebar-width` and
 
 ### Keyboard Shortcut
 
-To trigger the sidebar, you use the `cmd+b` keyboard shortcut on Mac and `ctrl+b` on Windows.
+To trigger the sidebar, you use the `cmd+b` keyboard shortcut on Mac and `ctrl+b` on Windows. It stays quiet while focus is in a field or an editor, where the same keys make text bold.
 
 ```tsx showLineNumbers title="components/ui/sidebar.tsx"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
@@ -397,6 +414,10 @@ To make a `SidebarGroup` collapsible, wrap it in a `Collapsible`.
 
 The `SidebarMenu` component is used for building a menu within a `SidebarGroup`.
 
+| Name        | Type      | Default | Description                                                                                          |
+| ----------- | --------- | ------- | ---------------------------------------------------------------------------------------------------- |
+| `highlight` | `boolean` | `true`  | A highlight that slides to the button the pointer or the keys are on, in the menu and its sub-menus. |
+
 ```tsx showLineNumbers
 <SidebarMenu>
   {projects.map((project) => (
@@ -433,6 +454,8 @@ By default, the `SidebarMenuButton` renders a button but you can use the `asChil
 ```
 
 ### Tooltip
+
+A disabled `SidebarMenuButton` keeps the not-allowed cursor, so the pointer says why it does nothing.
 
 Use the `tooltip` prop to show a tooltip when the sidebar is collapsed to icons. `SidebarProvider` supplies the `TooltipProvider` it needs, with no delay, so the label shows as soon as an icon is hovered or focused.
 
@@ -487,7 +510,11 @@ The `SidebarMenuSub` component is used to render a submenu within a `SidebarMenu
 
 Use `SidebarMenuSubButton` inside `SidebarMenuSubItem` for sub-menu items.
 
-#### SidebarMenuSubButton
+| Name        | Type      | Default      | Description                                                         |
+| ----------- | --------- | ------------ | ------------------------------------------------------------------- |
+| `highlight` | `boolean` | Its menu's   | A highlight that slides to the sub-button the pointer or the keys are on. |
+
+### SidebarMenuSubButton
 
 | Name       | Type              | Default | Description                    |
 | ---------- | ----------------- | ------- | ------------------------------ |
@@ -544,7 +571,7 @@ The `SidebarMenuSkeleton` component is used to render a skeleton for a `SidebarM
 
 ## SidebarTrigger
 
-Use the `SidebarTrigger` component to render a button that toggles the sidebar. It extends the `Button` component and accepts all its props.
+Use the `SidebarTrigger` component to render a button that toggles the sidebar. It extends the `Button` component and accepts all its props. Its spoken name is `text`, `'Toggle Sidebar'` unless you pass one, which is how a translated app names it.
 
 ```tsx showLineNumbers
 <SidebarTrigger />
@@ -564,7 +591,7 @@ export function CustomTrigger() {
 
 ## SidebarRail
 
-The `SidebarRail` component is used to render a rail within a `Sidebar`. This rail can be used to toggle the sidebar.
+The `SidebarRail` component is used to render a rail within a `Sidebar`. This rail can be used to toggle the sidebar. It is a `type="button"`, so collapsing the sidebar never submits a form the sidebar sits in. Its spoken name is `text`, `'Toggle Sidebar'` by default.
 
 ```tsx showLineNumbers
 <Sidebar>
@@ -600,12 +627,14 @@ All sidebar components expose `data-slot` attributes for precise CSS targeting.
 | `SidebarGroupAction`   | `sidebar-group-action`   |
 | `SidebarGroupContent`  | `sidebar-group-content`  |
 | `SidebarMenu`          | `sidebar-menu`           |
+| Its highlight          | `sidebar-menu-highlight` |
 | `SidebarMenuItem`      | `sidebar-menu-item`      |
 | `SidebarMenuButton`    | `sidebar-menu-button`    |
 | `SidebarMenuAction`    | `sidebar-menu-action`    |
 | `SidebarMenuBadge`     | `sidebar-menu-badge`     |
 | `SidebarMenuSkeleton`  | `sidebar-menu-skeleton`  |
 | `SidebarMenuSub`       | `sidebar-menu-sub`       |
+| Its highlight          | `sidebar-menu-sub-highlight` |
 | `SidebarMenuSubItem`   | `sidebar-menu-sub-item`  |
 | `SidebarMenuSubButton` | `sidebar-menu-sub-button`|
 
@@ -669,7 +698,7 @@ Show an action when the menu button is active:
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the sidebar follows. `side` is flow-relative: the default `left` is the inline-start edge, so in RTL the sidebar moves to the right together with its border, rail, collapse animation, mobile sheet, and trigger icon. `side="right"` puts it on the inline-end edge.
 
 <ComponentPreview
-  name="sidebar-6"
+  name="sidebar-20"
   description="A sidebar with RTL support."
   className="[&_[duck-preview]]:!p-0 [&_[duck-preview]]:!items-stretch"
 />
@@ -682,6 +711,15 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 </DirectionProvider>
 ```
 
+### Collapsed by Default
+
+`defaultOpen={false}` starts the sidebar collapsed, `icon` replaces the trigger's icon, buttons take `variant="outline"`, and skeletons take a fixed `width`.
+
+<ComponentPreview
+  name="sidebar-21"
+  description="A sidebar that starts collapsed to icons, with outline buttons and loading rows."
+/>
+
 ## Motion
 
 <Callout
@@ -693,8 +731,10 @@ Motion components work standalone, but some compositions may behave unexpectedly
 
 Use `MotionSidebar` for smooth width animations powered by [motion](https://motion.dev). The sidebar width animates with a bouncy spring transition when collapsing and expanding.
 
+With Reduce motion turned on in the operating system, the motion version skips its animation and changes at once.
+
 <ComponentPreview
-  name="sidebar-7"
+  name="sidebar-22"
   description="A sidebar with motion-powered collapse animation."
   className="[&_[duck-preview]]:!p-0 [&_[duck-preview]]:!items-stretch"
 />

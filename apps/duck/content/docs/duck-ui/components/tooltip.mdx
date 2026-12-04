@@ -1,5 +1,5 @@
 ---
-title: tooltip
+title: Tooltip
 description: A customizable and accessible tooltip component with Floating UI positioning, state-aware styling hooks, and flexible triggers.
 component: true
 section: Overlay
@@ -9,6 +9,12 @@ order: 10
   name="tooltip-1"
   description="tooltip"
 />
+
+## Benchmarks
+
+The smallest tooltip we measured. Its primitive is smaller than Radix, Base UI, React Aria and Ark UI, and faster than all four at mounting a hundred, opening and closing. React Aria tears down a hundred open tooltips faster. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/tooltip#benchmarks).
+
+<ComponentPreview name="chart-benchmark-tooltip" description="Tooltip size and speed against other libraries" className="[&_.preview]:h-146 max-sm:[&_.preview]:h-266 [&_.preview]:p-6" />
 
 ## Philosophy
 
@@ -91,9 +97,13 @@ import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/comp
 </Tooltip>
 ```
 
+A long tooltip wraps at 20rem (`max-w-xs`) into balanced lines.
+
 ## Examples
 
 ### Basic
+
+A tooltip shows on hover or focus of its trigger. `TooltipProvider` wraps the tooltips it times.
 
 <ComponentPreview
   name="tooltip-2"
@@ -120,7 +130,7 @@ The trigger has to take focus, or a keyboard never opens the tooltip, so give `a
 `side` picks the edge the content opens on, and `align` where it sits along that edge. Near the edge of the viewport the content flips to the other side.
 
 <ComponentPreview
-  name="tooltip-9"
+  name="tooltip-3"
   description="Four tooltips, one on each side of its trigger."
 />
 
@@ -193,16 +203,16 @@ Without `disableCloseOnClick`, the toggle still toggles, but a press closes the 
 `open` and `onOpenChange` let the tooltip say something after a press. A tap on a touch screen opens no tooltip, so the copy opens it to show that it worked, and `disableCloseOnClick` keeps the press from closing it. The live region tells a screen reader, which does not read a description again when it changes.
 
 <ComponentPreview
-  name="tooltip-10"
+  name="tooltip-5"
   description="A copy button whose tooltip turns to Copied after a press."
 />
 
 ### Explaining an Unavailable Action
 
-A `disabled` button takes no focus and no pointer events, so a tooltip on it never opens. Mark the button `aria-disabled` instead, which keeps it focusable and announced as unavailable, and ignore the press yourself. `disabled` on the `Tooltip` turns the explanation off once the action is available.
+A `disabled` button takes no focus and no pointer events, so a tooltip on it never opens. Mark the button `aria-disabled` instead, which keeps it focusable and announced as unavailable, and ignore the press yourself. A `Button` marked `aria-disabled` takes no pointer either, so `aria-disabled:pointer-events-auto` gives it back for the tooltip, and `aria-disabled:hover:bg-primary` keeps its fill from changing under the pointer. `disabled` on the `Tooltip` turns the explanation off once the action is available.
 
 <ComponentPreview
-  name="tooltip-11"
+  name="tooltip-6"
   description="A Publish button that explains why it is unavailable until a title is filled in."
 />
 
@@ -211,7 +221,7 @@ A `disabled` button takes no focus and no pointer events, so a tooltip on it nev
 `aria-label` on the content is what a screen reader announces in its place. Use it where the visible content does not read well aloud, such as a key symbol.
 
 <ComponentPreview
-  name="tooltip-12"
+  name="tooltip-7"
   description="A Save button whose shortcut is announced as Command S."
 />
 
@@ -231,7 +241,7 @@ Add a directional caret that always tracks the trigger. The arrow moves along th
 Use `arrowPadding` to match the content's `border-radius` so the arrow never slides past the rounded corners.
 
 <ComponentPreview
-  name="tooltip-6"
+  name="tooltip-9"
   description="A tooltip with an arrow pointing at the trigger."
 />
 
@@ -246,22 +256,28 @@ Customize the border color via `--tooltip-border-color` on `TooltipContent`, in 
 
 ### Provider timing and hoverable content
 
+Settings on `TooltipProvider` apply to every tooltip inside it. `skipDelayDuration` opens the next tooltip at once after one closes, and `disableHoverableContent` closes a tooltip as the pointer leaves its trigger. The last tooltip overrides it with `disableHoverableContent={false}`, and `defaultOpen` shows it from the start.
+
 <ComponentPreview
-  name="tooltip-13"
+  name="tooltip-10"
   description="skipDelayDuration and disableHoverableContent on the provider, overridden by one tooltip open from the start."
 />
 
 ### Kept open, placed and with a wide arrow
 
+`align`, the offsets and `collisionPadding` place the tooltip. `onEscapeKeyDown` and `onPointerDownOutside` with `preventDefault` keep it open through Escape and a press outside.
+
 <ComponentPreview
-  name="tooltip-14"
+  name="tooltip-11"
   description="align, offsets and collision padding, with Escape and a press outside prevented."
 />
 
 ### Kept mounted for a transition
 
+`forceMount` keeps the tooltip in the page while closed, so a CSS transition of your own fades it out, here on `opacity`.
+
 <ComponentPreview
-  name="tooltip-15"
+  name="tooltip-12"
   description="forceMount keeps the tooltip in the page, so its own CSS transition fades it."
 />
 
@@ -295,7 +311,7 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 ```
 
 <ComponentPreview
-  name="tooltip-3"
+  name="tooltip-13"
   description="A tooltip with RTL support."
 />
 
@@ -311,21 +327,32 @@ Motion components work standalone, but some compositions may behave unexpectedly
 
 Use `MotionTooltip` and `MotionTooltipContent` for smooth enter/exit animations powered by [motion](https://motion.dev). The tooltip fades in with a subtle scale, blur, and directional shift toward the trigger.
 
+With Reduce motion turned on in the operating system, the motion version skips its animation and changes at once.
+
 <ComponentPreview
-  name="tooltip-5"
+  name="tooltip-14"
   description="A tooltip with motion-powered enter/exit animations."
 />
 
 The animation moves in from whichever `side` the content opens on, and a `TooltipArrow` points from the content the same way it does on `TooltipContent`.
 
 <ComponentPreview
-  name="tooltip-7"
+  name="tooltip-15"
   description="A motion tooltip on the right of its trigger, with an arrow."
 />
 
 <Callout icon={<Zap />}>
 Requires the `motion` package. Use `MotionTooltip` instead of `Tooltip` and `MotionTooltipContent` instead of `TooltipContent`. `TooltipProvider` and `TooltipTrigger` stay the same.
 </Callout>
+
+### Offset from the Trigger
+
+`sideOffset` sets the gap between the tooltip and its trigger.
+
+<ComponentPreview
+  name="tooltip-16"
+  description="Motion tooltips 4, 12 and 24 pixels from their triggers."
+/>
 
 ## API Reference
 

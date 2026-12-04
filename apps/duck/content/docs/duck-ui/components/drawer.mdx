@@ -1,9 +1,7 @@
 ---
-title: drawer
+title: Drawer
 description: A customizable drawer component for React.
 component: true
-links:
-  doc: https://github.com/emilkowalski/vaul
 section: Overlay
 order: 10
 ---
@@ -12,24 +10,30 @@ order: 10
   description="A drawer with an adjustable daily activity goal and a bar chart visualization."
 />
 
+## Benchmarks
+
+A port of vaul onto gentleduck's dialog, so its primitive is about vaul's size, 516 bytes larger, and smaller than React Aria's and Ark UI's drawers. Only its size is measured so far. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/drawer#benchmarks).
+
+<ComponentPreview name="chart-benchmark-drawer" description="Drawer size and speed against other libraries" className="[&_.preview]:h-78 max-sm:[&_.preview]:h-82 [&_.preview]:p-6" />
+
 ## Philosophy
 
-Drawers are the mobile-native sibling of sheets  -  they respond to drag gestures and snap to natural positions. We wrap Vaul because gesture physics and spring animations are notoriously hard to get right. The result feels native on touch devices while degrading gracefully to a standard overlay on desktop.
+Drawers are the mobile-native sibling of sheets: they follow a drag, settle at snap points, and close on a flick. The gestures are vaul's, ported onto this library's Dialog, so a drawer traps focus, locks scroll and stacks layers the way every other overlay here does.
 
 ## About
 
-Drawer is built on [Vaul](https://github.com/emilkowalski/vaul) by [emilkowalski\_](https://twitter.com/emilkowalski_).
+Drawer is built on `@gentleduck/primitives/drawer`, a port of [vaul](https://github.com/emilkowalski/vaul) by Emil Kowalski (MIT), which is no longer maintained. The port keeps vaul's props and feel, builds on this library's Dialog instead of Radix's, ships no stylesheet, and fixes the open vaul issues it answers; its README lists them.
 
 ## How It's Built
 
 <MermaidDiagram chart={`graph TD
   Drawer[Drawer]
-  Drawer --> vaul["vaul"]:::external
+  Drawer --> primitive["@gentleduck/primitives/drawer"]:::internal
   Drawer --> libs["@gentleduck/libs"]:::internal
 
-  vaul --> |"provides"| DragGestures["Drag Gestures"]
-  vaul --> |"provides"| SpringPhysics["Spring Physics"]
-  vaul --> |"provides"| SnapPoints["Snap Points"]
+  primitive --> |"ports from vaul"| DragGestures["Drag Gestures"]
+  primitive --> |"ports from vaul"| SnapPoints["Snap Points"]
+  primitive --> |"builds on"| Dialog["Dialog: focus, scroll lock, layers"]
   Drawer --> |"adds"| Overlay["Styled Overlay"]
   Drawer --> |"adds"| Styling["Tailwind Styling"]
 
@@ -59,7 +63,7 @@ npx @gentleduck/cli add drawer
 <Step>Install the required dependency:</Step>
 
 ```bash
-npm install vaul @gentleduck/libs
+npm install @gentleduck/primitives @gentleduck/libs
 ```
 
 <Step>Copy and paste the following code into your project.</Step>
@@ -107,58 +111,110 @@ import {
 </Drawer>
 ```
 
+A long `DrawerTitle` wraps into balanced lines (`text-balance`), with `leading-tight` between them, so no word is left alone on the last line.
+
+A bottom drawer pads its bottom by the safe-area inset (`env(safe-area-inset-bottom)`), so its last row clears a phone's home indicator. The inset is zero unless the page's viewport meta sets `viewport-fit=cover`.
+
 ## Examples
 
-### Drawer
+### Basic
 
-using the normal one.
+A title, a description, a body and a footer of actions. Submit and Cancel both close it through `DrawerClose`.
 
-<ComponentPreview name="drawer-2" description="drawer" />
+<ComponentPreview name="drawer-2" description="A drawer for reporting a problem, with a note field and a footer of actions." />
 
 ### Responsive Dialog
 
 Use `Dialog` and `Drawer` together to create a responsive dialog. It renders `Dialog` on desktop and `Drawer` on mobile.
 
-<ComponentPreview name="drawer-3" description="responsive dialog"  />
+<ComponentPreview name="drawer-3" description="A profile form in a dialog on desktop and in a drawer on mobile." />
 
 ### Non-dismissible
 
-A non-dismissible drawer For cases when your drawer has to be always visible, Nothing will close it unless you make it controlled and close it programmatically.
+`dismissible={false}` keeps the drawer open through Escape, a press outside and a drag. Only the buttons you give it close it, so here the reader has to pick one.
 
-<ComponentPreview name="drawer-4" description="non-dismissible drawer" />
+<ComponentPreview name="drawer-4" description="A cookie notice that stays open until one of its two buttons is pressed." />
 
 ### Non-modal
 
-<ComponentPreview name="drawer-5" description="non-modal drawer" />
+`modal={false}` leaves the page behind the drawer working, so it can still be clicked and scrolled while the drawer is open. Here the drawer sets a daily goal, and the Reset button on the page still works while it is open.
 
-### Custom Drawer 
+<ComponentPreview name="drawer-5" description="A goal drawer that leaves the page behind it usable." />
 
-<ComponentPreview name="drawer-6" description="custom drawer with dynamic animations" />
+### Custom Drawer
+
+A drawer is a panel like any other, so its content can be a small app. Here a launch checklist fills a progress bar and turns it green once every step is ticked.
+
+<ComponentPreview name="drawer-6" description="A launch checklist whose progress bar fills as steps are ticked." />
 
 ### Active Trigger on Open
 
 Style the trigger to appear active while the drawer is open using `data-[state=open]`:
 
-<ComponentPreview name="drawer-8" description="A drawer with an active trigger style when open." />
+<ComponentPreview name="drawer-7" description="A drawer with an active trigger style when open." />
 
 ### Sides
 
 Open the drawer from the `top`, `right`, `bottom`, or `left` by setting the `direction` prop.
 
-<ComponentPreview name="drawer-9" description="A drawer that opens from each of the four sides." />
+<ComponentPreview name="drawer-8" description="A drawer that opens from each of the four sides." />
 
 ### Scrollable Content
 
 Right-side drawer with a long, scrollable body. The scroll container fills remaining height while header and footer stay pinned.
 
-<ComponentPreview name="drawer-10" description="A right-side drawer with scrollable content." />
+<ComponentPreview name="drawer-9" description="A right-side drawer with scrollable content." />
 
 ### Styling the backdrop
 
+`overlayProps` passes props to the drawer's overlay. Here a class tints the backdrop with the primary colour and blurs the page behind it.
+
 <ComponentPreview
-  name="drawer-11"
+  name="drawer-10"
   description="overlayProps passes a class to the drawer's overlay."
 />
+
+### Snap Points
+
+`snapPoints` lists the heights it rests at, smallest first: a share of the screen such as `0.5`, or pixels such as `'148px'`. A drag lands on the nearest one, a flick jumps to the first or last, and the handle steps through them by click, Enter or Space. The overlay shows from `fadeFromIndex` up. With `snapToSequentialPoint` a flick moves one point at a time. A drawer with snap points is as tall as the screen, since they measure from its edge.
+
+<ComponentPreview name="drawer-11" description="A drawer that rests at three heights, with its overlay from the second up." />
+
+With `snapToSequentialPoint` a flick moves one snap point instead of jumping to the first or last.
+
+<ComponentPreview name="drawer-18" description="A music queue that a flick moves one stop at a time." />
+
+### Nested Drawers
+
+`DrawerNestedRoot` opens a drawer from another drawer's content; the one behind scales back while it is open and returns to where it rested.
+
+<ComponentPreview name="drawer-12" description="A nested drawer for picking a delivery slot." />
+
+### Handle Only
+
+With `handleOnly`, only the handle moves the drawer, so the content's own gestures stay free. A field, a slider or anything marked `data-drawer-no-drag` never starts a drag in any drawer.
+
+<ComponentPreview name="drawer-13" description="A signature pad in a drawer that only its handle drags." />
+
+### Scaled Background
+
+`shouldScaleBackground` scales back the element marked `data-drawer-wrapper` while the drawer is open; vaul's `data-vaul-drawer-wrapper` and `vaul-drawer-wrapper` still count. With a `container`, the wrapper inside it is found first, so a drawer in a frame scales only that frame. `setBackgroundColorOnScale` paints the body `backgroundColor` behind the scaled page.
+
+Scale a box no taller than the screen, such as an app shell or a frame. A transform makes the wrapper the containing block of every fixed element inside it, so on a page the window scrolls, a fixed header would leave the screen while the drawer is open.
+
+<ComponentPreview name="drawer-14" description="A drawer inside a laptop screen that scales the screen behind it." />
+
+### Drag Progress
+
+`onDrag` hears every move of a drag with how far toward closed it has gone, from 0 to 1, `onRelease` hears whether it stays, and `onAnimationEnd` hears the end of each opening and closing. `closeThreshold` sets how far a slow drag goes to close it, here half the way.
+
+<ComponentPreview name="drawer-15" description="A drawer that shows how far it has been dragged, and closes past half." />
+
+### A Field First
+
+`autoFocus={false}` keeps focus off the drawer's first field, so a phone's keyboard stays down until the field is tapped. `onClose` runs as it starts closing, by a button, a drag, Escape or a press outside, which is where a draft is saved.
+
+<ComponentPreview name="drawer-17" description="A note drawer that saves the note however it closes." />
 
 ## Component Composition
 
@@ -166,6 +222,7 @@ Right-side drawer with a long, scrollable body. The scroll container fills remai
     A[Drawer] --> B[DrawerTrigger]
     A --> C[DrawerContent]
     C --> D[DrawerOverlay]
+    C --> J[DrawerHandle]
     C --> E[DrawerHeader]
     C --> F[DrawerFooter]
     E --> G[DrawerTitle]
@@ -175,26 +232,20 @@ Right-side drawer with a long, scrollable body. The scroll container fills remai
 
 ## Behavior
 
-- **Background Scaling**: Scales the background when the drawer is open using `[vaul-drawer-wrapper]`.
-- **Custom Close Threshold**: Controls when the drawer should close based on swipe distance (0 to 1).
-- **Scroll Lock Timeout**: Sets a delay for drawer drag after scrolling (default: 500ms).
-- **Snap Points**: Defines percentage or pixel values for drawer screen coverage.
-- **Fade Effect**: Applies a fade effect from a specific snap point.
-- **Modal Control**: Allows interaction with elements outside the drawer (default: true).
-- **Handle-Only Dragging**: Restricts drawer dragging to `<Drawer.Handle />` (default: false).
-- **Directional Control**: Opens drawer from top, bottom, left, or right (default: bottom).
-- **Scroll Restoration Prevention**: Avoids restoring scroll after navigation within the drawer (default: true).
-- **Disable Scroll Prevention**: Disables scroll prevention to fix autofocus issues (default: true).
-- **No Body Styles**: Prevents Vaul from applying styles to the body (default: false).
-- **Background Color on Scale**: Controls background color change when the drawer opens (default: true).
-- **No Drag Attribute**: Prevents drawer dragging when interacting with elements marked `[data-vaul-no-drag]`.
+- **Closing by drag**: a slow drag closes once it covers `closeThreshold` of the drawer (a quarter unless set), a flick closes whatever its length, and anything less springs back.
+- **Scroll before drag**: over scrolled content a drag scrolls until the content is back at its top, and keeps scrolling for `scrollLockTimeout` after a scroll (100ms unless set). For half a second after opening, or reaching the last snap point, a drag scrolls too.
+- **Keeps its own gestures**: a press on a field, a slider or anything marked `data-drawer-no-drag` never starts a drag. Selected text keeps a drag from starting.
+- **Not dismissible**: with `dismissible={false}`, Escape, a press outside and a drag leave it open; `DrawerClose` and `open` still close it.
+- **Not modal**: with `modal={false}` the page stays focusable and clickable, nothing is hidden from screen readers, and using the page leaves the drawer open.
+- **On-screen keyboard**: while a field inside it has focus, it moves above the keyboard (`repositionInputs`), or shrinks in place with `fixed`.
+- **Data attributes**: the content carries `data-direction` (the physical edge), `data-state`, `data-dragging` during a drag, and `data-snap-points` while snap points place it.
 
 ## RTL Support
 
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the drawer follows. The portaled content gets the resolved `dir`, and horizontal drawers (`left`/`right`) are mirrored in RTL.
 
 <ComponentPreview
-  name="drawer-7"
+  name="drawer-16"
   description="A drawer with RTL support."
 />
 
@@ -204,9 +255,47 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `shouldScaleBackground` | `boolean` | `true` | Whether to scale the background when drawer is open |
-| `dir` | `'ltr' \| 'rtl'` | - | Optional override, used to mirror horizontal drawers in RTL. Resolved by primitives `useDirection` (`dir` prop -> `DirectionProvider` -> `<html dir>`). |
-| `...props` | `React.ComponentPropsWithoutRef<typeof DrawerPrimitive.Root>` | - | Additional props inherited from `Drawer.Root`. |
+| `open` | `boolean` | - | The open state, when you control it |
+| `defaultOpen` | `boolean` | `false` | Open from the start; it appears in place rather than sliding in |
+| `onOpenChange` | `(open: boolean) => void` | - | Called on every request to open or close |
+| `direction` | `'top' \| 'bottom' \| 'left' \| 'right' \| 'start' \| 'end'` | `'bottom'` | The edge it slides from. Here `left` and `right` follow the reading direction too, as `start` and `end` do |
+| `modal` | `boolean` | `true` | False leaves the page usable while it is open |
+| `dismissible` | `boolean` | `true` | False keeps Escape, a press outside and a drag from closing it |
+| `handleOnly` | `boolean` | `false` | Only the handle drags it |
+| `closeThreshold` | `number` | `0.25` | The share of the drawer a slow drag covers to close it |
+| `scrollLockTimeout` | `number` | `100` | ms after a scroll inside it during which a drag keeps scrolling |
+| `snapPoints` | `(number \| string)[]` | - | The heights it rests at, smallest first |
+| `activeSnapPoint` | `number \| string \| null` | - | The snap point it rests at, when you control it |
+| `setActiveSnapPoint` | `(snapPoint) => void` | - | Called with the snap point it moves to |
+| `fadeFromIndex` | `number` | last index | The snap point from which the overlay shows |
+| `snapToSequentialPoint` | `boolean` | `false` | A flick moves one snap point instead of jumping to an end |
+| `shouldScaleBackground` | `boolean` | `false` | Scales back the element marked `data-drawer-wrapper` while open |
+| `setBackgroundColorOnScale` | `boolean` | `true` | Paints the body `backgroundColor` behind the scaled page |
+| `backgroundColor` | `string` | `'black'` | The colour behind the scaled page |
+| `noBodyStyles` | `boolean` | `false` | Leaves the body's own styles alone |
+| `onDrag` | `(event, percentageDragged) => void` | - | Every move of a drag, from 0 (open) to 1 (closed) |
+| `onRelease` | `(event, open) => void` | - | The end of a drag, with whether it stays open |
+| `onClose` | `() => void` | - | Called as it starts closing, however it closes |
+| `onAnimationEnd` | `(open: boolean) => void` | - | Called once its open or close animation has run |
+| `container` | `HTMLElement \| null` | - | Where it renders, and what its snap points measure against |
+| `repositionInputs` | `boolean` | `true` | Moves it above the on-screen keyboard while a field inside has focus |
+| `fixed` | `boolean` | `false` | With the keyboard up, shrinks it in place instead of moving it |
+| `autoFocus` | `boolean` | `true` | Moves focus into it on open; turn it off for a drawer whose first control is a field, to keep a phone's keyboard down until it is tapped |
+| `dir` | `'ltr' \| 'rtl'` | - | Optional override. Resolved via `useDirection` (`dir` prop -> `DirectionProvider` -> `<html dir>`). |
+
+### DrawerNestedRoot
+
+The same props as `Drawer`, for a drawer opened from another drawer's content. It throws outside one.
+
+### DrawerHandle
+
+Drawn at the top of a bottom drawer. With snap points it is a button named "Resize Drawer" that steps to the next point on a click, Enter or Space, and closes from the last; a double tap or a long press moves nothing. Without snap points it is hidden from screen readers.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `preventCycle` | `boolean` | `false` | A click no longer moves it to the next snap point |
+| `aria-label` | `string` | `'Resize Drawer'` | Its name, for a translated app |
+| `className` | `string` | - | Additional CSS classes applied to the handle |
 
 ### DrawerTrigger
 

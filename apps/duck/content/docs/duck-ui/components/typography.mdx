@@ -1,5 +1,5 @@
 ---
-title: typography
+title: Typography
 description: Semantic headings, paragraphs, lists, tables, and inline text components.
 component: true
 section: Typography
@@ -74,68 +74,96 @@ import {
 <TypographyP>Once upon a time, in a far-off land, there was a very lazy king...</TypographyP>
 ```
 
+Headings `h1` to `h4` wrap into balanced lines (`text-balance`), and inline code sets `translate="no"` so a translated page keeps it as written.
+
 ## Examples
 
 ### h1
+
+`TypographyH1` renders an `h1` in the largest size, for the one heading a page has.
 
 <ComponentPreview name="typography-2" />
 
 ### h2
 
+`TypographyH2` renders an `h2` with a rule under it, to open a section.
+
 <ComponentPreview name="typography-3" />
 
 ### h3
+
+`TypographyH3` renders an `h3`, for a heading inside a section.
 
 <ComponentPreview name="typography-4" />
 
 ### h4
 
+`TypographyH4` renders an `h4`, the smallest heading.
+
 <ComponentPreview name="typography-5" />
 
 ### p
+
+`TypographyP` renders a paragraph, spaced from the one before it.
 
 <ComponentPreview name="typography-6" />
 
 ### blockquote
 
+`TypographyBlockquote` renders a `blockquote` in italics, set in from the text with a rule beside it.
+
 <ComponentPreview name="typography-7" />
 
 ### table
 
+`TypographyTable` with `TypographyTr`, `TypographyTh` and `TypographyTd` draws a table with striped rows. A head or cell given `align="center"` or `align="right"` lines its text up that way, and `wrapperClassName` styles the `div` around the table, which scrolls a table too wide for it.
+
 <ComponentPreview name="typography-8" />
 
-A head or cell given `align="center"` or `align="right"` lines its text up that way. `wrapperClassName` styles the `div` around the table, which scrolls a table too wide for it.
-
-<ComponentPreview name="typography-18" description="A plans table with centred and right-aligned columns in a narrower wrapper." />
+<ComponentPreview name="typography-9" description="A plans table with centred and right-aligned columns in a narrower wrapper." />
 
 ### list
 
-<ComponentPreview name="typography-9" />
-
-### Inline code
+`TypographyList` renders a bulleted `ul`, spaced for reading.
 
 <ComponentPreview name="typography-10" />
 
-### Lead
+### Inline code
+
+`TypographyInlineCode` sets code inside a sentence in a monospace font on a muted background.
 
 <ComponentPreview name="typography-11" />
 
-### Large
+### Lead
+
+`TypographyLead` renders a larger, muted paragraph, for the line under a page's title.
 
 <ComponentPreview name="typography-12" />
 
-### Small
+### Large
+
+`TypographyLarge` renders larger, semibold text that is not a heading.
 
 <ComponentPreview name="typography-13" />
 
-### Muted
+### Small
+
+`TypographySmall` renders a `small` in a smaller size, as for a field's label.
 
 <ComponentPreview name="typography-14" />
 
+### Muted
+
+`TypographyMuted` renders a small paragraph in the muted colour, for a hint or a caption.
+
+<ComponentPreview name="typography-15" />
+
 ### More motion parts
 
+The motion versions of the remaining parts: `MotionTypographyH4`, `MotionTypographyLarge`, `MotionTypographyList` with its `MotionTypographyListItem`s, and `MotionTypographySmall`. Each springs in as it mounts, and `index` holds one back behind the others.
+
 <ComponentPreview
-  name="typography-19"
+  name="typography-16"
   description="The motion H4, large text, list, list items and small text."
 />
 
@@ -144,7 +172,7 @@ A head or cell given `align="center"` or `align="right"` lines its text up that 
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the typography follows it: the blockquote border, list indent, and table alignment flip automatically. No `dir` prop or `rtl:` classes needed.
 
 <ComponentPreview
-  name="typography-15"
+  name="typography-17"
   description="Typography with RTL support."
   className="[&_.preview]:!h-auto"
   hideCode
@@ -155,7 +183,7 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 Use the `Motion*` variants for a staggered entrance animation powered by [motion](https://motion.dev). Each component accepts an `index` prop: the entrance is delayed by `index * 0.05s` so a full page of typography cascades in from bottom to top with a subtle slide + blur.
 
 <ComponentPreview
-  name="typography-16"
+  name="typography-18"
   description="Motion typography with a staggered slide-up entrance."
   className="[&_.preview]:!h-auto"
 />
@@ -167,9 +195,18 @@ Requires the `motion` package. Each `Motion*` component uses the shared `slideUp
 `MotionTypographyList` turns each `li` it is given into a `MotionTypographyListItem`, keeping the item's own props, and the items enter one after another from the list's `index`. `MotionTypographyTable` animates the wrapper around the table, so its rows and cells are the plain `TypographyTr`, `TypographyTh` and `TypographyTd`. Under reduced motion every entrance is skipped.
 
 <ComponentPreview
-  name="typography-17"
+  name="typography-19"
   description="A lead, muted text, inline code, a list and a table entering one after another."
   className="[&_.preview]:!h-auto"
+/>
+
+### Staggered
+
+`index` delays each motion element by 50ms, so a block enters line by line.
+
+<ComponentPreview
+  name="typography-20"
+  description="Motion typography entering one line after another."
 />
 
 ## API Reference

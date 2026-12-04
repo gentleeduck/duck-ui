@@ -1,5 +1,5 @@
 ---
-title: toggle
+title: Toggle
 description: A two-state button that can be either on or off.
 component: true
 section: Toggle
@@ -9,6 +9,12 @@ order: 10
   name="toggle-1"
   description="A toggle component."
 />
+
+## Benchmarks
+
+The smallest and fastest toggle we measured. Its primitive is smaller than Radix, Base UI, React Aria and Ark UI, and faster than all four at mounting, updating and unmounting a hundred toggles. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/toggle#benchmarks).
+
+<ComponentPreview name="chart-benchmark-toggle" description="Toggle size and speed against other libraries" className="[&_.preview]:h-146 max-sm:[&_.preview]:h-262 [&_.preview]:p-6" />
 
 ## Philosophy
 
@@ -84,12 +90,16 @@ import { Toggle } from '@/components/ui/toggle'
 
 ### Default
 
+A toggle with an icon alone, named by `aria-label`. A press turns it on, another turns it off.
+
 <ComponentPreview
   name="toggle-2"
   description="A toggle component."
 />
 
 ### Outline
+
+`variant="outline"` draws a border around the toggle.
 
 <ComponentPreview
   name="toggle-3"
@@ -98,12 +108,16 @@ import { Toggle } from '@/components/ui/toggle'
 
 ### With Text
 
+An icon and a label side by side. The label names the toggle, so it needs no `aria-label`.
+
 <ComponentPreview
   name="toggle-4"
   description="A toggle component with text."
 />
 
 ### Small
+
+`size="sm"` makes the toggle smaller.
 
 <ComponentPreview
   name="toggle-5"
@@ -112,12 +126,16 @@ import { Toggle } from '@/components/ui/toggle'
 
 ### Large
 
+`size="lg"` makes the toggle larger.
+
 <ComponentPreview
   name="toggle-6"
   description="A large toggle component."
 />
 
 ### Disabled
+
+`disabled` dims the toggle and takes it out of the tab order.
 
 <ComponentPreview
   name="toggle-7"
@@ -129,7 +147,7 @@ import { Toggle } from '@/components/ui/toggle'
 Pass a function as the child to render content from the pressed state, such as an icon that changes when the toggle turns on.
 
 <ComponentPreview
-  name="toggle-10"
+  name="toggle-8"
   description="A toggle whose icon follows its pressed state."
 />
 
@@ -138,7 +156,7 @@ Pass a function as the child to render content from the pressed state, such as a
 Hold the state yourself with `pressed` and `onPressedChange` when something else reads it, here the password field's `type`.
 
 <ComponentPreview
-  name="toggle-11"
+  name="toggle-9"
   description="A toggle that shows and hides a password."
 />
 
@@ -147,7 +165,7 @@ Hold the state yourself with `pressed` and `onPressedChange` when something else
 `defaultPressed` starts the toggle on and leaves the state to it. `onPressedChange` still reports each change.
 
 <ComponentPreview
-  name="toggle-12"
+  name="toggle-10"
   description="A toggle that starts pressed and says what its state means."
 />
 
@@ -156,7 +174,7 @@ Hold the state yourself with `pressed` and `onPressedChange` when something else
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and `Toggle` follows it. No `dir` prop needed.
 
 <ComponentPreview
-  name="toggle-8"
+  name="toggle-11"
   description="A toggle with RTL support."
 />
 
@@ -171,8 +189,10 @@ Motion components work standalone, but some compositions may behave unexpectedly
 
 Use `MotionToggle` for tap feedback and a staggered entrance animation powered by [motion](https://motion.dev). Each child is wrapped in a `scaleIn` entrance (fade, scale, and blur) with a bouncy spring transition, staggered by 50ms per child, and the toggle scales to 0.97 on tap for a physical press feel and back on the same 15ms tween.
 
+With Reduce motion turned on in the operating system, the motion version skips its animation and changes at once.
+
 <ComponentPreview
-  name="toggle-9"
+  name="toggle-12"
   description="Toggles with motion-powered tap feedback."
 />
 

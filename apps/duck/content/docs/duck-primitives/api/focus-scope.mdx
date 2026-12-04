@@ -36,6 +36,13 @@ import { FocusScope } from '@gentleduck/primitives/focus-scope'
   description="onMountAutoFocus can keep focus where it was, and onUnmountAutoFocus sends it back to the toggle."
 />
 
+### Kept mounted
+
+<ComponentPreview
+  name="focus-scope-kept-mounted"
+  description="active switches a scope that stays in the page: it takes focus as the form opens and gives it back to the button as it closes, keeping what was typed."
+/>
+
 ### Branches
 
 <ComponentPreview
@@ -51,6 +58,7 @@ import { FocusScope } from '@gentleduck/primitives/focus-scope'
 | --- | --- | --- | --- |
 | `trapped` | `boolean` | `false` | Trap focus inside the scope |
 | `loop` | `boolean` | `false` | <Kbd>Tab</Kbd> wraps from last to first element |
+| `active` | `boolean` | `true` | While `false` the scope neither takes focus nor gives it back. Turning it on and off does both, as mounting and unmounting do, for content kept mounted while closed |
 | `asChild` | `boolean` | `false` | Render as child element |
 | `onMountAutoFocus` | `(event) => void` | - | Called when focus moves in on mount. Prevent default to skip auto-focus. |
 | `onUnmountAutoFocus` | `(event) => void` | - | Called when focus restores on unmount |

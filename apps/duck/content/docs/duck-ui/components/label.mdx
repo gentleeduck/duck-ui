@@ -1,11 +1,11 @@
 ---
-title: label
+title: Label
 description: Renders an accessible label associated with controls.
 component: true
 section: Forms
 order: 10
 ---
-<ComponentPreview name="label-1" description="A label" />
+<ComponentPreview name="label-1" description="A label naming a checkbox, which a click on it toggles." />
 
 ## Philosophy
 
@@ -73,12 +73,14 @@ Point `htmlFor` at the control's `id`, and the label names it for screen readers
 
 A label right after a disabled `Checkbox` or `Switch`, or one wrapped around a disabled control, dims and shows a not-allowed cursor. A label before its control, such as one above an `Input`, cannot see it, so dim that one yourself.
 
-<ComponentPreview name="label-5" description="Labels beside and around disabled controls." />
+<ComponentPreview name="label-3" description="Labels beside and around disabled controls." />
 
 ### Your own onMouseDown
 
+An `onMouseDown` of your own runs on every press, and the label still stops a double click from selecting its text. The count shows each press.
+
 <ComponentPreview
-  name="label-6"
+  name="label-4"
   description="onMouseDown runs on every press, and a double click still leaves the label's text unselected."
 />
 
@@ -87,7 +89,7 @@ A label right after a disabled `Checkbox` or `Switch`, or one wrapped around a d
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and `Label` follows it. No `dir` prop needed.
 
 <ComponentPreview
-  name="label-3"
+  name="label-5"
   description="A label with RTL support."
 />
 
@@ -102,7 +104,7 @@ Motion components work standalone, but some compositions may behave unexpectedly
 
 Use `MotionLabel` for a `scaleIn` entrance animation (fade, scale, and blur) with a bouncy spring transition, powered by [motion](https://motion.dev). Pairs well with `MotionInput` for staggered form field entrance.
 
-<ComponentPreview name="label-4" description="Labels with motion-powered staggered entrance." />
+<ComponentPreview name="label-6" description="Labels with motion-powered staggered entrance." />
 
 <Callout icon={<Zap />}>
 Requires the `motion` package. Use `MotionLabel` instead of `Label`. Pass `index` for stagger delay.

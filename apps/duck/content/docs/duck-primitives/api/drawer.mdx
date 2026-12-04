@@ -1,0 +1,148 @@
+---
+title: "Drawer"
+description: "A dialog that slides from an edge and follows a drag, with snap points, nesting and a scaled page."
+section: Overlay
+order: 11
+---
+```tsx
+import * as Drawer from '@gentleduck/primitives/drawer'
+```
+
+A port of [vaul](https://github.com/emilkowalski/vaul) (MIT, Emil Kowalski) onto this library's Dialog. Focus, scroll lock, layers and modality are the Dialog's; the drawer adds the drag, snap points, nesting, the scaled page and the on-screen keyboard. It ships no stylesheet: it writes transforms inline while it moves and marks its parts with data attributes for your enter and exit animations.
+
+## Benchmarks
+
+Measured against every library that ships a drawer, as on the [benchmarks page](/duck-primitives/benchmarks).
+
+<ComponentPreview name="chart-benchmark-drawer" description="Drawer size and speed against other libraries" className="[&_.preview]:h-auto [&_.preview]:p-6 [&_.preview]:pt-14" />
+
+{/* benchmarks */}
+
+Smaller than React Aria and Ark UI; larger than vaul.
+
+| Measure | gentleduck | React Aria | Ark UI | vaul |
+|---|--:|--:|--:|--:|
+| Size, gzipped bytes | 20,509 | 32,732 (0.63x) | 32,018 (0.64x) | **19,993 (1.03x)** |
+
+Where gentleduck is behind:
+
+- Size against vaul: 1.03x, 516 bytes more.
+
+Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. Versions: React Aria 1.22.1, Ark UI 5.40.0 and vaul 1.1.2.
+
+gentleduck's drawer is vaul ported onto its own dialog, so here it meets vaul itself, React Aria's Sheet and Ark UI's Drawer, each of which also tracks a swipe.
+
+{/* /benchmarks */}
+
+---
+
+## Anatomy
+
+```tsx
+<Drawer.Root>
+  <Drawer.Trigger />
+  <Drawer.Portal>
+    <Drawer.Overlay />
+    <Drawer.Content>
+      <Drawer.Handle />
+      <Drawer.Title />
+      <Drawer.Description />
+      <Drawer.NestedRoot>...</Drawer.NestedRoot>
+      <Drawer.Close />
+    </Drawer.Content>
+  </Drawer.Portal>
+</Drawer.Root>
+```
+
+---
+
+## Usage
+
+```tsx
+<Drawer.Root snapPoints={['148px', '355px', 1]}>
+  <Drawer.Trigger>Open</Drawer.Trigger>
+  <Drawer.Portal>
+    <Drawer.Overlay className="overlay" />
+    <Drawer.Content className="drawer">
+      <Drawer.Handle />
+      <Drawer.Title>Directions</Drawer.Title>
+    </Drawer.Content>
+  </Drawer.Portal>
+</Drawer.Root>
+```
+
+## Styling
+
+The content and overlay carry the Dialog's `data-state`, and the content its edge as `data-direction` (`top`, `bottom`, `left` or `right`, with `start` and `end` resolved through the reading direction). Give the enter animation to `[data-state="open"]:not([data-snap-points])`, since snap points slide the drawer in themselves, and write the exit keyframes with only a `to` frame, so a close after a drag leaves from where the drag let go. `data-dragging` marks a drag under way, and `data-custom-container` a drawer rendered into a `container`. The transition the drawer uses while it moves is `500ms cubic-bezier(0.32, 0.72, 0, 1)`.
+
+---
+
+## API Reference
+
+### Root
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `open` | `boolean` | - | The open state, when you control it |
+| `defaultOpen` | `boolean` | `false` | Open from the start; it appears in place |
+| `onOpenChange` | `(open: boolean) => void` | - | Called on every request to open or close |
+| `modal` | `boolean` | `true` | False leaves the page focusable, clickable and visible to screen readers |
+| `dir` | `'ltr' \| 'rtl'` | - | Resolves `start` and `end` |
+| `direction` | `'top' \| 'bottom' \| 'left' \| 'right' \| 'start' \| 'end'` | `'bottom'` | The edge it slides from |
+| `dismissible` | `boolean` | `true` | False keeps Escape, a press outside and a drag from closing it; `Close` and `open` still do |
+| `handleOnly` | `boolean` | `false` | Only `Handle` drags it |
+| `closeThreshold` | `number` | `0.25` | The share of the drawer a slow drag covers to close it |
+| `scrollLockTimeout` | `number` | `100` | ms after a scroll inside it during which a drag keeps scrolling |
+| `snapPoints` | `(number \| string)[]` | - | Shares of the screen or pixel sizes, smallest first |
+| `activeSnapPoint` | `number \| string \| null` | - | The snap point it rests at, when you control it |
+| `setActiveSnapPoint` | `(snapPoint) => void` | - | Called with the snap point it moves to |
+| `fadeFromIndex` | `number` | last index | The snap point from which the overlay shows, held inside the snap points |
+| `snapToSequentialPoint` | `boolean` | `false` | A flick moves one snap point instead of jumping to an end |
+| `shouldScaleBackground` | `boolean` | `false` | Scales back the element marked `data-drawer-wrapper` (or vaul's `data-vaul-drawer-wrapper`), inside `container` first; warns once in development when there is none |
+| `setBackgroundColorOnScale` | `boolean` | `true` | Paints the body `backgroundColor` behind the scaled page |
+| `backgroundColor` | `string` | `'black'` | The colour behind the scaled page |
+| `noBodyStyles` | `boolean` | `false` | Leaves the body's own styles alone |
+| `onDrag` | `(event, percentageDragged) => void` | - | Every move of a drag, from 0 (open) to 1 (closed) |
+| `onRelease` | `(event, open) => void` | - | The end of a drag, with whether it stays open |
+| `onClose` | `() => void` | - | Called as it starts closing, however it closes |
+| `onAnimationEnd` | `(open: boolean) => void` | - | After the content's open or close animation, or its 500ms when nothing animates |
+| `container` | `HTMLElement \| null` | - | Where it renders, and what snap points measure against |
+| `repositionInputs` | `boolean` | `true` | Moves it above the on-screen keyboard while a field inside it has focus |
+| `fixed` | `boolean` | `false` | With the keyboard up, shrinks it in place instead of moving it |
+| `autoFocus` | `boolean` | `true` | Moves focus into it on open |
+
+### NestedRoot
+
+The Root's props, for a drawer opened from another drawer's content. The drawer behind scales back by 16px while it is open, follows its drag, and returns to where it rested. It throws outside a drawer.
+
+### Content
+
+The Dialog's `Content` props. A press on a field, a slider, or anything marked `data-drawer-no-drag` (or vaul's `data-vaul-no-drag`) never starts a drag; nor does one from a portalled child, such as a select opened inside it.
+
+### Handle
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `preventCycle` | `boolean` | `false` | A click no longer moves it to the next snap point |
+
+With snap points it is a `role="button"` named "Resize Drawer" (`aria-label` renames it) that steps to the next snap point on a click, Enter or Space, and closes from the last, or starts over when the drawer cannot be dismissed. A double tap or a long press moves nothing. Without snap points it is hidden from screen readers. Its child `[data-slot="drawer-handle-hitarea"]` is the place to grow a 44px target.
+
+### Overlay, Portal, Trigger, Title, Description, Close
+
+The Dialog's parts. The overlay renders only for a modal drawer, locks the page's scroll, and fades with snap points while they place the drawer.
+
+## Keyboard
+
+| Key | Action |
+| --- | --- |
+| `Escape` | Closes it, unless it cannot be dismissed |
+| `Tab` | Moves focus inside it while it is modal |
+| `Enter` / `Space` on the handle | The next snap point |
+
+## Coming from vaul
+
+- Import `@gentleduck/primitives/drawer` for `vaul`; the parts and props keep their names.
+- `data-vaul-drawer-direction` is `data-direction`, and there is no injected stylesheet: give the content and overlay their animations, as above.
+- `disablePreventScroll` and `preventScrollRestoration` are gone: the overlay locks scroll as every dialog here does, and the body is never moved.
+- A handle click on a drawer with no snap points does nothing; in vaul it closed a drawer that could not be dismissed.
+- `autoFocus` defaults to true, as a dialog's does.

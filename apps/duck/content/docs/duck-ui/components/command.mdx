@@ -1,5 +1,5 @@
 ---
-title: command
+title: Command
 description: A fast, composable, unstyled command menu for React applications.
 component: true
 section: Selection
@@ -8,32 +8,35 @@ order: 10
 <ComponentPreview
   name="command-1"
   align="start"
-  className="[&_.preview>div]:max-w-[450px]"
+  className="[&_.preview]:pt-14"
   description="A command menu"
   showSettings={false}
 />
 
+## Benchmarks
+
+The smallest command menu we measured, and the fastest to filter. Its primitive is smaller than cmdk and the autocompletes of Base UI and React Aria, and faster than all three at filtering a hundred menus as you type and at unmounting them. cmdk mounts a hundred faster. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/command#benchmarks).
+
+<ComponentPreview name="chart-benchmark-command" description="Command size and speed against other libraries" className="[&_.preview]:h-137 max-sm:[&_.preview]:h-239 [&_.preview]:p-6" />
+
 ## Philosophy
 
-Command palettes are the power user's best friend  -  they surface every action in the app behind a single keyboard shortcut. The command primitive provides built-in search filtering, group visibility management and keyboard navigation with minimal API surface. The composable sub-components let you build anything from a simple search to a full IDE-style command center.
+Command palettes are the power user's best friend: they surface every action in the app behind a single keyboard shortcut. The command primitive provides built-in search filtering, group visibility management and keyboard navigation with minimal API surface. The composable sub-components let you build anything from a simple search to a full IDE-style command center.
 
 ## About
 
 This component is built on top of the [@gentleduck/primitives](https://github.com/gentleeduck/gentleduck/tree/master/packages/duck-primitives) command primitive, following the same Radix-style context/collection pattern used by Select and other primitives. The registry-layer components are thin styling wrappers around the primitives.
 
-Direction (`dir`) is resolved once at the root `Command` primitive via `useDirection` and stored in context. Every child primitive  -  `CommandInput`, `CommandList`, `CommandItem`, `CommandGroup`, `CommandEmpty`, and `CommandSeparator`  -  reads `dir` from context and applies it to its DOM element automatically. Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the command follows.
-
 **Features:**
 
 * **Searchable Command Dialog:** Command palette with search and real-time filtering.
 * **Groupable Command List:** Organize commands into logical groups with optional headings.
-* **Selectable Items:** Items support click actions, focus-based highlighting, and selection via Enter/Space.
+* **Selectable Items:** Items are picked by a click, Enter or Space, under a highlight that moves while focus stays in the search.
 * **Keyboard Navigation:** Arrow keys, Home and End move the highlight, Enter selects it, and an input method composing text keeps its keys.
 * **Custom Shortcuts:** Optional shortcut labels shown beside each command item.
 * **Empty State Handling:** Automatically displays a fallback when no items match the query.
 * **RTL Support:** Follows the direction set once with `DirectionProvider` or `<html dir="rtl">`.
 * **Accessible & Composable:** ARIA roles (`listbox`, `option`, `combobox`, `status`) and headless architecture for complete flexibility.
-* **Responsive Design:** Adapts gracefully to different screen sizes and containers.
 * **Dialog or Inline Support:** Can be used as a floating dialog or embedded inline.
 
 ## How It's Built
@@ -80,12 +83,18 @@ npx @gentleduck/cli add command
 <Step>Install the following dependencies:</Step>
 
 ```bash
-npm install @gentleduck/primitives @gentleduck/libs @gentleduck/vim lucide-react
+npm install @gentleduck/primitives @gentleduck/libs @gentleduck/vim @gentleduck/motion motion lucide-react
 ```
 
 <Step>Add the `Dialog` and `ScrollArea` components to your project.</Step>
 
 The `Command` component uses the [`Dialog`](/duck-ui/components/dialog) and [`ScrollArea`](/duck-ui/components/scroll-area) components. Make sure you have them installed in your project.
+
+<Step>Copy the two files `CommandShortcut` writes and binds its keys with to `_internal/keys-label.ts` and `_internal/shortcut-binder.tsx`, beside the component's folder.</Step>
+
+<ComponentSource path="packages/registry-ui/src/_internal/keys-label.ts" />
+
+<ComponentSource path="packages/registry-ui/src/_internal/shortcut-binder.tsx" />
 
 <Step>Copy and paste the following code into your project.</Step>
 
@@ -112,12 +121,12 @@ import {
   CommandList,
   CommandSeparator,
   CommandShortcut,
-} from '@/components/ui'
+} from '@/components/ui/command'
 ```
 
 ```tsx
 <Command>
-  <CommandInput placeholder="Type a command or search..." />
+  <CommandInput placeholder="Type a command or search…" />
   <CommandList>
     <CommandEmpty>No results found.</CommandEmpty>
     <CommandGroup heading="Suggestions">
@@ -146,9 +155,21 @@ An item's `keywords` let a search find it by words it does not show, and `loop` 
 </Command>
 ```
 
+`CommandInput` names itself after its placeholder, without the trailing ellipsis, so a screen reader announces "Search, combobox" rather than an unnamed field. Pass `aria-label` to name it something else. It turns off `autoComplete` and `spellCheck`, so no autofill list or spelling underline covers the results; pass either to turn it back on. While `CommandLoading` shows, the list carries `aria-busy="true"`, so an empty list of results reads as loading rather than broken.
+
 ## Examples
 
+### Sliding highlight
+
+One highlight slides behind the items to the one the arrow keys or the pointer highlight, while focus stays in the input, so it moves item by item down a run of key presses and follows the list as a search filters it. It appears in place on the first item highlighted, fades out when the search leaves none, and moves without sliding under `prefers-reduced-motion`. It is an `aria-hidden` `li` marked `data-slot="command-highlight"` in the list, so a class on `Command` restyles it, as `[&_[data-slot=command-highlight]]:bg-primary/10` does. The items keep `data-highlighted` as before.
+
+`highlight={false}` on `CommandList` draws none, and each item takes its own background where it is highlighted. `MotionCommandItem` does the same.
+
+<ComponentPreview name="command-15" description="A command with a switch that turns the sliding highlight off in its list." />
+
 ### Dialog
+
+To show the command menu in a dialog, use `CommandDialog`. Here a `CommandShortcut` given `onKeysPressed` opens it, and shows the keys that do.
 
 <ComponentPreview
   name="command-2"
@@ -156,43 +177,29 @@ An item's `keywords` let a search find it by words it does not show, and `loop` 
   showSettings={false}
 />
 
-To show the command menu in a dialog, use the `<CommandDialog />` component, or use the `<Button/>` component with the `command` variant.
+The dialog is as tall as what it shows, so a search that matches nothing leaves no blank panel under its message. Its top stays where a 500px palette would open, so the search holds still as results come and go. A height in `contentClassName`, such as `h-125`, fixes it instead.
 
 ```tsx
-import { useKeyCommands } from '@gentleduck/vim/react'
-
 export function CommandMenu() {
   const [open, setOpen] = React.useState(false)
 
-  useKeyCommands(
-    {
-      'mod+j': {
-        description: 'Open command menu',
-        execute: () => {
-          setOpen(true)
-        },
-        name: 'mod+j',
-      },
-    },
-    { preventDefault: true },
-  )
-
-
   return (
-    <CommandDialog
-      open={open}
-      onOpenChange={setOpen}
-    >
-      <CommandInput placeholder="Type a command or search..." />
-      <CommandList>
-        <CommandEmpty>No results found.</CommandEmpty>
-        <CommandGroup heading="Suggestions">
-          <CommandItem>Settings</CommandItem>
-          <CommandItem>Messages</CommandItem>
-          <CommandItem>Search</CommandItem>
-        </CommandGroup>
-      </CommandList>
-    </CommandDialog>
+    <>
+      <p>
+        Press <CommandShortcut keys="mod+j" onKeysPressed={() => setOpen(true)} variant="secondary" />
+      </p>
+      <CommandDialog open={open} onOpenChange={setOpen}>
+        <CommandInput placeholder="Type a command or search…" />
+        <CommandList>
+          <CommandEmpty>No results found.</CommandEmpty>
+          <CommandGroup heading="Suggestions">
+            <CommandItem>Settings</CommandItem>
+            <CommandItem>Messages</CommandItem>
+            <CommandItem>Search</CommandItem>
+          </CommandGroup>
+        </CommandList>
+      </CommandDialog>
+    </>
   )
 }
 ```
@@ -207,12 +214,19 @@ A screen reader announces the dialog by its `title` and `description`, which are
   onOpenChange={setOpen}>
 ```
 
+`contentClassName` styles the panel, as this one's width:
+
+<ComponentPreview
+  name="command-13"
+  description="A command dialog with its own title, description and width."
+/>
+
 ### Ranked, with a Create item
 
 A `filter` scores each item against the search: `0` hides it, and a higher score sorts it first. Groups move by their best item, while headings, separators and the empty state stay where they are. A `forceMount` item shows whatever the search, and is no match, so `CommandEmpty` shows beside it. `value` and `onValueChange` control which item is highlighted.
 
 <ComponentPreview
-  name="command-5"
+  name="command-3"
   description="A ranked command with a Create item and a controlled highlight."
 />
 
@@ -241,7 +255,7 @@ function score(text: string, search: string) {
 `fuzzyFilter` finds an item by the letters of the search in order, so "apl" finds "Apple pie", and ranks a match at the start of the text, then at the start of a word, first. It ignores case and accents, as the default filter does, so "creme" finds "Cr&egrave;me br&ucirc;l&eacute;e". `limit` shows the best few matches, and `CommandStatus` counts them; it is for a screen reader unless a class such as `not-sr-only` shows it.
 
 <ComponentPreview
-  name="command-7"
+  name="command-4"
   description="A fuzzy command showing its best four matches and their count."
 />
 
@@ -262,10 +276,10 @@ function score(text: string, search: string) {
 
 ### Your own search
 
-With `shouldFilter={false}` the command filters nothing, and you render the matches yourself, reading what was typed with `useCommandSearch()`. An item that mounts is highlighted as soon as it arrives, and `CommandEmpty` shows once you render none. `CommandLoading` shows while the search runs, and `CommandStatus` tells a screen reader how many were found.
+With `shouldFilter={false}` the command filters nothing, and you render the matches yourself, reading what was typed with `useCommandSearch()`. An item that mounts is highlighted as soon as it arrives, and `CommandEmpty` shows once you render none. Render `CommandLoading` beside the list while the search runs, and leave the results and `CommandEmpty` out until it ends, so the command shows one thing at a time: the loading line, the results, or the empty state. `CommandStatus` tells a screen reader how many were found.
 
 <ComponentPreview
-  name="command-6"
+  name="command-5"
   description="A command whose results come from a search of its own."
 />
 
@@ -274,15 +288,19 @@ function Results() {
   const { people, loading } = usePeople(useCommandSearch())
   return (
     <>
-      {loading && <CommandLoading>Searching...</CommandLoading>}
-      <CommandStatus>{(count) => `${count} found`}</CommandStatus>
+      <CommandStatus>{(count) => (loading ? 'Searching…' : `${count} found`)}</CommandStatus>
+      {loading ? <CommandLoading>Searching…</CommandLoading> : null}
       <CommandList>
-        {!loading && <CommandEmpty>No one found.</CommandEmpty>}
-        {people.map((person) => (
-          <CommandItem key={person.id} value={person.id}>
-            {person.name}
-          </CommandItem>
-        ))}
+        {loading ? null : (
+          <>
+            <CommandEmpty>No one found.</CommandEmpty>
+            {people.map((person) => (
+              <CommandItem key={person.id} value={person.id}>
+                {person.name}
+              </CommandItem>
+            ))}
+          </>
+        )}
       </CommandList>
     </>
   )
@@ -296,9 +314,9 @@ function Results() {
 
 ### A virtual list
 
-`CommandList` passes `virtual` to the primitive for a list that draws only some of its rows, and `scrollRef` hands a virtualizer the viewport it scrolls. Each `CommandItem` takes its `index`. The arrow keys, `PageUp` and `PageDown` move by index, and a row they reach that is not drawn is scrolled in and highlighted. Filter the rows yourself, with `shouldFilter={false}`. `MotionCommandItem` uses `index` for its entrance, so a virtual list uses `CommandItem`.
+`CommandList` passes `virtual` to the primitive for a list that draws only some of its rows, and `scrollRef` hands a virtualizer the viewport it scrolls. Each `CommandItem` takes its `index`. The arrow keys, `PageUp` and `PageDown` move by index, and a row they reach that is not drawn is scrolled in and highlighted. A search highlights the first row, scrolling it in. Filter the rows yourself, with `shouldFilter={false}`. `MotionCommandItem` uses `index` for its entrance, so a virtual list uses `CommandItem`.
 
-<ComponentPreview name="command-9" description="Five thousand rows searched by the list's owner, with only those in view drawn." />
+<ComponentPreview name="command-6" description="Five thousand rows searched by the list's owner, with only those in view drawn." />
 
 The preview windows its rows by hand. With a virtualizer such as `@tanstack/react-virtual` it reads:
 
@@ -328,37 +346,45 @@ function Rows({ rows }: { rows: string[] }) {
 
 ### Keyboard
 
-Beside the arrow keys, `Home`, `End` and `Enter`, `Ctrl+N` and `Ctrl+J` move the highlight down and `Ctrl+P` and `Ctrl+K` up, unless `vimBindings={false}`. `Alt` with an arrow jumps between groups, `Cmd` with an arrow goes to the first or last item, and `PageUp` and `PageDown` move a page of the scroll area. `disablePointerSelection` leaves the highlight where it is as the mouse moves over the items.
+Beside the arrow keys, `Home`, `End` and `Enter`, `Ctrl+N` and `Ctrl+J` move the highlight down and `Ctrl+P` and `Ctrl+K` up, unless `vimBindings={false}`. `Alt` with an arrow jumps between groups, `Cmd` with an arrow goes to the first or last item, and `PageUp` and `PageDown` move a page of the scroll area. `disablePointerSelection` leaves the highlight where it is as the mouse moves over the items. A click still highlights the item it selects.
 
-The palette below starts on `defaultValue`, wraps with `loop`, takes no Ctrl keys and leaves the highlight to the keyboard. Its "Pinned" group has `forceMount`, so its heading stays through any search, and `keywords` find Undo by "history". The shortcut beside Undo binds Cmd+Shift+U, or Ctrl+Shift+U, while it is mounted.
+The palette below starts on `defaultValue`, wraps with `loop`, takes no Ctrl keys and keeps its highlight still under a moving mouse. Its "Pinned" group has `forceMount`, so its heading stays through any search, and `keywords` find Undo by "history". The shortcut beside Undo binds Cmd+Shift+U, or Ctrl+Shift+U, while it is mounted.
 
-<ComponentPreview name="command-8" description="A keyboard-first palette with a default highlight, wrapping, a pinned group and a bound shortcut." />
+<ComponentPreview name="command-7" description="A keyboard-first palette with a default highlight, wrapping, a pinned group, a bound shortcut and a highlight the mouse does not move." />
 
 ### A sized dialog with shortcut styles
 
+`contentClassName` sizes the dialog, here narrower from the `lg` breakpoint, and `title` and `description` name it. The two shortcuts show both `CommandShortcut` variants, the default and `secondary`.
+
 <ComponentPreview
-  name="command-10"
+  name="command-8"
   description="contentClassName sizes the CommandDialog, with a title, a description and both CommandShortcut variants."
 />
 
 ### Loading progress and input options
 
+`CommandLoading` shows a `progress` while results load, here for a search that takes a moment to answer, and `useCommandSearch` hands that search what was typed. The input takes `autoFocus`, `wrapperClassName` and `onChange` like any field.
+
 <ComponentPreview
-  name="command-11"
+  name="command-9"
   description="CommandLoading with a progress, and CommandInput with autoFocus, wrapperClassName and onChange."
 />
 
 ### Motion dialog
 
+`MotionCommandDialog` is `CommandDialog` with an animated entrance and exit. Picking an action closes it.
+
 <ComponentPreview
-  name="command-12"
+  name="command-10"
   description="MotionCommandDialog animates the palette in and out."
 />
 
 ### A text part of your own
 
+`useCommandItemContext` registers a part of your own as the item's text. Search then reads the label and not the shortcut beside it.
+
 <ComponentPreview
-  name="command-13"
+  name="command-11"
   description="useCommandItemContext registers a label as the item's text, so search reads the label and not its shortcut."
 />
 
@@ -421,7 +447,7 @@ Per-item context, read with `useCommandItemContext(consumerName, scope)` from `@
 
 ---
 
-**CommandBadgeProps (CommandShortcut)**
+**ICommandBadgeProps (CommandShortcut)**
 
 | Property | Type | Description |
 | --- | --- | --- |
@@ -448,7 +474,7 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 ```
 
 <ComponentPreview
-  name="command-3"
+  name="command-12"
   description="A command with RTL support."
 />
 
@@ -461,10 +487,10 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 Motion components work standalone, but some compositions may behave unexpectedly: this is still under active development. If you find a broken composition, please [file an issue](https://github.com/gentleeduck/gentleduck/issues).
 </Callout>
 
-Use `MotionCommandDialog` for a palette that opens with the motion dialog, and `MotionCommandItem` for staggered entrance animations powered by [motion](https://motion.dev). Each item fades in with scale and blur, staggered by 30ms via the `index` prop.
+Use `MotionCommandDialog` for a palette that opens with the motion dialog, and `MotionCommandItem` for staggered entrance animations powered by [motion](https://motion.dev). Each item fades in, 20ms after the one before it by its `index`, up to the eighth.
 
 <ComponentPreview
-  name="command-4"
+  name="command-14"
   description="A command with motion-powered staggered item entrance."
 />
 
@@ -484,7 +510,7 @@ Requires the `motion` package. Use `MotionCommandItem` instead of `CommandItem`.
 | `filter` | `(text: string, search: string, keywords: string[]) => number` | - | Scores each item: `0` hides it and a higher score sorts it first |
 | `loop` | `boolean` | `false` | Moves the highlight from the last item to the first and back on the arrow keys |
 | `vimBindings` | `boolean` | `true` | Moves the highlight down on `Ctrl+N` and `Ctrl+J` and up on `Ctrl+P` and `Ctrl+K` |
-| `disablePointerSelection` | `boolean` | `false` | Leaves the highlight where it is as the mouse moves over the items. A click still selects |
+| `disablePointerSelection` | `boolean` | `false` | Leaves the highlight where it is as the mouse moves over the items. A click still selects, and highlights the item it selects |
 | `limit` | `number` | - | The most matches the list shows, the best ranked first. A `forceMount` item shows beside them |
 | `value` | `string` | - | The `value` of the highlighted item, to control the highlight. `''` highlights nothing |
 | `defaultValue` | `string` | - | The `value` of the item highlighted first |
@@ -496,7 +522,7 @@ Requires the `motion` package. Use `MotionCommandItem` instead of `CommandItem`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `placeholder` | `string` | `'Search...'` | Placeholder text in the input |
+| `placeholder` | `string` | `'Search…'` | Placeholder text in the input |
 | `autoFocus` | `boolean` | `false` | Automatically focus input on mount |
 | `wrapperClassName` | `string` | - | Additional CSS classes applied to the input wrapper div (`data-slot="command-input-wrapper"`) |
 | `children` | `React.ReactNode` | - | Extra elements rendered inside the input wrapper (after the input), e.g. action buttons |
@@ -515,6 +541,7 @@ The list sits in a `ScrollArea` whose viewport is capped at `max-h-75` (300px) a
 | `className` | `string` | - | Additional CSS classes applied to the scrolling viewport. Override the height here, e.g. `max-h-96` |
 | `scrollRef` | `React.Ref<HTMLDivElement>` | - | Ref to the scrolling viewport, e.g. for a virtualizer |
 | `virtual` | `{ count: number; scrollToIndex: (index: number) => void }` | - | Draws only some of the rows, as a virtualizer does. `count` is how many the whole list holds, and `scrollToIndex` brings one in |
+| `highlight` | `boolean` | `true` | A highlight that slides to the item the arrow keys or the pointer highlight. Off, each item draws its own |
 | `children` | `React.ReactNode` | - | `CommandGroup`, `CommandItem`, `CommandEmpty`, and `CommandSeparator` elements |
 | `...props` | `React.HTMLProps<HTMLUListElement>` | - | Additional props to spread to the ul element (`role="listbox"`) |
 
@@ -603,8 +630,8 @@ Renders a `div` with `role="separator"` and `aria-hidden`. Visibility is automat
 | `value` | `string` | - | The `value` of the highlighted item, as on `Command` |
 | `defaultValue` | `string` | - | The `value` of the item highlighted first |
 | `onValueChange` | `(value: string) => void` | - | Called with the `value` of the item the highlight moves to |
-| `contentClassName` | `string` | - | Additional CSS classes applied to the inner `DialogContent`, useful for controlling dialog size |
-| `title` | `string` | `'Command palette'` | Dialog title, read by screen readers and hidden on screen |
+| `contentClassName` | `string` | - | Additional CSS classes applied to the inner `DialogContent`, useful for controlling dialog size. The panel takes its content's height unless given one |
+| `title` | `string` | `'Command Palette'` | Dialog title, read by screen readers and hidden on screen |
 | `description` | `string` | `'Search for commands and navigation items'` | Dialog description, read by screen readers and hidden on screen |
 | `...props` | `React.ComponentPropsWithRef<typeof Dialog>` | - | Additional props inherited from `Dialog`. |
 
@@ -618,7 +645,7 @@ Renders directly as `m.li` with a staggered `scaleIn` entrance (fade, scale, and
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `index` | `number` | `0` | Stagger delay index (30ms per index) for entrance animation. It is not a place in a `virtual` list, so a virtual list uses `CommandItem` |
+| `index` | `number` | `0` | Its place in the entrance: it fades in 20ms after the place before, up to the eighth. It is not a place in a `virtual` list, so a virtual list uses `CommandItem` |
 | `value` | `string` | `''` | The internal value for selection |
 | `disabled` | `boolean` | `false` | Whether the item is disabled |
 | `textValue` | `string` | - | Optional text used for filtering. Defaults to the item's text content. |

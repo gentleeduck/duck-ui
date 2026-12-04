@@ -8,6 +8,35 @@ order: 10
 import * as Dialog from '@gentleduck/primitives/dialog'
 ```
 
+## Benchmarks
+
+Measured against every library that ships a dialog, as on the [benchmarks page](/duck-primitives/benchmarks).
+
+<ComponentPreview name="chart-benchmark-dialog" description="Dialog size and speed against other libraries" className="[&_.preview]:h-auto [&_.preview]:p-6 [&_.preview]:pt-14" />
+
+{/* benchmarks */}
+
+Smaller than Base UI, React Aria, Ark UI and Headless UI; larger than Radix. Faster in all 25 timed comparisons.
+
+| Measure | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI |
+|---|--:|--:|--:|--:|--:|--:|
+| Size, gzipped bytes | 14,075 | **13,725 (1.03x)** | 25,200 (0.56x) | 28,852 (0.49x) | 21,680 (0.65x) | 20,827 (0.68x) |
+| Mount x100, ms | 2.08 | 2.17 (0.96x) | 6.24 (0.33x) | 5.37 (0.39x) | 5.23 (0.40x) | 3.59 (0.58x) |
+| Unmount x100, ms | 0.417 | 0.519 (0.80x) | 1.20 (0.35x) | 1.02 (0.41x) | 0.978 (0.43x) | 0.564 (0.74x) |
+| Unmount open x100, ms | 3.67 | 6.21 (0.59x) | 4.55 (0.81x) | 4.31 (0.85x) | 1452 (0.00x) | 20.3 (0.18x) |
+| Open, ms | 1.25 | 1.38 (0.91x) | 2.13 (0.59x) | 1.61 (0.78x) | 1.91 (0.66x) | 1.60 (0.78x) |
+| Close, ms | 0.910 | 1.01 (0.90x) | 1.54 (0.59x) | 0.992 (0.92x) | 1.47 (0.62x) | 1.11 (0.82x) |
+
+Where gentleduck is behind:
+
+- Size against Radix: 1.03x, 350 bytes more.
+
+Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. The hundred copies mount and unmount closed, Unmount open tears them down once every one shows, and Open and Close time a single copy. Versions: Radix 1.1.23, Base UI 1.0.0-rc.0, React Aria 1.22.1, Ark UI 5.40.0 and Headless UI 2.2.10.
+
+{/* /benchmarks */}
+
+---
+
 ## Anatomy
 
 ```tsx
@@ -163,7 +192,7 @@ Renders an overlay behind the content. Only renders when `modal` is `true`. Auto
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `forceMount` | `true` | - | Keep mounted regardless of open state |
+| `forceMount` | `true` | - | Keep mounted regardless of open state. Closed, it lets the pointer through |
 | `asChild` | `boolean` | - | Render as child element |
 | `lockScroll` | `boolean` | `open` | Override whether body scroll is locked |
 
@@ -175,11 +204,11 @@ The content area. Handles focus trapping (modal), dismiss-on-click-outside, and 
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `forceMount` | `true` | - | Keep mounted regardless of open state |
+| `forceMount` | `true` | - | Keep mounted regardless of open state. Closed, it takes no focus and puts no focus guards on the page |
 | `onOpenAutoFocus` | `(event: Event) => void` | - | Called when focus moves into content on open. Call `event.preventDefault()` to prevent auto-focus. |
 | `onCloseAutoFocus` | `(event: Event) => void` | - | Called when focus moves back to trigger on close |
-| `initialFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on open in place of the first tabbable element. `false` leaves focus where it was |
-| `finalFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on close in place of the trigger. `false` moves focus nowhere |
+| `initialFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on open in place of the first tabbable element, which still takes it while the element is not rendered. `false` leaves focus where it was |
+| `finalFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on close in place of the trigger, which still takes it while the element is not rendered. `false` moves focus nowhere |
 | `onPointerDownOutside` | `(event) => void` | - | Called for a press outside, once its click lands. Prevent default to block close. |
 | `onFocusOutside` | `(event) => void` | - | Called when focus moves outside |
 | `onInteractOutside` | `(event) => void` | - | Called for any outside interaction |
@@ -193,7 +222,7 @@ On a modal dialog, `trapFocus` and `disableOutsidePointerEvents` follow the open
 
 An `onOpenAutoFocus` or `onCloseAutoFocus` handler that prevents the default wins over `initialFocus` and `finalFocus`.
 
-Sets `role="dialog"` and `data-state`, and `data-nested`, `data-nested-dialog-open` and `--gentleduck-dialog-nested-dialogs` for [nested dialogs](#nested-dialogs). Its `aria-labelledby` lists the id of every `Dialog.Title` mounted inside it, and its `aria-describedby` lists an `aria-describedby` you pass, then every `Dialog.Description`. An `aria-labelledby` you pass wins. An `id` you pass reaches the trigger's `aria-controls`.
+Sets `role="dialog"`, `aria-modal="true"` while a modal one is open, and `data-state`, and `data-nested`, `data-nested-dialog-open` and `--gentleduck-dialog-nested-dialogs` for [nested dialogs](#nested-dialogs). Its `aria-labelledby` lists the id of every `Dialog.Title` mounted inside it, and its `aria-describedby` lists an `aria-describedby` you pass, then every `Dialog.Description`. An `aria-labelledby` you pass wins. An `id` you pass reaches the trigger's `aria-controls`.
 
 A primary press outside dismisses the dialog once its click lands, so code that stops the pointerup, mouse, touch or click events after it cancels the dismissal. A right or control press dismisses at once, since macOS sends no click for it. <Kbd>Tab</Kbd> and <Kbd>Escape</Kbd> pressed while an input method is composing text are left to it.
 

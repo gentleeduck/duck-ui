@@ -8,6 +8,35 @@ order: 10
 import * as Sheet from '@gentleduck/primitives/sheet'
 ```
 
+## Benchmarks
+
+Measured against the drawers of vaul, React Aria and Ark UI, as on the [benchmarks page](/duck-primitives/benchmarks).
+
+<ComponentPreview name="chart-benchmark-sheet" description="Sheet size and speed against other libraries" className="[&_.preview]:h-auto [&_.preview]:p-6 [&_.preview]:pt-14" />
+
+{/* benchmarks */}
+
+Smaller than all 3. Faster in all 15 timed comparisons.
+
+| Measure | gentleduck | React Aria | Ark UI | vaul |
+|---|--:|--:|--:|--:|
+| Size, gzipped bytes | 13,991 | 32,732 (0.43x) | 32,018 (0.44x) | 19,993 (0.70x) |
+| Mount x100, ms | 1.93 | 6.05 (0.32x) | 5.36 (0.36x) | 3.44 (0.56x) |
+| Unmount x100, ms | 0.409 | 0.990 (0.41x) | 0.955 (0.43x) | 0.732 (0.56x) |
+| Unmount open x100, ms | 3.25 | 5.91 (0.55x) | 1249 (0.00x) | 5.65 (0.57x) |
+| Open, ms | 1.20 | 2.08 (0.58x) | 2.29 (0.53x) | 2.04 (0.59x) |
+| Close, ms | 0.873 | 1.14 (0.77x) | 1.67 (0.52x) | 24.7 (0.04x) |
+
+Behind nowhere: smaller and faster than every library here, in every case.
+
+Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. The hundred copies mount and unmount closed, Unmount open tears them down once every one shows, and Open and Close time a single copy. Versions: React Aria 1.22.1, Ark UI 5.40.0 and vaul 1.1.2.
+
+gentleduck's sheet is its dialog drawn from an edge, so Dialog's table has Radix and Base UI. Here it meets the drawers: vaul, React Aria's Sheet and Ark UI's Drawer, each of which also tracks a swipe.
+
+{/* /benchmarks */}
+
+---
+
 ## Anatomy
 
 ```tsx

@@ -1,11 +1,17 @@
 ---
-title: menubar
+title: Menubar
 description: A visually persistent menu common in desktop applications that provides quick access to a consistent set of commands.
 component: true
 section: Navigation
 order: 10
 ---
 <ComponentPreview name="menubar-1" description="A menubar component." />
+
+## Benchmarks
+
+The fastest menubar we measured, and 34 bytes larger than Radix's. Its primitive is faster than Radix and Base UI at mounting a hundred, opening and closing, and smaller than Base UI. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/menubar#benchmarks).
+
+<ComponentPreview name="chart-benchmark-menubar" description="Menubar size and speed against other libraries" className="[&_.preview]:h-118 max-sm:[&_.preview]:h-205 [&_.preview]:p-6" />
 
 ## Philosophy
 
@@ -81,14 +87,29 @@ import {
 </Menubar>
 ```
 
+A trigger tints under the pointer as it does when focused. A long menu stops its scroll at its own end (`overscroll-contain`) rather than scrolling the page behind it.
+
+A menubar wider than its container scrolls sideways rather than pushing the page.
+
 ## Examples
+
+### Sliding highlight
+
+One highlight slides along the bar to the trigger the pointer or the keys are on, and stays on the open menu's trigger while that menu is open. Each menu draws its own behind its items, and a submenu its own, so a fast swipe passes over every item in between. It appears in place where focus first lands, fades out once focus leaves, and moves without sliding under `prefers-reduced-motion`. It is `aria-hidden`, and the triggers and items keep their focus, `data-state` and `data-highlighted` as before. The bar's is the element marked `data-slot="menubar-highlight"` and a menu's `data-slot="menu-highlight"`, so a class restyles either, as `[&_[data-slot=menu-highlight]]:bg-primary/10` on `MenubarContent` does. A bar or content given through `asChild` is left as it is, with none.
+
+`highlight={false}` on `Menubar` draws none along the bar, and each trigger takes its own background on hover, on focus and while its menu is open. On `MenubarContent` it draws none in that menu, and each item takes its own background as it takes focus. A submenu takes its menu's setting unless its own content is given one, and each menu along the bar keeps its own.
+
+<ComponentPreview
+  name="menubar-12"
+  description="A menubar with a switch that turns the sliding highlight off along the bar and in its menus."
+/>
 
 ### Shortcuts and a controlled bar
 
 `MenubarShortcut` with `keys` spells the keys out for the platform, and with `onKeysPressed` runs it on them while its menu is open, with no `KeyProvider` needed. `value` and `onValueChange` hold which menu is open, so an item can open another menu. `closeOnSelect={false}` keeps a menu open after an item.
 
 <ComponentPreview
-  name="menubar-5"
+  name="menubar-2"
   description="A controlled menubar with live shortcuts, an item that keeps its menu open and an item that opens another menu."
 />
 
@@ -97,35 +118,43 @@ import {
 `modal` keeps a click outside an open menu from reaching the page, `disabled` on the bar shuts every menu, and `disabled` on one trigger shuts that menu alone. Arrow keys and the pointer pass over a disabled trigger, so an open menu stays open while the pointer crosses it.
 
 <ComponentPreview
-  name="menubar-6"
+  name="menubar-3"
   description="A menubar whose modal and disabled states two switches set, with a disabled Help menu."
 />
 
 ### Groups, no looping and open events
 
+`MenubarGroup` gathers related items under a `MenubarLabel`. `loop={false}` stops the arrow keys at the first and last menu, and `onOpenChange` on each `MenubarMenu` reports it opening and closing, logged under the bar.
+
 <ComponentPreview
-  name="menubar-7"
+  name="menubar-4"
   description="MenubarGroup with a label, loop off, and each menu's onOpenChange."
 />
 
 ### Content and submenu offsets
 
+`side`, `align` and the two offsets place a menu's content, here centred under its trigger and 12px down. A submenu takes its own `sideOffset` and `alignOffset`.
+
 <ComponentPreview
-  name="menubar-8"
+  name="menubar-5"
   description="side, align and offsets on the content, and offsets on a submenu."
 />
 
 ### Kept mounted
 
+`forceMount` keeps a menu's content in the page while closed. It turns invisible once its exit animation ends, so a closed menu takes no clicks.
+
 <ComponentPreview
-  name="menubar-9"
+  name="menubar-6"
   description="forceMount keeps a menu's content in the page while closed."
 />
 
 ### Into an element of your own
 
+`container` portals each menu into an element of your own. Here the menus render inside the dark panel and take its theme.
+
 <ComponentPreview
-  name="menubar-10"
+  name="menubar-7"
   description="container portals each menu into the dark panel."
 />
 
@@ -151,7 +180,7 @@ import {
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the menubar follows. Menus align to the right edge of their triggers, sub-menus open to the left, and `ArrowLeft`/`ArrowRight` move between menus in visual order.
 
 <ComponentPreview
-  name="menubar-2"
+  name="menubar-8"
   description="A menubar with RTL support."
 />
 
@@ -159,7 +188,16 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 
 Set `orientation="vertical"` and the bar stacks its menus. `ArrowUp` and `ArrowDown` move between them, `ArrowRight` opens one beside the bar, and `ArrowLeft` closes it again. Right to left, the menus open on the left and the two side arrows swap.
 
-<ComponentPreview name="menubar-4" description="A vertical menubar." />
+<ComponentPreview name="menubar-9" description="A vertical menubar." />
+
+### Inset Labels and a Portalled Submenu
+
+`inset` lines a label or a sub trigger up with items that have an icon, and `MenubarPortal` renders the submenu at the end of the document.
+
+<ComponentPreview
+  name="menubar-10"
+  description="A menubar menu with an inset label, inset items and a portalled submenu."
+/>
 
 ## Motion
 
@@ -170,9 +208,9 @@ Set `orientation="vertical"` and the bar stacks its menus. `ArrowUp` and `ArrowD
 Motion components work standalone, but some compositions may behave unexpectedly: this is still under active development. If you find a broken composition, please [file an issue](https://github.com/gentleeduck/gentleduck/issues).
 </Callout>
 
-Use `MotionMenubarContent` for a `scaleIn` enter animation (fade, scale, and blur) with a bouncy spring transition, powered by [motion](https://motion.dev). A menu closes at once, so moving along the bar never shows two menus at the same time.
+Use `MotionMenubarContent` for a `scaleIn` animation in and out (fade, scale, and blur) with a bouncy spring transition, powered by [motion](https://motion.dev).
 
-<ComponentPreview name="menubar-3" description="A menubar with motion-powered animations." />
+<ComponentPreview name="menubar-11" description="A menubar with motion-powered animations." />
 
 <Callout icon={<Zap />}>
 Requires the `motion` package. Use `MotionMenubarContent` instead of `MenubarContent`. All other sub-components stay the same.
@@ -194,6 +232,7 @@ Components in this file wrap `@gentleduck/primitives/menubar`.
 | `orientation` | `'horizontal' \| 'vertical'` | `'horizontal'` | Which way the bar runs. A vertical bar is a column and opens its menus to the side |
 | `disabled` | `boolean` | `false` | Disables every trigger in the bar |
 | `modal` | `boolean` | `false` | While a menu is open, locks the page's scroll and leaves pointer events to the menu and the bar |
+| `highlight` | `boolean` | `true` | A highlight that slides to the trigger the pointer or the keys are on, and stays on the open menu's. Off, each trigger draws its own |
 | `className` | `string` | - | Additional CSS classes |
 | `...props` | `React.ComponentPropsWithoutRef<typeof MenubarPrimitive.Root>` | - | Additional props inherited from `MenubarPrimitive.Root` |
 
@@ -225,7 +264,7 @@ Components in this file wrap `@gentleduck/primitives/menubar`.
 
 ### MenubarContent
 
-Scrolls when taller than the space it has.
+Scrolls when taller than the space it has. It animates out when the bar closes, and closes at once when the next menu along the bar opens, so moving along the bar never shows two menus at the same time.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -236,6 +275,7 @@ Scrolls when taller than the space it has.
 | `align` | `'start' \| 'center' \| 'end'` | `'start'` | Alignment on the chosen side |
 | `sideOffset` | `number` | `8` | Main-axis offset from trigger |
 | `alignOffset` | `number` | `-4` | Cross-axis offset from trigger |
+| `highlight` | `boolean` | `true` | A highlight that slides to the item the pointer or the keys are on. Off, each item draws its own focus |
 | `...props` | `React.ComponentPropsWithoutRef<typeof MenubarPrimitive.Content>` | - | Additional props inherited from `MenubarPrimitive.Content` |
 
 ### MenubarItem
@@ -320,15 +360,16 @@ Scrolls when taller than the space it has.
 
 ### MenubarSubContent
 
-Positioned to the side of the sub-trigger, and scrolls when taller than the space it has.
+Positioned to the side of the sub-trigger, and scrolls when taller than the space it has. Automatically wrapped in a `Portal`, into the `container` its menu was given, so the menu closing around it cannot clip it.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `className` | `string` | - | Additional CSS classes |
 | `sideOffset` | `number` | - | Main-axis offset from sub-trigger |
 | `alignOffset` | `number` | - | Cross-axis offset from sub-trigger |
+| `highlight` | `boolean` | The menu's | As the menu's `highlight`, which the submenu takes unless given its own |
 | `...props` | `React.ComponentPropsWithoutRef<typeof MenubarPrimitive.SubContent>` | - | Additional props inherited from `MenubarPrimitive.SubContent` |
 
 ### MotionMenubarContent
 
-Same props as `MenubarContent`. Adds a `scaleIn` enter animation (fade, scale, and blur) with a bouncy spring transition via motion, growing from its trigger whichever way the menu flips to fit. Requires the `motion` package.
+Same props as `MenubarContent`, and closes the same way. Adds a `scaleIn` animation in and out (fade, scale, and blur) with a bouncy spring transition via motion, growing from its trigger whichever way the menu flips to fit. Requires the `motion` package.

@@ -1,5 +1,5 @@
 ---
-title: collapsible
+title: Collapsible
 description: An interactive component which expands/collapses a panel.
 component: true
 section: Disclosure
@@ -12,21 +12,22 @@ order: 10
 
 ## Philosophy
 
-Collapsible is the simplest disclosure primitive  -  it shows and hides content. Unlike Accordion, it doesn't manage a group of items or enforce single-selection. Use it for individual expand/collapse needs like "show more" sections, advanced settings, or code blocks. It's the building block that Accordion is built on.
+Collapsible is the simplest disclosure: it shows and hides one panel. Unlike Accordion, it doesn't manage a group of items or enforce single-selection. Use it for individual expand/collapse needs like "show more" sections, advanced settings, or code blocks.
 
 ## How It's Built
 
 <MermaidDiagram chart={`graph TD
   Collapsible[Collapsible]
-  Collapsible --> primitives["@gentleduck/primitives\n/collapsible"]:::internal
+  Collapsible --> primitives["@gentleduck/primitives"]:::internal
+  Collapsible --> button["Button"]:::internal
   Collapsible --> libs["@gentleduck/libs"]:::internal
   Collapsible --> motion["@gentleduck/motion"]:::internal
 
-  primitives --> |"provides"| OpenState["Open/Close\nState"]
-  primitives --> |"provides"| A11y["ARIA\nAttributes"]
-  Collapsible --> |"adds"| Trigger["CollapsibleTrigger"]
-  Collapsible --> |"adds"| Content["CollapsibleContent"]
-  motion --> |"provides"| HeightAnim["Height Animation"]
+  primitives --> |"provides"| OpenState["useControllableState\n(open state)"]
+  primitives --> |"provides"| Mount["MountMinimal\n(unmount after close)"]
+  button --> |"draws"| Trigger["CollapsibleTrigger"]
+  Collapsible --> |"adds"| Content["CollapsibleContent\n(CSS height transition)"]
+  motion --> |"provides"| HeightAnim["heightAuto\n(MotionCollapsibleContent)"]
 
   classDef external fill:#818cf8,stroke:#6366f1,color:#fff
   classDef internal fill:#2dd4bf,stroke:#14b8a6,color:#fff
@@ -55,7 +56,7 @@ npx @gentleduck/cli add collapsible
 <Step>Install the following dependencies:</Step>
 
 ```bash
-npm install @gentleduck/libs @gentleduck/primitives
+npm install @gentleduck/libs @gentleduck/primitives @gentleduck/motion motion
 ```
 
 <Step>Add the `Button` component to your project.</Step>
@@ -94,38 +95,46 @@ import {
 </Collapsible>
 ```
 
+The trigger is a `type="button"`, so opening it inside a form never submits the form. The root, the trigger and the content each carry `data-open="true"` or `"false"` to style from.
+
 ## Examples
 
 ### Active Trigger on Open
 
-Style the trigger to appear active while the collapsible is expanded using `data-[state=open]`:
+Style the trigger to appear active while the collapsible is expanded using `data-[open=true]`:
 
-<ComponentPreview name="collapsible-3" description="A collapsible with an active trigger style when expanded." />
+<ComponentPreview name="collapsible-2" description="A collapsible with an active trigger style when expanded." />
 
 ### Open by default
 
 `defaultOpen` starts it open and leaves it to the user from there, with no state of your own.
 
-<ComponentPreview name="collapsible-5" description="A collapsible that starts open, without controlled state." />
+<ComponentPreview name="collapsible-3" description="A collapsible that starts open, without controlled state." />
 
 ### Guarded and kept mounted
 
+The trigger's `onClick` calls `preventDefault` until the box is ticked, which stops the toggle. `forceMount` keeps the content in the page while closed, so a form inside it still sends its fields.
+
 <ComponentPreview
-  name="collapsible-6"
+  name="collapsible-4"
   description="The trigger's onClick prevents the toggle until a box is ticked, and forceMount keeps the content in the page."
 />
 
 ### Reading its state
 
+`useCollapsible` hands a child the open state, its setter and the content's id. Here a button of your own uses all three, with `aria-controls` and `aria-expanded` set as `CollapsibleTrigger` sets them.
+
 <ComponentPreview
-  name="collapsible-7"
-  description="useCollapsible gives a child the open state, its setter and the content's id."
+  name="collapsible-5"
+  description="A button of your own built on useCollapsible, with the open state, its setter, and the content's id for aria-controls."
 />
 
 ### Its refs
 
+`useCollapsible` also hands on the refs of the wrapper, the trigger and the content. The buttons open and scroll to the notes, focus the trigger with its ring showing, and bring the whole section to the middle of the screen.
+
 <ComponentPreview
-  name="collapsible-8"
+  name="collapsible-6"
   description="useCollapsible hands its parts' refs on: show and scroll to the content, focus the trigger, scroll to the section."
 />
 
@@ -141,7 +150,7 @@ Style the trigger to appear active while the collapsible is expanded using `data
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the collapsible follows it. No `dir` prop or `rtl:` classes needed.
 
 <ComponentPreview
-  name="collapsible-2"
+  name="collapsible-7"
   description="A collapsible with RTL support."
 />
 
@@ -156,8 +165,10 @@ Motion components work standalone, but some compositions may behave unexpectedly
 
 Use `MotionCollapsibleContent` for smooth height animations powered by [motion](https://motion.dev). The content animates from height 0 to auto with a blur fade.
 
+With Reduce motion turned on in the operating system, the motion version skips its animation and changes at once.
+
 <ComponentPreview
-  name="collapsible-4"
+  name="collapsible-8"
   description="A collapsible with motion-powered height animation."
 />
 
@@ -188,12 +199,13 @@ Requires the `motion` package. Replace `CollapsibleContent` with `MotionCollapsi
 
 ### CollapsibleContent
 
-Its children unmount once the section's close transition ends, a `transition-delay` and the longest of several transitions included. Under `motion-reduce:transition-none` they unmount at once.
+A `section` that closes to no height. Its `className` lands on a `div` inside it, so padding, borders and margins close with it. Its children unmount once the section's close transition ends, or at once with Reduce motion on.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `forceMount` | `boolean` | `false` | When `true`, content is always mounted in the DOM regardless of open state |
-| `...props` | `React.HTMLProps<HTMLElement>` | - | Additional props to spread to the section element |
+| `className` | `string` | - | Classes for the `div` inside the section |
+| `...props` | `React.HTMLAttributes<HTMLDivElement>` | - | Additional props to spread to the section element |
 
 ### useCollapsible
 
@@ -219,7 +231,7 @@ The refs hold their elements once the parts mount, so read them in a handler or 
 
 ### MotionCollapsibleContent
 
-Animates height from 0 to auto with a blur and opacity fade. Requires the `motion` package.
+Animates height from 0 to auto with a blur and opacity fade. Requires the `motion` package. As with `CollapsibleContent`, its `className` lands on a `div` inside the section.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |

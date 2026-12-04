@@ -9,26 +9,225 @@ order: 999
 
 Merged, and out with the next release.
 
+### Minor Changes
+
+`minDays` and `maxDays` hold a range to a length, ends included, and `maxDays` caps how many days `multi` picks. A day a press would break either on is out of reach: it carries `data-out-of-reach` and `aria-disabled`, the highlight passes over it, and a press on it is refused aloud. While a range is open, the days past the booked day nearest its start are out of reach the same way, since no range can run through an `unavailable` day. A stay of three nights or a week at most had to be checked after the pick and the pick thrown away, and a stay across a booked day was refused only once pressed, with nothing on the grid saying which days would do.
+
+A list of `unavailable` days is searched for the one nearest a range's start rather than walked to day by day, so a range left open years back costs a month no more than one opened in it, where a list took 2 ms a month twenty years back. A function is still asked day by day, once rather than twice.
+
+While a range is open, the range a press on the focused day would close is drawn before the press, its new days marked `data-preview`, so the pointer or the keys show where the range will end. `aria-selected` stays the selection's, so a screen reader reads only what is picked.
+
+With no direction given, the calendar takes it from the script its locale is written in, read by the new `getLocaleDirection`, so an Arabic calendar lays out right to left on a left-to-right page, where it followed the page and ran its Arabic names left to right. Pass `dir="ltr"` to keep a calendar left to right.
+
+`Calendar` and `MotionCalendar` take `minDays` and `maxDays`, and a day out of reach inside a range's band fades only its number, so the band runs through it unbroken.
+
+`Calendar` and `MotionCalendar` are built on the calendar primitive's parts, so they share one implementation. Months change as the navigation menu's contents do, the new month sliding in from the side it was paged toward as the old one leaves by the other, and the calendar resizes to the new month. A highlight slides from day to day under the pointer and the keyboard, as `Select`'s does; `highlight={false}` turns it off. Each day is now a button with the grid's `gridcell` role, ringed through `:focus-visible`, and carries the primitive's `data-*` attributes; `data-selected-single` is gone, so style a single pick with `data-selected` alone. `MotionCalendar` springs in as it mounts and scales its buttons under a press; it no longer staggers its days or blurs its pages.
+
+Each day is numbered in the calendar its adapter keeps, where a Persian, Islamic or Hebrew month showed the Gregorian day of the month. Both take `weekdayFormat`, and write Arabic weekdays narrow, whose names still overran a day's column without their article. A new example switches the weekday names, and the calendar examples install `button`, which it uses. `Select`'s highlight is now the primitive's.
+
+- `ContextMenuItem` takes `variant="destructive"`, which draws an action such as a delete in the destructive colour. An icon in a `ContextMenuItem` or a `ContextMenuSubTrigger` is sized to 16px and sits a gap from the text, as in the dropdown menu. `ContextMenuCheckboxItem` and `ContextMenuRadioItem` keep the same gap, so a shortcut no longer touches the label of a menu sized to its rows. `ContextMenuShortcut` reads left to right in a right-to-left menu, where `Ctrl+[` was drawn as `]+Ctrl`.
+
+The highlight under a list's items takes the `data-variant` of the item it is on, so a list can colour it per item.
+
+The highlight in a dropdown or context menu turns red as it slides under a destructive `DropdownMenuItem` or `ContextMenuItem`, and grey again as it leaves, where it stayed the same grey as under the items beside it. Both items read their classes from a cva in their module's constants, `dropdownMenuItemVariants` and `contextMenuItemVariants`, with the same `destructive` classes, so one list of row actions looks the same drawn as either menu. `Button` takes `variant="destructiveGhost"`: red text on no background until a hover tints it, for a delete repeated on every row.
+
+Every component with a sliding highlight takes `highlight`, `true` unless set: `DropdownMenuContent`, `ContextMenuContent`, `MenubarContent`, `SelectContent`, `CommandList`, their motion versions, and the menus' sub contents, which take their menu's setting unless given their own. Off, the component draws no highlight and each item draws its own focus background, a faint red under a destructive menu item. The calendar's `highlight` now reaches the month and year lists in its header too.
+
+A `DropdownMenuItem` or `ContextMenuItem` given no `variant` takes the default one again, so its icons take the accent colour on focus as before.
+
+- `DropdownMenu`, `ContextMenu`, `Menubar` and `Command`, and so `Combobox`, slide one highlight behind their items to the one the pointer or the keys are on, as `Select` does, in their motion versions too. Their items no longer paint a background of their own on focus, hover or `data-highlighted`, only their text; a class reaching `[data-slot=menu-highlight]` or `[data-slot=command-highlight]` restyles the highlight. A content given through `asChild` is left as it is, with no highlight put in it.
+
+- `SheetContent`, `DialogContent` and `AlertDialogContent`, and their motion versions, take `overlayClassName`, which restyles the backdrop behind them. A lighter or blurred backdrop meant building the content from the primitives, which dropped the panel's enter and exit animation, so it appeared and vanished at once while the overlay still faded.
+
+`Badge` and `Button` take two soft variants, `destructive-soft` and `warning-soft`: a tinted fill and border with text that reads on them, the same in light and dark.
+
+The `border` prop is removed from `Badge`, `Button` and `HoverCardTrigger`. It changed the fill and text as well as the border, so it fought the variant: on most variants it showed nothing, and in dark mode the destructive fill won. Replace `border="destructive"` and `border="warning"` with the soft variants, `border="primary"` with `variant="outline"`, `border="secondary"` with `variant="secondary"`, and drop `border="default"`.
+
+`Badge` and `Button` take a `success` variant and a `success-soft` variant, beside `destructive` and `warning`.
+
+`destructive`, `warning` and `success` are drawn one way. In light mode the fill is solid and darkens on hover. In dark mode it dims, destructive to 75% and the other two to 60%, so white text reads on it at 4.6:1 or better in every theme, and it dims a further step on hover. A soft variant is a step darker in light mode, a 50% fill under a full-colour border and on hover a 75% fill under a border 15% darker, where its 40% border barely showed; in dark mode its hover now dims, where it brightened under the text. Warning was 90% in light and faded on hover; destructive faded on hover in light and dark.
+
+Warning text in light mode, on an `Input` with `data-warning` and in the warning examples, is drawn 30% darker than the warning colour, so it reads at 4.9:1 on white where it read at 2.1:1. Dark mode keeps the warning colour.
+
+### Patch Changes
+
+- A `ButtonGroup` nested in another now sits the whole `gap-2` from its neighbour, 8px rather than 7. The outer group pulled each nested group back by the pixel it uses to merge the borders of neighbouring buttons.
+
+- `ButtonGroupSeparator` shows between two buttons. The button after it no longer slides a pixel over it, which is how the group merges the borders of neighbouring buttons and which covered the whole separator. It is drawn in a tint of the foreground rather than `--input`, which the dark theme sets to the same colour as a secondary button. The dark theme's tint is a little stronger, so the line stands out from the buttons beside it as clearly as it does in light.
+
+- A `CardHeader` holding a `CardAction` now gives the title every column but the action's. The rule sizing the two columns looked for a `data-card-action` attribute nothing sets, so the action's column stretched past its button and a short title wrapped early.
+
+`CarouselPrevious` and `CarouselNext` with no slide to go to are marked `aria-disabled` rather than disabled. A keyboard user who pages to the end no longer loses focus to the page. Clicking one there does nothing.
+
+An `onClick` given to either button now runs before the carousel pages, and the carousel does not page if it calls `preventDefault()`. Before, the carousel's own handler replaced it.
+
+A `size` given to either button now applies; the default is still 32px (`icon-sm`). Before, a fixed `size-8` class overrode it.
+
+- The carousel now reads the arrow keys after its slides do, not before. A field or a widget in a slide keeps its own arrow keys, and an `onKeyDown` given to the carousel runs first. A vertical carousel now pages with the up and down keys, not left and right.
+
+- The carousel now removes the `reInit` listener it adds, as it already did for `select`. Before, each time its effect ran again, in React Strict Mode or when its viewport changed, it left one more behind.
+
+- A chart config colour can now be any CSS colour: `oklch()`, `lab()`, `color-mix()`, `light-dark()` and the other colour functions, with `var()` and `calc()` inside them. Before, only hex, a named colour, a bare `var()`, or `rgb()` and `hsl()` with plain numbers was written into the chart's styles, so a series given an oklch colour, or `hsl(var(--chart-1))`, drew with none. A value that is not a colour, such as `url()`, is still left out.
+
+- `ChartTooltipContent` and `ChartLegendContent` now type only the props they read. Their types took every `div` prop, such as `style` or `id`, and the components dropped them, since Recharts hands the content every Tooltip and Legend prop and none can be spread onto the `div`. Passing one of those is now a type error instead of a prop that does nothing.
+
+- A legend entry for a series the chart config does not name now shows the series' own name. Before, it showed its swatch and no text.
+
+- Tooltip rows now redraw only when the point under the pointer changes. Before, every row redrew on every pointer move, because each was handed the tooltip's label, a new element each time, even when it did not show it.
+
+Focus rings are drawn whole wherever a box around them clips. An accordion item no longer clips its own trigger's ring, since its content already clips itself for the animation. Sidebar menu rows draw their ring inside the row, so a scrolling sidebar or a collapsing group cannot cut it. A motion tab panel sits 4px in from the box that clips its slide, with that box pulled 4px out, so its ring shows and its content stays where it was. A resize handle shows focus as a ring-coloured bar over its hit area, since a ring around a line that spans its group is cut at both ends. The json editor shows focus as its border alone, which is all the clipped ring ever showed. A scroll area leaves 4px at its edge when Tab scrolls a control into view.
+
+In the docs, sidebar and "On this page" links draw their ring inside the link, tab bar tabs draw it over their underline so it frames the whole tab, the breadcrumb no longer clips its first link, and an example wider than its preview starts at the left edge instead of spilling past it where no scroll reaches.
+
+A resizable panel draws a ring inside itself when Chrome makes it a Tab stop, which it does once the panel's content overflows. A chart shows a ring when Tab reaches it, where its outline was hidden. A `typeset-scroll` wrapper shows a ring when it takes focus.
+
+In the docs, a Callout with an icon lets its text column shrink, so long code in it wraps instead of widening the page on a phone, and a control that takes focus inside an example wider than its preview is scrolled fully into view.
+
+- `@gentleduck/docs` takes any `lucide-react` from 1.6.0 up as its peer, where it asked for exactly 1.6.0. An app on a newer `lucide-react` got a second copy for the docs components, which names an icon without the alias classes the newer copy adds, so the icons it drew failed hydration against the server's. `@gentleduck/registry-ui` depends on `lucide-react` 1.47.0.
+
+- `MotionCard`, `MotionCardHeader`, `MotionCardContent` and `MotionCardFooter` now animate the part itself rather than a `div` around it. The wrapper was what sat in the parent's layout, so a motion card overflowed a narrow flex parent where a `Card` shrinks, and classes such as `flex-1` or `col-span-2` never reached it.
+
+- `AccordionTrigger` no longer takes `asChild`, which it could never honour: it draws its label and its icon inside one button. `MotionAccordionContent` no longer takes `hiddenUntilFound`, as `AccordionContent` does not, since its closed content is inert instead.
+
+- `AvatarGroup` and `MotionAvatarGroup` write their `+N` count left to right, so a right-to-left page shows `+2` rather than `2+`.
+
+- `Calendar` and `MotionCalendar` join picked days side by side into one band, rounded at its ends, as a range is drawn, where each was a separate rounded square. A picked day now grows into place on the highlight's curve over a band that holds still, so a range joins and splits smoothly, its ends sinking into the band or growing out of it, with the number turning halfway through so it stays readable. The highlight tints the day it is on, so it shows on a range's band as well as on a bare day. The multi-range example with Shift is built on `mode="multi-range"`, where it drew its own ranges over single picks, and the other multi-range example's remove button takes away the range it is beside, where an open range could make it take the next one.
+
+- The month and year lists in a `Calendar` header open through the Popover primitive, in a layer of their own, where they were drawn inside the calendar. A popover, dialog or any box that scrolls around the calendar no longer cuts them off or takes a scrollbar for them, and each list turns above its button where the window has no room below. Focus lands on the month or year shown when a list opens and goes back to its button when it closes, and Escape closes the list alone.
+
+- The month list in the calendar's header names each month the way the locale shortens it, as its trigger does. It cut every name to three letters, so French listed `jui` for both June and July, and a Hebrew leap year listed its two Adars alike.
+
+- A read-only `Calendar` steps back the days it did not pick to the muted text colour, so the picked days carry the view, and the pointer moves neither the highlight nor focus. A read-only `MotionCalendar`'s days no longer scale under a press, and with `highlight={false}` a read-only day draws no hover of its own.
+
+- A mixed `Checkbox` draws its bar apart from its tick, so neither turns into the other as the state changes: emptying a mixed box no longer shows a tick on the way out, and filling it grows the tick in as from an empty box, while the bar grows out of the middle of the box and shrinks back into it. In the dark theme the mixed box fills with the primary colour, where it stayed the colour of an empty box and its bar could not be seen.
+
+A radio item shows a pointer and turns the destructive colour with `aria-invalid`, as the checkbox and switch do; it showed neither.
+
+`MotionSwitch` is outlined in `muted-foreground` at 70% while off, as `Switch` is, where an inline border colour gave it the faint border colour. It turns destructive with `aria-invalid`, and its focus ring shows only for the keyboard, where a click ringed it too.
+
+`MotionCheckboxWithLabel` passes the div props it is given, a title, an aria attribute or a handler, to its row, as `CheckboxWithLabel` does. They were dropped.
+
+`CheckboxGroup`'s `defaults` takes `checkbox` and `label` alone, each optional. Its type asked for a whole `CheckboxWithLabel`'s props, both parts required.
+
+`CollapsibleContent` puts its `className` on a `div` inside its section, as `MotionCollapsibleContent` does, so a padding, border or margin closes with the section. Given to the section, they kept a closed panel open as a bordered strip.
+
+`MotionCollapsibleContent` keeps its content clipped when given a `style`, which used to replace the `overflow: hidden` holding it closed, and carries `data-open` as `CollapsibleContent` does.
+
+A closed `CollapsibleContent` or `MotionCollapsibleContent` leaves the flow once it has shut, so the gap of a flex parent no longer stays open under it, before it is first opened or after it closes.
+
+The `Combobox` and `MotionCombobox` trigger is now a `combobox`, as the docs said it was. A screen reader reads the name given through `popoverTrigger`'s `aria-label`, then the picks as its value. As a button, a trigger named "Region" hid the pick, and one with no name read only the pick. A test that found the trigger by the `button` role finds it by `combobox` now.
+
+In multiple mode the separator before the picks is drawn only when the trigger has `children` of its own, so a trigger without them no longer starts with a stray line.
+
+The list is never narrower than 8rem, so a short trigger no longer cuts off its item labels.
+
+- `CommandDialog` and `MotionCommandDialog` are as tall as what they show, rather than a fixed 500px. A search that matched nothing left 374px of blank panel under its message, and a short list left the same under its last item. The top stays where the 500px panel opened, so the search does not move as results come and go, and the panel stops 1rem short of the bottom of the window. A height in `contentClassName` fixes it as before.
+
+- `DialogContent` and `AlertDialogContent` ease out as they open, on the `expo` curve, where they eased in and out. They turn solid within four frames rather than eight, so the page under them, a button's label often, stops showing through their text almost at once, and the zoom from 95% is mostly done before their text can be read. Closing is unchanged.
+
+- `DrawerContent` speeds up off the screen as it closes, over 200ms, where it eased out over 500ms and left its last strip at the edge for a third of a second. Its overlay fades at an even rate, over 300ms in and 200ms out, so the blur under it no longer switches on or off in a frame. Opening is unchanged.
+
+- A drawer's overlay sits on the same layer as its content, as a dialog's and a sheet's do. It sat below anything on the page with a layer of its own, such as a sticky header, which stayed bright and undimmed while the drawer was open.
+
+- An `AnimationIcon` slides in only when its own `expandIcon` button is hovered or focused. It answered any hovered `group` around the button, so a card with `group` showed every icon in it at once.
+
+- `MotionCalendar` no longer springs in a second time inside a `MotionPopover` or `MotionDialog`: it rides the overlay's entrance. Its overshoot past full size no longer overflows the popover for a few frames, so no scrollbar flashes in it and a popover opened above its button no longer jumps.
+
+- `PopoverContent`, `DropdownMenuContent`, `ContextMenuContent` and their submenus, plain and motion, keep 10px from the edge of the screen, as `SelectContent` does. A popup pushed back from past the edge used to stop against it, on a phone most often. `collisionPadding` sets another margin.
+
+- `CommandShortcut` is as tall as the line it sits on, so a command row with a shortcut is no longer 4px taller than one without, and writes its keys at `text-xs`, a size under its item, as shadcn's does and the menus' shortcuts do. `Combobox` and `MotionCombobox` without a search name their list as their popover is named: by `aria-labelledby` given in `popoverContent`, or else by the trigger, which keeps an `id` given in `popoverTrigger`. The trigger's badges, a pick's label and the count the picks fold into, share one size and weight.
+
+- The large badge has its vertical padding, which a class Tailwind never generated had left at zero. A calendar's days from the months either side are drawn at full muted strength, readable at 4.5:1. An alert's text column can shrink, so a long word or code in it wraps instead of widening the page. The upload toast's spinner stops under Reduce motion. Modal backdrops read `--overlay` and fall back to 50% black, so a theme can set them. In dark mode the destructive button fills with the red at 60%, as the badge does, so its white label stays readable now the dark red is lighter. A destructive alert's description is drawn in the full red, which its 90% shade had left at 4.17:1 on white.
+
+- AccordionTrigger takes `level`, the heading level of its item's header, 3 by default. SidebarInset takes `asChild`, so a page that already has a main landmark can render it as another element. ChartContainer moves its `aria-label` onto the chart the keyboard reaches, and a chart given none is named by its series' labels. Below the `sm` breakpoint a carousel's previous and next buttons sit inside the slides, where a narrow screen still shows them. Checkboxes, radios, switches, slider thumbs and sidebar actions take taps across 24px through an invisible layer, and look as they did. A closed MotionSelect shows what is picked, as Select does; its trigger stayed empty until the list was opened, since it rendered none of its items while closed.
+
+- A tab panel is a Tab stop only while nothing inside it can take focus, as the WAI-ARIA tabs pattern asks, so a panel holding a control no longer costs a second press. `MotionSelectTrigger` puts its tap scale on the trigger itself, where a wrapping element became an unnamed Tab stop before it.
+
+UI fixes from a component audit, each agreed one by one.
+
+- Badge icons are sized: 12px, or the icon's own `size-*` class (the `[&_svg]` selector was missing its colon). The icon size sizes the icon, not every child.
+- A badge reacts to hover only when it is a link, and its destructive text uses `text-destructive-foreground`.
+- The select trigger is 36px like the input and button, and the tab list is 36px too.
+- A disabled sidebar item shows its not-allowed cursor, and `SidebarRail` no longer submits the form around it.
+- Dialog, sheet, alert-dialog, drawer and card titles wrap into balanced lines (`text-balance`), and the dialog, drawer and card titles use `leading-tight` instead of `leading-none`, so a wrapped title has room between its lines.
+- `CommandInput`, and so the combobox's search field, is named after its placeholder unless given an `aria-label`; it had no accessible name.
+- Calendar days, page numbers and one-time-code slots use tabular digits, so numbers keep one width.
+- Buttons set `touch-manipulation`, so a double tap on a phone does not zoom the page.
+- An inactive tab brightens under the pointer, and the select trigger tints like an outline button.
+- Built-in labels are in Title Case: `Zoom In`, `Reset View`, `Lock the View`, `Open Fullscreen`, `Go to Next Page`, `More Pages`, `Next Slide`, `Command Palette`, `Resize Panels`, `Upload Progress`. A test or a selector matching the old text needs the new one.
+- `MotionAccordionContent` and its chevron follow Reduce motion; their own height and rotation tweens bypassed the motion presets.
+- The calendar's month and year lists show keyboard focus, and a day's `data-day` is its ISO date (`2026-03-14`) instead of a locale string, so the server and the browser agree. A selector built with `toLocaleDateString()` needs the ISO date.
+- `Kbd`, the four menu shortcuts and typography's inline code set `translate="no"`.
+- `CommandInput` turns off `autoComplete` and `spellCheck`; select, dropdown-menu, context-menu, menubar and command lists set `overscroll-contain`.
+- Buttons clear the iOS tap highlight; typography `h1` to `h4` and `EmptyTitle` balance their lines; a menubar trigger tints under the pointer.
+- The upload toast says `Uploading 3 files…` and the JSON editor's truncated preview ends in `…`.
+- A bottom drawer and a bottom sheet pad their bottom by the safe-area inset, so their last row clears a phone's home indicator.
+- Every motion component follows Reduce motion: the button, calendar, checkbox, collapsible, hover card, radio, separator, sidebar, switch, tabs, toggle group, toggle and tooltip went instant only through their presets, and their own springs and tweens kept moving. `MotionProgress` stops its pulse and shimmer.
+- The dialog and sheet close buttons are 24px targets. Dialogs, alert dialogs and sheets scroll content taller than the screen, and a popover stops at the space it has. A long tooltip wraps at 20rem.
+- The carousel is a named region, so its slides are announced. Tabs, the select trigger, toggle and slider thumb show a pointer like the button.
+- The select trigger and the one-time-code slots draw `aria-invalid`. A long combobox choice ends in an ellipsis.
+- `ScrollArea`'s viewport and the table's container take keyboard focus, so Safari users can scroll them; `ScrollArea` takes `focusable={false}` where the items take focus another way, as `CommandList` does.
+- Only a destructive alert is `role="alert"`; the others are `role="status"`. A test querying `getByRole('alert')` for a default alert needs `status`.
+- The breadcrumb landmark is named `Breadcrumb`.
+- `SonnerUpload` takes `labels` to translate its text, and the combobox takes `selectedText` for its "+3 Selected" badge; both keep their English defaults.
+- A multi-select combobox option's checkbox is `inert`, so it is no longer a control inside a control, and a separator with `role="none"` drops `aria-orientation`.
+- `pagination.tsx` and `sonner.chunks.tsx` are `'use client'`, so a Next.js server component can render them.
+- `Input` and `Textarea` draw the warning state from `data-warning` instead of `aria-warning`, which is not an ARIA attribute and which React warned about. Replace `aria-warning="true"` with `data-warning`.
+- A `Drawer` moves focus into itself when it opens, as a dialog does: it passes `autoFocus` to vaul, which turns it off by default. Pass `autoFocus={false}` for a drawer whose first control is a field, to keep a phone's keyboard down.
+- The command search field's bottom border takes the ring colour while it has focus.
+- In Windows High Contrast, a checked radio, the progress and slider fills, a pressed toggle, a selected calendar day and the motion switch keep their state in system colours, where their background alone vanished.
+- `Pagination` and `MotionPagination` take `locale`, which writes the pages `PaginationPages` draws in the locale's digits, Arabic-Indic for Arabic as the calendar does.
+- `Accordion` no longer sets a 400px minimum width, which pushed phones sideways, and the motion alert spaces its description as the plain one does.
+- An unchecked radio is outlined at about 3.8:1 against the page instead of filled in the border colour at 1.2:1, the motion switch's track takes the same outline, and the motion radio keeps its checked state in Windows High Contrast.
+- The button's focus ring is the full 2px ring with an offset that tabs and toggles draw, not 1px at half strength. Input, textarea, select, input group and the JSON editor show focus one way: the border and a faint ring.
+- The command search, the one-time-code slots and the JSON editor are 16px below `md`, so iOS no longer zooms the page when one takes focus.
+- `CollapsibleTrigger`, `SidebarMenuButton`, `SidebarGroupAction` and `SidebarMenuAction` default to `type="button"`, so they no longer submit a form they sit in.
+- The sidebar's Cmd/Ctrl+B shortcut stays quiet while focus is in a field or an editor.
+- The navigation menu slides its panel in from the side of the item it belongs to in RTL too.
+- A long value ends in an ellipsis instead of widening the select trigger. Tab lists and menubars scroll sideways inside their container instead of pushing a phone page.
+- Drawers and the preview-panel dialog measure the visible viewport (`dvh`). The hover card stops at the space it has and scrolls; a popover or hover card holding an arrow keeps no height limit, since its scroll would clip the arrow.
+- Dialogs and alert dialogs keep a 16px gutter on a phone and round corners at every size. The textarea grows up to 16rem, then scrolls.
+- `CheckboxGroup` merges a `className` into its layout, sets no margin of its own, and keeps square checkboxes with the class given through `defaults.checkbox`.
+- `Toaster` takes its theme from the page's `.dark` class when no next-themes `ThemeProvider` is mounted.
+- `Drawer` runs on `@gentleduck/primitives/drawer` instead of vaul, so it no longer pulls in vaul or Radix's dialog. Its classes read `data-direction` for vaul's `data-vaul-drawer-direction`, its enter and exit animations and the fill past its edge are classes now, and it exports `DrawerHandle`, a keyboard button with snap points, and `DrawerNestedRoot`.
+- `Drawer` no longer scales the page behind it unless asked: `shouldScaleBackground` defaults to `false`, as in vaul and the primitive. A transform makes the scaled element the containing block of every fixed element inside it, so scaling a page the window scrolls took its fixed header off the screen while the drawer was open and dropped it back as it closed. Pass `shouldScaleBackground` where the wrapper is an app shell or a frame no taller than the screen.
+- `MotionScrollArea` takes `focusable` and can be scrolled from the keyboard, as `ScrollArea` can; it had been left without the focusable viewport.
+- The checkbox tick settles on the library's easing instead of overshooting.
+- The destructive button fills at full strength (4.51:1 text contrast), and the destructive alert's text is lighter in dark mode (4.92:1).
+- Placeholders use an ellipsis (`Search…`, `Select item…`, `Uploading…`), decorative icons are `aria-hidden`, pagination uses `w-8`, and the preview panel cancels its pending frame on unmount.
+- The `Select` highlight slides from item to item under the pointer, as it did under the keyboard. A pointer crossing to the next item passes through the list, which the highlight took for leaving it, so it reappeared on each item instead of sliding there. It slides its width too.
+
+## 1.0.0
+
 ### Major Changes
 
-Every styled component is rebuilt on the reworked primitives and takes their new props. Coverage is 100%, and each prop a component's docs page lists has an example.
+- 3390968: Every styled component is rebuilt on the reworked primitives and takes their new props. Coverage is 100%, and each prop a component's docs page lists has an example.
 
-**Added**
+  **Added**
 
-- The dialog, sheet, alert dialog, context menu and menubar contents take `container`, so they portal into an element of your own, such as one carrying another theme.
-- Select draws one highlight that slides to each item taking focus. Command adds `CommandLoading`, `CommandStatus` and an exported `MotionCommandDialog`, with `useCommandState` and `fuzzyFilter`.
-- Checkbox takes `indeterminateIndicator`, calendar takes `weekStartDay`, `showWeekNumber`, `pageBehavior`, `unavailable`, `readOnly` and `invalid`, and accordion items take `onOpenChange`.
-- A dialog, sheet or alert dialog kept mounted with `forceMount` stays in the page while closed, its overlay letting presses through.
+  - The dialog, sheet, alert dialog, context menu and menubar contents take `container`, so they portal into an element of your own, such as one carrying another theme.
+  - Select draws one highlight that slides to each item taking focus. Command adds `CommandLoading`, `CommandStatus` and an exported `MotionCommandDialog`, with `useCommandState` and `fuzzyFilter`.
+  - Checkbox takes `indeterminateIndicator`, calendar takes `weekStartDay`, `showWeekNumber`, `pageBehavior`, `unavailable`, `readOnly` and `invalid`, and accordion items take `onOpenChange`.
+  - A dialog, sheet or alert dialog kept mounted with `forceMount` stays in the page while closed, its overlay letting presses through.
 
-**Breaking**
+  **Breaking**
 
-- A checkbox given `checked` without `onCheckedChange` no longer moves on a click, and a subtask's `checked` in `CheckboxGroup` is where it starts.
-- Progress `value` is optional, with `null` indeterminate, and the fill sizes by `width`.
-- The hover card takes `openDelay` and `side` where it took `delayDuration` and `placement`, and `HoverCardPlacementContext` holds a side, never `undefined`.
-- `useCommandListContext` is gone; read the search with `useCommandSearch()`. The command input wrapper's slot is `command-input-wrapper`, and the combobox's props are a union on `type`.
-- `withMotion` takes `stagger` where it took `optionsFromProps`.
-- `AvatarImage` carries `data-slot="avatar-image"`, `Collapsible` carries a `dir` only when given one, and `InputOTPSeparator` drops `customIndicator`.
-- `ICalendarHeaderProps.adapter` is required, and the unused `_audio` folder is gone.
+  - A checkbox given `checked` without `onCheckedChange` no longer moves on a click, and a subtask's `checked` in `CheckboxGroup` is where it starts.
+  - Progress `value` is optional, with `null` indeterminate, and the fill sizes by `width`.
+  - The hover card takes `openDelay` and `side` where it took `delayDuration` and `placement`, and `HoverCardPlacementContext` holds a side, never `undefined`.
+  - `useCommandListContext` is gone; read the search with `useCommandSearch()`. The command input wrapper's slot is `command-input-wrapper`, and the combobox's props are a union on `type`.
+  - `withMotion` takes `stagger` where it took `optionsFromProps`.
+  - `AvatarImage` carries `data-slot="avatar-image"`, `Collapsible` carries a `dir` only when given one, and `InputOTPSeparator` drops `customIndicator`.
+  - `ICalendarHeaderProps.adapter` is required, and the unused `_audio` folder is gone.
+
+### Patch Changes
+
+- Updated dependencies [3390968]
+- Updated dependencies [3390968]
+- Updated dependencies [3390968]
+  - @gentleduck/calendar@1.0.0
+  - @gentleduck/motion@1.1.0
+  - @gentleduck/primitives@1.0.0
 
 ## 0.8.1
 

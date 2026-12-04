@@ -8,6 +8,37 @@ order: 10
 import * as Select from '@gentleduck/primitives/select'
 ```
 
+## Benchmarks
+
+Measured against every library that ships a select, as on the [benchmarks page](/duck-primitives/benchmarks).
+
+<ComponentPreview name="chart-benchmark-select" description="Select size and speed against other libraries" className="[&_.preview]:h-auto [&_.preview]:p-6 [&_.preview]:pt-14" />
+
+{/* benchmarks */}
+
+Smaller than Base UI, React Aria, Ark UI and Headless UI; larger than Radix. Faster in all 22 timed comparisons.
+
+| Measure | gentleduck | Radix | Base UI | React Aria | Ark UI | Headless UI |
+|---|--:|--:|--:|--:|--:|--:|
+| Size, gzipped bytes | 31,991 | **31,643 (1.01x)** | 46,138 (0.69x) | 59,115 (0.54x) | 35,369 (0.90x) | 35,005 (0.91x) |
+| Mount x100, ms | 9.96 | 59.5 (0.17x) | 13.8 (0.72x) | 33.7 (0.30x) | 15.2 (0.65x) | 18.3 (0.55x) |
+| Unmount x100, ms | 0.857 | 4.14 (0.21x) | 1.30 (0.66x) | 3.40 (0.25x) | 1.64 (0.52x) | 2.92 (0.29x) |
+| Unmount open x100, ms | 6.73 | 11.0 (0.61x) | 10.8 (0.62x) | 16.5 (0.41x) | 828 (0.01x) | - |
+| Open, ms | 2.23 | 3.17 (0.70x) | 2.97 (0.75x) | 3.56 (0.63x) | 2.86 (0.78x) | - |
+| Close, ms | 1.23 | 1.83 (0.67x) | 2.13 (0.58x) | 2.11 (0.58x) | 1.67 (0.74x) | - |
+
+Where gentleduck is behind:
+
+- Size against Radix: 1.01x, 348 bytes more.
+
+Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. The hundred copies mount and unmount closed, Unmount open tears them down once every one shows, and Open and Close time a single copy. Versions: Radix 2.3.7, Base UI 1.0.0-rc.0, React Aria 1.22.1, Ark UI 5.40.0 and Headless UI 2.2.10.
+
+gentleduck is given `items`, as Ark UI is given its collection. Headless UI's Listbox has no controlled open state, so its copies are timed mounting and unmounting closed, and no more.
+
+{/* /benchmarks */}
+
+---
+
 ## Anatomy
 
 ```tsx
@@ -267,6 +298,7 @@ The dropdown content. Handles focus trapping, dismiss-on-click-outside, escape-t
 | `sticky` | `'partial' \| 'always'` | `'partial'` | Keep content in view when trigger is partially hidden (popper only) |
 | `hideWhenDetached` | `boolean` | `false` | Hide content once the trigger is scrolled out of view (popper only) |
 | `shiftCrossAxis` | `boolean` | `false` | Also shift along the side's own axis (popper only) |
+| `fallbackAxisSide` | `'none' \| 'start' \| 'end'` | `'none'` | Where neither side has room, also try the two across from them (popper only) |
 | `updatePositionStrategy` | `'optimized' \| 'always'` | `'optimized'` | Measure on scroll, resize and layout changes, or on every frame (popper only) |
 | `updateOnScroll` | `boolean` | `true` | Measure again when a box around the trigger scrolls (popper only) |
 | `onCloseAutoFocus` | `(event: Event) => void` | - | Called when focus returns to trigger on close |
@@ -306,6 +338,18 @@ Groups related items. Renders a `<div>` with `role="group"`.
 ### `Select.Label`
 
 Label for a group. Linked via `aria-labelledby`.
+
+### `Select.Highlight`
+
+The shared [`Highlight`](/duck-primitives/api/highlight), landing on the options. Render it in the viewport, beside them: it slides to the option the pointer or the keyboard is on, so a fast pointer still passes over every option between.
+
+| Attribute | Value |
+| :--- | :--- |
+| `data-slot` | `"select-highlight"` |
+| `data-visible` | Present while it is on an option |
+| `data-instant` | Present when it has just appeared, so it lands rather than slides in |
+
+---
 
 ### `Select.Item`
 

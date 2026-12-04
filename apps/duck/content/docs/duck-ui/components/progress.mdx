@@ -1,5 +1,5 @@
 ---
-title: progress
+title: Progress
 description: Displays an indicator showing the completion progress of a task, typically displayed as a progress bar.
 component: true
 section: Feedback
@@ -9,6 +9,12 @@ order: 10
   name="progress-1"
   description="A progress bar component."
 />
+
+## Benchmarks
+
+The smallest progress bar we measured. Its primitive is smaller than Radix, Base UI, React Aria and Ark UI, and the fastest at updating a hundred, just ahead of Radix. Radix mounts and unmounts a hundred faster. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/progress#benchmarks).
+
+<ComponentPreview name="chart-benchmark-progress" description="Progress size and speed against other libraries" className="[&_.preview]:h-146 max-sm:[&_.preview]:h-262 [&_.preview]:p-6" />
 
 ## Philosophy
 
@@ -69,7 +75,7 @@ import { Progress } from "@/components/ui/progress"
 A progress bar needs a name. Point `aria-labelledby` at a visible label, or pass `aria-label`. `getValueLabel` turns the value into what a screen reader says, here `3 of 8 files` where the default would be `38%`. At `max` the fill takes `data-state="complete"`, which the `className` uses to turn it green.
 
 <ComponentPreview
-  name="progress-4"
+  name="progress-2"
   description="A labelled progress bar counting files, green once complete."
 />
 
@@ -78,7 +84,7 @@ A progress bar needs a name. Point `aria-labelledby` at a visible label, or pass
 `min` is the value an empty bar stands for. Steps 1 to 5 fill a quarter of the bar each, so step 1 shows an empty bar.
 
 <ComponentPreview
-  name="progress-5"
+  name="progress-3"
   description="A setup progress bar running from step 1 to step 5."
 />
 
@@ -87,7 +93,7 @@ A progress bar needs a name. Point `aria-labelledby` at a visible label, or pass
 A `value` of `null` says the work has no known end yet. The bar fills and pulses, so it still shows something is happening, and carries `data-state="indeterminate"` with no `aria-valuenow`. A value outside `min` to `max` is read the same way, as the primitive reads it. Under reduced motion the plain bar stays still at half strength.
 
 <ComponentPreview
-  name="progress-6"
+  name="progress-4"
   description="Two indeterminate progress bars, plain and motion."
 />
 
@@ -96,7 +102,7 @@ A `value` of `null` says the work has no known end yet. The bar fills and pulses
 Set the direction anywhere above the bar, with `DirectionProvider`, `<html dir="rtl">` or a `dir` on any element, and `Progress` and `MotionProgress` fill from the right. No `dir` prop or `rtl:` classes needed.
 
 <ComponentPreview
-  name="progress-2"
+  name="progress-5"
   description="A progress bar with RTL support."
 />
 
@@ -111,14 +117,25 @@ Motion components work standalone, but some compositions may behave unexpectedly
 
 Use `MotionProgress` for smooth value animations powered by [motion](https://motion.dev). The bar scales in from the start edge and fades to full opacity over a 0.6s eased transition when the value changes, with a continuously looping shimmer highlight layered on top.
 
+With Reduce motion turned on in the operating system, the bar moves to its value at once and the waiting pulse and shimmer stop.
+
 <ComponentPreview
-  name="progress-3"
+  name="progress-6"
   description="Progress bar with motion-powered spring animation."
 />
 
 <Callout icon={<Zap />}>
 Requires the `motion` package. Use `MotionProgress` instead of `Progress`. Same props. The regular `Progress` is perfectly fine - this is an optional enhancement.
 </Callout>
+
+### With a Range
+
+`min` and `max` set the range, here steps one to five.
+
+<ComponentPreview
+  name="progress-7"
+  description="A motion progress bar over five steps."
+/>
 
 ## API Reference
 

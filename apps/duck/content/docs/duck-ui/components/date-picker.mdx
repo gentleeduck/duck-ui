@@ -1,5 +1,5 @@
 ---
-title: date-picker
+title: Date Picker
 description: A date picker component with range and presets.
 component: true
 section: Selection
@@ -88,15 +88,19 @@ See the [@gentleduck/calendar](/duck-calendar) documentation for more informatio
 
 ## Examples
 
-### Date of Birth Picker
+### Clearable Picker
+
+A button opens the calendar in a popover and shows the picked day, with today picked to start. Picking a day closes the popover, and the button beside it clears the date.
 
 <ComponentPreview
   name="date-picker-2"
-  title="Date of Birth Picker"
-  description="A calendar with date of birth picker."
+  title="Clearable Picker"
+  description="A date picker that starts on today, with a button to clear it."
 />
 
 ### Picker with Input
+
+Type a date into the field, or open the calendar from the icon button or with the down arrow. A date typed in full moves the calendar to it, and a pick writes it back into the field.
 
 <ComponentPreview
   name="date-picker-3"
@@ -105,6 +109,8 @@ See the [@gentleduck/calendar](/duck-calendar) documentation for more informatio
 />
 
 ### Date and Time Picker
+
+The date comes from a calendar in a popover, and the time from a native `type="time"` input beside it, set to 10:30 to start.
 
 <ComponentPreview
   name="date-picker-4"
@@ -124,32 +130,40 @@ This component uses the `chrono-node` library to parse natural language dates.
 
 ### Date of Birth Picker (with dropdowns)
 
+The same picker with the calendar's year dropdown, running from 1920 to this year, so a date of birth is a few presses away.
+
 <ComponentPreview
-  name="calendar-5"
+  name="calendar-2"
   title="Date of Birth Picker"
   description="A calendar with date of birth picker in a popover with year range."
 />
 
 ### Date and Time Picker
 
+A date picker and a time field side by side. The calendar drops its dropdowns to keep its header plain.
+
 <ComponentPreview
-  name="calendar-6"
+  name="calendar-3"
   title="Date and Time Picker"
   description="A calendar with date and time picker."
 />
 
 ### Natural Language Picker
 
+Type a date in words, such as "tomorrow" or "in 2 days", and `parseDate` turns it into a day the calendar moves to. The icon button, or the down arrow in the field, opens the calendar to pick one instead.
+
 <ComponentPreview
-  name="calendar-7"
+  name="calendar-4"
   title="Natural Language Picker"
   description="A calendar with natural language picker using chrono-node."
 />
 
 ### Form Integration
 
+The picker fills a field in React Hook Form through a `Controller`, and Zod refuses the form until a day is picked. The trigger turns invalid with the field, and a submit shows the value in a toast.
+
 <ComponentPreview
-  name="calendar-8"
+  name="calendar-5"
   description="A date picker integrated with React Hook Form and Zod validation."
 />
 
@@ -176,7 +190,7 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`). The Cal
 Motion components work standalone, but some compositions may behave unexpectedly: this is still under active development. If you find a broken composition, please [file an issue](https://github.com/gentleeduck/gentleduck/issues).
 </Callout>
 
-Use `MotionPopover`, `MotionPopoverContent`, and `MotionCalendar` for animated date picking. The popover enters/exits with spring animation and the calendar has directional month transitions with staggered day cells.
+Use `MotionPopover`, `MotionPopoverContent`, and `MotionCalendar` for animated date picking. The popover springs in and out, the calendar riding its entrance, and the page buttons and days scale down a little under a press.
 
 <ComponentPreview
   name="date-picker-8"

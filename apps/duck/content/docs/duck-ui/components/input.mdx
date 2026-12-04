@@ -1,5 +1,5 @@
 ---
-title: input
+title: Input
 description: Displays a form input field or a component that looks like an input field.
 component: true
 section: Forms
@@ -67,13 +67,17 @@ import { Input } from "@/components/ui/input"
 
 ### Default
 
+A plain email field with a value already in it. `type` and `autoComplete` let the browser offer the addresses it knows.
+
 <ComponentPreview
   name="input-2"
   className="[&_input]:max-w-xs"
-  description="A form input component."
+  description="An email input with a value already in it."
 />
 
 ### File
+
+`type="file"` styles the browser's file picker to match the other fields.
 
 <ComponentPreview
   name="input-3"
@@ -83,6 +87,8 @@ import { Input } from "@/components/ui/input"
 
 ### Disabled
 
+`disabled` dims the field and takes it out of the tab order.
+
 <ComponentPreview
   name="input-4"
   className="[&_input]:max-w-xs"
@@ -90,6 +96,8 @@ import { Input } from "@/components/ui/input"
 />
 
 ### With Label
+
+A `Label` above the field, tied to it by `htmlFor`, so a click on the label focuses the input.
 
 <ComponentPreview
   name="input-5"
@@ -99,6 +107,8 @@ import { Input } from "@/components/ui/input"
 
 ### With Button
 
+A field and a button side by side in a row, as a newsletter sign-up.
+
 <ComponentPreview
   name="input-6"
   className="[&_input]:max-w-xs"
@@ -107,17 +117,19 @@ import { Input } from "@/components/ui/input"
 
 ### Invalid and Warning
 
-Set `aria-invalid="true"` to draw the input in the destructive colour, or `aria-warning="true"` for the warning colour, for a value that is allowed but worth a second look. Point `aria-describedby` at the message so a screen reader reads it too.
+Set `aria-invalid="true"` to draw the input in the destructive colour, or `data-warning="true"` for the warning colour, for a value that is allowed but worth a second look. Point `aria-describedby` at the message so a screen reader reads it too.
 
 <ComponentPreview
-  name="input-10"
+  name="input-7"
   description="An invalid email input and a password input with a warning."
 />
 
 ### Form
 
+The input fills a field in React Hook Form through a `Controller`, and Zod refuses a username shorter than two characters. The error shows under the field, and a submit shows the value in a toast.
+
 <ComponentPreview
-  name="input-7"
+  name="input-8"
   description="An input used inside a form with validation and a submit button."
 />
 
@@ -126,7 +138,7 @@ Set `aria-invalid="true"` to draw the input in the destructive colour, or `aria-
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and `Input` follows it. No `dir` prop needed.
 
 <ComponentPreview
-  name="input-8"
+  name="input-9"
   description="An input with RTL support."
 />
 
@@ -142,7 +154,7 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionInput` for a `scaleIn` entrance animation (fade, scale, and blur) with a bouncy spring transition, powered by [motion](https://motion.dev). Pass `index` for stagger delay when used in forms.
 
 <ComponentPreview
-  name="input-9"
+  name="input-10"
   description="Inputs with motion-powered staggered entrance."
 />
 
@@ -162,8 +174,8 @@ A styled `<input>` element that accepts all standard HTML input attributes.
 | `dir` | `'ltr' \| 'rtl' \| 'auto'` | - | Text direction override. Resolved via `useDirection` (`dir` prop -> `DirectionProvider` -> `<html dir>`). `'auto'` is kept as it is, so the text typed decides |
 | `className` | `string` | `--` | Additional CSS classes to apply |
 | `ref` | `React.Ref<HTMLInputElement>` | `--` | Ref forwarded to the underlying `<input>` element |
-| `aria-invalid` | `boolean \| 'true' \| 'false'` | - | Draws the border, text and ring in the destructive colour. |
-| `aria-warning` | `'true'` | - | Draws the border, text and ring in the warning colour. Not an ARIA attribute, so describe the warning with `aria-describedby` as well. |
+| `aria-invalid` | `boolean \| 'true' \| 'false'` | - | Draws the border, the text and the focus ring in the destructive colour. |
+| `data-warning` | `boolean` | - | Draws the border, the text and the focus ring in the warning colour. Not an ARIA attribute, so describe the warning with `aria-describedby` as well. |
 | `...props` | `React.HTMLProps<HTMLInputElement>` | - | Additional props to spread to the input element |
 
 ### MotionInput

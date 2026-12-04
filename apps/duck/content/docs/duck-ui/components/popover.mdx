@@ -1,5 +1,5 @@
 ---
-title: popover
+title: Popover
 description: Displays rich content in a floating layer, triggered by an anchor element.
 component: true
 section: Overlay
@@ -9,6 +9,12 @@ order: 10
   name="popover-1"
   description="A popover component with a form."
 />
+
+## Benchmarks
+
+The fastest popover we measured, and the second smallest. Its primitive is faster than every library it was timed against at mounting a hundred, opening and closing, and smaller than all but Radix. The full table and how it was measured are on the [primitive's page](/duck-primitives/api/popover#benchmarks).
+
+<ComponentPreview name="chart-benchmark-popover" description="Popover size and speed against other libraries" className="[&_.preview]:h-153 max-sm:[&_.preview]:h-275 [&_.preview]:p-6" />
 
 ## About
 
@@ -101,9 +107,15 @@ import {
 
 `PopoverTitle` names the popover for screen readers and `PopoverDescription` describes it: while either is mounted, the content's `aria-labelledby` or `aria-describedby` points at it.
 
+The content stops at the space between its trigger and the edge of the screen and scrolls inside after that. Content holding a `PopoverArrow` keeps no height limit, since its own scroll would clip the arrow.
+
+An open popover is a dialog. With no `PopoverTitle` and no `aria-label` it is named by its trigger, so a screen reader announces it as "Pick a date, dialog" rather than an unnamed dialog; give the trigger a name for this to work.
+
 ## Examples
 
 ### Sides
+
+`side` sets which side of its trigger a popover opens on. Each of the four buttons opens one on its own side.
 
 <ComponentPreview
   name="popover-2"
@@ -111,6 +123,8 @@ import {
 />
 
 ### Form
+
+A form inside a popover, headed by `PopoverTitle` and `PopoverDescription`, which also name it for a screen reader.
 
 <ComponentPreview
   name="popover-3"
@@ -122,7 +136,7 @@ import {
 `initialFocus` names the element focused on open, here the note rather than the Cancel button before it. `finalFocus` does the same on close, in place of the trigger.
 
 <ComponentPreview
-  name="popover-8"
+  name="popover-4"
   description="A popover that focuses its note field on open."
 />
 
@@ -140,7 +154,7 @@ Style the trigger to appear active while the popover is open using `data-[state=
 Add a directional caret pointing at the trigger. The arrow tracks the trigger and slides along the content edge during collision avoidance. Use `arrowPadding` to keep it within the rounded corners.
 
 <ComponentPreview
-  name="popover-7"
+  name="popover-6"
   description="A popover with an arrow pointing at the trigger."
 />
 
@@ -158,21 +172,25 @@ Customize the border color via `--popover-border-color` on `PopoverContent`, in 
 `PopoverAnchor` positions the content against an element other than the trigger, here the whole field around a small trigger. `open` and `onOpenChange` hold the state, so a form can close the popover once it saves. `modal` keeps focus inside, hides the page from a screen reader and stops a click outside from reaching it.
 
 <ComponentPreview
-  name="popover-9"
+  name="popover-7"
   description="A modal popover anchored to a field, controlled so its form closes it on save."
 />
 
 ### Open from the start, with offsets
 
+`defaultOpen` shows the popover as the page loads, and `onOpenAutoFocus` keeps focus where the reader is. `sideOffset` and `alignOffset` move it off its trigger, `PopoverArrow` takes a wider `width`, and `finalFocus` sends focus to Next on close.
+
 <ComponentPreview
-  name="popover-10"
+  name="popover-8"
   description="defaultOpen, sideOffset and alignOffset, finalFocus, and a wider arrow."
 />
 
 ### Kept mounted
 
+`forceMount` keeps the content mounted while closed, so what was typed survives. Type a note, close the popover and open it again: the text is still there.
+
 <ComponentPreview
-  name="popover-11"
+  name="popover-9"
   description="forceMount keeps the content, and what was typed in it, while closed."
 />
 
@@ -202,7 +220,7 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 ```
 
 <ComponentPreview
-  name="popover-4"
+  name="popover-10"
   description="A popover with RTL support."
 />
 
@@ -218,7 +236,7 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionPopover` and `MotionPopoverContent` for smooth enter/exit animations powered by [motion](https://motion.dev). The transform origin matches the placement side automatically.
 
 <ComponentPreview
-  name="popover-6"
+  name="popover-11"
   description="A popover with motion-powered spring animations."
 />
 
@@ -256,8 +274,9 @@ Requires the `motion` package. Use `MotionPopover` instead of `Popover` and `Mot
 | `align` | `'start' \| 'center' \| 'end'` | `'center'` | Alignment on the chosen side |
 | `sideOffset` | `number` | `4` | Main-axis offset from trigger |
 | `alignOffset` | `number` | `0` | Cross-axis offset from trigger |
-| `initialFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on open in place of the first tabbable element; `false` leaves focus on the trigger |
-| `finalFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on close in place of the trigger; `false` moves focus nowhere |
+| `collisionPadding` | `number` | `10` | Space kept between the content and the edge of the screen |
+| `initialFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on open in place of the first tabbable element, which still takes it while the element is not rendered; `false` leaves focus on the trigger |
+| `finalFocus` | `RefObject<HTMLElement \| null> \| false` | - | Focused on close in place of the trigger, which still takes it while the element is not rendered; `false` moves focus nowhere |
 | `...props` | `React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content>` | - | Additional props inherited from `Popover.Content`. |
 
 ### PopoverTitle

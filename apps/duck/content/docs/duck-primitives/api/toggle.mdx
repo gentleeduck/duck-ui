@@ -8,6 +8,31 @@ order: 10
 import * as Toggle from '@gentleduck/primitives/toggle'
 ```
 
+## Benchmarks
+
+Measured against every library that ships a toggle, as on the [benchmarks page](/duck-primitives/benchmarks).
+
+<ComponentPreview name="chart-benchmark-toggle" description="Toggle size and speed against other libraries" className="[&_.preview]:h-auto [&_.preview]:p-6 [&_.preview]:pt-14" />
+
+{/* benchmarks */}
+
+Smaller than all 4. Faster in all 12 timed comparisons.
+
+| Measure | gentleduck | Radix | Base UI | React Aria | Ark UI |
+|---|--:|--:|--:|--:|--:|
+| Size, gzipped bytes | 1,796 | 3,020 (0.59x) | 4,427 (0.41x) | 12,225 (0.15x) | 6,159 (0.29x) |
+| Mount x100, ms | 1.24 | 1.49 (0.83x) | 1.89 (0.66x) | 5.07 (0.25x) | 2.42 (0.51x) |
+| Update x100, ms | 0.501 | 0.664 (0.75x) | 0.838 (0.60x) | 4.19 (0.12x) | 1.32 (0.38x) |
+| Unmount x100, ms | 0.373 | 0.388 (0.96x) | 0.436 (0.86x) | 0.825 (0.45x) | 0.529 (0.71x) |
+
+Behind nowhere: smaller and faster than every library here, in every case.
+
+Each cell after gentleduck's is that library's figure, with gentleduck's as a multiple of it in brackets: under 1x is smaller or faster, and bold marks where gentleduck is behind. x100 is a hundred copies at once. A time is the median of the main thread's work in production React on headless Chromium, until the frame that shows the result has painted, including what a library leaves to an effect, a later task or the next frame. Versions: Radix 1.1.18, Base UI 1.0.0-rc.0, React Aria 1.22.1 and Ark UI 5.40.0.
+
+{/* /benchmarks */}
+
+---
+
 ## Anatomy
 
 ```tsx

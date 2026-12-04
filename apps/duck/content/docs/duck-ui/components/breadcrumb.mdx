@@ -1,19 +1,47 @@
 ---
-title: breadcrumb
-description: Displays the path to the current resource using a hierarchy of links.
+title: Breadcrumb
+description: The trail of pages from the home page to the current one, each a link back up.
 component: true
 section: Navigation
 order: 10
 ---
 <ComponentPreview
   name="breadcrumb-1"
-  className="[&_.preview]:p-2"
-  description="A breadcrumb with a collapsible dropdown."
+  title="Breadcrumb"
+  description="A breadcrumb from Home to Duck UI to the current page, Breadcrumb."
 />
+
+## Features
+
+- A `nav` a screen reader announces as "Breadcrumb". Pass `aria-label` to name it in the reader's language, or to tell two breadcrumbs on one page apart.
+- The trail is an ordered list. `BreadcrumbPage` is the current page: plain text marked `aria-current="page"`, not a link to where the reader already is.
+- Each separator is a list item of its own, hidden from screen readers, so only the pages are read. It is a chevron unless you pass your own, and the chevron turns to point the other way in a right-to-left page.
+- `BreadcrumbEllipsis` stands in for pages folded out of a long trail, and a screen reader hears it as "More" or as its `text`. Make it the trigger of a menu or a drawer of those pages, so they stay one step away.
+- `BreadcrumbLink` is an `a`, or your router's link with `asChild`, and shows the theme's focus ring when the keyboard reaches it.
+- It follows the page's direction from `DirectionProvider` or `<html dir>`, or its own `dir`.
+- `MotionBreadcrumbList` brings the items and separators in one after another from the start of the trail, and shows them at once with the system's Reduce motion setting on.
 
 ## Philosophy
 
-Breadcrumbs answer "where am I?"  -  the most basic navigation question. We keep the API declarative (BreadcrumbList -> BreadcrumbItem -> BreadcrumbLink) rather than generating breadcrumbs from routes because not every route maps cleanly to a breadcrumb trail. The Separator and Ellipsis sub-components handle the visual connecting tissue.
+A breadcrumb answers "where am I?" and offers the way back up. You build the trail from its parts rather than from the route, because not every part of a URL is a page a reader can go back to, and a page's title is rarely the words in its URL. The current page ends the trail as text, since a link to the page the reader is on goes nowhere.
+
+## How It's Built
+
+<MermaidDiagram chart={`graph TD
+  Breadcrumb[Breadcrumb]
+  Breadcrumb --> primitives["@gentleduck/primitives\n/direction, /slot"]:::internal
+  Breadcrumb --> libs["@gentleduck/libs"]:::internal
+  Breadcrumb --> lucide["lucide-react"]:::external
+  primitives --> |"provides"| Direction["Text Direction"]
+  primitives --> |"provides"| AsChild["asChild Rendering\n(your router's link)"]
+  Breadcrumb --> |"adds"| Current["The Current Page\n(aria-current)"]
+  Breadcrumb --> |"adds"| Separators["Hidden Separators\n(turn in RTL)"]
+  MotionBreadcrumbList[MotionBreadcrumbList] --> motion["@gentleduck/motion"]:::internal
+  MotionBreadcrumbList --> motionLib["motion"]:::external
+  motion --> |"provides"| Entrance["Staggered\nEntrance"]
+  classDef external fill:#818cf8,stroke:#6366f1,color:#fff
+  classDef internal fill:#2dd4bf,stroke:#14b8a6,color:#fff
+`} />
 
 ## Installation
 
@@ -38,8 +66,10 @@ npx @gentleduck/cli add breadcrumb
 <Step>Install the following dependencies:</Step>
 
 ```bash
-npm install @gentleduck/primitives @gentleduck/libs
+npm install @gentleduck/primitives @gentleduck/libs lucide-react @gentleduck/motion motion
 ```
+
+<Step>Make sure you have the [`Direction`](/duck-ui/components/direction) component installed in your project.</Step>
 
 <Step>Copy and paste the following code into your project.</Step>
 
@@ -74,7 +104,7 @@ import {
     </BreadcrumbItem>
     <BreadcrumbSeparator />
     <BreadcrumbItem>
-      <BreadcrumbLink href="/components">Components</BreadcrumbLink>
+      <BreadcrumbLink href="/duck-ui">Duck UI</BreadcrumbLink>
     </BreadcrumbItem>
     <BreadcrumbSeparator />
     <BreadcrumbItem>
@@ -84,7 +114,7 @@ import {
 </Breadcrumb>
 ```
 
-A screen reader announces the navigation as "breadcrumb". Pass `aria-label` to name it in the user's language:
+A screen reader announces the navigation as "Breadcrumb". Pass `aria-label` to name it in the reader's language:
 
 ```tsx
 <Breadcrumb aria-label="Fil d'Ariane">
@@ -94,112 +124,44 @@ A screen reader announces the navigation as "breadcrumb". Pass `aria-label` to n
 
 ### Custom separator
 
-Use a custom component as `children` for `<BreadcrumbSeparator />` to create a custom separator.
+Pass an icon or text as the children of `BreadcrumbSeparator`.
 
 <ComponentPreview
   name="breadcrumb-2"
-  description="A breadcrumb with a custom separator"
+  description="A breadcrumb with a slash between its pages."
 />
-
-```tsx showLineNumbers {1,10-12}
-import { SlashIcon } from "lucide-react"
-
-...
-
-<Breadcrumb>
-  <BreadcrumbList>
-    <BreadcrumbItem>
-      <BreadcrumbLink href="/">Home</BreadcrumbLink>
-    </BreadcrumbItem>
-    <BreadcrumbSeparator>
-      <SlashIcon />
-    </BreadcrumbSeparator>
-    <BreadcrumbItem>
-      <BreadcrumbLink href="/components">Components</BreadcrumbLink>
-    </BreadcrumbItem>
-  </BreadcrumbList>
-</Breadcrumb>
-```
-
----
 
 ### Dropdown
 
-You can compose `<BreadcrumbItem />` with a `<DropdownMenu />` to create a dropdown in the breadcrumb.
+Put a `DropdownMenu` in a `BreadcrumbItem` to move to a sibling page. Its items are links through `asChild`, so a reader can open one in a new tab like any other link.
 
 <ComponentPreview
   name="breadcrumb-3"
   className="[&_.preview]:p-2"
-  description="A breadcrumb with a dropdown."
+  description="A breadcrumb whose middle page opens a menu of the other gentleduck products."
 />
-
-```tsx showLineNumbers {1-6,11-21}
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-
-...
-
-<BreadcrumbItem>
-  <DropdownMenu>
-    <DropdownMenuTrigger>
-      Components
-    </DropdownMenuTrigger>
-    <DropdownMenuContent align="start">
-      <DropdownMenuItem>Documentation</DropdownMenuItem>
-      <DropdownMenuItem>Themes</DropdownMenuItem>
-      <DropdownMenuItem>GitHub</DropdownMenuItem>
-    </DropdownMenuContent>
-  </DropdownMenu>
-</BreadcrumbItem>
-```
-
----
 
 ### Collapsed
 
-We provide a `<BreadcrumbEllipsis />` component to show a collapsed state when the breadcrumb is too long. A screen reader hears it as `More`; pass `text` to say what it hides.
+`BreadcrumbEllipsis` stands in for the pages between the first and the last few. Make it the trigger of a menu of those pages so they stay one step away, and give it `text` to say what it hides: a screen reader hears "More" otherwise.
 
 <ComponentPreview
   name="breadcrumb-4"
   className="[&_.preview]:p-2"
-  description="A breadcrumb showing a collapsed state."
+  description="A breadcrumb whose folded pages open in a menu from the ellipsis."
 />
-
-```tsx showLineNumbers {1,9}
-import { BreadcrumbEllipsis } from "@/components/ui/breadcrumb"
-
-...
-
-<Breadcrumb>
-  <BreadcrumbList>
-    {/* ... */}
-    <BreadcrumbItem>
-      <BreadcrumbEllipsis />
-    </BreadcrumbItem>
-    {/* ... */}
-  </BreadcrumbList>
-</Breadcrumb>
-```
-
----
 
 ### Link component
 
-To use a custom link component from your routing library, you can use the `asChild` prop on `<BreadcrumbLink />`.
+`asChild` draws `BreadcrumbLink` onto your router's link, so a step back up the trail is a client-side navigation.
 
 <ComponentPreview
   name="breadcrumb-5"
-  description="A breadcrumb with a custom Link component"
+  description="A breadcrumb whose links are rendered through asChild."
 />
 
-```tsx showLineNumbers {1,8-10}
+```tsx showLineNumbers {1,6-8}
 import Link from "next/link"
-
-...
 
 <Breadcrumb>
   <BreadcrumbList>
@@ -213,43 +175,23 @@ import Link from "next/link"
 </Breadcrumb>
 ```
 
----
-
 ### Responsive
 
-A responsive breadcrumb keeps the first page and the last two, and folds the pages between behind `<BreadcrumbEllipsis />`. The ellipsis opens a `<DropdownMenu />` on desktop, whose items are the links themselves through `asChild`, and a `<Drawer />` on mobile. A separator is its own list item, so it goes beside a `<BreadcrumbItem />`, never inside one.
+A long trail keeps its first page and its last two, and folds the pages between behind `BreadcrumbEllipsis`. The ellipsis opens a `DropdownMenu` on a wide screen and a `Drawer` on a phone, and the visible pages are cut short with an ellipsis on a phone. A separator is a list item of its own, so it goes beside a `BreadcrumbItem`, never inside one.
 
 <ComponentPreview
   name="breadcrumb-6"
   className="[&_.preview]:p-2"
-  description="A responsive breadcrumb. It displays a dropdown on desktop and a drawer on mobile."
+  description="A breadcrumb that folds its middle pages into a dropdown on a wide screen and a drawer on a phone."
 />
-
-### Stagger in an order of your own
-
-<ComponentPreview
-  name="breadcrumb-11"
-  description="index set by hand, here from the current page back to Home."
-/>
-
-## Component Composition
-
-<MermaidDiagram chart={`graph TD
-    A[Breadcrumb] --> B[BreadcrumbList]
-    B --> C[BreadcrumbItem]
-    C --> D[BreadcrumbLink]
-    C --> E[BreadcrumbPage]
-    B --> F[BreadcrumbSeparator]
-    B --> G[BreadcrumbEllipsis]
-`} />
 
 ## RTL Support
 
-Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the breadcrumb follows it: items run right to left and separator icons flip. No `dir` prop or `rtl:` classes needed.
+Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the breadcrumb follows it: the pages run right to left and the chevrons turn to point the same way. No `dir` prop or `rtl:` classes needed.
 
 <ComponentPreview
-  name="breadcrumb-9"
-  description="A breadcrumb with RTL support."
+  name="breadcrumb-8"
+  description="A collapsed breadcrumb in Arabic, running right to left."
 />
 
 ## Motion
@@ -261,81 +203,100 @@ Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the 
 Motion components work standalone, but some compositions may behave unexpectedly: this is still under active development. If you find a broken composition, please [file an issue](https://github.com/gentleeduck/gentleduck/issues).
 </Callout>
 
-Use `MotionBreadcrumbItem` for a staggered `scaleIn` entrance (fade, scale, and blur) powered by [motion](https://motion.dev). Each breadcrumb item cascades in from left to right.
+Use `MotionBreadcrumbList` with `MotionBreadcrumbItem` and `MotionBreadcrumbSeparator` for an entrance powered by [motion](https://motion.dev). Each item scales up and unblurs, each separator slides in from the item before it, and each one starts 35ms after the one before, from the start of the trail. With the system's Reduce motion setting on, they appear at once.
 
 <ComponentPreview
-  name="breadcrumb-10"
-  description="A breadcrumb with motion-powered staggered entrance."
+  name="breadcrumb-9"
+  description="A breadcrumb whose pages and separators enter one after another."
+/>
+
+### Stagger in an order of your own
+
+Inside a plain `BreadcrumbList`, set each `index` by hand. Here the current page comes in first and Home last.
+
+<ComponentPreview
+  name="breadcrumb-7"
+  description="A breadcrumb entering from the current page back to Home."
 />
 
 <Callout icon={<Zap />}>
-Requires the `motion` package. Use `MotionBreadcrumbItem` instead of `BreadcrumbItem` and pass the `index` prop for stagger delay. All other sub-components stay the same.
+Requires the `motion` package. `MotionBreadcrumbList` numbers the motion items and separators inside it, so `index` is needed only for an order of your own. `BreadcrumbLink`, `BreadcrumbPage` and `BreadcrumbEllipsis` stay the same.
 </Callout>
 
 ## API Reference
 
 ### Breadcrumb
 
+The `nav` around the trail.
+
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `dir` | `'ltr' \| 'rtl'` | - | Text direction override. Resolved via `useDirection` (`dir` prop -> `DirectionProvider` -> `<html dir>`). |
-| `aria-label` | `string` | `'breadcrumb'` | Name a screen reader announces for the navigation. Pass it in the user's language |
-| `className` | `string` | - | Additional class names to apply |
-| `children` | `React.ReactNode` | - | Breadcrumb content (typically a `BreadcrumbList`) |
-| `...props` | `React.HTMLProps<HTMLElement>` | - | Additional props to spread to the nav element |
+| `dir` | `'ltr' \| 'rtl'` | - | Text direction. Without it, the nearest `DirectionProvider`, then `<html dir>`. Any other value is ignored |
+| `aria-label` | `string` | `'Breadcrumb'` | The name a screen reader announces for the navigation. Pass it in the reader's language |
+| `className` | `string` | - | Classes for the `nav`, merged with its own |
+| `...props` | `React.ComponentPropsWithoutRef<'nav'>` | - | Passed on to the `nav` |
 
 ### BreadcrumbList
 
+The ordered list of pages and separators.
+
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `className` | `string` | - | Additional class names to apply |
-| `children` | `React.ReactNode` | - | List of `BreadcrumbItem` elements |
-| `...props` | `React.HTMLProps<HTMLOListElement>` | - | Additional props to spread to the ol element |
+| `className` | `string` | - | Classes for the list, merged with its own |
+| `...props` | `React.ComponentPropsWithoutRef<'ol'>` | - | Passed on to the `ol` |
 
 ### BreadcrumbItem
 
+One page in the trail.
+
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `className` | `string` | - | Additional class names to apply |
-| `children` | `React.ReactNode` | - | Item content (typically a `BreadcrumbLink` or `BreadcrumbPage`) |
-| `...props` | `React.HTMLProps<HTMLLIElement>` | - | Additional props to spread to the li element |
+| `className` | `string` | - | Classes for the item, merged with its own |
+| `children` | `React.ReactNode` | - | A `BreadcrumbLink`, a `BreadcrumbPage`, or a trigger holding a `BreadcrumbEllipsis` |
+| `...props` | `React.ComponentPropsWithoutRef<'li'>` | - | Passed on to the `li` |
 
 ### BreadcrumbLink
 
+A link to a page above the current one.
+
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `asChild` | `boolean` | - | If `true`, uses the `Slot` component instead of rendering an `<a>` directly |
-| `className` | `string` | - | Additional class names to apply |
-| `children` | `React.ReactNode` | - | Link content |
-| `...props` | `React.HTMLProps<HTMLAnchorElement>` | - | Additional props to spread to the a element |
+| `asChild` | `boolean` | `false` | Draws the link onto its one child, such as your router's link, in place of an `a` |
+| `className` | `string` | - | Classes for the link, merged with its own |
+| `...props` | `React.ComponentPropsWithoutRef<'a'>` | - | Passed on to the `a` |
 
 ### BreadcrumbPage
 
+The current page, at the end of the trail: a `span` marked `aria-current="page"`.
+
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `className` | `string` | - | Additional class names to apply |
-| `children` | `React.ReactNode` | - | Page content (rendered with `aria-current="page"`) |
-| `...props` | `React.ComponentPropsWithoutRef<'span'>` | - | Additional props to spread to the span element |
+| `className` | `string` | - | Classes for the page, merged with its own |
+| `...props` | `React.ComponentPropsWithoutRef<'span'>` | - | Passed on to the `span` |
 
 ### BreadcrumbSeparator
 
+A list item between two pages, hidden from screen readers. Its icon turns to point the other way in a right-to-left page.
+
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `className` | `string` | - | Additional class names to apply |
-| `children` | `React.ReactNode` | `<ChevronRight />` | Custom separator icon; defaults to a `ChevronRight` icon |
-| `...props` | `React.ComponentPropsWithoutRef<'li'>` | - | Additional props to spread to the li element |
+| `children` | `React.ReactNode` | `<ChevronRight />` | The separator: an icon or text |
+| `className` | `string` | - | Classes for the separator, merged with its own |
+| `...props` | `React.ComponentPropsWithoutRef<'li'>` | - | Passed on to the `li` |
 
 ### BreadcrumbEllipsis
 
+Stands in for pages folded out of the trail, as an image named by `text`.
+
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `text` | `string` | `'More'` | Accessible label used for `aria-label` on the ellipsis element |
-| `className` | `string` | - | Additional class names to apply |
-| `...props` | `React.ComponentPropsWithoutRef<'span'>` | - | Additional props to spread to the span element |
+| `text` | `string` | `'More'` | What a screen reader hears for the folded pages. Say what they are, in the reader's language |
+| `className` | `string` | - | Classes for the ellipsis, merged with its own. It is 36px square unless you size it |
+| `...props` | `React.ComponentPropsWithoutRef<'span'>` | - | Passed on to the `span` |
 
 ### MotionBreadcrumbList
 
-Wraps `BreadcrumbList` and auto-injects a stagger `index` into each `MotionBreadcrumbItem` and `MotionBreadcrumbSeparator` child. Items and separators share the same counter, so they cascade together across the whole trail. Requires the `motion` package.
+`BreadcrumbList`, numbering each `MotionBreadcrumbItem` and `MotionBreadcrumbSeparator` directly inside it, so items and separators come in one after another across the whole trail. Requires the `motion` package.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -343,19 +304,19 @@ Wraps `BreadcrumbList` and auto-injects a stagger `index` into each `MotionBread
 
 ### MotionBreadcrumbItem
 
-Renders directly as `m.li` with a `scaleIn` entrance (fade, scale, and blur) using `springSnappy` for a tight, responsive feel. Requires the `motion` package.
+An `li` that scales in from 0.95 with an 8px blur fade, using the `scaleIn` preset and a snappy spring (0.2s, bounce 0.15). With the system's Reduce motion setting on, it appears at once. Requires the `motion` package.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `index` | `number` | `0` | Stagger delay index (35ms per index). Auto-injected when used inside `MotionBreadcrumbList`. |
+| `index` | `number` | `0` | Its place in the entrance: it starts 35ms after the one before. Set for you inside `MotionBreadcrumbList` |
 | `...props` | `React.ComponentPropsWithoutRef<'li'>` | - | All props from `BreadcrumbItem` are supported |
 
 ### MotionBreadcrumbSeparator
 
-Renders directly as `m.li` with a `slideFromLeft` entrance, or `slideFromRight` in a right-to-left trail, so the chevron slides in from the item before it. Requires the `motion` package.
+An `li` that slides in 8px from the start of the trail, the left or the right in a right-to-left page, so it comes from the item before it. With the system's Reduce motion setting on, it appears at once. Requires the `motion` package.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `index` | `number` | `0` | Stagger delay index (35ms per index). Auto-injected when used inside `MotionBreadcrumbList`. |
-| `children` | `React.ReactNode` | `<ChevronRight />` | Custom separator content |
+| `index` | `number` | `0` | Its place in the entrance: it starts 35ms after the one before. Set for you inside `MotionBreadcrumbList` |
+| `children` | `React.ReactNode` | `<ChevronRight />` | The separator: an icon or text |
 | `...props` | `React.ComponentPropsWithoutRef<'li'>` | - | All props from `BreadcrumbSeparator` are supported |

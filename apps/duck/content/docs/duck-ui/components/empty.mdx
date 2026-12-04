@@ -1,11 +1,15 @@
 ---
-title: empty
+title: Empty
 description: Use the Empty component to display an empty state.
 component: true
 section: Media
 order: 10
 ---
-<ComponentPreview name="empty-1" className="[&_.preview]:p-0" />
+<ComponentPreview
+  name="empty-1"
+  className="[&_.preview]:p-0"
+  description="An empty inbox with two actions and a link to its preferences."
+/>
 
 ## Philosophy
 
@@ -92,6 +96,8 @@ import {
 </Empty>
 ```
 
+`EmptyTitle` wraps into balanced lines (`text-balance`), so a long title leaves no word alone on its last line.
+
 ## Examples
 
 ### Outline
@@ -149,7 +155,7 @@ You can add an `InputGroup` component to the `EmptyContent` component.
 A link inside `EmptyDescription` is underlined, and takes the primary colour on hover.
 
 <ComponentPreview
-  name="empty-9"
+  name="empty-7"
   description="An empty state whose description links to another way forward."
 />
 
@@ -168,7 +174,7 @@ A link inside `EmptyDescription` is underlined, and takes the primary colour on 
 Set the direction once with `DirectionProvider` (or `<html dir="rtl">`) and the empty state follows it. No `dir` prop or `rtl:` classes needed.
 
 <ComponentPreview
-  name="empty-7"
+  name="empty-8"
   description="An empty state with RTL support."
 />
 
@@ -184,7 +190,7 @@ Motion components work standalone, but some compositions may behave unexpectedly
 Use `MotionEmpty`, `MotionEmptyMedia`, `MotionEmptyTitle`, `MotionEmptyDescription`, and `MotionEmptyContent` for staggered entrance animations powered by [motion](https://motion.dev). Every element shares the same `scaleIn` entrance (fade, scale, and blur) with a bouncy spring transition, staggered by increasing delays.
 
 <ComponentPreview
-  name="empty-8"
+  name="empty-9"
   description="An empty state with motion-powered staggered entrance."
 />
 

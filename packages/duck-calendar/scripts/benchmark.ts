@@ -3,7 +3,7 @@
  * Benchmark script for @gentleduck/calendar.
  * Measures real performance and outputs JSON data for chart visualization.
  *
- * Output: public/benchmarks/results.json + docs public/data/benchmarks/calendar.json
+ * Output: public/benchmarks/results.json + apps/duck/data/benchmarks/calendar.json
  * Usage: bun run build, then bun run benchmark in duck-primitives (it measures React Aria, Ark and react-day-picker), then bun run benchmark
  */
 
@@ -22,7 +22,7 @@ import { applySelection } from '../src/selection'
 const PACKAGE_DIR = join(import.meta.dirname, '..')
 const DIST_DIR = join(PACKAGE_DIR, 'dist')
 const OUT_DIR = join(PACKAGE_DIR, 'public', 'benchmarks')
-const DOCS_DIR = join(PACKAGE_DIR, '..', '..', 'apps', 'duck', 'public', 'data', 'benchmarks')
+const DOCS_DIR = join(PACKAGE_DIR, '..', '..', 'apps', 'duck', 'data', 'benchmarks')
 const PRIMITIVES_RESULTS = join(PACKAGE_DIR, '..', 'duck-primitives', 'public', 'benchmarks', 'results.json')
 if (!existsSync(DIST_DIR)) throw new Error('dist/ is missing: run `bun run build` first')
 if (!existsSync(PRIMITIVES_RESULTS)) throw new Error('run `bun run benchmark` in packages/duck-primitives first')

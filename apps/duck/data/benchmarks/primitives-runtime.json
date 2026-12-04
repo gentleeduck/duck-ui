@@ -1,0 +1,1581 @@
+{
+  "environment": {
+    "browser": "chromium 153.0.8010.12",
+    "react": "19.2.6",
+    "cpu": "Apple M4",
+    "os": "darwin 27.0.0",
+    "copies": 100,
+    "rounds": 12,
+    "toggleReps": 20
+  },
+  "methodology": "Production React in headless Chromium. Each library renders the same controlled tree, from the bench file in the module's __benches__ folder; a value is the median ms across rounds, with the libraries interleaved and their order alternated per round, and a garbage collection forced before each timed phase. \"x100\" is a hundred copies rendered at once; overlays mount and unmount closed, and \"unmount open\" tears down a hundred once every one shows. Each value is the main thread's work, read from a Chromium trace, from the step until two frames after its result shows, less the harness's own work for each of those frames, measured over frames with nothing to do: an effect that mounts the content, a later task that positions it, a frame-late unmount, and the style, layout and paint of the frame showing it all count, and idle time between them does not. After mounting and after an update the page settles, until two frames pass with nothing changed, so the next step does not pay for work the last one left behind. \"open\" and \"close\" are one overlay. \"type\" sets every copy's input and dispatches its input event, as typing does, and runs until every copy shows the change. A duckVs ratio under 1 means gentleduck is faster than that library.",
+  "results": [
+    {
+      "name": "Accordion",
+      "module": "accordion",
+      "overlay": false,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 15.374,
+            "radix": 23.731,
+            "baseui": 26.107,
+            "react-aria": 33.824,
+            "ark": 18.032
+          },
+          "duckVs": {
+            "radix": 0.65,
+            "baseui": 0.59,
+            "react-aria": 0.45,
+            "ark": 0.85
+          },
+          "samples": 12
+        },
+        {
+          "metric": "update x100",
+          "ms": {
+            "duck": 12.184,
+            "radix": 17.161,
+            "baseui": 16.354,
+            "react-aria": 32.026,
+            "ark": 39.088
+          },
+          "duckVs": {
+            "radix": 0.71,
+            "baseui": 0.75,
+            "react-aria": 0.38,
+            "ark": 0.31
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 2.138,
+            "radix": 2.845,
+            "baseui": 2.71,
+            "react-aria": 4.144,
+            "ark": 2.446
+          },
+          "duckVs": {
+            "radix": 0.75,
+            "baseui": 0.79,
+            "react-aria": 0.52,
+            "ark": 0.87
+          },
+          "samples": 12
+        }
+      ]
+    },
+    {
+      "name": "Alert Dialog",
+      "module": "alert-dialog",
+      "overlay": true,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 2.385,
+            "radix": 2.514,
+            "baseui": 6.251,
+            "react-aria": 5.524,
+            "ark": 5.559,
+            "headless": 3.462
+          },
+          "duckVs": {
+            "radix": 0.95,
+            "baseui": 0.38,
+            "react-aria": 0.43,
+            "ark": 0.43,
+            "headless": 0.69
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 0.406,
+            "radix": 0.475,
+            "baseui": 0.936,
+            "react-aria": 0.863,
+            "ark": 0.837,
+            "headless": 0.42
+          },
+          "duckVs": {
+            "radix": 0.85,
+            "baseui": 0.43,
+            "react-aria": 0.47,
+            "ark": 0.49,
+            "headless": 0.97
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount open x100",
+          "ms": {
+            "duck": 3.216,
+            "radix": 5.532,
+            "baseui": 3.583,
+            "react-aria": 4.048,
+            "ark": 1142.016,
+            "headless": 17.809
+          },
+          "duckVs": {
+            "radix": 0.58,
+            "baseui": 0.9,
+            "react-aria": 0.79,
+            "ark": 0,
+            "headless": 0.18
+          },
+          "samples": 12
+        },
+        {
+          "metric": "open",
+          "ms": {
+            "duck": 1.68,
+            "radix": 1.829,
+            "baseui": 2.408,
+            "react-aria": 2.277,
+            "ark": 2.26,
+            "headless": 1.992
+          },
+          "duckVs": {
+            "radix": 0.92,
+            "baseui": 0.7,
+            "react-aria": 0.74,
+            "ark": 0.74,
+            "headless": 0.84
+          },
+          "samples": 240
+        },
+        {
+          "metric": "close",
+          "ms": {
+            "duck": 1.191,
+            "radix": 1.228,
+            "baseui": 2.121,
+            "react-aria": 1.355,
+            "ark": 1.761,
+            "headless": 1.245
+          },
+          "duckVs": {
+            "radix": 0.97,
+            "baseui": 0.56,
+            "react-aria": 0.88,
+            "ark": 0.68,
+            "headless": 0.96
+          },
+          "samples": 240
+        }
+      ]
+    },
+    {
+      "name": "Avatar",
+      "module": "avatar",
+      "overlay": false,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 1.517,
+            "radix": 2.111,
+            "baseui": 2.283,
+            "ark": 3.911
+          },
+          "duckVs": {
+            "radix": 0.72,
+            "baseui": 0.66,
+            "ark": 0.39
+          },
+          "samples": 12
+        },
+        {
+          "metric": "update x100",
+          "ms": {
+            "duck": 1.609,
+            "radix": 2.395,
+            "baseui": 2.045,
+            "ark": 3.173
+          },
+          "duckVs": {
+            "radix": 0.67,
+            "baseui": 0.79,
+            "ark": 0.51
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 1.12,
+            "radix": 1.255,
+            "baseui": 1.246,
+            "ark": 1.929
+          },
+          "duckVs": {
+            "radix": 0.89,
+            "baseui": 0.9,
+            "ark": 0.58
+          },
+          "samples": 12
+        }
+      ]
+    },
+    {
+      "name": "Calendar",
+      "module": "calendar",
+      "overlay": false,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 44.145,
+            "react-aria": 229.07,
+            "ark": 87.08,
+            "react-day-picker": 89.075
+          },
+          "duckVs": {
+            "react-aria": 0.19,
+            "ark": 0.51,
+            "react-day-picker": 0.5
+          },
+          "samples": 12
+        },
+        {
+          "metric": "update x100",
+          "ms": {
+            "duck": 22.173,
+            "react-aria": 99.273,
+            "ark": 66.132,
+            "react-day-picker": 24.653
+          },
+          "duckVs": {
+            "react-aria": 0.22,
+            "ark": 0.34,
+            "react-day-picker": 0.9
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 3.655,
+            "react-aria": 16.34,
+            "ark": 6.427,
+            "react-day-picker": 5.178
+          },
+          "duckVs": {
+            "react-aria": 0.22,
+            "ark": 0.57,
+            "react-day-picker": 0.71
+          },
+          "samples": 12
+        }
+      ]
+    },
+    {
+      "name": "Command",
+      "module": "command",
+      "overlay": false,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 23.662,
+            "baseui": 41.584,
+            "react-aria": 151.494,
+            "cmdk": 21.61
+          },
+          "duckVs": {
+            "baseui": 0.57,
+            "react-aria": 0.16,
+            "cmdk": 1.09
+          },
+          "samples": 12
+        },
+        {
+          "metric": "type x100",
+          "ms": {
+            "duck": 9.24,
+            "baseui": 32.858,
+            "react-aria": 30.075,
+            "cmdk": 14.517
+          },
+          "duckVs": {
+            "baseui": 0.28,
+            "react-aria": 0.31,
+            "cmdk": 0.64
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 1.997,
+            "baseui": 3.283,
+            "react-aria": 5.748,
+            "cmdk": 2.142
+          },
+          "duckVs": {
+            "baseui": 0.61,
+            "react-aria": 0.35,
+            "cmdk": 0.93
+          },
+          "samples": 12
+        }
+      ]
+    },
+    {
+      "name": "Context Menu",
+      "module": "context-menu",
+      "overlay": true,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 3.393,
+            "radix": 3.503,
+            "baseui": 8.53,
+            "ark": 5.076
+          },
+          "duckVs": {
+            "radix": 0.97,
+            "baseui": 0.4,
+            "ark": 0.67
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 0.549,
+            "radix": 0.743,
+            "baseui": 1.04,
+            "ark": 0.931
+          },
+          "duckVs": {
+            "radix": 0.74,
+            "baseui": 0.53,
+            "ark": 0.59
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount open x100",
+          "ms": {
+            "duck": 4.009,
+            "radix": 11.693,
+            "baseui": 10.871,
+            "ark": 922.487
+          },
+          "duckVs": {
+            "radix": 0.34,
+            "baseui": 0.37,
+            "ark": 0
+          },
+          "samples": 12
+        },
+        {
+          "metric": "open",
+          "ms": {
+            "duck": 1.896,
+            "radix": 2.831,
+            "baseui": 3.227,
+            "ark": 1.728
+          },
+          "duckVs": {
+            "radix": 0.67,
+            "baseui": 0.59,
+            "ark": 1.1
+          },
+          "samples": 240
+        },
+        {
+          "metric": "close",
+          "ms": {
+            "duck": 0.93,
+            "radix": 1.355,
+            "baseui": 1.928,
+            "ark": 1.302
+          },
+          "duckVs": {
+            "radix": 0.69,
+            "baseui": 0.48,
+            "ark": 0.71
+          },
+          "samples": 240
+        }
+      ]
+    },
+    {
+      "name": "Dialog",
+      "module": "dialog",
+      "overlay": true,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 2.078,
+            "radix": 2.172,
+            "baseui": 6.235,
+            "react-aria": 5.37,
+            "ark": 5.226,
+            "headless": 3.591
+          },
+          "duckVs": {
+            "radix": 0.96,
+            "baseui": 0.33,
+            "react-aria": 0.39,
+            "ark": 0.4,
+            "headless": 0.58
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 0.417,
+            "radix": 0.519,
+            "baseui": 1.199,
+            "react-aria": 1.021,
+            "ark": 0.978,
+            "headless": 0.564
+          },
+          "duckVs": {
+            "radix": 0.8,
+            "baseui": 0.35,
+            "react-aria": 0.41,
+            "ark": 0.43,
+            "headless": 0.74
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount open x100",
+          "ms": {
+            "duck": 3.673,
+            "radix": 6.213,
+            "baseui": 4.548,
+            "react-aria": 4.309,
+            "ark": 1452.357,
+            "headless": 20.272
+          },
+          "duckVs": {
+            "radix": 0.59,
+            "baseui": 0.81,
+            "react-aria": 0.85,
+            "ark": 0,
+            "headless": 0.18
+          },
+          "samples": 12
+        },
+        {
+          "metric": "open",
+          "ms": {
+            "duck": 1.254,
+            "radix": 1.379,
+            "baseui": 2.125,
+            "react-aria": 1.611,
+            "ark": 1.91,
+            "headless": 1.599
+          },
+          "duckVs": {
+            "radix": 0.91,
+            "baseui": 0.59,
+            "react-aria": 0.78,
+            "ark": 0.66,
+            "headless": 0.78
+          },
+          "samples": 240
+        },
+        {
+          "metric": "close",
+          "ms": {
+            "duck": 0.91,
+            "radix": 1.01,
+            "baseui": 1.545,
+            "react-aria": 0.992,
+            "ark": 1.472,
+            "headless": 1.109
+          },
+          "duckVs": {
+            "radix": 0.9,
+            "baseui": 0.59,
+            "react-aria": 0.92,
+            "ark": 0.62,
+            "headless": 0.82
+          },
+          "samples": 240
+        }
+      ]
+    },
+    {
+      "name": "Dropdown Menu",
+      "module": "dropdown-menu",
+      "overlay": true,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 3.66,
+            "radix": 4.564,
+            "baseui": 9.837,
+            "react-aria": 7.649,
+            "ark": 5.082,
+            "headless": 16.52
+          },
+          "duckVs": {
+            "radix": 0.8,
+            "baseui": 0.37,
+            "react-aria": 0.48,
+            "ark": 0.72,
+            "headless": 0.22
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 0.634,
+            "radix": 0.758,
+            "baseui": 1.411,
+            "react-aria": 1.119,
+            "ark": 0.957,
+            "headless": 2.551
+          },
+          "duckVs": {
+            "radix": 0.84,
+            "baseui": 0.45,
+            "react-aria": 0.57,
+            "ark": 0.66,
+            "headless": 0.25
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount open x100",
+          "ms": {
+            "duck": 4.243,
+            "radix": 12.774,
+            "baseui": 12.785,
+            "react-aria": 18.701,
+            "ark": 907.543
+          },
+          "duckVs": {
+            "radix": 0.33,
+            "baseui": 0.33,
+            "react-aria": 0.23,
+            "ark": 0
+          },
+          "samples": 12
+        },
+        {
+          "metric": "open",
+          "ms": {
+            "duck": 1.943,
+            "radix": 3.047,
+            "baseui": 3.929,
+            "react-aria": 4.101,
+            "ark": 2.74
+          },
+          "duckVs": {
+            "radix": 0.64,
+            "baseui": 0.49,
+            "react-aria": 0.47,
+            "ark": 0.71
+          },
+          "samples": 240
+        },
+        {
+          "metric": "close",
+          "ms": {
+            "duck": 1.095,
+            "radix": 1.49,
+            "baseui": 2.313,
+            "react-aria": 2,
+            "ark": 1.483
+          },
+          "duckVs": {
+            "radix": 0.73,
+            "baseui": 0.47,
+            "react-aria": 0.55,
+            "ark": 0.74
+          },
+          "samples": 240
+        }
+      ]
+    },
+    {
+      "name": "Hover Card",
+      "module": "hover-card",
+      "overlay": true,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 2.655,
+            "radix": 3.016,
+            "baseui": 6.99,
+            "react-aria": 6.914,
+            "ark": 4.71
+          },
+          "duckVs": {
+            "radix": 0.88,
+            "baseui": 0.38,
+            "react-aria": 0.38,
+            "ark": 0.56
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 0.511,
+            "radix": 0.671,
+            "baseui": 0.793,
+            "react-aria": 1.069,
+            "ark": 0.8
+          },
+          "duckVs": {
+            "radix": 0.76,
+            "baseui": 0.64,
+            "react-aria": 0.48,
+            "ark": 0.64
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount open x100",
+          "ms": {
+            "duck": 1.514,
+            "radix": 3.703,
+            "baseui": 1.861,
+            "react-aria": 3.245,
+            "ark": 768.276
+          },
+          "duckVs": {
+            "radix": 0.41,
+            "baseui": 0.81,
+            "react-aria": 0.47,
+            "ark": 0
+          },
+          "samples": 12
+        },
+        {
+          "metric": "open",
+          "ms": {
+            "duck": 1.179,
+            "radix": 1.462,
+            "baseui": 2.017,
+            "react-aria": 1.691,
+            "ark": 2.091
+          },
+          "duckVs": {
+            "radix": 0.81,
+            "baseui": 0.58,
+            "react-aria": 0.7,
+            "ark": 0.56
+          },
+          "samples": 240
+        },
+        {
+          "metric": "close",
+          "ms": {
+            "duck": 0.53,
+            "radix": 0.653,
+            "baseui": 0.929,
+            "react-aria": 0.78,
+            "ark": 0.944
+          },
+          "duckVs": {
+            "radix": 0.81,
+            "baseui": 0.57,
+            "react-aria": 0.68,
+            "ark": 0.56
+          },
+          "samples": 240
+        }
+      ]
+    },
+    {
+      "name": "Input OTP",
+      "module": "input-otp",
+      "overlay": false,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 6.344,
+            "radix": 29.068,
+            "input-otp": 18.118,
+            "ark": 16.568
+          },
+          "duckVs": {
+            "radix": 0.22,
+            "input-otp": 0.35,
+            "ark": 0.38
+          },
+          "samples": 12
+        },
+        {
+          "metric": "update x100",
+          "ms": {
+            "duck": 4.46,
+            "radix": 14.137,
+            "input-otp": 20.181,
+            "ark": 13.398
+          },
+          "duckVs": {
+            "radix": 0.32,
+            "input-otp": 0.22,
+            "ark": 0.33
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 0.841,
+            "radix": 2.298,
+            "input-otp": 0.948,
+            "ark": 1.412
+          },
+          "duckVs": {
+            "radix": 0.37,
+            "input-otp": 0.89,
+            "ark": 0.6
+          },
+          "samples": 12
+        }
+      ]
+    },
+    {
+      "name": "Menubar",
+      "module": "menubar",
+      "overlay": true,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 10.427,
+            "radix": 20.509,
+            "baseui": 52.533
+          },
+          "duckVs": {
+            "radix": 0.51,
+            "baseui": 0.2
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 1.316,
+            "radix": 2.372,
+            "baseui": 5.492
+          },
+          "duckVs": {
+            "radix": 0.55,
+            "baseui": 0.24
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount open x100",
+          "ms": {
+            "duck": 4.09,
+            "radix": 13.236,
+            "baseui": 15.404
+          },
+          "duckVs": {
+            "radix": 0.31,
+            "baseui": 0.27
+          },
+          "samples": 12
+        },
+        {
+          "metric": "open",
+          "ms": {
+            "duck": 1.626,
+            "radix": 2.637,
+            "baseui": 4.277
+          },
+          "duckVs": {
+            "radix": 0.62,
+            "baseui": 0.38
+          },
+          "samples": 240
+        },
+        {
+          "metric": "close",
+          "ms": {
+            "duck": 1.041,
+            "radix": 1.494,
+            "baseui": 2.729
+          },
+          "duckVs": {
+            "radix": 0.7,
+            "baseui": 0.38
+          },
+          "samples": 240
+        }
+      ]
+    },
+    {
+      "name": "Navigation Menu",
+      "module": "navigation-menu",
+      "overlay": false,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 23.335,
+            "radix": 48.664,
+            "baseui": 187.687,
+            "ark": 45.094
+          },
+          "duckVs": {
+            "radix": 0.48,
+            "baseui": 0.12,
+            "ark": 0.52
+          },
+          "samples": 12
+        },
+        {
+          "metric": "update x100",
+          "ms": {
+            "duck": 15.937,
+            "radix": 42.187,
+            "baseui": 107.685,
+            "ark": 86.645
+          },
+          "duckVs": {
+            "radix": 0.38,
+            "baseui": 0.15,
+            "ark": 0.18
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 3.066,
+            "radix": 7.407,
+            "baseui": 9.863,
+            "ark": 4.397
+          },
+          "duckVs": {
+            "radix": 0.41,
+            "baseui": 0.31,
+            "ark": 0.7
+          },
+          "samples": 12
+        }
+      ]
+    },
+    {
+      "name": "Pagination",
+      "module": "pagination",
+      "overlay": false,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 13.643,
+            "ark": 11.58
+          },
+          "duckVs": {
+            "ark": 1.18
+          },
+          "samples": 12
+        },
+        {
+          "metric": "update x100",
+          "ms": {
+            "duck": 8.509,
+            "ark": 9.557
+          },
+          "duckVs": {
+            "ark": 0.89
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 1.982,
+            "ark": 1.501
+          },
+          "duckVs": {
+            "ark": 1.32
+          },
+          "samples": 12
+        }
+      ]
+    },
+    {
+      "name": "Popover",
+      "module": "popover",
+      "overlay": true,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 2.484,
+            "radix": 2.857,
+            "baseui": 7.097,
+            "react-aria": 5.386,
+            "ark": 7.143,
+            "headless": 18.173
+          },
+          "duckVs": {
+            "radix": 0.87,
+            "baseui": 0.35,
+            "react-aria": 0.46,
+            "ark": 0.35,
+            "headless": 0.14
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 0.488,
+            "radix": 0.656,
+            "baseui": 1.177,
+            "react-aria": 0.933,
+            "ark": 0.827,
+            "headless": 2.742
+          },
+          "duckVs": {
+            "radix": 0.74,
+            "baseui": 0.41,
+            "react-aria": 0.52,
+            "ark": 0.59,
+            "headless": 0.18
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount open x100",
+          "ms": {
+            "duck": 2.088,
+            "radix": 4.302,
+            "baseui": 6.755,
+            "react-aria": 4.793,
+            "ark": 822.848
+          },
+          "duckVs": {
+            "radix": 0.49,
+            "baseui": 0.31,
+            "react-aria": 0.44,
+            "ark": 0
+          },
+          "samples": 12
+        },
+        {
+          "metric": "open",
+          "ms": {
+            "duck": 1.466,
+            "radix": 1.775,
+            "baseui": 3.216,
+            "react-aria": 2.136,
+            "ark": 2.434
+          },
+          "duckVs": {
+            "radix": 0.83,
+            "baseui": 0.46,
+            "react-aria": 0.69,
+            "ark": 0.6
+          },
+          "samples": 240
+        },
+        {
+          "metric": "close",
+          "ms": {
+            "duck": 0.813,
+            "radix": 0.869,
+            "baseui": 1.725,
+            "react-aria": 1.02,
+            "ark": 1.099
+          },
+          "duckVs": {
+            "radix": 0.94,
+            "baseui": 0.47,
+            "react-aria": 0.8,
+            "ark": 0.74
+          },
+          "samples": 240
+        }
+      ]
+    },
+    {
+      "name": "Progress",
+      "module": "progress",
+      "overlay": false,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 1.172,
+            "radix": 1.021,
+            "baseui": 1.473,
+            "react-aria": 1.993,
+            "ark": 3.583
+          },
+          "duckVs": {
+            "radix": 1.15,
+            "baseui": 0.8,
+            "react-aria": 0.59,
+            "ark": 0.33
+          },
+          "samples": 12
+        },
+        {
+          "metric": "update x100",
+          "ms": {
+            "duck": 0.618,
+            "radix": 0.621,
+            "baseui": 1.036,
+            "react-aria": 1.54,
+            "ark": 3.296
+          },
+          "duckVs": {
+            "radix": 1,
+            "baseui": 0.6,
+            "react-aria": 0.4,
+            "ark": 0.19
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 0.373,
+            "radix": 0.312,
+            "baseui": 0.405,
+            "react-aria": 0.645,
+            "ark": 0.63
+          },
+          "duckVs": {
+            "radix": 1.2,
+            "baseui": 0.92,
+            "react-aria": 0.58,
+            "ark": 0.59
+          },
+          "samples": 12
+        }
+      ]
+    },
+    {
+      "name": "Radio Group",
+      "module": "radio-group",
+      "overlay": false,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 5.993,
+            "radix": 39.752,
+            "baseui": 22.339,
+            "react-aria": 48.305,
+            "ark": 29.377,
+            "headless": 16.036
+          },
+          "duckVs": {
+            "radix": 0.15,
+            "baseui": 0.27,
+            "react-aria": 0.12,
+            "ark": 0.2,
+            "headless": 0.37
+          },
+          "samples": 12
+        },
+        {
+          "metric": "update x100",
+          "ms": {
+            "duck": 6.256,
+            "radix": 13.732,
+            "baseui": 12.517,
+            "react-aria": 20.207,
+            "ark": 20.778,
+            "headless": 7.392
+          },
+          "duckVs": {
+            "radix": 0.46,
+            "baseui": 0.5,
+            "react-aria": 0.31,
+            "ark": 0.3,
+            "headless": 0.85
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 1.405,
+            "radix": 2.94,
+            "baseui": 2.619,
+            "react-aria": 5.257,
+            "ark": 1.701,
+            "headless": 1.468
+          },
+          "duckVs": {
+            "radix": 0.48,
+            "baseui": 0.54,
+            "react-aria": 0.27,
+            "ark": 0.83,
+            "headless": 0.96
+          },
+          "samples": 12
+        }
+      ]
+    },
+    {
+      "name": "Select",
+      "module": "select",
+      "overlay": true,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 9.956,
+            "radix": 59.455,
+            "baseui": 13.79,
+            "react-aria": 33.684,
+            "ark": 15.229,
+            "headless": 18.251
+          },
+          "duckVs": {
+            "radix": 0.17,
+            "baseui": 0.72,
+            "react-aria": 0.3,
+            "ark": 0.65,
+            "headless": 0.55
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 0.857,
+            "radix": 4.138,
+            "baseui": 1.297,
+            "react-aria": 3.4,
+            "ark": 1.637,
+            "headless": 2.916
+          },
+          "duckVs": {
+            "radix": 0.21,
+            "baseui": 0.66,
+            "react-aria": 0.25,
+            "ark": 0.52,
+            "headless": 0.29
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount open x100",
+          "ms": {
+            "duck": 6.727,
+            "radix": 10.965,
+            "baseui": 10.832,
+            "react-aria": 16.496,
+            "ark": 828.357
+          },
+          "duckVs": {
+            "radix": 0.61,
+            "baseui": 0.62,
+            "react-aria": 0.41,
+            "ark": 0.01
+          },
+          "samples": 12
+        },
+        {
+          "metric": "open",
+          "ms": {
+            "duck": 2.225,
+            "radix": 3.173,
+            "baseui": 2.966,
+            "react-aria": 3.559,
+            "ark": 2.856
+          },
+          "duckVs": {
+            "radix": 0.7,
+            "baseui": 0.75,
+            "react-aria": 0.63,
+            "ark": 0.78
+          },
+          "samples": 240
+        },
+        {
+          "metric": "close",
+          "ms": {
+            "duck": 1.231,
+            "radix": 1.835,
+            "baseui": 2.133,
+            "react-aria": 2.111,
+            "ark": 1.671
+          },
+          "duckVs": {
+            "radix": 0.67,
+            "baseui": 0.58,
+            "react-aria": 0.58,
+            "ark": 0.74
+          },
+          "samples": 240
+        }
+      ]
+    },
+    {
+      "name": "Sheet",
+      "module": "sheet",
+      "overlay": true,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 1.934,
+            "vaul": 3.435,
+            "react-aria": 6.047,
+            "ark": 5.361
+          },
+          "duckVs": {
+            "vaul": 0.56,
+            "react-aria": 0.32,
+            "ark": 0.36
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 0.409,
+            "vaul": 0.732,
+            "react-aria": 0.99,
+            "ark": 0.955
+          },
+          "duckVs": {
+            "vaul": 0.56,
+            "react-aria": 0.41,
+            "ark": 0.43
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount open x100",
+          "ms": {
+            "duck": 3.245,
+            "vaul": 5.651,
+            "react-aria": 5.912,
+            "ark": 1248.937
+          },
+          "duckVs": {
+            "vaul": 0.57,
+            "react-aria": 0.55,
+            "ark": 0
+          },
+          "samples": 12
+        },
+        {
+          "metric": "open",
+          "ms": {
+            "duck": 1.204,
+            "vaul": 2.045,
+            "react-aria": 2.078,
+            "ark": 2.293
+          },
+          "duckVs": {
+            "vaul": 0.59,
+            "react-aria": 0.58,
+            "ark": 0.53
+          },
+          "samples": 240
+        },
+        {
+          "metric": "close",
+          "ms": {
+            "duck": 0.873,
+            "vaul": 24.732,
+            "react-aria": 1.141,
+            "ark": 1.67
+          },
+          "duckVs": {
+            "vaul": 0.04,
+            "react-aria": 0.77,
+            "ark": 0.52
+          },
+          "samples": 240
+        }
+      ]
+    },
+    {
+      "name": "Slider",
+      "module": "slider",
+      "overlay": false,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 7.835,
+            "radix": 10.311,
+            "baseui": 13.84,
+            "react-aria": 12.939,
+            "ark": 14.281
+          },
+          "duckVs": {
+            "radix": 0.76,
+            "baseui": 0.57,
+            "react-aria": 0.61,
+            "ark": 0.55
+          },
+          "samples": 12
+        },
+        {
+          "metric": "update x100",
+          "ms": {
+            "duck": 3.634,
+            "radix": 3.678,
+            "baseui": 5.389,
+            "react-aria": 7.56,
+            "ark": 7.692
+          },
+          "duckVs": {
+            "radix": 0.99,
+            "baseui": 0.67,
+            "react-aria": 0.48,
+            "ark": 0.47
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 1.143,
+            "radix": 1.047,
+            "baseui": 1.283,
+            "react-aria": 1.509,
+            "ark": 1.085
+          },
+          "duckVs": {
+            "radix": 1.09,
+            "baseui": 0.89,
+            "react-aria": 0.76,
+            "ark": 1.05
+          },
+          "samples": 12
+        }
+      ]
+    },
+    {
+      "name": "Toggle",
+      "module": "toggle",
+      "overlay": false,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 1.244,
+            "radix": 1.491,
+            "baseui": 1.887,
+            "react-aria": 5.067,
+            "ark": 2.422
+          },
+          "duckVs": {
+            "radix": 0.83,
+            "baseui": 0.66,
+            "react-aria": 0.25,
+            "ark": 0.51
+          },
+          "samples": 12
+        },
+        {
+          "metric": "update x100",
+          "ms": {
+            "duck": 0.501,
+            "radix": 0.664,
+            "baseui": 0.838,
+            "react-aria": 4.188,
+            "ark": 1.325
+          },
+          "duckVs": {
+            "radix": 0.75,
+            "baseui": 0.6,
+            "react-aria": 0.12,
+            "ark": 0.38
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 0.373,
+            "radix": 0.388,
+            "baseui": 0.436,
+            "react-aria": 0.825,
+            "ark": 0.529
+          },
+          "duckVs": {
+            "radix": 0.96,
+            "baseui": 0.86,
+            "react-aria": 0.45,
+            "ark": 0.71
+          },
+          "samples": 12
+        }
+      ]
+    },
+    {
+      "name": "Toggle Group",
+      "module": "toggle-group",
+      "overlay": false,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 5.976,
+            "radix": 14.973,
+            "baseui": 10.481,
+            "react-aria": 20.223,
+            "ark": 8.864
+          },
+          "duckVs": {
+            "radix": 0.4,
+            "baseui": 0.57,
+            "react-aria": 0.3,
+            "ark": 0.67
+          },
+          "samples": 12
+        },
+        {
+          "metric": "update x100",
+          "ms": {
+            "duck": 2.942,
+            "radix": 9.636,
+            "baseui": 3.978,
+            "react-aria": 16.704,
+            "ark": 6.528
+          },
+          "duckVs": {
+            "radix": 0.31,
+            "baseui": 0.74,
+            "react-aria": 0.18,
+            "ark": 0.45
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 1.094,
+            "radix": 2.026,
+            "baseui": 1.561,
+            "react-aria": 2.079,
+            "ark": 1.103
+          },
+          "duckVs": {
+            "radix": 0.54,
+            "baseui": 0.7,
+            "react-aria": 0.53,
+            "ark": 0.99
+          },
+          "samples": 12
+        }
+      ]
+    },
+    {
+      "name": "Tooltip",
+      "module": "tooltip",
+      "overlay": true,
+      "metrics": [
+        {
+          "metric": "mount x100",
+          "ms": {
+            "duck": 3.097,
+            "radix": 4.017,
+            "baseui": 6.614,
+            "react-aria": 5.719,
+            "ark": 4.633
+          },
+          "duckVs": {
+            "radix": 0.77,
+            "baseui": 0.47,
+            "react-aria": 0.54,
+            "ark": 0.67
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount x100",
+          "ms": {
+            "duck": 0.642,
+            "radix": 0.814,
+            "baseui": 1.289,
+            "react-aria": 0.924,
+            "ark": 0.928
+          },
+          "duckVs": {
+            "radix": 0.79,
+            "baseui": 0.5,
+            "react-aria": 0.69,
+            "ark": 0.69
+          },
+          "samples": 12
+        },
+        {
+          "metric": "unmount open x100",
+          "ms": {
+            "duck": 1.558,
+            "radix": 4.754,
+            "baseui": 3.567,
+            "react-aria": 1.377,
+            "ark": 1.691
+          },
+          "duckVs": {
+            "radix": 0.33,
+            "baseui": 0.44,
+            "react-aria": 1.13,
+            "ark": 0.92
+          },
+          "samples": 12
+        },
+        {
+          "metric": "open",
+          "ms": {
+            "duck": 1.22,
+            "radix": 1.608,
+            "baseui": 2.416,
+            "react-aria": 1.304,
+            "ark": 1.979
+          },
+          "duckVs": {
+            "radix": 0.76,
+            "baseui": 0.5,
+            "react-aria": 0.94,
+            "ark": 0.62
+          },
+          "samples": 240
+        },
+        {
+          "metric": "close",
+          "ms": {
+            "duck": 0.592,
+            "radix": 0.655,
+            "baseui": 1.144,
+            "react-aria": 0.661,
+            "ark": 0.831
+          },
+          "duckVs": {
+            "radix": 0.9,
+            "baseui": 0.52,
+            "react-aria": 0.9,
+            "ark": 0.71
+          },
+          "samples": 240
+        }
+      ]
+    }
+  ],
+  "generatedAt": "2026-11-25T09:31:44.646Z"
+}

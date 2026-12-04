@@ -4,7 +4,7 @@
       "name": "Accordion",
       "module": "accordion",
       "bytes": {
-        "duck": 4975,
+        "duck": 5335,
         "radix": 8770,
         "baseui": 9260,
         "react-aria": 14752,
@@ -21,7 +21,7 @@
       "name": "Alert Dialog",
       "module": "alert-dialog",
       "bytes": {
-        "duck": 14424,
+        "duck": 14488,
         "radix": 14089,
         "baseui": 25060,
         "react-aria": 28852,
@@ -41,7 +41,7 @@
       "name": "Avatar",
       "module": "avatar",
       "bytes": {
-        "duck": 2541,
+        "duck": 2484,
         "radix": 3108,
         "baseui": 2694,
         "ark": 7180
@@ -56,7 +56,7 @@
       "name": "Calendar",
       "module": "calendar",
       "bytes": {
-        "duck": 10193,
+        "duck": 13202,
         "react-aria": 37759,
         "ark": 44308,
         "react-day-picker": 20518
@@ -72,7 +72,7 @@
       "name": "Checkers",
       "module": "checkers",
       "bytes": {
-        "duck": 1042
+        "duck": 1041
       },
       "versions": {},
       "note": "A hook for a native checkbox or switch to draw its own indicator; none of the other libraries ships one."
@@ -81,7 +81,7 @@
       "name": "Command",
       "module": "command",
       "bytes": {
-        "duck": 7663,
+        "duck": 8738,
         "baseui": 48724,
         "react-aria": 44329,
         "cmdk": 18812
@@ -97,7 +97,7 @@
       "name": "Context Menu",
       "module": "context-menu",
       "bytes": {
-        "duck": 31252,
+        "duck": 32050,
         "radix": 32057,
         "baseui": 51777,
         "ark": 35423
@@ -113,7 +113,7 @@
       "name": "Dialog",
       "module": "dialog",
       "bytes": {
-        "duck": 13999,
+        "duck": 14075,
         "radix": 13725,
         "baseui": 25200,
         "react-aria": 28852,
@@ -129,10 +129,26 @@
       }
     },
     {
+      "name": "Drawer",
+      "module": "drawer",
+      "bytes": {
+        "duck": 20509,
+        "vaul": 19993,
+        "react-aria": 32732,
+        "ark": 32018
+      },
+      "versions": {
+        "vaul": "1.1.2",
+        "react-aria": "1.22.1",
+        "ark": "5.40.0"
+      },
+      "note": "gentleduck's drawer is vaul ported onto its own dialog, so here it meets vaul itself, React Aria's Sheet and Ark UI's Drawer, each of which also tracks a swipe."
+    },
+    {
       "name": "Dropdown Menu",
       "module": "dropdown-menu",
       "bytes": {
-        "duck": 30891,
+        "duck": 31672,
         "radix": 31764,
         "baseui": 51013,
         "react-aria": 52023,
@@ -152,7 +168,7 @@
       "name": "Hover Card",
       "module": "hover-card",
       "bytes": {
-        "duck": 17747,
+        "duck": 17800,
         "radix": 17770,
         "baseui": 27024,
         "react-aria": 32258,
@@ -170,7 +186,7 @@
       "name": "Input OTP",
       "module": "input-otp",
       "bytes": {
-        "duck": 4026,
+        "duck": 4032,
         "radix": 11051,
         "input-otp": 4101,
         "ark": 11375
@@ -185,7 +201,7 @@
       "name": "Menu",
       "module": "menu",
       "bytes": {
-        "duck": 29813,
+        "duck": 30581,
         "baseui": 51013,
         "ark": 35225
       },
@@ -199,7 +215,7 @@
       "name": "Menubar",
       "module": "menubar",
       "bytes": {
-        "duck": 31594,
+        "duck": 32373,
         "radix": 32339,
         "baseui": 52659
       },
@@ -222,7 +238,7 @@
       "name": "Navigation Menu",
       "module": "navigation-menu",
       "bytes": {
-        "duck": 10048,
+        "duck": 10128,
         "radix": 12837,
         "baseui": 39429,
         "ark": 19523
@@ -237,7 +253,7 @@
       "name": "Pagination",
       "module": "pagination",
       "bytes": {
-        "duck": 3503,
+        "duck": 3510,
         "ark": 8317
       },
       "versions": {
@@ -249,7 +265,7 @@
       "name": "Popover",
       "module": "popover",
       "bytes": {
-        "duck": 24701,
+        "duck": 24801,
         "radix": 24345,
         "baseui": 41743,
         "react-aria": 32305,
@@ -269,7 +285,7 @@
       "name": "Progress",
       "module": "progress",
       "bytes": {
-        "duck": 2483,
+        "duck": 2491,
         "radix": 2847,
         "baseui": 2928,
         "react-aria": 4641,
@@ -286,7 +302,7 @@
       "name": "Radio Group",
       "module": "radio-group",
       "bytes": {
-        "duck": 7494,
+        "duck": 7499,
         "radix": 10371,
         "baseui": 11893,
         "react-aria": 17931,
@@ -305,7 +321,7 @@
       "name": "Select",
       "module": "select",
       "bytes": {
-        "duck": 31289,
+        "duck": 31991,
         "radix": 31643,
         "baseui": 46138,
         "react-aria": 59115,
@@ -325,7 +341,7 @@
       "name": "Sheet",
       "module": "sheet",
       "bytes": {
-        "duck": 13909,
+        "duck": 13991,
         "vaul": 19993,
         "react-aria": 32732,
         "ark": 32018
@@ -341,7 +357,7 @@
       "name": "Slider",
       "module": "slider",
       "bytes": {
-        "duck": 6797,
+        "duck": 6807,
         "radix": 9743,
         "baseui": 12453,
         "react-aria": 14321,
@@ -358,7 +374,7 @@
       "name": "Toggle",
       "module": "toggle",
       "bytes": {
-        "duck": 1795,
+        "duck": 1796,
         "radix": 3020,
         "baseui": 4427,
         "react-aria": 12225,
@@ -375,7 +391,7 @@
       "name": "Toggle Group",
       "module": "toggle-group",
       "bytes": {
-        "duck": 5051,
+        "duck": 5058,
         "radix": 8396,
         "baseui": 8574,
         "react-aria": 15699,
@@ -392,7 +408,7 @@
       "name": "Tooltip",
       "module": "tooltip",
       "bytes": {
-        "duck": 19291,
+        "duck": 19344,
         "radix": 19402,
         "baseui": 33094,
         "react-aria": 19867,
@@ -409,79 +425,85 @@
   "perComponent": [
     {
       "name": "Accordion",
-      "gentleduck": 4975,
+      "gentleduck": 5335,
       "radix": 8770,
       "baseui": 9260
     },
     {
       "name": "Alert Dialog",
-      "gentleduck": 14424,
+      "gentleduck": 14488,
       "radix": 14089,
       "baseui": 25060
     },
     {
       "name": "Avatar",
-      "gentleduck": 2541,
+      "gentleduck": 2484,
       "radix": 3108,
       "baseui": 2694
     },
     {
       "name": "Calendar",
-      "gentleduck": 10193,
+      "gentleduck": 13202,
       "radix": 0,
       "baseui": 0
     },
     {
       "name": "Checkers",
-      "gentleduck": 1042,
+      "gentleduck": 1041,
       "radix": 0,
       "baseui": 0
     },
     {
       "name": "Command",
-      "gentleduck": 7663,
+      "gentleduck": 8738,
       "radix": 0,
       "baseui": 48724
     },
     {
       "name": "Context Menu",
-      "gentleduck": 31252,
+      "gentleduck": 32050,
       "radix": 32057,
       "baseui": 51777
     },
     {
       "name": "Dialog",
-      "gentleduck": 13999,
+      "gentleduck": 14075,
       "radix": 13725,
       "baseui": 25200
     },
     {
+      "name": "Drawer",
+      "gentleduck": 20509,
+      "radix": 0,
+      "baseui": 0
+    },
+    {
       "name": "Dropdown Menu",
-      "gentleduck": 30891,
+      "gentleduck": 31672,
       "radix": 31764,
       "baseui": 51013
     },
     {
       "name": "Hover Card",
-      "gentleduck": 17747,
+      "gentleduck": 17800,
       "radix": 17770,
       "baseui": 27024
     },
     {
       "name": "Input OTP",
-      "gentleduck": 4026,
+      "gentleduck": 4032,
       "radix": 11051,
       "baseui": 0
     },
     {
       "name": "Menu",
-      "gentleduck": 29813,
+      "gentleduck": 30581,
       "radix": 0,
       "baseui": 51013
     },
     {
       "name": "Menubar",
-      "gentleduck": 31594,
+      "gentleduck": 32373,
       "radix": 32339,
       "baseui": 52659
     },
@@ -493,67 +515,67 @@
     },
     {
       "name": "Nav Menu",
-      "gentleduck": 10048,
+      "gentleduck": 10128,
       "radix": 12837,
       "baseui": 39429
     },
     {
       "name": "Pagination",
-      "gentleduck": 3503,
+      "gentleduck": 3510,
       "radix": 0,
       "baseui": 0
     },
     {
       "name": "Popover",
-      "gentleduck": 24701,
+      "gentleduck": 24801,
       "radix": 24345,
       "baseui": 41743
     },
     {
       "name": "Progress",
-      "gentleduck": 2483,
+      "gentleduck": 2491,
       "radix": 2847,
       "baseui": 2928
     },
     {
       "name": "Radio Group",
-      "gentleduck": 7494,
+      "gentleduck": 7499,
       "radix": 10371,
       "baseui": 11893
     },
     {
       "name": "Select",
-      "gentleduck": 31289,
+      "gentleduck": 31991,
       "radix": 31643,
       "baseui": 46138
     },
     {
       "name": "Sheet",
-      "gentleduck": 13909,
+      "gentleduck": 13991,
       "radix": 0,
       "baseui": 0
     },
     {
       "name": "Slider",
-      "gentleduck": 6797,
+      "gentleduck": 6807,
       "radix": 9743,
       "baseui": 12453
     },
     {
       "name": "Toggle",
-      "gentleduck": 1795,
+      "gentleduck": 1796,
       "radix": 3020,
       "baseui": 4427
     },
     {
       "name": "Toggle Group",
-      "gentleduck": 5051,
+      "gentleduck": 5058,
       "radix": 8396,
       "baseui": 8574
     },
     {
       "name": "Tooltip",
-      "gentleduck": 19291,
+      "gentleduck": 19344,
       "radix": 19402,
       "baseui": 33094
     }
@@ -561,43 +583,43 @@
   "savingsVsRadix": [
     {
       "name": "Accordion",
-      "gentleduckKB": 4.9,
+      "gentleduckKB": 5.2,
       "competitorKB": 8.6,
-      "savingPercent": 43
+      "savingPercent": 39
     },
     {
       "name": "Alert Dialog",
       "gentleduckKB": 14.1,
       "competitorKB": 13.8,
-      "savingPercent": -2
+      "savingPercent": -3
     },
     {
       "name": "Avatar",
-      "gentleduckKB": 2.5,
+      "gentleduckKB": 2.4,
       "competitorKB": 3,
-      "savingPercent": 18
+      "savingPercent": 20
     },
     {
       "name": "Context Menu",
-      "gentleduckKB": 30.5,
+      "gentleduckKB": 31.3,
       "competitorKB": 31.3,
-      "savingPercent": 3
+      "savingPercent": 0
     },
     {
       "name": "Dialog",
       "gentleduckKB": 13.7,
       "competitorKB": 13.4,
-      "savingPercent": -2
+      "savingPercent": -3
     },
     {
       "name": "Dropdown Menu",
-      "gentleduckKB": 30.2,
+      "gentleduckKB": 30.9,
       "competitorKB": 31,
-      "savingPercent": 3
+      "savingPercent": 0
     },
     {
       "name": "Hover Card",
-      "gentleduckKB": 17.3,
+      "gentleduckKB": 17.4,
       "competitorKB": 17.4,
       "savingPercent": 0
     },
@@ -609,21 +631,21 @@
     },
     {
       "name": "Menubar",
-      "gentleduckKB": 30.9,
+      "gentleduckKB": 31.6,
       "competitorKB": 31.6,
-      "savingPercent": 2
+      "savingPercent": 0
     },
     {
       "name": "Nav Menu",
-      "gentleduckKB": 9.8,
+      "gentleduckKB": 9.9,
       "competitorKB": 12.5,
-      "savingPercent": 22
+      "savingPercent": 21
     },
     {
       "name": "Popover",
-      "gentleduckKB": 24.1,
+      "gentleduckKB": 24.2,
       "competitorKB": 23.8,
-      "savingPercent": -1
+      "savingPercent": -2
     },
     {
       "name": "Progress",
@@ -639,9 +661,9 @@
     },
     {
       "name": "Select",
-      "gentleduckKB": 30.6,
+      "gentleduckKB": 31.2,
       "competitorKB": 30.9,
-      "savingPercent": 1
+      "savingPercent": -1
     },
     {
       "name": "Slider",
@@ -663,17 +685,17 @@
     },
     {
       "name": "Tooltip",
-      "gentleduckKB": 18.8,
+      "gentleduckKB": 18.9,
       "competitorKB": 18.9,
-      "savingPercent": 1
+      "savingPercent": 0
     }
   ],
   "savingsVsBaseui": [
     {
       "name": "Accordion",
-      "gentleduckKB": 4.9,
+      "gentleduckKB": 5.2,
       "competitorKB": 9,
-      "savingPercent": 46
+      "savingPercent": 42
     },
     {
       "name": "Alert Dialog",
@@ -683,21 +705,21 @@
     },
     {
       "name": "Avatar",
-      "gentleduckKB": 2.5,
+      "gentleduckKB": 2.4,
       "competitorKB": 2.6,
-      "savingPercent": 6
+      "savingPercent": 8
     },
     {
       "name": "Command",
-      "gentleduckKB": 7.5,
+      "gentleduckKB": 8.5,
       "competitorKB": 47.6,
-      "savingPercent": 84
+      "savingPercent": 82
     },
     {
       "name": "Context Menu",
-      "gentleduckKB": 30.5,
+      "gentleduckKB": 31.3,
       "competitorKB": 50.6,
-      "savingPercent": 40
+      "savingPercent": 38
     },
     {
       "name": "Dialog",
@@ -707,37 +729,37 @@
     },
     {
       "name": "Dropdown Menu",
-      "gentleduckKB": 30.2,
+      "gentleduckKB": 30.9,
       "competitorKB": 49.8,
-      "savingPercent": 39
+      "savingPercent": 38
     },
     {
       "name": "Hover Card",
-      "gentleduckKB": 17.3,
+      "gentleduckKB": 17.4,
       "competitorKB": 26.4,
       "savingPercent": 34
     },
     {
       "name": "Menu",
-      "gentleduckKB": 29.1,
+      "gentleduckKB": 29.9,
       "competitorKB": 49.8,
-      "savingPercent": 42
-    },
-    {
-      "name": "Menubar",
-      "gentleduckKB": 30.9,
-      "competitorKB": 51.4,
       "savingPercent": 40
     },
     {
+      "name": "Menubar",
+      "gentleduckKB": 31.6,
+      "competitorKB": 51.4,
+      "savingPercent": 39
+    },
+    {
       "name": "Nav Menu",
-      "gentleduckKB": 9.8,
+      "gentleduckKB": 9.9,
       "competitorKB": 38.5,
-      "savingPercent": 75
+      "savingPercent": 74
     },
     {
       "name": "Popover",
-      "gentleduckKB": 24.1,
+      "gentleduckKB": 24.2,
       "competitorKB": 40.8,
       "savingPercent": 41
     },
@@ -755,9 +777,9 @@
     },
     {
       "name": "Select",
-      "gentleduckKB": 30.6,
+      "gentleduckKB": 31.2,
       "competitorKB": 45.1,
-      "savingPercent": 32
+      "savingPercent": 31
     },
     {
       "name": "Slider",
@@ -779,7 +801,7 @@
     },
     {
       "name": "Tooltip",
-      "gentleduckKB": 18.8,
+      "gentleduckKB": 18.9,
       "competitorKB": 32.3,
       "savingPercent": 42
     }
@@ -788,50 +810,50 @@
     {
       "name": "Headless UI",
       "sizeKB": 48,
-      "gentleduckKB": 44,
+      "gentleduckKB": 45,
       "components": 6,
       "verified": true
     },
     {
       "name": "Radix",
       "sizeKB": 69,
-      "gentleduckKB": 64,
+      "gentleduckKB": 66,
       "components": 18,
       "verified": true
     },
     {
       "name": "gentleduck",
-      "sizeKB": 79,
-      "components": 36,
+      "sizeKB": 89,
+      "components": 38,
       "verified": true
     },
     {
       "name": "Base UI",
       "sizeKB": 105,
-      "gentleduckKB": 68,
+      "gentleduckKB": 70,
       "components": 19,
       "verified": true
     },
     {
       "name": "React Aria",
       "sizeKB": 107,
-      "gentleduckKB": 68,
-      "components": 16,
+      "gentleduckKB": 77,
+      "components": 17,
       "verified": true
     },
     {
       "name": "Ark UI",
       "sizeKB": 124,
-      "gentleduckKB": 72,
-      "components": 21,
+      "gentleduckKB": 81,
+      "components": 22,
       "verified": true
     }
   ],
   "calendarComparison": [
     {
       "name": "gentleduck",
-      "sizeBytes": 10193,
-      "sizeKB": 10
+      "sizeBytes": 13202,
+      "sizeKB": 12.9
     },
     {
       "name": "React Aria",
@@ -852,7 +874,7 @@
   "paginationComparison": [
     {
       "name": "gentleduck",
-      "sizeBytes": 3503,
+      "sizeBytes": 3510,
       "sizeKB": 3.4
     },
     {
@@ -864,137 +886,147 @@
   "allSizes": [
     {
       "name": "menubar",
-      "sizeBytes": 31594,
-      "sizeKB": 30.9
-    },
-    {
-      "name": "select",
-      "sizeBytes": 31289,
-      "sizeKB": 30.6
+      "sizeBytes": 32373,
+      "sizeKB": 31.6
     },
     {
       "name": "context-menu",
-      "sizeBytes": 31252,
-      "sizeKB": 30.5
+      "sizeBytes": 32050,
+      "sizeKB": 31.3
+    },
+    {
+      "name": "select",
+      "sizeBytes": 31991,
+      "sizeKB": 31.2
     },
     {
       "name": "dropdown-menu",
-      "sizeBytes": 30891,
-      "sizeKB": 30.2
+      "sizeBytes": 31672,
+      "sizeKB": 30.9
     },
     {
       "name": "menu",
-      "sizeBytes": 29813,
-      "sizeKB": 29.1
+      "sizeBytes": 30581,
+      "sizeKB": 29.9
     },
     {
       "name": "popover",
-      "sizeBytes": 24701,
-      "sizeKB": 24.1
+      "sizeBytes": 24801,
+      "sizeKB": 24.2
+    },
+    {
+      "name": "drawer",
+      "sizeBytes": 20509,
+      "sizeKB": 20
     },
     {
       "name": "tooltip",
-      "sizeBytes": 19291,
-      "sizeKB": 18.8
+      "sizeBytes": 19344,
+      "sizeKB": 18.9
     },
     {
       "name": "hover-card",
-      "sizeBytes": 17747,
-      "sizeKB": 17.3
+      "sizeBytes": 17800,
+      "sizeKB": 17.4
     },
     {
       "name": "alert-dialog",
-      "sizeBytes": 14424,
+      "sizeBytes": 14488,
       "sizeKB": 14.1
     },
     {
       "name": "dialog",
-      "sizeBytes": 13999,
+      "sizeBytes": 14075,
       "sizeKB": 13.7
     },
     {
       "name": "sheet",
-      "sizeBytes": 13909,
-      "sizeKB": 13.6
+      "sizeBytes": 13991,
+      "sizeKB": 13.7
     },
     {
       "name": "popper",
-      "sizeBytes": 13083,
+      "sizeBytes": 13090,
       "sizeKB": 12.8
     },
     {
-      "name": "navigation-menu",
-      "sizeBytes": 10048,
-      "sizeKB": 9.8
+      "name": "calendar",
+      "sizeBytes": 12547,
+      "sizeKB": 12.3
     },
     {
-      "name": "calendar",
-      "sizeBytes": 9564,
-      "sizeKB": 9.3
+      "name": "navigation-menu",
+      "sizeBytes": 10128,
+      "sizeKB": 9.9
     },
     {
       "name": "command",
-      "sizeBytes": 7663,
-      "sizeKB": 7.5
+      "sizeBytes": 8738,
+      "sizeKB": 8.5
     },
     {
       "name": "radio-group",
-      "sizeBytes": 7494,
+      "sizeBytes": 7499,
       "sizeKB": 7.3
     },
     {
       "name": "slider",
-      "sizeBytes": 6797,
+      "sizeBytes": 6807,
       "sizeKB": 6.6
     },
     {
-      "name": "toggle-group",
-      "sizeBytes": 5051,
-      "sizeKB": 4.9
+      "name": "accordion",
+      "sizeBytes": 5335,
+      "sizeKB": 5.2
     },
     {
-      "name": "accordion",
-      "sizeBytes": 4975,
+      "name": "toggle-group",
+      "sizeBytes": 5058,
       "sizeKB": 4.9
     },
     {
       "name": "roving-focus",
-      "sizeBytes": 4341,
+      "sizeBytes": 4343,
       "sizeKB": 4.2
     },
     {
       "name": "dismissable-layer",
-      "sizeBytes": 4170,
+      "sizeBytes": 4183,
       "sizeKB": 4.1
     },
     {
       "name": "input-otp",
-      "sizeBytes": 4026,
+      "sizeBytes": 4032,
       "sizeKB": 3.9
     },
     {
       "name": "pagination",
-      "sizeBytes": 3503,
+      "sizeBytes": 3510,
       "sizeKB": 3.4
     },
     {
       "name": "focus-scope",
-      "sizeBytes": 3337,
+      "sizeBytes": 3358,
       "sizeKB": 3.3
     },
     {
-      "name": "avatar",
-      "sizeBytes": 2541,
-      "sizeKB": 2.5
-    },
-    {
       "name": "progress",
-      "sizeBytes": 2483,
+      "sizeBytes": 2491,
       "sizeKB": 2.4
     },
     {
+      "name": "avatar",
+      "sizeBytes": 2484,
+      "sizeKB": 2.4
+    },
+    {
+      "name": "highlight",
+      "sizeBytes": 2140,
+      "sizeKB": 2.1
+    },
+    {
       "name": "toggle",
-      "sizeBytes": 1795,
+      "sizeBytes": 1796,
       "sizeKB": 1.8
     },
     {
@@ -1004,17 +1036,17 @@
     },
     {
       "name": "arrow",
-      "sizeBytes": 1526,
+      "sizeBytes": 1527,
       "sizeKB": 1.5
     },
     {
       "name": "portal",
-      "sizeBytes": 1525,
+      "sizeBytes": 1526,
       "sizeKB": 1.5
     },
     {
       "name": "primitive-elements",
-      "sizeBytes": 1358,
+      "sizeBytes": 1357,
       "sizeKB": 1.3
     },
     {
@@ -1029,7 +1061,7 @@
     },
     {
       "name": "checkers",
-      "sizeBytes": 1042,
+      "sizeBytes": 1041,
       "sizeKB": 1
     },
     {
@@ -1044,5 +1076,5 @@
     }
   ],
   "methodology": "Every library is measured the same way: an entry re-exporting what the module's bench file in its __benches__ folder names, bundled and minified by esbuild with react and react-dom external, then gzipped. gentleduck is the whole dist module; Radix, Base UI, Ark UI, cmdk, input-otp and vaul are their whole package or subpath; React Aria, Headless UI and react-day-picker, which ship one entry for everything, are the named parts a component draws. A total is one bundle of every part it covers, so shared code counts once: gentleduck's own row is the whole library, and each other library's row carries gentleduckKB, gentleduck over the same components. The calendar's gentleduck figure includes the NativeAdapter it needs.",
-  "generatedAt": "2026-11-21T20:39:05.784Z"
+  "generatedAt": "2026-11-26T20:26:06.634Z"
 }

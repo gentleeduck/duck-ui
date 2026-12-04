@@ -6,7 +6,7 @@ export const SRC_DIR = join(import.meta.dirname, '..')
 export const PACKAGE_DIR = join(SRC_DIR, '..')
 export const DIST_DIR = join(PACKAGE_DIR, 'dist')
 export const OUT_DIR = join(PACKAGE_DIR, 'public', 'benchmarks')
-export const DOCS_DIR = join(PACKAGE_DIR, '..', '..', 'apps', 'duck', 'public', 'data', 'benchmarks')
+export const DOCS_DIR = join(PACKAGE_DIR, '..', '..', 'apps', 'duck', 'data', 'benchmarks')
 export const DOCS_PAGE = join(
   PACKAGE_DIR,
   '..',

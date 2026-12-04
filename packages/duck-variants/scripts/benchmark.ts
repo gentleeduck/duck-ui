@@ -3,7 +3,7 @@
  * Benchmark script for @gentleduck/variants.
  * Measures bundle size and runtime performance vs competing CVA libraries.
  *
- * Output: public/benchmarks/results.json + docs public/data/benchmarks/variants.json
+ * Output: public/benchmarks/results.json + apps/duck/data/benchmarks/variants.json
  * Usage: bun run benchmark
  *
  * Requires devDeps: class-variance-authority, tailwind-variants, clsx
@@ -20,7 +20,7 @@ const scriptStart = performance.now()
 
 const PKG_DIR = join(import.meta.dirname, '..')
 const OUT_DIR = join(PKG_DIR, 'public', 'benchmarks')
-const DOCS_DIR = join(PKG_DIR, '..', '..', 'apps', 'duck-ui-docs', 'public', 'data', 'benchmarks')
+const DOCS_DIR = join(PKG_DIR, '..', '..', 'apps', 'duck', 'data', 'benchmarks')
 mkdirSync(OUT_DIR, { recursive: true })
 mkdirSync(DOCS_DIR, { recursive: true })
 

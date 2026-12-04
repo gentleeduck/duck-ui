@@ -1,5 +1,3 @@
-'use client'
-
 import type { ChartConfig } from '@gentleduck/registry-ui/chart'
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@gentleduck/registry-ui/chart'
 import { useState } from 'react'

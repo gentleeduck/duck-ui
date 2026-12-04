@@ -1,5 +1,3 @@
-'use client'
-
 import {
   type ChartConfig,
   ChartContainer,
@@ -10,7 +8,7 @@ import {
 } from '@gentleduck/registry-ui/chart'
 import * as React from 'react'
 import { Bar, BarChart, CartesianGrid, Label, Pie, PieChart, XAxis, YAxis } from 'recharts'
-import data from '../../public/data/benchmarks/primitives.json'
+import data from '~/data/benchmarks/primitives.json'
 
 const tabs = ['Module Sizes', 'Total'] as const
 type Tab = (typeof tabs)[number]
@@ -82,7 +80,7 @@ export default function PrimitivesBenchmarkOverview() {
                       if (viewBox && 'cx' in viewBox && 'cy' in viewBox) {
                         return (
                           <text dominantBaseline="middle" textAnchor="middle" x={viewBox.cx} y={viewBox.cy}>
-                            <tspan className="fill-foreground font-bold text-3xl" x={viewBox.cx} y={viewBox.cy}>
+                            <tspan className="fill-foreground font-semibold text-3xl" x={viewBox.cx} y={viewBox.cy}>
                               {totalKB.toFixed(0)}
                             </tspan>
                             <tspan className="fill-muted-foreground text-xs" x={viewBox.cx} y={(viewBox.cy || 0) + 22}>

@@ -1,5 +1,3 @@
-'use client'
-
 import {
   type ChartConfig,
   ChartContainer,
@@ -10,7 +8,7 @@ import {
 } from '@gentleduck/registry-ui/chart'
 import * as React from 'react'
 import { Bar, BarChart, CartesianGrid, Label, Pie, PieChart, XAxis, YAxis } from 'recharts'
-import data from '../../public/data/benchmarks/calendar.json'
+import data from '~/data/benchmarks/calendar.json'
 
 const tabs = ['Modules', 'Performance', 'Adapters'] as const
 type Tab = (typeof tabs)[number]
@@ -71,7 +69,7 @@ export default function CalendarBenchmarkSelf() {
                       if (viewBox && 'cx' in viewBox && 'cy' in viewBox) {
                         return (
                           <text dominantBaseline="middle" textAnchor="middle" x={viewBox.cx} y={viewBox.cy}>
-                            <tspan className="fill-foreground font-bold text-2xl" x={viewBox.cx} y={viewBox.cy}>
+                            <tspan className="fill-foreground font-semibold text-2xl" x={viewBox.cx} y={viewBox.cy}>
                               {totalKB.toFixed(1)}
                             </tspan>
                             <tspan className="fill-muted-foreground text-xs" x={viewBox.cx} y={(viewBox.cy || 0) + 20}>

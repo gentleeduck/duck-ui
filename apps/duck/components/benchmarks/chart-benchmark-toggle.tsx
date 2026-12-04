@@ -1,0 +1,15 @@
+import { BenchmarkPanels } from './benchmark-panels'
+
+export default function ChartBenchmarkToggle() {
+  return (
+    <BenchmarkPanels
+      module="toggle"
+      panels={[
+        { note: 'gzipped', title: 'Size' },
+        { metric: 'mount x100', note: 'a hundred at once', title: 'Mount' },
+        { metric: 'update x100', note: 'a hundred press', title: 'Update' },
+        { metric: 'unmount x100', note: 'a hundred at once', title: 'Unmount' },
+      ]}
+    />
+  )
+}

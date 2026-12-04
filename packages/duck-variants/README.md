@@ -91,7 +91,7 @@ bun run benchmark
 bun run benchmark:variants
 ```
 
-Output is written to `public/benchmarks/results.json` and mirrored to `apps/duck-ui-docs/public/data/benchmarks/variants.json`. Each JSON includes the host environment (CPU, node, bun, platform, git commit), wall-clock durations, and a `reproCommand` string for provenance.
+Output is written to `public/benchmarks/results.json` and mirrored to `apps/duck/data/benchmarks/variants.json`. Each JSON includes the host environment (CPU, node, bun, platform, git commit), wall-clock durations, and a `reproCommand` string for provenance.
 
 ### How to read the numbers
 

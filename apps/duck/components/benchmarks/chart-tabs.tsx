@@ -1,5 +1,3 @@
-'use client'
-
 interface ChartTabsProps<T extends string> {
   tabs: readonly T[]
   activeTab: T

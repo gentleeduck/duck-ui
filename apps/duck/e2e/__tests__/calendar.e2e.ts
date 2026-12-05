@@ -2,6 +2,7 @@ import { readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, type Page, test } from '@playwright/test'
 import { view } from '../measure'
+import { openDocsPage } from '../pages'
 
 const examples = (name: string) =>
   readdirSync(fileURLToPath(new URL(`../../../../packages/registry-examples/src/${name}`, import.meta.url)))
@@ -53,7 +54,7 @@ test.describe('Calendar examples', () => {
   test('fits every example on the calendar page inside its preview, clear of its toolbar, and never scrolls', async ({
     page,
   }) => {
-    await page.goto('/duck-ui/components/calendar', { waitUntil: 'networkidle' })
+    await openDocsPage(page, '/duck-ui/components/calendar')
 
     const crowded = await page.evaluate(() =>
       Array.from(document.querySelectorAll('.preview'))
@@ -206,7 +207,7 @@ test.describe('Calendar examples', () => {
   }
 
   test('fits every example on the date picker page inside its preview, clear of its toolbar', async ({ page }) => {
-    await page.goto('/duck-ui/components/date-picker', { waitUntil: 'networkidle' })
+    await openDocsPage(page, '/duck-ui/components/date-picker')
 
     const crowded = await page.evaluate(() =>
       Array.from(document.querySelectorAll('.preview'))
@@ -272,7 +273,7 @@ test.describe('Calendar examples', () => {
   })
 
   test('draws every button on the date picker page wide enough for its text, a form field too', async ({ page }) => {
-    await page.goto('/duck-ui/components/date-picker', { waitUntil: 'networkidle' })
+    await openDocsPage(page, '/duck-ui/components/date-picker')
     for (const preview of await page.locator('.preview').all()) await preview.scrollIntoViewIfNeeded()
 
     const cut = await page.evaluate(() =>

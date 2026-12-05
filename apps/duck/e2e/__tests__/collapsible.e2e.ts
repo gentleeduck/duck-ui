@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { turnOf, view } from '../measure'
+import { openDocsPage } from '../pages'
 
 function backgroundOf(page: Page, className: string) {
   return page.evaluate((className) => {
@@ -16,7 +17,7 @@ test.describe('Collapsible', () => {
   test('fits every example on the collapsible page inside its preview, clear of its toolbar, and never scrolls', async ({
     page,
   }) => {
-    await page.goto('/duck-ui/components/collapsible', { waitUntil: 'networkidle' })
+    await openDocsPage(page, '/duck-ui/components/collapsible')
 
     const crowded = await page.evaluate(() =>
       Array.from(document.querySelectorAll('.preview'))

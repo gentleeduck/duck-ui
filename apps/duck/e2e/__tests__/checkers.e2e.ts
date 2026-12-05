@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import { focusMarksOf, view } from '../measure'
+import { openDocsPage } from '../pages'
 
 // The colour a theme class paints, so a component is held to the theme rather than to itself.
 function colourOf(page: Page, className: string) {
@@ -85,7 +86,7 @@ test.describe('Checkers', () => {
     test(`fits every example on the ${name} page inside its preview, clear of its toolbar, and never scrolls`, async ({
       page,
     }) => {
-      await page.goto(`/duck-ui/components/${name}`, { waitUntil: 'networkidle' })
+      await openDocsPage(page, `/duck-ui/components/${name}`)
 
       const crowded = await page.evaluate(() =>
         Array.from(document.querySelectorAll('.preview'))

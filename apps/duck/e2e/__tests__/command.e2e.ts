@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { view } from '../measure'
+import { openDocsPage } from '../pages'
 
 function underTheResults(page: Page) {
   return page.getByRole('dialog').evaluate((dialog) => {
@@ -95,7 +96,7 @@ test.describe('Command', () => {
   test('draws every inline command on the command page as tall as what it holds, clear of its toolbar', async ({
     page,
   }) => {
-    await page.goto('/duck-ui/components/command', { waitUntil: 'networkidle' })
+    await openDocsPage(page, '/duck-ui/components/command')
 
     const crowded = await page.evaluate(() =>
       Array.from(document.querySelectorAll('.preview [data-slot="command"]')).flatMap((command) => {
@@ -128,7 +129,7 @@ test.describe('Command', () => {
   })
 
   test('shows the whole placeholder of every inline command on the command page', async ({ page }) => {
-    await page.goto('/duck-ui/components/command', { waitUntil: 'networkidle' })
+    await openDocsPage(page, '/duck-ui/components/command')
 
     const cut = await page.evaluate(async () => {
       await document.fonts.ready
@@ -242,7 +243,7 @@ test.describe('Command on Windows', () => {
 })
 
 test('fits every example on the command page inside its preview, so none scrolls on a phone', async ({ page }) => {
-  await page.goto('/duck-ui/components/command', { waitUntil: 'networkidle' })
+  await openDocsPage(page, '/duck-ui/components/command')
 
   const scrolling = await page.evaluate(() =>
     Array.from(document.querySelectorAll('.preview'))

@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test'
 import { focusMarksOf, recordOpacities, screenMarginsOf, view } from '../measure'
+import { openDocsPage } from '../pages'
 
 function shapeOf(target: Locator) {
   return target.evaluate((el) => {
@@ -232,7 +233,7 @@ test.describe('ButtonGroup', () => {
 })
 
 test('fits every example on the button-group page inside its preview, so none scrolls on a phone', async ({ page }) => {
-  await page.goto('/duck-ui/components/button-group', { waitUntil: 'networkidle' })
+  await openDocsPage(page, '/duck-ui/components/button-group')
 
   const scrolling = await page.evaluate(() =>
     Array.from(document.querySelectorAll('.preview'))

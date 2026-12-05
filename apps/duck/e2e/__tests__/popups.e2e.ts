@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { openDocsPage } from '../pages'
 
 const PAGES = ['select', 'combobox', 'dropdown-menu', 'popover', 'menubar', 'date-picker']
 
@@ -7,7 +8,7 @@ test.describe('Docs popups', () => {
 
   for (const name of PAGES) {
     test(`/duck-ui/components/${name}: opening an example's popup leaves the page where it is`, async ({ page }) => {
-      await page.goto(`/duck-ui/components/${name}`, { waitUntil: 'networkidle' })
+      await openDocsPage(page, `/duck-ui/components/${name}`)
       const triggers = page.locator('[duck-preview] [aria-haspopup]:not([disabled]):visible')
       const moved: string[] = []
 

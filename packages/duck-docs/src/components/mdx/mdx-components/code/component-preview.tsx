@@ -4,8 +4,9 @@ import { AI_PROVIDERS, aiPromptHref, ProviderMenuItem } from '@duck-docs/compone
 import { CopyButton } from '@duck-docs/components/copy-button'
 import { LoadingSkeleton } from '@duck-docs/components/loading-skeleton'
 import { useRegistryIndex, useSiteConfig } from '@duck-docs/context'
-import { useMounted } from '@duck-docs/hooks/use-mount'
+import { useExampleTurn } from '@duck-docs/hooks/use-example-turn'
 import { revealFocused } from '@duck-docs/lib/reveal-focused'
+import { useLazyLoad } from '@gentleduck/lazy/lazy-component'
 import { cn } from '@gentleduck/libs/cn'
 import { Button } from '@gentleduck/registry-ui/button'
 import { ButtonGroup } from '@gentleduck/registry-ui/button-group'
@@ -23,6 +24,8 @@ interface IComponentPreviewProps extends React.HTMLAttributes<HTMLDivElement> {
   hideCode?: boolean
   showSettings?: boolean
 }
+
+const NEAR_SCREEN: IntersectionObserverInit = { rootMargin: '50% 0px' }
 
 type CodeFragmentProps = {
   'data-dmc-fragment'?: unknown
@@ -83,7 +86,8 @@ export function ComponentPreview({
   const Codes = React.Children.toArray(children) as React.ReactElement[]
   const Code = Codes[0]
   const registryIndex = useRegistryIndex()
-  const mounted = useMounted()
+  const { isVisible: near, ref: previewRef } = useLazyLoad(NEAR_SCREEN)
+  const { drawn, shown } = useExampleTurn(near)
   const [renderKey, setRenderKey] = React.useState(0)
 
   // `<ComponentPreview name="…">` receives pre-resolved children from the
@@ -111,14 +115,16 @@ export function ComponentPreview({
     }
 
     // An example renders in the browser only, as it did behind `next/dynamic`'s `ssr: false`: several read
-    // `window` while rendering, and a prerendered page would fail on them.
-    if (!mounted) return <PreviewSkeleton />
+    // `window` while rendering, and a prerendered page would fail on them. It renders once its preview nears the
+    // screen, or on its turn once the page has loaded.
+    if (!shown) return <PreviewSkeleton />
     return (
       <React.Suspense fallback={<PreviewSkeleton />}>
         <Component key={renderKey} />
+        <Drawn onDrawn={drawn} />
       </React.Suspense>
     )
-  }, [mounted, name, registryIndex, renderKey])
+  }, [drawn, name, registryIndex, renderKey, shown])
 
   const codeString = React.useMemo(() => getCodeStringFromFragment(Code), [Code])
 
@@ -171,7 +177,8 @@ export function ComponentPreview({
             )}
             duck-preview=""
             onClick={keepLinksInPlace}
-            onFocus={revealFocused}>
+            onFocus={revealFocused}
+            ref={previewRef}>
             {Preview}
           </div>
         </TabsContent>
@@ -189,6 +196,12 @@ export function ComponentPreview({
 // render.
 function PreviewSkeleton() {
   return <LoadingSkeleton className="absolute inset-0 rounded-md" label="Loading preview" />
+}
+
+// Inside the example's Suspense boundary, so it mounts when the example shows rather than when its chunk is asked for.
+function Drawn({ onDrawn }: { onDrawn: () => void }) {
+  React.useEffect(onDrawn, [onDrawn])
+  return null
 }
 
 /** Opens the example on a page of its own, or in an AI chat that is handed its page and source. */

@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { expect, type Page, test } from '@playwright/test'
-import { DOCS_PAGES, NO_TRANSITIONS } from '../pages'
+import { DOCS_PAGES, NO_TRANSITIONS, openDocsPage } from '../pages'
 
 const axeSource: string = createRequire(import.meta.url)('axe-core').source
 
@@ -32,7 +32,7 @@ const HEADINGS_AS_SUBJECT = new Set(['/duck-ui/components/typography', '/duck-ui
 
 async function load(page: Page, path: string, scheme: 'dark' | 'light') {
   await page.emulateMedia({ colorScheme: scheme })
-  await page.goto(path, { waitUntil: 'networkidle' })
+  await openDocsPage(page, path)
   // Contrast is read once the text has faded in.
   await page.addStyleTag({
     content: `${NO_TRANSITIONS} *, *::before, *::after { animation-duration: 0s !important }`,

@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test'
 import { view } from '../measure'
+import { openDocsPage } from '../pages'
 
 const EXAMPLES = [
   'single',
@@ -77,7 +78,7 @@ test.describe('Calendar primitive examples', () => {
   test('fits every example on the calendar page inside its preview, clear of its toolbar, and never scrolls', async ({
     page,
   }) => {
-    await page.goto('/duck-primitives/api/calendar', { waitUntil: 'networkidle' })
+    await openDocsPage(page, '/duck-primitives/api/calendar')
 
     const crowded = await page.evaluate(() =>
       Array.from(document.querySelectorAll('.preview'))

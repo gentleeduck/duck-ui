@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test'
 import { screenMarginsOf, view } from '../measure'
+import { openDocsPage } from '../pages'
 
 test.describe('Combobox', () => {
   test('fits every example on the combobox page inside its preview, clear of its toolbar, and never scrolls', async ({
     page,
   }) => {
-    await page.goto('/duck-ui/components/combobox', { waitUntil: 'networkidle' })
+    await openDocsPage(page, '/duck-ui/components/combobox')
 
     const crowded = await page.evaluate(() =>
       Array.from(document.querySelectorAll('.preview'))

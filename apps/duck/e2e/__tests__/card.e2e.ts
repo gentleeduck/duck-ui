@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test'
 import { view } from '../measure'
+import { openDocsPage } from '../pages'
 
 test.describe('Card examples', () => {
   test('fits every example on the card page inside its preview, clear of its toolbar, and never scrolls', async ({
     page,
   }) => {
-    await page.goto('/duck-ui/components/card', { waitUntil: 'networkidle' })
+    await openDocsPage(page, '/duck-ui/components/card')
     await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'))
 
     const crowded = await page.evaluate(() =>

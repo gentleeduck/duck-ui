@@ -1,11 +1,12 @@
 import { expect, test } from '@playwright/test'
 import { view } from '../measure'
+import { openDocsPage } from '../pages'
 
 test.describe('Chart examples', () => {
   test('fits every example on the chart page inside its preview, clear of its toolbar, and never scrolls', async ({
     page,
   }) => {
-    await page.goto('/duck-ui/components/chart', { waitUntil: 'networkidle' })
+    await openDocsPage(page, '/duck-ui/components/chart')
 
     const crowded = await page.evaluate(() =>
       Array.from(document.querySelectorAll('.preview'))

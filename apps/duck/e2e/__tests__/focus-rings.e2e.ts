@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
-import { DOCS_PAGES, NO_TRANSITIONS } from '../pages'
+import { DOCS_PAGES, NO_TRANSITIONS, openDocsPage } from '../pages'
 
 interface IFocusStop {
   cuts: { by: string; sides: string }[]
@@ -129,7 +129,7 @@ async function tabThrough(page: Page) {
 test.describe('Docs focus rings', () => {
   for (const path of DOCS_PAGES) {
     test(`${path}: no box cuts off a focus ring`, async ({ page }) => {
-      await page.goto(path, { waitUntil: 'networkidle' })
+      await openDocsPage(page, path)
       // A ring fades in, and is measured at its full width.
       await page.addStyleTag({ content: NO_TRANSITIONS })
 

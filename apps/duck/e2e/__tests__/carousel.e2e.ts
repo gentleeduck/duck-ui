@@ -2,6 +2,7 @@ import { readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import { view } from '../measure'
+import { openDocsPage } from '../pages'
 
 const EXAMPLES = readdirSync(
   fileURLToPath(new URL('../../../../packages/registry-examples/src/carousel', import.meta.url)),
@@ -13,7 +14,7 @@ test.describe('Carousel examples', () => {
   test('fits every example on the carousel page inside its preview, arrows and all, clear of its toolbar', async ({
     page,
   }) => {
-    await page.goto('/duck-ui/components/carousel', { waitUntil: 'networkidle' })
+    await openDocsPage(page, '/duck-ui/components/carousel')
 
     const crowded = await page.evaluate(() =>
       Array.from(document.querySelectorAll('.preview'))

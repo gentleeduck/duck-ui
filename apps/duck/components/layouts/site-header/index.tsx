@@ -1,8 +1,5 @@
 import { cn } from '@gentleduck/libs/cn'
 import { buttonVariants } from '@gentleduck/registry-ui/button'
-import { useAtom } from 'jotai'
-import { atomWithStorage } from 'jotai/utils'
-import { Italic } from 'lucide-react'
 import React from 'react'
 import { Link } from '~/components/link'
 import { siteConfig } from '~/config/site'
@@ -31,14 +28,6 @@ function Twitter(props: React.SVGProps<SVGSVGElement>) {
   )
 }
 
-const FONT_ITALIC_STORAGE_KEY = 'fontItalic'
-
-function applyFontItalic(italic: boolean) {
-  const root = document.documentElement
-  root.setAttribute('data-font-italic', italic ? 'true' : 'false')
-  root.style.setProperty('--duck-font-style', italic ? 'italic' : 'normal')
-}
-
 export function SiteHeader() {
   const mounted = useMounted()
   return (
@@ -60,7 +49,6 @@ export function SiteHeader() {
           </div>
           <nav aria-label="Social and settings" className="flex items-center">
             <GitHubStarsButton />
-            <FontStyleButton />
             {siteConfig.links?.discord ? (
               <Link
                 aria-label="Discord (opens in a new tab)"
@@ -167,25 +155,4 @@ function readStars(): { at: number; count?: number } | undefined {
   } catch {
     return undefined
   }
-}
-
-const fontItalicAtom = atomWithStorage<boolean>(FONT_ITALIC_STORAGE_KEY, true)
-
-function FontStyleButton() {
-  const [italic, setItalic] = useAtom(fontItalicAtom)
-
-  React.useEffect(() => {
-    applyFontItalic(italic)
-  }, [italic])
-
-  return (
-    <button
-      aria-label={italic ? 'Use regular text' : 'Use italic text'}
-      aria-pressed={italic}
-      className={buttonVariants({ size: 'icon-sm', variant: 'ghost' })}
-      onClick={() => setItalic((v) => !v)}
-      type="button">
-      <Italic aria-hidden="true" className={cn('size-4', italic ? 'text-foreground' : 'text-muted-foreground')} />
-    </button>
-  )
 }

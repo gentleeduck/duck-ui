@@ -90,9 +90,6 @@ const STRUCTURED_DATA = {
   ],
 }
 
-// Before first paint, or italic text renders upright and then flips.
-const FONT_STYLE_SCRIPT = `(function(){try{var raw=localStorage.getItem('fontItalic');var italic=raw?JSON.parse(raw)!==false:true;document.documentElement.setAttribute('data-font-italic',italic?'true':'false');document.documentElement.style.setProperty('--duck-font-style',italic?'italic':'normal');}catch(e){}})();`
-
 export const Route = createRootRoute({
   component: () => <Outlet />,
   head: () => {
@@ -106,7 +103,7 @@ export const Route = createRootRoute({
         {
           as: 'font',
           crossOrigin: 'anonymous',
-          href: '/fonts/jetbrains-mono/jetbrains-mono-400-italic.woff2',
+          href: '/fonts/jetbrains-mono/jetbrains-mono-500-normal.woff2',
           rel: 'preload',
           type: 'font/woff2',
         },
@@ -114,10 +111,7 @@ export const Route = createRootRoute({
       ],
       // The page's own tags replace these, but links are not merged, so a canonical here would sit beside each page's own.
       meta: [...site.meta, ...page.meta],
-      scripts: [
-        { children: JSON.stringify(STRUCTURED_DATA), type: 'application/ld+json' },
-        { children: FONT_STYLE_SCRIPT },
-      ],
+      scripts: [{ children: JSON.stringify(STRUCTURED_DATA), type: 'application/ld+json' }],
     }
   },
   shellComponent: RootDocument,

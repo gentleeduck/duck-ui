@@ -55,22 +55,11 @@
     @apply border-border font-medium;
   }
 
-  /* Italic unless the header toggle sets data-font-italic="false". JetBrains Mono ships real italic faces. */
   html {
     @apply scroll-smooth;
-    --duck-font-style: italic;
     color-scheme: light;
     overflow-y: scroll;
     scrollbar-gutter: stable;
-  }
-
-  html[data-font-italic="false"] {
-    --duck-font-style: normal;
-  }
-
-  html,
-  body {
-    font-style: var(--duck-font-style, normal);
   }
 
   html.dark {

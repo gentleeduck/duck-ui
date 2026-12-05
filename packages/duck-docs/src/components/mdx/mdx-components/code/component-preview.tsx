@@ -168,7 +168,7 @@ export function ComponentPreview({
           <div
             // safe: an example too wide or too tall falls back to the start instead of overflowing where no scroll reaches.
             className={cn(
-              'preview justify-center-safe flex h-[502px] w-full scroll-p-2 overflow-auto px-4 py-10 not-italic sm:px-10',
+              'preview justify-center-safe flex h-[502px] w-full scroll-p-2 overflow-auto px-4 py-10 sm:px-10',
               {
                 'items-center-safe': align === 'center',
                 'items-end': align === 'end',

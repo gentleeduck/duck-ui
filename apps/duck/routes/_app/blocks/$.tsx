@@ -18,9 +18,9 @@ function BlocksCategoryPage() {
   const { names } = Route.useLoaderData()
   return (
     <div className="flex flex-col gap-12 md:gap-24">
-      {names.map((name) => (
+      {names.map((name, index) => (
         <React.Suspense fallback={null} key={name}>
-          <BlockDisplay name={name} />
+          <BlockDisplay eager={index === 0} name={name} />
         </React.Suspense>
       ))}
     </div>

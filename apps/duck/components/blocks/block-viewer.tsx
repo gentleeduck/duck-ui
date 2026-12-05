@@ -2,6 +2,7 @@
 import { trackEvent } from '@gentleduck/docs'
 import { getIconForLanguageExtension } from '@gentleduck/docs/client'
 import { useCopyToClipboard } from '@gentleduck/hooks/use-copy-to-clipboard'
+import { useLazyLoad } from '@gentleduck/lazy/lazy-component'
 import { cn } from '@gentleduck/libs/cn'
 import type { registryEntrySchema, registryItemFileSchema } from '@gentleduck/registers'
 import { Button } from '@gentleduck/registry-ui/button'
@@ -41,6 +42,10 @@ import type { z } from 'zod'
 import { Link } from '~/components/link'
 import type { createFileTreeForRegistryItemFiles, FileTree } from '~/lib/get-registry-item'
 
+// Chrome's own lazy loading starts an iframe 1250px or more off the screen, and each one boots the whole site. The first
+// block's stays in the HTML: mounted after hydration, its preview painted 240ms later on a slow connection.
+const NEAR_SCREEN: IntersectionObserverInit = { rootMargin: '50% 0px' }
+
 type BlockViewerContext = {
   item: z.infer<typeof registryEntrySchema>
   view: 'code' | 'preview'
@@ -56,6 +61,7 @@ type BlockViewerContext = {
     | null
   iframeKey?: number
   setIframeKey?: React.Dispatch<React.SetStateAction<number>>
+  eager?: boolean
 }
 
 const BlockViewerContext = React.createContext<BlockViewerContext | null>(null)
@@ -72,8 +78,9 @@ function BlockViewerProvider({
   item,
   tree,
   highlightedFiles,
+  eager,
   children,
-}: Pick<BlockViewerContext, 'item' | 'tree' | 'highlightedFiles'> & {
+}: Pick<BlockViewerContext, 'item' | 'tree' | 'highlightedFiles' | 'eager'> & {
   children: React.ReactNode
 }) {
   const [view, setView] = React.useState<BlockViewerContext['view']>('preview')
@@ -87,6 +94,7 @@ function BlockViewerProvider({
     <BlockViewerContext.Provider
       value={{
         activeFile,
+        eager,
         highlightedFiles,
         iframeKey,
         item,
@@ -214,17 +222,22 @@ function BlockViewerToolbar() {
 }
 
 function BlockViewerIframe({ className }: { className?: string }) {
-  const { item, iframeKey } = useBlockViewer()
+  const { eager, item, iframeKey } = useBlockViewer()
+  const { isVisible: near, ref } = useLazyLoad(NEAR_SCREEN)
 
   return (
-    <iframe
-      className={cn('no-scrollbar relative z-20 h-full w-full bg-background', className)}
-      height={930}
-      key={iframeKey}
-      loading="lazy"
-      src={`/view/${item.name}`}
-      title={`Preview of ${item.name}`}
-    />
+    <div className="size-full" ref={ref}>
+      {(eager || near) && (
+        <iframe
+          className={cn('no-scrollbar relative z-20 h-full w-full bg-background', className)}
+          height={930}
+          key={iframeKey}
+          loading="lazy"
+          src={`/view/${item.name}`}
+          title={`Preview of ${item.name}`}
+        />
+      )}
+    </div>
   )
 }
 
@@ -421,7 +434,7 @@ function BlockViewer({
   highlightedFiles,
   children,
   ...props
-}: Pick<BlockViewerContext, 'item' | 'tree' | 'highlightedFiles'> & {
+}: Pick<BlockViewerContext, 'item' | 'tree' | 'highlightedFiles' | 'eager'> & {
   children: React.ReactNode
 }) {
   return (

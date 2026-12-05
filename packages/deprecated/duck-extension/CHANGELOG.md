@@ -1,5 +1,12 @@
 # @gentleduck/duck-extension
 
+## 1.0.15
+
+### Patch Changes
+
+- Updated dependencies [f760ef3]
+  - @gentleduck/motion@1.2.0
+
 ## 1.0.14
 
 ### Patch Changes

@@ -1,5 +1,32 @@
 # @gentleduck/registry-examples
 
+## 0.2.18
+
+### Patch Changes
+
+- Updated dependencies [f760ef3]
+- Updated dependencies [f760ef3]
+- Updated dependencies [d2235e0]
+- Updated dependencies [f760ef3]
+- Updated dependencies [f760ef3]
+- Updated dependencies [f760ef3]
+- Updated dependencies [f760ef3]
+- Updated dependencies [f760ef3]
+- Updated dependencies [f760ef3]
+- Updated dependencies [f760ef3]
+- Updated dependencies [f760ef3]
+- Updated dependencies [f760ef3]
+- Updated dependencies [f760ef3]
+- Updated dependencies [f760ef3]
+- Updated dependencies [f760ef3]
+- Updated dependencies [f760ef3]
+- Updated dependencies [f760ef3]
+- Updated dependencies [f760ef3]
+- Updated dependencies [f760ef3]
+- Updated dependencies [d2235e0]
+  - @gentleduck/calendar@1.1.0
+  - @gentleduck/primitives@1.1.0
+
 ## 0.2.17
 
 ### Patch Changes

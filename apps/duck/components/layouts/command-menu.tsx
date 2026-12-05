@@ -8,7 +8,6 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-  CommandShortcut,
   useCommandSearch,
 } from '@gentleduck/registry-ui/command'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@gentleduck/registry-ui/select'
@@ -21,7 +20,6 @@ import * as React from 'react'
 import { useTheme } from '~/hooks/use-theme'
 import { usePathname, useRouter } from '~/lib/navigation'
 import type { ISidebarNavItem } from '~/types/nav'
-import { SearchTrigger } from './search-trigger'
 
 const AIChatPanel = React.lazy(() => import('./ai-chat-panel').then((m) => ({ default: m.AIChatPanel })))
 
@@ -127,13 +125,12 @@ function buildSearchIndex(items: SearchableItem[]): lunr.Index {
   })
 }
 
-export function CommandMenu() {
+export function CommandMenu({ onOpenChange: setOpen, open }: { onOpenChange: (open: boolean) => void; open: boolean }) {
   const router = useRouter()
   const pathname = usePathname()
-  const [open, setOpen] = React.useState(false)
   const { setTheme } = useTheme()
   const [selectedLabel, setSelectedLabel] = React.useState('')
-  const [aiMode, setAiMode] = React.useState(true)
+  const [aiMode, setAiMode] = React.useState(false)
   const [initialAiQuery, setInitialAiQuery] = React.useState('')
   const [activeFilter, setActiveFilter] = React.useState<string | null>(null)
   const [packageConfigs, setPackageConfigs] = React.useState<Record<string, ISidebarNavItem[]>>()
@@ -246,77 +243,61 @@ export function CommandMenu() {
   }, [items, activeEntries])
 
   return (
-    <>
-      <SearchTrigger
-        onClick={() => setOpen(true)}
-        shortcut={
-          <CommandShortcut
-            className="hidden bg-secondary md:flex"
-            keys={'mod+k'}
-            onKeysPressed={() => {
-              setOpen((prev) => !prev)
-            }}>
-            <Command aria-hidden="true" className="size-3!" />
-            <span className="text-md">K</span>
-          </CommandShortcut>
-        }
-      />
-      <CommandDialog
-        onOpenChange={(v) => {
-          if (!v && aiMode) return
-          setOpen(v)
-        }}
-        onValueChange={setSelectedLabel}
-        open={open}
-        shouldFilter={false}
-        // Ctrl+K opens and closes the menu on Windows and Linux, so it cannot also move the highlight up.
-        vimBindings={false}
-        contentClassName={aiMode ? 'lg:w-[800px] h-[550px]' : undefined}
-        description={aiMode ? 'Ask a question about the docs.' : 'Find a page in the docs and go to it.'}
-        title={aiMode ? 'Ask AI' : 'Search docs'}>
-        {aiMode ? (
-          <React.Suspense fallback={<LoadingSkeleton className="h-full" label="Loading AI chat" />}>
-            <AIChatPanel
-              initialQuery={initialAiQuery}
-              onBack={() => setAiMode(false)}
-              onClose={() => {
-                setAiMode(false)
-                setOpen(false)
-              }}
-            />
-          </React.Suspense>
-        ) : (
-          <>
-            <CommandInput autoFocus placeholder={packagePrefix ? `Search ${packagePrefix}…` : 'Search docs…'}>
-              {filterGroups.length > 0 && (
-                <PackageSelect activeFilter={activeFilter} groups={filterGroups} onFilterChange={setActiveFilter} />
-              )}
-              {aiAvailable && (
-                <button
-                  type="button"
-                  onClick={() => setAiMode(true)}
-                  className="flex size-7 shrink-0 items-center justify-center rounded-md border border-input text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  title="Ask AI">
-                  <Sparkles aria-hidden="true" className="size-4" />
-                </button>
-              )}
-            </CommandInput>
-            <VirtualCommandList
-              activeFilter={activeFilter}
-              aiAvailable={aiAvailable}
-              flatRows={flatRows}
-              onAskAI={(query) => {
-                setInitialAiQuery(query)
-                setAiMode(true)
-              }}
-              onClose={() => setOpen(false)}
-              searchIndex={searchIndex}
-            />
-            <CommandFooter selectedLabel={selectedLabel} sidebarNav={activeSidebarNav} />
-          </>
-        )}
-      </CommandDialog>
-    </>
+    <CommandDialog
+      onOpenChange={(v) => {
+        if (!v && aiMode) return
+        setOpen(v)
+      }}
+      onValueChange={setSelectedLabel}
+      open={open}
+      shouldFilter={false}
+      // Ctrl+K opens and closes the menu on Windows and Linux, so it cannot also move the highlight up.
+      vimBindings={false}
+      contentClassName={aiMode ? 'lg:w-[800px] h-[550px]' : undefined}
+      description={aiMode ? 'Ask a question about the docs.' : 'Find a page in the docs and go to it.'}
+      title={aiMode ? 'Ask AI' : 'Search docs'}>
+      {aiMode ? (
+        <React.Suspense fallback={<LoadingSkeleton className="h-full" label="Loading AI chat" />}>
+          <AIChatPanel
+            initialQuery={initialAiQuery}
+            onBack={() => setAiMode(false)}
+            onClose={() => {
+              setAiMode(false)
+              setOpen(false)
+            }}
+          />
+        </React.Suspense>
+      ) : (
+        <>
+          <CommandInput autoFocus placeholder={packagePrefix ? `Search ${packagePrefix}…` : 'Search docs…'}>
+            {filterGroups.length > 0 && (
+              <PackageSelect activeFilter={activeFilter} groups={filterGroups} onFilterChange={setActiveFilter} />
+            )}
+            {aiAvailable && (
+              <button
+                type="button"
+                onClick={() => setAiMode(true)}
+                className="flex size-7 shrink-0 items-center justify-center rounded-md border border-input text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                title="Ask AI">
+                <Sparkles aria-hidden="true" className="size-4" />
+              </button>
+            )}
+          </CommandInput>
+          <VirtualCommandList
+            activeFilter={activeFilter}
+            aiAvailable={aiAvailable}
+            flatRows={flatRows}
+            onAskAI={(query) => {
+              setInitialAiQuery(query)
+              setAiMode(true)
+            }}
+            onClose={() => setOpen(false)}
+            searchIndex={searchIndex}
+          />
+          <CommandFooter selectedLabel={selectedLabel} sidebarNav={activeSidebarNav} />
+        </>
+      )}
+    </CommandDialog>
   )
 }
 

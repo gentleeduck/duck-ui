@@ -3,11 +3,8 @@ import { expect, type Page, test } from '@playwright/test'
 async function openSearch(page: Page) {
   await page.goto('/duck-ui/components/command', { waitUntil: 'networkidle' })
   const dialog = page.getByRole('dialog', { name: 'Search docs' })
-  // The header's button stays inert until the menu's chunk has loaded.
-  await expect(async () => {
-    await page.getByRole('button', { name: 'Search documentation' }).click()
-    await expect(dialog.getByRole('option').first()).toBeVisible({ timeout: 1_000 })
-  }).toPass()
+  await page.getByRole('button', { name: 'Search documentation' }).click()
+  await expect(dialog.getByRole('option').first()).toBeVisible()
   // Every box measured while the dialog zooms in is scaled.
   await dialog.evaluate((content) =>
     Promise.all(content.getAnimations().map((animation) => animation.finished.catch(() => undefined))).then(
@@ -29,6 +26,20 @@ const highlightedRows = (page: Page) =>
   })
 
 test.describe('Search', () => {
+  test('fetches nothing for the menu until it is wanted, then opens on Mod+K', async ({ page }) => {
+    const fetched: string[] = []
+    page.on('request', (request) => {
+      if (/\/command-menu-[\w-]+\.js$/.test(request.url())) fetched.push(request.url())
+    })
+    await page.goto('/duck-ui/components/command', { waitUntil: 'networkidle' })
+
+    expect(fetched).toEqual([])
+
+    await page.keyboard.press('ControlOrMeta+k')
+
+    await expect(page.getByRole('dialog', { name: 'Search docs' }).getByRole('option').first()).toBeVisible()
+  })
+
   test('draws the highlight on the one row the arrow keys reach, deep in the list', async ({ page }) => {
     await openSearch(page)
 

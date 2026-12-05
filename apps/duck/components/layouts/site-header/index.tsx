@@ -1,16 +1,18 @@
 import { cn } from '@gentleduck/libs/cn'
 import { buttonVariants } from '@gentleduck/registry-ui/button'
+import { useKeyBind } from '@gentleduck/vim/react'
 import React from 'react'
 import { Link } from '~/components/link'
 import { siteConfig } from '~/config/site'
-import { useMounted } from '~/hooks/use-mounted'
+import type { CommandMenu } from '../command-menu'
 import { HeaderContainer, HeaderRoot } from '../header-shell'
 import { ModeSwitcher } from '../mode-toggle'
 import { SearchTrigger } from '../search-trigger'
 import { MainNav } from './main-nav'
 import { MobileNav } from './mobile-nav'
 
-const CommandMenu = React.lazy(() => import('../command-menu').then((m) => ({ default: m.CommandMenu })))
+let commandMenu: Promise<typeof CommandMenu> | undefined
+const loadCommandMenu = () => (commandMenu ??= import('../command-menu').then((module) => module.CommandMenu))
 
 function Github(props: React.SVGProps<SVGSVGElement>) {
   return (
@@ -28,8 +30,40 @@ function Twitter(props: React.SVGProps<SVGSVGElement>) {
   )
 }
 
+// The menu's chunk loads on the first hover, focus, click or Mod+K, so a page nobody searches never fetches it. It is
+// imported rather than `React.lazy`, since a Suspense boundary that showed its fallback holds the menu back 300ms more.
+function Search() {
+  const [open, setOpen] = React.useState(false)
+  const [Menu, setMenu] = React.useState<typeof CommandMenu>()
+  const want = () => {
+    loadCommandMenu().then((menu) => setMenu(() => menu))
+  }
+
+  useKeyBind(
+    'mod+k',
+    () => {
+      want()
+      setOpen((was) => !was)
+    },
+    { preventDefault: true },
+  )
+
+  return (
+    <>
+      <SearchTrigger
+        onClick={() => {
+          want()
+          setOpen(true)
+        }}
+        onFocus={want}
+        onPointerEnter={want}
+      />
+      {Menu && <Menu onOpenChange={setOpen} open={open} />}
+    </>
+  )
+}
+
 export function SiteHeader() {
-  const mounted = useMounted()
   return (
     <HeaderRoot>
       <HeaderContainer>
@@ -39,13 +73,7 @@ export function SiteHeader() {
         </React.Suspense>
         <div className="flex flex-1 items-center justify-between space-x-2 md:justify-end">
           <div className="w-full flex-1 md:w-auto md:flex-none">
-            {mounted ? (
-              <React.Suspense fallback={<SearchTrigger tabIndex={-1} />}>
-                <CommandMenu />
-              </React.Suspense>
-            ) : (
-              <SearchTrigger tabIndex={-1} />
-            )}
+            <Search />
           </div>
           <nav aria-label="Social and settings" className="flex items-center">
             <GitHubStarsButton />

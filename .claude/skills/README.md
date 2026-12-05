@@ -14,7 +14,7 @@ A skill marked **slash-only** sets `disable-model-invocation: true`, so it runs 
 
 ## Build it here
 
-Repo-specific. These five know duck-ui and are the ones to reach for on this codebase.
+Repo-specific. These six know duck-ui and are the ones to reach for on this codebase.
 
 | Skill | For |
 |---|---|
@@ -23,6 +23,7 @@ Repo-specific. These five know duck-ui and are the ones to reach for on this cod
 | `code-review` | two-axis review, standards against spec, with the defects duck-ui's own work has turned up |
 | `pr-comment` | one inline comment per finding, a short summary review, an approval, a reply on a thread |
 | `setup-pre-commit` | what husky runs at each hook, what CI adds, and how to change a gate |
+| `ui-ux` | the component and docs UI rules (focus, variants, sizes, loading without layout shift) and the audit sweep |
 
 ## Know the toolchain
 
@@ -54,8 +55,9 @@ every package with tests. Only deprecated packages still have a `vite.config.ts`
 
 ## Build the components and the docs
 
-The docs app, `apps/duck`, is Next.js, so all of the Vercel guidance applies there. For the
-packages, read the React half: render cost, and compound components without boolean props.
+The docs app, `apps/duck`, is TanStack Start on Vite, so read the React half of the Vercel guidance
+everywhere: render cost, and compound components without boolean props. `ui-ux` holds duck-ui's own
+rules for what those components look like and how they behave.
 
 | Skill | For |
 |---|---|

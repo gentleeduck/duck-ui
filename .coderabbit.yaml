@@ -27,9 +27,10 @@ reviews:
     - '!**/node_modules/**'
     - '!**/dist/**'
     - '!**/build/**'
-    - '!**/.next/**'
+    - '!**/.netlify/**'
+    - '!**/.tanstack/**'
     - '!**/.turbo/**'
-    - '!**/.velite/**'
+    - '!**/routeTree.gen.ts'
     - '!**/.cache/**'
     - '!**/coverage/**'
     - '!**/__snapshots__/**'
@@ -53,7 +54,7 @@ reviews:
         Tests. Defensive expect.unreachable() and non-null in tests
         are OK. Look for missing edge cases (empty input, unicode,
         a11y keyboard paths, RTL).
-    - path: 'apps/duck-ui-docs/**/*.{ts,tsx,md,mdx}'
+    - path: 'apps/duck/**/*.{ts,tsx,md,mdx}'
       instructions: |
         Docs site + content. Reject em-dashes, en-dashes, ellipsis
         glyphs, curly quotes, unicode arrows. Use ASCII: -, ', ", ...,

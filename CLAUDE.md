@@ -24,7 +24,7 @@ Always trust React Grab context over searching. It points to the exact file and 
 - `packages/duck-hooks/`  -  React utility hooks
 - `packages/duck-libs/`  -  cn(), utilities
 - `packages/duck-lazy/`  -  lazy loading components
-- `apps/duck-ui-docs/`  -  docs site (Next.js)
+- `apps/duck/`  -  docs site (TanStack Start)
 - `templates/acme/`  -  monorepo template
 - `skills/`  -  agent skills for AI coding assistants
 

@@ -6,7 +6,7 @@ Thanks for the interest. This file covers the workflow + style.
 
 ```
 gentleduck/
-|- apps/duck-ui-docs/        public docs site, registry explorer
+|- apps/duck/                public docs site, registry explorer
 |- packages/registry-ui/     styled Tailwind components (source-exported)
 |- packages/duck-primitives/ headless a11y-first primitives
 |- packages/duck-cli/        CLI for scaffolding + adding components
@@ -68,7 +68,7 @@ full workspace.
 - Add a `displayName` and `data-slot` attribute on the root.
 - Export from the package's barrel/index.
 - Add a test.
-- Add a docs page in `apps/duck-ui-docs/` if user-facing.
+- Add a docs page in `apps/duck/content/docs/` if user-facing.
 - Add a changeset (`bun changeset`) describing the change.
 
 ## PR checklist

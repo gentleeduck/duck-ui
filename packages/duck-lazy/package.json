@@ -17,6 +17,7 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:react19",
     "jsdom": "catalog:",
+    "next": "^16.4.6",
     "react": "catalog:react19",
     "react-dom": "catalog:react19",
     "tsdown": "catalog:",

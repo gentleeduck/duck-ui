@@ -83,6 +83,40 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            // Each icon and each primitive helper was its own file, most under 2KB. Icons import none of one another
+            // and the core is one chunk, so neither can be loaded in a cycle. Merging the primitives themselves did,
+            // and ran a chunk before React was defined. Past 5KB the icon chunks carry icons a page never draws.
+            codeSplitting: {
+              groups: [
+                {
+                  name: 'react',
+                  priority: 3,
+                  test: /[\\/]node_modules[\\/](\.bun[\\/][^\\/]+[\\/]node_modules[\\/])?(react|react-dom|scheduler)[\\/]/,
+                },
+                {
+                  entriesAware: true,
+                  entriesAwareMergeThreshold: 5 * 1024,
+                  name: 'icons',
+                  priority: 2,
+                  test: /[\\/]lucide-react[\\/]/,
+                },
+                {
+                  name: 'core',
+                  priority: 1,
+                  test: /[\\/]packages[\\/](duck-primitives[\\/]dist[\\/](libs|hooks)|duck-hooks[\\/]dist|duck-libs[\\/]dist)[\\/]/,
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+  },
   resolve: { alias: [{ find: /^~\//, replacement: `${appDir}/` }] },
   // The share-image route reaches resvg, whose native `.node` binary the dev dependency scan cannot bundle.
   optimizeDeps: { exclude: ['@resvg/resvg-js'] },

@@ -1,5 +1,27 @@
 # @gentleduck/registers
 
+## 1.1.0
+
+### Minor Changes
+
+- d2235e0: A `geist` theme, now the default: neutral greys with no tint, Vercel's Geist values, and a blue focus ring (4.44:1 in light, 7.93:1 in dark, where zinc's grey ring was 3:1). It is first in `THEME_NAMES`, so `init` offers it first and falls back to it when no base colour is given. `zinc` and the other themes are unchanged; pass `--base-color zinc` to keep the old look.
+
+  Each registry-ui entry lists exactly the packages and components its files import: `radio-group` no longer installs `label`, `collapsible` no longer installs `direction`, and the entries that relied on another component to bring in `motion`, `@gentleduck/motion` or `direction` now name them.
+
+### Patch Changes
+
+- d2235e0: The alert dialog examples install `dialog`, which their new nested example opens the alert dialog from.
+- d2235e0: `duck add card` installs the motion shell that `MotionCard` imports its prop types from, so the card's files compile in a project that has not added a component which brings it.
+- d2235e0: The dark destructive red is lighter in every theme, so red text such as a field error reads at 4.5:1 on the page and on muted surfaces. Every theme but geist also takes a darker light red, which had been 4.27:1 as text on white and under a destructive button's label.
+- d2235e0: The select examples install the dialog, input and label they use, and the collapsible examples install `direction`, so adding either set brings every part its examples import.
+- d2235e0: In light mode every theme but geist darkens its muted text to a lightness of 0.540, which reads at 4.6:1 on its own muted surface, where it was 4.34:1 to 4.52:1.
+- d2235e0: In dark mode every theme's `--warning-foreground` and `--success-foreground` are the theme's `--destructive-foreground`, white, to read on the dimmed fills `Badge` and `Button` now draw. They were near black. A custom class drawing text on a solid `bg-warning` or `bg-success` in dark mode should dim that fill as the variants do.
+- d2235e0: `Calendar` and `MotionCalendar` are built on the calendar primitive's parts, so they share one implementation. Months change as the navigation menu's contents do, the new month sliding in from the side it was paged toward as the old one leaves by the other, and the calendar resizes to the new month. A highlight slides from day to day under the pointer and the keyboard, as `Select`'s does; `highlight={false}` turns it off. Each day is now a button with the grid's `gridcell` role, ringed through `:focus-visible`, and carries the primitive's `data-*` attributes; `data-selected-single` is gone, so style a single pick with `data-selected` alone. `MotionCalendar` springs in as it mounts and scales its buttons under a press; it no longer staggers its days or blurs its pages.
+
+  Each day is numbered in the calendar its adapter keeps, where a Persian, Islamic or Hebrew month showed the Gregorian day of the month. Both take `weekdayFormat`, and write Arabic weekdays narrow, whose names still overran a day's column without their article. A new example switches the weekday names, and the calendar examples install `button`, which it uses. `Select`'s highlight is now the primitive's.
+
+- d2235e0: `Calendar` and `MotionCalendar` join picked days side by side into one band, rounded at its ends, as a range is drawn, where each was a separate rounded square. A picked day now grows into place on the highlight's curve over a band that holds still, so a range joins and splits smoothly, its ends sinking into the band or growing out of it, with the number turning halfway through so it stays readable. The highlight tints the day it is on, so it shows on a range's band as well as on a bare day. The multi-range example with Shift is built on `mode="multi-range"`, where it drew its own ranges over single picks, and the other multi-range example's remove button takes away the range it is beside, where an open range could make it take the next one.
+
 ## 1.0.3
 
 ### Patch Changes

@@ -1,5 +1,69 @@
 # @gentleduck/docs
 
+## 4.0.0
+
+### Major Changes
+
+- bc40575: `ComponentPreview` renders its example once the preview nears the screen, read by `@gentleduck/lazy`. The examples further down wait for the page's load, then render one at a time while the browser is idle, each once the one before it has drawn. The examples in view draw first, and a page with many examples no longer mounts them all in one long task.
+
+  **Breaking**
+
+  - `@gentleduck/lazy` is a new peer dependency.
+
+- a37c2b4: Code no longer reads `--duck-font-style`, and an example's preview no longer sets `not-italic`. Both served the docs site's italic mode, which is gone.
+
+  **Breaking**
+
+  - A page that set `--duck-font-style` to italicise its code sets `font-style` on the code itself.
+
+- e815b65: The docs components no longer need Next.js, so any React app can use them.
+
+  **Breaking**
+
+  - `next` is no longer a peer dependency. `DocsProvider` takes `linkComponent`, the app's own link, and `pathname`, the current path from its router. Without them, links are plain anchors and the sidebar shows no current page.
+  - `Mdx` renders a page's compiled module: `<Mdx content={page.default} />`, with optional extra `components`. `compileMdxBody`, `trustCompiledMdxBody` and the `CompiledMdxBody` type are removed, since nothing evaluates a body string with `new Function` any more.
+  - `ComponentPreview` renders its example in the browser only, inside `Suspense`, so an example may be a `React.lazy` component.
+  - It no longer depends on `@gentleduck/md` or `zod`, and `@gentleduck/vim` is no longer a peer dependency. `trackEvent` takes the same `Event` but no longer validates it, since it sends nothing.
+
+  **Added**
+
+  - `RegistryIndexProvider` gives one page its own previews ahead of the provider's index, so a page loads only the examples it shows.
+  - `useDocsLink` and `useDocsPathname` read the link and path `DocsProvider` was given.
+  - `MermaidBlock` takes `lightSrc` and `darkSrc`, URLs of the rendered SVGs, and fetches the one the theme needs.
+  - `DocsCopyPage` takes a loader for `page` as well as a string, and calls it when the pointer or focus reaches the button.
+  - `mdxComponents` is exported, the set `Mdx` renders with.
+  - `CopyButton` is exported from `@gentleduck/docs/client`, and `trackEvent` with its `Event` type from `@gentleduck/docs`.
+  - With `registryItemUrls` in the site config, `ComponentPreview` opens its example on a page of its own, or in v0, ChatGPT, Claude or Scira with the example's page and source handed over.
+  - Everything that loads, a preview, its code, a diagram, shows `LoadingSkeleton`, a soft pulse filling the box, rather than an empty box or a spinner. It is exported for an app's own loading states.
+
+  **Fixed**
+
+  - The copy-page menu's provider links take the menu item's props, so arrow keys and focus reach them.
+  - The copy-page actions and the top pager are button groups, and the menu opens with its animation, as the same menu on every screen size.
+  - `DocsPathBreadcrumb` shows the whole path, folding the middle into a menu only when it does not fit, and no longer cuts the page name at a fixed width.
+
+### Patch Changes
+
+- e815b65: The docs components' focus styles match the library's: `outline-hidden` instead of `outline-none`, so Windows High Contrast still draws an outline, and the table-of-contents marker and the preview's resize handle name the properties they animate instead of `transition-all`. A link inside an example's preview no longer navigates the page, so a demo's placeholder link neither scrolls the docs to the top nor leaves them. The docs app marks its page wrapper `data-drawer-wrapper`, the drawer's own attribute.
+- e815b65: A table or code block that scrolls takes focus and a name from the heading above it, so the arrow keys scroll it. The empty section links beside each heading leave the Tab order. Inline code is never under 14px and wraps when it is too long for its line. The sidebar matches the table of contents: 14px titles at medium weight, 14px links in the muted colour that brighten on hover, and the current page in the text colour. The breadcrumb's links stand 24px tall, and it names each page by its title in the nav, with a folder with no page in capitals where its name is an acronym, so `duck-ui` reads Duck UI rather than Duck Ui. The preview's copy button copies the example's code, which it had read from the wrong child of the code block, and copies over plain http too, where the browser has no Clipboard API; it shows the check only once the copy has happened.
+- e815b65: Code, `kbd`, `samp` and `pre` in MDX pages are set at weight 400 instead of 700, so code blocks no longer read as bold. Inline code inside `strong` follows the `strong` weight, 600.
+
+  Page titles are semibold with tight tracking, like the other headings, and table headers and tab triggers are medium. Headings no longer carry the `font-heading` class, which no theme defined.
+
+- e815b65: An example's root never outgrows its preview, so an example given a fixed width shrinks on a phone. `revealFocused` is exported: as a focus handler it scrolls a control that is half in view fully into every scrolling box around it. The sidebar brings the page's own link into view, at once when the page loads and smoothly on a move between pages; it used to scroll a box that does not scroll, so a page low in the list opened with its link out of sight.
+
+  A preview pads its example 16px at the sides below `sm`, and 40px from there up as before, so an example as wide as a phone allows is not squeezed.
+
+- e815b65: Focus rings are drawn whole wherever a box around them clips. An accordion item no longer clips its own trigger's ring, since its content already clips itself for the animation. Sidebar menu rows draw their ring inside the row, so a scrolling sidebar or a collapsing group cannot cut it. A motion tab panel sits 4px in from the box that clips its slide, with that box pulled 4px out, so its ring shows and its content stays where it was. A resize handle shows focus as a ring-coloured bar over its hit area, since a ring around a line that spans its group is cut at both ends. The json editor shows focus as its border alone, which is all the clipped ring ever showed. A scroll area leaves 4px at its edge when Tab scrolls a control into view.
+
+  In the docs, sidebar and "On this page" links draw their ring inside the link, tab bar tabs draw it over their underline so it frames the whole tab, the breadcrumb no longer clips its first link, and an example wider than its preview starts at the left edge instead of spilling past it where no scroll reaches.
+
+  A resizable panel draws a ring inside itself when Chrome makes it a Tab stop, which it does once the panel's content overflows. A chart shows a ring when Tab reaches it, where its outline was hidden. A `typeset-scroll` wrapper shows a ring when it takes focus.
+
+  In the docs, a Callout with an icon lets its text column shrink, so long code in it wraps instead of widening the page on a phone, and a control that takes focus inside an example wider than its preview is scrolled fully into view.
+
+- e815b65: `@gentleduck/docs` takes any `lucide-react` from 1.6.0 up as its peer, where it asked for exactly 1.6.0. An app on a newer `lucide-react` got a second copy for the docs components, which names an icon without the alias classes the newer copy adds, so the icons it drew failed hydration against the server's. `@gentleduck/registry-ui` depends on `lucide-react` 1.47.0.
+
 ## 3.0.4
 
 ### Patch Changes

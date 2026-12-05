@@ -1,5 +1,0 @@
----
-'@gentleduck/primitives': minor
----
-
-`DropdownMenu`, `ContextMenu` and `Menubar` take a `Highlight` part, the shared `Highlight` over their items, a submenu's trigger among them, rendered in each content. `Command.Highlight` is the same in a new `active` mode: given a selector for the item the list marks as active, `Highlight` sits on that item and follows it, rather than the pointer and focus, for a list whose focus stays in its input. It is an `li`, as `Command.List` is a `ul`. `Highlight` also passes over an item with `hidden`, and once the item it sat on is gone, as when a search matches nothing, it shrinks to nothing where the list starts, with `data-instant` so it does not slide there, rather than hang under the empty list and give it a scrollbar. Each `Highlight` keeps to its own list's items, so a submenu's pointer and focus move only the submenu's, and an item marked `aria-expanded="true"` keeps it while what it opened is open: a sub-trigger stays lit while the pointer crosses the menu into its submenu and while the pointer or focus is inside.

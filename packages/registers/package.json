@@ -8,7 +8,7 @@
     "@types/node": "^26.6.2",
     "@vitest/coverage-v8": "catalog:",
     "vitest": "catalog:",
-    "zod": "4.3.6"
+    "zod": "4.6.7"
   },
   "exports": {
     ".": "./index.ts"

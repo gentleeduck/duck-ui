@@ -1,7 +1,4 @@
 import path from 'node:path'
-import { Readable } from 'node:stream'
-import { pipeline } from 'node:stream/promises'
-import { createGunzip } from 'node:zlib'
 import { execa } from 'execa'
 import fs from 'fs-extra'
 import type { Ora } from 'ora'
@@ -85,28 +82,22 @@ export async function scaffoldTemplate(options: IScaffoldTemplateOptions, spinne
 
   spinner.text = `Extracting template ${highlighter.info(template)}...`
 
-  const readable = Readable.fromWeb(response.body as import('node:stream/web').ReadableStream)
-
-  await pipeline(
-    readable,
-    createGunzip(),
-    extract({
-      cwd: targetDir,
-      strip: stripCount,
-      preservePaths: false,
-      filter: (entryPath: string, entry) => {
-        // Reject symlink/hardlink entries: a malicious archive could plant a link then write through it.
-        const entryType = (entry as { type?: string }).type
-        if (entryType === 'SymbolicLink' || entryType === 'Link') return false
-        // Reject absolute paths and `..` traversal segments.
-        if (path.isAbsolute(entryPath)) return false
-        const segments = entryPath.split(/[\\/]+/)
-        if (segments.some((s) => s === '..')) return false
-        if (!templatePathPattern.test(entryPath)) return false
-        return !segments.some((s) => ignoreSegments.has(s))
-      },
-    }),
-  )
+  await extract({
+    input: response.body,
+    cwd: targetDir,
+    strip: stripCount,
+    preservePaths: false,
+    filter: (entryPath, entry) => {
+      // Reject symlink/hardlink entries: a malicious archive could plant a link then write through it.
+      if (entry.type === 'SymbolicLink' || entry.type === 'Link') return false
+      // Reject absolute paths and `..` traversal segments.
+      if (path.isAbsolute(entryPath)) return false
+      const segments = entryPath.split(/[\\/]+/)
+      if (segments.some((s) => s === '..')) return false
+      if (!templatePathPattern.test(entryPath)) return false
+      return !segments.some((s) => ignoreSegments.has(s))
+    },
+  })
 
   const extracted = await fs.readdir(targetDir)
   if (extracted.length === 0) {

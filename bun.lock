@@ -100,7 +100,7 @@
     },
     "packages/deprecated/duck-extension": {
       "name": "@gentleduck/duck-extension",
-      "version": "1.0.14",
+      "version": "1.0.15",
       "dependencies": {
         "@gentleduck/motion": "workspace:*",
         "@tailwindcss/vite": "^4.1.17",
@@ -134,12 +134,6 @@
         "vite": "catalog:",
         "vite-plugin-web-extension": "^4.5.0",
       },
-      "peerDependencies": {
-        "next": "*",
-      },
-      "optionalPeers": [
-        "next",
-      ],
     },
     "packages/deprecated/duck-gen": {
       "name": "@gentleduck/gen",
@@ -185,7 +179,7 @@
     },
     "packages/duck-calendar": {
       "name": "@gentleduck/calendar",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "devDependencies": {
         "@gentleduck/tsdown-config": "workspace:*",
         "@gentleduck/typescript-config": "workspace:*",
@@ -220,7 +214,7 @@
     },
     "packages/duck-cli": {
       "name": "@gentleduck/cli",
-      "version": "1.6.1",
+      "version": "1.7.0",
       "bin": {
         "duck-cli": "dist/index.mjs",
       },
@@ -264,7 +258,7 @@
     },
     "packages/duck-docs": {
       "name": "@gentleduck/docs",
-      "version": "3.0.4",
+      "version": "4.0.0",
       "dependencies": {
         "@types/unist": "^3.0.3",
       },
@@ -382,7 +376,7 @@
     },
     "packages/duck-motion": {
       "name": "@gentleduck/motion",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "devDependencies": {
         "@gentleduck/tsdown-config": "workspace:*",
         "@gentleduck/typescript-config": "workspace:*",
@@ -410,10 +404,10 @@
     },
     "packages/duck-primitives": {
       "name": "@gentleduck/primitives",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "dependencies": {
         "@floating-ui/react-dom": "^2.1.7",
-        "@gentleduck/calendar": "^1.0.0",
+        "@gentleduck/calendar": "^1.1.0",
         "aria-hidden": "^1.2.6",
         "react-remove-scroll": "^2.7.2",
       },
@@ -561,7 +555,7 @@
     },
     "packages/registers": {
       "name": "@gentleduck/registers",
-      "version": "1.0.3",
+      "version": "1.1.0",
       "devDependencies": {
         "@gentleduck/typescript-config": "workspace:*",
         "@types/node": "^26.6.2",
@@ -597,7 +591,7 @@
     },
     "packages/registry-examples": {
       "name": "@gentleduck/registry-examples",
-      "version": "0.2.17",
+      "version": "0.2.18",
       "dependencies": {
         "@gentleduck/calendar": "workspace:*",
         "@gentleduck/primitives": "workspace:*",
@@ -637,7 +631,7 @@
     },
     "packages/registry-internals": {
       "name": "@gentleduck/registry-internals",
-      "version": "0.2.20",
+      "version": "0.2.21",
       "dependencies": {
         "@gentleduck/calendar": "workspace:*",
         "@gentleduck/primitives": "workspace:*",
@@ -677,13 +671,13 @@
     },
     "packages/registry-ui": {
       "name": "@gentleduck/registry-ui",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "dependencies": {
-        "@gentleduck/calendar": "^1.0.0",
+        "@gentleduck/calendar": "^1.1.0",
         "@gentleduck/hooks": "^1.0.0",
         "@gentleduck/libs": "^1.0.0",
-        "@gentleduck/motion": "^1.1.0",
-        "@gentleduck/primitives": "^1.0.0",
+        "@gentleduck/motion": "^1.2.0",
+        "@gentleduck/primitives": "^1.1.0",
         "@gentleduck/variants": "^1.0.0",
         "@gentleduck/vim": "^0.3.0",
         "embla-carousel-react": "8.6.0",

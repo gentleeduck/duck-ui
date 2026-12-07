@@ -2,6 +2,10 @@
   command = "turbo run build --filter @gentleduck/ui-docs"
   publish = "apps/duck/dist/client"
 
+# The Netlify dashboard still installs the Next.js runtime, which fails a TanStack Start build.
+[build.environment]
+  NETLIFY_NEXT_PLUGIN_SKIP = "true"
+
 # The MCP and chat routes read the docs' MDX at request time.
 [functions]
   included_files = ["apps/duck/content/docs/**/*.mdx"]

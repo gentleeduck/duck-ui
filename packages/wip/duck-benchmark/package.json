@@ -30,7 +30,7 @@
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "tsconfig-paths": "^4.2.0",
-    "zod": "4.3.6"
+    "zod": "4.6.7"
   },
   "description": "Benchmarking tool for gentleduck/ui components.",
   "devDependencies": {

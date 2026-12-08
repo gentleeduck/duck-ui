@@ -4,9 +4,10 @@ name: Release
 #   1. release-pr  -> runs on every push to dev, opens / refreshes the
 #                     "chore: version packages" PR into dev via changesets.
 #                     Never publishes.
-#   2. publish     -> runs on master when its head commit starts with
-#                     "chore: version packages", i.e. master was just
-#                     fast-forwarded to dev after the version PR merged.
+#   2. publish     -> runs on master when the push brings a
+#                     "chore: version packages" commit, i.e. master was
+#                     fast-forwarded to dev after the version PR merged,
+#                     even with later commits on top of it.
 #                     Sits behind the `npm` environment so a
 #                     reviewer must approve before anything hits the
 #                     registry. First-time publishes of new packages still
@@ -99,7 +100,7 @@ jobs:
 
   publish:
     name: Publish to npm
-    if: "github.ref == 'refs/heads/master' && (startsWith(github.event.head_commit.message, 'chore: version packages') || github.event_name == 'workflow_dispatch')"
+    if: "github.ref == 'refs/heads/master' && (github.event_name == 'workflow_dispatch' || contains(join(github.event.commits.*.message, ' '), 'chore: version packages'))"
     runs-on: ubuntu-latest
     environment: npm
     steps:

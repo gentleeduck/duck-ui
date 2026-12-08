@@ -1,13 +1,13 @@
 name: CI
 on:
   push:
-    branches: [master]
+    branches: [master, dev]
     paths-ignore:
       - '**/*.md'
       - '.github/**/*.md'
       - 'docs/**'
   pull_request:
-    branches: [master]
+    branches: [master, dev]
     paths-ignore:
       - '**/*.md'
       - '.github/**/*.md'

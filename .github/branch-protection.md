@@ -1,5 +1,8 @@
 # Branch protection — required setup
 
+PRs go to `dev`, the default branch. `master` is what npm releases and gentleduck.org ship from, and it moves
+up to `dev` when a release goes out.
+
 Configure on GitHub: **Settings → Branches → Add rule** for `master` (and any release branches).
 
 ## Required for `master`

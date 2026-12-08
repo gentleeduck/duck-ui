@@ -2,13 +2,13 @@ name: Coverage
 
 on:
   pull_request:
-    branches: [master]
+    branches: [master, dev]
     paths-ignore:
       - '**/*.md'
       - '.github/**/*.md'
       - 'docs/**'
   push:
-    branches: [master]
+    branches: [master, dev]
     paths-ignore:
       - '**/*.md'
       - '.github/**/*.md'

@@ -2,9 +2,9 @@ name: Semgrep SAST
 
 on:
   pull_request:
-    branches: [master]
+    branches: [master, dev]
   push:
-    branches: [master]
+    branches: [master, dev]
   schedule:
     - cron: "45 6 * * 1"
 

@@ -8,10 +8,6 @@ on:
       - 'docs/**'
   pull_request:
     branches: [master, dev]
-    paths-ignore:
-      - '**/*.md'
-      - '.github/**/*.md'
-      - 'docs/**'
 
 permissions:
   contents: read

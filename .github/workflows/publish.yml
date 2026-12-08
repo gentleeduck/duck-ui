@@ -1,12 +1,13 @@
 name: Release
 
 # Two-stage release flow:
-#   1. release-pr  -> runs on every push to master, opens / refreshes the
-#                     "chore: version packages" PR via changesets. Never
-#                     publishes.
-#   2. publish     -> only runs when the head commit message is exactly
-#                     "chore: version packages" (i.e. the version-bump PR
-#                     just merged). Sits behind the `npm` environment so a
+#   1. release-pr  -> runs on every push to dev, opens / refreshes the
+#                     "chore: version packages" PR into dev via changesets.
+#                     Never publishes.
+#   2. publish     -> runs on master when its head commit starts with
+#                     "chore: version packages", i.e. master was just
+#                     fast-forwarded to dev after the version PR merged.
+#                     Sits behind the `npm` environment so a
 #                     reviewer must approve before anything hits the
 #                     registry. First-time publishes of new packages still
 #                     need a manual `npm publish --access=public` to seed
@@ -15,6 +16,7 @@ name: Release
 on:
   push:
     branches:
+      - dev
       - master
   workflow_dispatch:
 
@@ -34,7 +36,7 @@ env:
 jobs:
   release-pr:
     name: Open / refresh version PR
-    if: "!startsWith(github.event.head_commit.message, 'chore: version packages')"
+    if: "github.ref == 'refs/heads/dev' && !startsWith(github.event.head_commit.message, 'chore: version packages')"
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repo
@@ -97,7 +99,7 @@ jobs:
 
   publish:
     name: Publish to npm
-    if: "startsWith(github.event.head_commit.message, 'chore: version packages') || github.event_name == 'workflow_dispatch'"
+    if: "github.ref == 'refs/heads/master' && (startsWith(github.event.head_commit.message, 'chore: version packages') || github.event_name == 'workflow_dispatch')"
     runs-on: ubuntu-latest
     environment: npm
     steps:

@@ -1,11 +1,23 @@
 # Branch protection — required setup
 
-PRs go to `dev`, the default branch. `master` is what npm releases and gentleduck.org ship from, and it moves
-up to `dev` when a release goes out.
+PRs go to `dev`, the default branch, and so does the changesets version PR. Once that merges, a maintainer
+fast-forwards `master` to `dev`, which publishes to npm and deploys gentleduck.org. A fast-forward keeps both
+branches on the same commits, so a release leaves nothing on `master` for `dev` to catch up on, and the
+changesets a release consumed never come back.
 
-Configure on GitHub: **Settings → Branches → Add rule** for `master` (and any release branches).
+Configure on GitHub: **Settings → Branches → Add rule** for `dev` and for `master`.
 
 ## Required for `master`
+
+GitHub has no fast-forward merge button, and its squash and rebase merges write new commits, so `master` takes
+no PRs. It takes only a maintainer's fast-forward to `dev`.
+
+- **Restrict who can push**: maintainers only
+- **Require linear history**: on
+- **Allow force pushes**: off
+- **Allow deletions**: off
+
+## Required for `dev`
 
 - **Require a pull request before merging**
   - Require approvals: **1**

@@ -2,9 +2,9 @@ name: TruffleHog
 
 on:
   pull_request:
-    branches: [master, main]
+    branches: [master, main, dev]
   push:
-    branches: [master, main]
+    branches: [master, main, dev]
   schedule:
     - cron: "0 4 * * 1"
 

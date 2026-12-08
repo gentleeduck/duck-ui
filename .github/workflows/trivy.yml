@@ -2,9 +2,9 @@ name: Trivy filesystem scan
 
 on:
   pull_request:
-    branches: [master]
+    branches: [master, dev]
   push:
-    branches: [master]
+    branches: [master, dev]
   schedule:
     - cron: "30 5 * * 1"
 

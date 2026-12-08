@@ -1,5 +1,11 @@
 # @gentleduck/registry-build
 
+## 1.0.4
+
+### Patch Changes
+
+- 9272ef0: Depends on zod 4.6.7. Before 4.6.6, validating a large array whose elements fail could run the process out of memory, since zod kept an issue for every element.
+
 ## 1.0.3
 
 ### Patch Changes

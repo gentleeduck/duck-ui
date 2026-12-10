@@ -4,7 +4,8 @@
   "tasks": {
     "build": {
       "inputs": ["$TURBO_DEFAULT$"],
-      "outputs": ["dist/**", ".netlify/**"]
+      "outputs": [".output/**", ".vercel/output/**"],
+      "passThroughEnv": ["VERCEL", "VERCEL_*"]
     },
     "check-types": {
       "inputs": ["$TURBO_DEFAULT$"]

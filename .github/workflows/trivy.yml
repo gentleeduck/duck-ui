@@ -28,7 +28,7 @@ jobs:
           output: trivy-results.sarif
           severity: CRITICAL,HIGH
           ignore-unfixed: true
-          skip-dirs: node_modules,.turbo,.cache,dist,.netlify,.tanstack
+          skip-dirs: node_modules,.turbo,.cache,dist,.output,.vercel,.tanstack
 
       - name: Upload SARIF
         if: always()

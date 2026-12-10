@@ -1,0 +1,32 @@
+/** The site's old addresses, sent on at the edge before a page or the server is reached. */
+export const redirects: Record<string, { redirect: { status: 301 | 302; to: string } }> = {
+  '/components': { redirect: { status: 301, to: '/duck-ui/components' } },
+  '/docs/primitives/**': { redirect: { status: 301, to: '/duck-ui/components/**' } },
+  '/docs/components': { redirect: { status: 301, to: '/duck-ui/components' } },
+  '/docs/components/**': { redirect: { status: 301, to: '/duck-ui/components/**' } },
+  '/docs/installation': { redirect: { status: 301, to: '/duck-ui/installation' } },
+  '/docs/installation/**': { redirect: { status: 301, to: '/duck-ui/installation/**' } },
+  '/docs/theming': { redirect: { status: 301, to: '/duck-ui/theming' } },
+  '/docs/javascript': { redirect: { status: 301, to: '/duck-ui/javascript' } },
+  '/docs': { redirect: { status: 301, to: '/www/introduction' } },
+  '/docs/**': { redirect: { status: 301, to: '/www/**' } },
+  '/www': { redirect: { status: 301, to: '/www/introduction' } },
+  '/forms': { redirect: { status: 302, to: '/duck-ui/components/react-hook-form' } },
+  '/forms/react-hook-form': { redirect: { status: 302, to: '/duck-ui/components/react-hook-form' } },
+  '/sidebar': { redirect: { status: 301, to: '/duck-ui/components/sidebar' } },
+  '/react-19': { redirect: { status: 301, to: '/duck-ui/javascript' } },
+  '/charts': { redirect: { status: 301, to: '/charts/area' } },
+  '/view/styles/:style/**': { redirect: { status: 301, to: '/view/**' } },
+  // Copies of the top-level duck-ui pages that lived under components/.
+  '/duck-ui/components/theming': { redirect: { status: 301, to: '/duck-ui/theming' } },
+  '/duck-ui/components/javascript': { redirect: { status: 301, to: '/duck-ui/javascript' } },
+  '/duck-ui/components/faqs': { redirect: { status: 301, to: '/duck-ui/faqs' } },
+  '/duck-ui/components/changelog': { redirect: { status: 301, to: '/duck-ui/changelog' } },
+  '/duck-ui/components/theming.md': { redirect: { status: 301, to: '/duck-ui/theming.md' } },
+  '/duck-ui/components/javascript.md': { redirect: { status: 301, to: '/duck-ui/javascript.md' } },
+  '/duck-ui/components/faqs.md': { redirect: { status: 301, to: '/duck-ui/faqs.md' } },
+  '/duck-ui/components/changelog.md': { redirect: { status: 301, to: '/duck-ui/changelog.md' } },
+  '/sitemap-0.xml': { redirect: { status: 301, to: '/sitemap.xml' } },
+  // A page's markdown was served from /llm/<page>; it is now a file at /<page>.md.
+  '/llm/**': { redirect: { status: 301, to: '/**.md' } },
+}

@@ -1,0 +1,29 @@
+name: Deploy docs
+
+# Vercel's Hobby plan cannot connect a repository an organization owns, so production is deployed from here. Vercel
+# builds what this uploads, with the project's own build settings.
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-docs
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # One archive: thousands of separate file uploads are slower and fail more often.
+      - run: npx --yes vercel@59.11.7 deploy --prod --yes --archive=tgz --token "$VERCEL_TOKEN"
+        env:
+          VERCEL_ORG_ID: team_90SLJyWrLJVTwSPsmU2eP8xu
+          VERCEL_PROJECT_ID: prj_ifdzH2UzDDtt4rp4a5moPmj2j7Qg
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}

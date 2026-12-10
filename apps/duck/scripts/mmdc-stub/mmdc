@@ -1,0 +1,7 @@
+#!/bin/sh
+# Answers duck-md's `mmdc --version` check and draws nothing. vite.config.ts says why.
+if [ "$1" = "--version" ]; then
+  exit 0
+fi
+echo "mmdc is not installed: install @mermaid-js/mermaid-cli to draw a new diagram, then commit its SVG in apps/duck/diagrams" >&2
+exit 1

@@ -27,7 +27,7 @@ bun run test         # the plugins, sidebars and server routes
 
 ## Diagrams
 
-Mermaid diagrams render at build with `mmdc`, and `diagrams/` keeps every rendered SVG, named by a hash of its theme and source. The build reads a diagram from there before it would render one, so Netlify, which has no browser to render with, builds every diagram already in the folder. After adding or changing a diagram, build once locally with `mmdc` installed and commit the new file in `diagrams/`.
+Mermaid diagrams render at build with `mmdc`, and `diagrams/` keeps every rendered SVG, named by a hash of its theme and source. The build reads a diagram from there before it would render one, but only once `mmdc --version` succeeds. A machine without `mmdc`, such as the deploy's, finds the stub in `scripts/mmdc-stub` last on its PATH, so it still builds every diagram already in the folder. After adding or changing a diagram, build once locally with `mmdc` installed and commit the new file in `diagrams/`.
 
 ## Deploy
 

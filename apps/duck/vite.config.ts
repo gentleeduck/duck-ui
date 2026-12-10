@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs'
+import { cp } from 'node:fs/promises'
 import path from 'node:path'
-import netlify from '@netlify/vite-plugin-tanstack-start'
 import tailwindcss from '@tailwindcss/vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import react from '@vitejs/plugin-react'
+import { nitro } from 'nitro/vite'
 import { defineConfig } from 'vite'
 import { BLOCK_CATEGORIES } from './config/blocks.ts'
 import { INSTALL_CODE } from './config/landing-install.ts'
+import { redirects } from './config/redirects.ts'
 import { readDocs } from './plugins/duck-md/content.ts'
 import { duckMd } from './plugins/duck-md/index.ts'
 import { landingInstall } from './plugins/landing-install.ts'
@@ -81,9 +83,18 @@ export default defineConfig({
       sitemap: { enabled: true, host: 'https://gentleduck.org' },
       srcDirectory: '.',
     }),
-    // The site uses no edge functions or Netlify database. Emulating them starts a Deno server the local Deno may
-    // refuse and a database that fails to boot.
-    netlify({ dev: { database: { enabled: false }, edgeFunctions: { enabled: false } } }),
+    nitro({
+      hooks: {
+        // The chat and MCP routes read the docs' MDX at request time, from `content/docs` in the server's working
+        // directory, which on Vercel is the function's own folder.
+        compiled: (app) =>
+          cp(path.join(appDir, 'content/docs'), path.join(app.options.output.serverDir, 'content/docs'), {
+            filter: (source) => !path.extname(source) || source.endsWith('.mdx'),
+            recursive: true,
+          }),
+      },
+      routeRules: redirects,
+    }),
     react(),
     tailwindcss(),
   ],

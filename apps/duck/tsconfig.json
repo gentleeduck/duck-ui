@@ -15,7 +15,7 @@
     "types": ["@types/react", "node", "./types/index.d.ts"],
     "useDefineForClassFields": true
   },
-  "exclude": ["node_modules", "dist", ".netlify", "**/__tests__/**", "**/*.test.ts"],
+  "exclude": ["node_modules", "dist", ".output", ".vercel", "**/__tests__/**", "**/*.test.ts"],
   "extends": "@gentleduck/typescript-config/react.json",
   "include": ["**/*.ts", "**/*.tsx"]
 }

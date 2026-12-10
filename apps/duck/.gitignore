@@ -4,9 +4,9 @@
 /public/r/
 
 # Build output.
-/.netlify/
+/.output/
 /.tanstack/
-/dist/
+/.vercel/
 
 # Playwright output.
 /.e2e-results/

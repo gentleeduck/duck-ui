@@ -31,7 +31,7 @@ Mermaid diagrams render at build with `mmdc`, and `diagrams/` keeps every render
 
 ## Deploy
 
-Netlify runs `turbo run build --filter @gentleduck/ui-docs` and publishes `dist/client`, through `@netlify/vite-plugin-tanstack-start`. Redirects live in the repo's `netlify.toml`, along with `included_files`, which ships the MDX the MCP and chat routes read.
+Vercel runs `turbo run build --filter @gentleduck/ui-docs`, through Nitro's Vercel preset. Its Hobby plan cannot connect a repository an organization owns, so `.github/workflows/deploy-docs.yml` deploys production from `master` with the Vercel CLI and the `VERCEL_TOKEN` secret. The old addresses' redirects live in `config/redirects.ts`, and the build copies the MDX the MCP and chat routes read into the server function.
 
 ## Environment
 

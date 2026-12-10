@@ -24,7 +24,7 @@ import { absoluteUrl } from '~/lib/utils'
 
 export const Route = createFileRoute('/_app/$package/$')({
   loader: async ({ params }) => {
-    // A page's source URL, which Netlify's redirects cannot match by suffix.
+    // A page's source URL, which a redirect rule cannot match by suffix.
     if (params._splat?.endsWith('.mdx'))
       throw redirect({ href: `/${params.package}/${params._splat.replace(/\.mdx$/, '.md')}`, statusCode: 301 })
     const permalink = params._splat ? `${params.package}/${params._splat}` : params.package

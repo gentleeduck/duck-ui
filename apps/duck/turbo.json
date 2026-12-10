@@ -5,7 +5,8 @@
     "build": {
       "inputs": ["$TURBO_DEFAULT$"],
       "outputs": [".output/**", ".vercel/output/**"],
-      "passThroughEnv": ["VERCEL", "VERCEL_*"]
+      "env": ["VERCEL"],
+      "passThroughEnv": ["VERCEL_*"]
     },
     "check-types": {
       "inputs": ["$TURBO_DEFAULT$"]

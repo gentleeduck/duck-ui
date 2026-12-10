@@ -16,6 +16,10 @@ import { siteFiles } from './plugins/site-files.ts'
 
 const appDir = import.meta.dirname
 const repoDir = path.resolve(appDir, '../..')
+
+// duck-md reads the SVGs in `diagrams/` only once `mmdc --version` succeeds. Without mmdc, as on a build machine, it
+// skips every diagram and the page shows the chart's source. Last on the PATH, so an installed mmdc still draws.
+process.env.PATH = [process.env.PATH, path.join(appDir, 'scripts/mmdc-stub')].join(path.delimiter)
 const previews = registryPreviews({ appDir, repoDir })
 const toMarkdown = createMarkdown({ appDir, repoDir })
 

@@ -71,7 +71,7 @@
   },
   "type": "module",
   "sideEffects": false,
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Styled Tailwind components for Duck UI.",
   "keywords": [
     "gentleduck",

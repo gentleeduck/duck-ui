@@ -1,5 +1,12 @@
 # @gentleduck/cli
 
+## 1.7.1
+
+### Patch Changes
+
+- 9272ef0: `init --template` unpacks the template with tar 8, which fixes the advisories open against tar 7, among them links that escape the target folder and PAX headers that forge an entry. A link, an absolute path or a `..` in the archive is still refused.
+- 9272ef0: Depends on zod 4.6.7. Before 4.6.6, validating a large array whose elements fail could run the process out of memory, since zod kept an issue for every element.
+
 ## 1.7.0
 
 ### Minor Changes

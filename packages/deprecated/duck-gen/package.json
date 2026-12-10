@@ -77,5 +77,5 @@
     "prepack": "bun run build"
   },
   "type": "module",
-  "version": "0.2.10"
+  "version": "0.2.11"
 }

@@ -1,5 +1,12 @@
 # @gentleduck/registry-ui
 
+## 1.1.1
+
+### Patch Changes
+
+- 197b828: Publishes real version ranges for the dependencies the repo writes as `catalog:` or `workspace:`. The last releases reached npm with those references left in, and no package manager outside the repo can install them.
+- 9272ef0: Depends on zod 4.6.7. Before 4.6.6, validating a large array whose elements fail could run the process out of memory, since zod kept an issue for every element.
+
 ## 1.1.0
 
 ### Minor Changes

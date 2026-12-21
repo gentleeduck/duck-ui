@@ -47,6 +47,8 @@ export namespace IamClient {
     readonly resource: TResource
     readonly resourceId?: string
     readonly scope?: TScope
+    /** The instance's own attributes. Without them a rule on `resource.attributes.*` cannot fire for this check. */
+    readonly attributes?: IamPrimitives.Attributes
   }
 }
 ```
@@ -157,7 +159,7 @@ function iamBuildPermissionKey(
 
 Returns the composed key. Never throws. Argument order is `(action, resource, resourceId, scope)`; serialised order is `@scope:action:resource:resourceId`.
 
-Exported from `@gentleduck/iam` alongside `iamSplitPermissionKey` and `iamParsePermissionKey`, and re-exported from `@gentleduck/iam/client/react` and `@gentleduck/iam/client/vue`. The vanilla entry point does **not** re-export it.
+Exported from `@gentleduck/iam` alongside `iamSplitPermissionKey` and `iamParsePermissionKey`, and re-exported from all three client entry points.
 
 ```ts
 import { iamBuildPermissionKey } from '@gentleduck/iam'

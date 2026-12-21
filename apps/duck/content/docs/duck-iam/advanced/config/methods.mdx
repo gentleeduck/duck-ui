@@ -27,13 +27,13 @@ The object `createIam()` returns has eight methods. Four construct builders, one
     class RuleBuilder
     class When
     class IamEngine
-    class IamValidateResult
+    class IResult["IamValidate.IResult"]
     IAccessConfig --> RoleBuilder : defineRole
     IAccessConfig --> PolicyBuilder : definePolicy
     IAccessConfig --> RuleBuilder : defineRule
     IAccessConfig --> When : when
     IAccessConfig --> IamEngine : createEngine
-    IAccessConfig --> IamValidateResult : validateRoles and validatePolicy
+    IAccessConfig --> IResult : validateRoles and validatePolicy
     PolicyBuilder --> RuleBuilder : rule
     RuleBuilder --> When : when and whenAny
     RoleBuilder --> When : grantWhen`} />
@@ -80,26 +80,28 @@ const orgEditor = access
 definePolicy: (id: string) => PolicyBuilder<TAction, TResource, TRole, TScope, TContext>
 ```
 
-Constructs a typed `PolicyBuilder`. The policy `id` is a free string - only the rules inside are constrained. Chain `name()`, `description()`, `version()`, `algorithm()`, `targets()`, `rule()`, and `addRule()`, then `build()`.
+Constructs a typed `PolicyBuilder`. The policy `id` is a free string - only the rules inside are constrained. Chain `name()`, `desc()`, `version()`, `algorithm()`, `target()`, `rule()`, and `addRule()`, then `build()`.
 
 ```ts
 const ownerPolicy = access
   .definePolicy('owner-only')
   .name('Owner Only')
   .algorithm('deny-overrides')
-  .rule('owner-update', (r) =>
-    r.allow().on('update').of('post').priority(10).when((w) => w.isOwner()),
+  .rule('owner-changes', (r) =>
+    r.allow().on('update', 'delete').of('post').priority(10).when((w) => w.isOwner()),
   )
-  .rule('deny-non-owner-delete', (r) =>
+  .rule('keep-published', (r) =>
     r
       .deny()
       .on('delete')
       .of('post')
       .priority(20)
-      .when((w) => w.resourceAttr('ownerId', 'neq', '$subject.id')),
+      .when((w) => w.resourceAttr('status', 'eq', 'published')),
   )
   .build()
 ```
+
+An owner may update and delete a post, and nobody deletes a published one. The deny needs the allow rule beside it: a policy that covers a request and decides nothing votes `deny`.
 
 The full builder API is on [building policies](/duck-iam/core/policies/building).
 
@@ -162,7 +164,7 @@ createEngine: <TMode extends AccessControl.Mode = 'production'>(
 
 Constructs a typed engine. `TMode` defaults to `'production'`, which is what decides whether `check` / `authorize` return `AccessControl.IDecision` objects or plain booleans. `can` always returns a boolean.
 
-`TMode` is not inferred from `config.mode`, because `mode` is optional on `IConfig`: passing `mode: 'development'` gives you a development engine typed as production, and naming `'development'` in the type arguments without passing `mode` gives you the reverse - a production engine typed as development, whose `.allowed` reads `undefined`. Pass both, or neither.
+`TMode` is inferred from `config.mode`, so `mode: 'development'` is all you write. Do not name the type argument instead: `createEngine<'development'>({ adapter })` without `mode` compiles and gives you a production engine typed as development, whose `.allowed` reads `undefined`.
 
 ```ts
 import { IamMemoryAdapter } from '@gentleduck/iam/adapters/memory'
@@ -178,7 +180,7 @@ const adapter = new IamMemoryAdapter<
   policies: [ownerPolicy],
 })
 
-const engine = access.createEngine<'development'>({ adapter, mode: 'development' })
+const engine = access.createEngine({ adapter, mode: 'development' })
 const prodEngine = access.createEngine({ adapter })   // production, the default
 
 await engine.can('user-1', 'read', { type: 'post', attributes: {} })
@@ -186,7 +188,7 @@ await engine.can('user-1', 'read', { type: 'post', attributes: {} })
 // await engine.can('user-1', 'read', { type: 'invoice', attributes: {} })  // compile error
 ```
 
-Only `adapter` is required in `IamEngineTypes.IConfig`; everything else has a default. The full option table is on [engine methods](/duck-iam/advanced/engine/methods) and the mode trade-off on [engine modes](/duck-iam/advanced/engine/modes).
+Only `adapter` is required in `IamEngineTypes.IConfig`; everything else has a default. The full option table is on the [engine overview](/duck-iam/advanced/engine) and the mode trade-off on [engine modes](/duck-iam/advanced/engine/modes).
 
 ### `access.checks()`
 
@@ -201,7 +203,7 @@ Returns the array it was given, unchanged and by reference - the `checks() retur
 ```ts
 const uiChecks = access.checks([
   { action: 'create', resource: 'post' },
-  { action: 'update', resource: 'post', resourceId: 'post-1' },
+  { action: 'update', resource: 'post', resourceId: 'post-1', attributes: { ownerId: 'user-1' } },
   { action: 'manage', resource: 'dashboard', scope: 'org-1' },
 ])
 
@@ -209,7 +211,9 @@ const perms = await engine.permissions('user-1', uiChecks)
 // { 'create:post': true, 'update:post:post-1': true, '@org-1:manage:dashboard': false }
 ```
 
-The returned map is an `IamClient.PartialPermissionMap` - it holds only the keys that were in the batch, and missing keys read as `false` at every consumer. Key layout is on [permission map](/duck-iam/integrations/client/permission-map).
+The second entry needs its `attributes`: `ownerPolicy` asks who owns the post, and without them nobody does.
+
+The returned map holds only the keys that were in the batch, and a missing key reads as `false` at every consumer. It is an `IamClient.PermissionMap` in development and a `Record<string, boolean>` in production. Key layout is on [permission map](/duck-iam/integrations/client/permission-map).
 
 ### `access.validateRoles()`
 
@@ -234,12 +238,13 @@ if (!result.valid) {
 
 | Situation | Code | Severity |
 |---|---|---|
+| An entry is not a readable role | `INVALID_TYPE` | error |
 | Two roles share an `id` | `DUPLICATE_ROLE_ID` | error |
 | `inherits` names a role that is not in the array | `DANGLING_INHERIT` | error |
 | Inheritance forms a cycle | `CIRCULAR_INHERIT` | **warning** - `valid` stays `true` |
-| Inheritance chain exceeds `MAX_INHERITANCE_DEPTH` (32) | `INHERITANCE_TOO_DEEP` | error |
+| A role inherits another from more than `MAX_INHERITANCE_DEPTH` (32) levels up | `INHERITANCE_TOO_DEEP` | error |
 | A role has neither permissions nor `inherits` | `EMPTY_ROLE` | warning |
-| A grant names an action, resource or scope outside the declared vocabulary | `UNREACHABLE_TARGET` | error - only from `access.validateRoles`, never the bare `validateRoles` export. `access.validatePolicy` reports the same code for rules and `targets` |
+| A grant names an action, resource or scope outside the declared vocabulary | `UNREACHABLE_TARGET` | error - the bare `validateRoles` export reports it only when you pass the vocabulary as its second argument. `access.validatePolicy` reports the same code for rules and `targets` |
 
 `'*'` is never reported as undeclared, and an axis the config left empty is skipped entirely rather than rejecting everything on it.
 
@@ -267,15 +272,15 @@ if (!result.valid) {
 }
 ```
 
-It checks the required fields (`id`, `name`, `algorithm`, `rules`), that `algorithm` is one of the four combining algorithms, that every rule has a valid `effect`, non-empty `actions` and `resources`, and a well-formed condition group, that every operator is in `VALID_OPERATORS`, that every `field` resolves to an allowed root, and that no `matches` pattern trips the catastrophic-regex heuristic. Structural size caps come from `POLICY_LIMITS`. The full code list is on [validation](/duck-iam/advanced/validation).
+It checks the required fields (`id`, `name`, `algorithm`, `rules`), that `algorithm` is one of the four combining algorithms, that every rule has a valid `effect`, non-empty `actions` and `resources`, and a well-formed condition group, that every operator is in `VALID_OPERATORS`, that every `field` resolves to an allowed root, and that no `matches` pattern can take too many steps. Structural size caps come from `POLICY_LIMITS`. The full code list is on [validation](/duck-iam/advanced/validation).
 
 Unlike the bare `validatePolicy` export, `access.validatePolicy` is also handed the config's declared vocabulary, so it additionally flags a rule action/resource, or a `targets.actions` / `targets.resources` / `targets.roles` entry, naming a value this config never declared - the same `UNREACHABLE_TARGET` check `access.validateRoles` runs on grants, applied here to rules and targets. Role matching is by exact equality; action and resource matching goes through the engine's own pattern matchers, so a declared prefix or wildcard pattern is cleared on exactly the values it would match at runtime.
 
 ## Gotchas
 
 - **`validatePolicy` does not narrow the type.** It returns `{ valid, issues }`, not a type predicate. After a successful validation, use `parsePolicyRow` from `@gentleduck/iam/core/validate` when you need the narrowed value rather than reaching for a cast.
-- **Builders are not reusable after `build()`.** Each `access.defineRole(...)` / `access.definePolicy(...)` call returns a fresh instance; do not hold one and build it twice expecting independent results.
-- **`checks()` has no runtime effect at all.** If you need the batch validated at runtime - because it came from a client - check the strings yourself; `checks()` is erased by the compiler.
+- **A builder keeps what you added.** `build()` returns a copy, so going on with the builder does not change a result you already have. The next `build()` holds everything added so far; start from a new `access.defineRole(...)` / `access.definePolicy(...)` for an independent one.
+- **`checks()` checks nothing at runtime.** It returns the array you pass. If the batch came from a client, check the strings yourself.
 
 ## See also
 

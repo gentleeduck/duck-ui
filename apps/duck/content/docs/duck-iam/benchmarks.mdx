@@ -3,43 +3,46 @@ title: Benchmarks
 description: Measured performance for @gentleduck/iam, with the methodology, the hardware, and where a warm check actually spends its time
 section: Benchmarks
 ---
-Two different things get measured here and they are constantly confused: the raw rule matcher, and `engine.can()`, the entry point a real request goes through. The matcher is roughly 7 percent of a warm check. Every table below states which of the two it measures.
+Two different things get measured here and they are constantly confused: the raw rule matcher, and `engine.can()`, the entry point a real request goes through. Working out the answer is less than a tenth of a warm check. Every table below states which of the two it measures.
 
 ## Provenance
 
 <Callout tone="warning" title="These numbers have a shelf life">
-Package version: **5.9.0**. Hardware: **AMD Ryzen 9 9955HX**. Runner: **vitest 4.1.9**. The head-to-head table reproduces the Performance section of the package `README.md`; the layer-attribution and scaling tables reproduce `ARCHITECTURE-PERF.md`, which states the same hardware and runner. If the version you installed is not 5.9.0, treat every number here as unverified and re-run the suite.
+Package version: **6.0.0**. Hardware: **Apple M4**, Node 25.8. Runner: **vitest 5.0.2**, except for the breakdown of a single check, which was timed in plain Node against the built package. If the version you installed is not 6.0.0, treat every number here as unverified and re-run the suite.
 </Callout>
 
 ## Methodology
 
-The head-to-head suite is `test/benchmark.bench.ts`, run with `bun run bench` (vitest bench). It benchmarks `@gentleduck/iam` against five libraries installed as devDependencies of the package: `@casl/ability` `^7.0.0`, `casbin` `^5.50.0`, `accesscontrol` `^3.1.0`, `@rbac/rbac` `^2.1.3`, and `easy-rbac` `^4.0.0`. Every library solves the same authorization problem over the same fixtures. CASL condition checks call `subject()` so that conditions actually run; bare string checks skip condition evaluation and would flatter CASL further. Libraries without attribute conditions are excluded from the ABAC scenarios rather than scored as zero. Sub-microsecond scenarios use an N=3 inner loop to keep vitest's own overhead out of the measurement.
+The head-to-head suite is `test/benchmark.bench.ts`, run with `bun run bench` (vitest bench). It benchmarks `@gentleduck/iam` against five libraries installed as devDependencies of the package: `@casl/ability` `^7.0.0`, `casbin` `^5.50.0`, `accesscontrol` `^3.1.0`, `@rbac/rbac` `^2.1.3`, and `easy-rbac` `^4.0.0`. Every library solves the same authorization problem over the same fixtures. CASL condition checks call `subject()` so that conditions actually run; bare string checks skip condition evaluation and would flatter CASL further. Libraries without attribute conditions are excluded from the ABAC scenarios rather than scored as zero. A single check is too short to time on its own, so a sample is 100 of them, for every library alike.
 
-Two more suites ship in-tree and are run by the same command:
+Five more suites ship next to it and are run by the same command:
 
-- `src/core/evaluate/__tests__/evaluate.bench.ts`: micro-benchmarks for `evaluatePolicyFast`, `indexPolicy` cold and warm, and the cross-policy combine modes.
-- `src/core/resolve/__tests__/resolve.bench.ts`: dot-path resolution and the pattern matchers.
+- `test/engine.bench.ts`: `engine.can()` with more policies around it, and a batch against a loop.
+- `test/role-count.bench.ts`: `engine.can()` from 14 to 10,000 roles, plus building the table, loading a person and the size of the table.
+- `test/people-count.bench.ts`: `engine.can()` with up to 10,000 people in the subject cache.
+- `test/evaluate.bench.ts`: the rule matcher alone, on policies of 5 to 500 rules.
+- `test/resolve.bench.ts`: reading one field off the request, and matching one pattern.
 
-The layer-attribution and scaling tables come from scratch benchmarks written for the architecture review (`ARCHITECTURE-PERF.md`), run on the same machine with the same runner. Each line there was measured separately, so treat it as attribution rather than a profiler trace; it accounts for the total closely but not exactly.
+They time the built package, the one you install, and not the sources. Every timing on this page is the median sample of five runs.
 
-Absolute nanosecond figures are machine specific and the ratios are what carry over. One calibration number matters when reading them: on this hardware an empty benchmark body measures about 34 million ops/sec, so anything at or above roughly 33M is measuring the harness, not the code.
+Absolute nanosecond figures are machine specific and the ratios are what carry over.
 
 <Callout tone="info" title="Fixtures differ between suites">
-The head-to-head suite and the architecture benchmarks use different policy fixtures, so their absolute numbers are not comparable line to line. Compare within a table, never across tables.
+The suites use different policy fixtures, so their absolute numbers are not comparable line to line. Compare within a table, never across tables.
 </Callout>
 
 ## Rule matching only
 
-No adapter, no engine wrapper, no subject resolution: this is `iamEvaluateFast()` against an in-memory policy, next to each competitor's equivalent hot path. From `bun run bench`.
+No adapter, no engine wrapper, no subject resolution: this is `iamEvaluatePolicyFast()` against an in-memory policy, next to each competitor's equivalent hot path. From `bun run bench`.
 
 | Library | ops/sec | vs CASL |
 | --- | --- | --- |
-| `@casl/ability` | ~17.0M | baseline |
-| `@gentleduck/iam` `iamEvaluateFast()` | ~7.6M | 2.2x slower |
-| `easy-rbac` | ~5.0M | 3.4x slower |
-| `@rbac/rbac` | ~3.3M | 5.2x slower |
-| `accesscontrol` | ~1.3M | 12.8x slower |
-| `casbin` | ~208K | 82x slower |
+| `@casl/ability` | ~83M | baseline |
+| `@gentleduck/iam` `iamEvaluatePolicyFast()` | ~48M | 1.7x slower |
+| `easy-rbac` | ~28M | 2.9x slower |
+| `@rbac/rbac` | ~13M | 6.3x slower |
+| `accesscontrol` | ~1.8M | 46x slower |
+| `casbin` | ~640K | 130x slower |
 
 This is the number most authorization libraries advertise. It is also the number that matters least, because almost nobody calls the matcher directly.
 
@@ -49,172 +52,154 @@ Full stack: adapter, caches, subject resolution, scoped-role enrichment, hooks, 
 
 | Mode | ops/sec | vs CASL |
 | --- | --- | --- |
-| `mode: 'production'` (compiled table) | ~1.15M | ~14x slower |
-| `@casl/ability`, ability pre-built | ~17.0M | baseline |
+| `mode: 'production'` (compiled table) | ~3.1M | ~27x slower |
+| `mode: 'development'` (table and interpreter) | ~570K | ~145x slower |
+| `@casl/ability`, ability pre-built | ~83M | baseline |
 
-Development mode is not a separate evaluator. It takes the same verdict from the same compiled table and *also* runs the interpreter, to recover the `reason` / `policy` / `rule` provenance the table erases at compile time and to assert the two agree. That costs roughly 2.4x production on this hardware.
+Development mode is not a separate evaluator. It takes the same verdict from the same compiled table and *also* runs the interpreter, to recover the `reason` / `policy` / `rule` provenance the table erases at compile time and to assert the two agree. That costs roughly 5x what production does.
 
 CASL is a narrower tool: one flat rule set, fully synchronous, no persistence layer, rules frozen at `build()`. `engine.can()` additionally runs a policy engine with four combining algorithms across N named policies, RBAC inheritance, an adapter and cache and invalidation layer, and lifecycle hooks, and it is `async`. The gap is the cost of that surface.
 
-In practice it is not the bottleneck. 1.15M ops/sec is about 0.87 microseconds per check on one core. A single database round trip in the same request costs three orders of magnitude more.
+In practice it is not the bottleneck. 3.1M ops/sec is about 0.32 microseconds per check on one core. A single database round trip in the same request costs three orders of magnitude more.
 
 <Callout tone="info" title="mode defaults to production since 5.8.1">
-An engine that sets no `mode` runs the compiled table alone and returns bare booleans. Passing `mode: 'development'` buys `IDecision` objects and `explain()` at the second evaluator's cost: 1,083,000 against 435,000 ops/sec on the architecture fixture, a 2.5x penalty. See [modes](/duck-iam/advanced/engine/modes).
+An engine that sets no `mode` runs the compiled table alone and returns bare booleans. Passing `mode: 'development'` buys `IDecision` objects and `explain()` at the second evaluator's cost. See [modes](/duck-iam/advanced/engine/modes).
 </Callout>
 
 ## Where a warm check spends its time
 
-One fully cached `engine.can()` in production mode costs about **950 nanoseconds** on this hardware. The evaluator is 7 percent of that.
+One fully cached `engine.can()` in production mode costs about **340 nanoseconds** on this hardware. Working out the answer is under a tenth of that.
 
-| Step | Cost | Share |
-| --- | --- | --- |
-| Subject cache read, LRU churn on a 500-entry map | ~478 ns | 50% |
-| Promise chain, four nested async functions | ~277 ns | 29% |
-| Merged policy cache read, one-entry map | ~90 ns | 9% |
-| `evaluateFast` on a small policy set | ~66 ns | 7% |
-| `ensureEnvNow` spread plus `Date.now()` | ~34 ns | 4% |
-| Request object, signals object, guards | ~40 ns | 4% |
+| Part | Cost |
+| --- | --- |
+| `lookup()`, the answer itself, for a role grant | ~20 ns |
+| Subject cache read | ~30 ns |
+| Four nested async functions that do nothing | ~120 ns |
+| The rest: the request object, the clock, scope enrichment, hooks and guards | ~170 ns |
 
-Confirmed end to end on the architecture fixture:
-
-| Path | ops/sec | vs raw |
-| --- | --- | --- |
-| `evaluateFast`, raw and synchronous | 14,937,000 | baseline |
-| `engine.can()` production, all caches warm | 1,083,000 | 13.8x slower |
-| `engine.can()` development, all caches warm | 435,000 | 34.3x slower |
-
-A hand-written synchronous version of the same warm check, same policy, same answer, runs at 9,589,000 ops/sec against `engine.can()`'s 1,012,000 in the same file: 9.5x. That difference is not authorization work. It is routing an already-computed answer through four `async` functions and an LRU cache that rewrites its own backing `Map` on every read.
-
-### The three costs behind that
-
-| Measured | ops/sec | per read |
-| --- | --- | --- |
-| `IamLRUCache.get()` on a 500-entry map | 2,092,000 | 478 ns |
-| Same, stamping a counter instead of mutating the map | 31,762,000 | 31 ns |
-| Bare `Map.get`, the floor | 33,534,000 | 30 ns |
-| `IamLRUCache.get()` on a one-entry cache | 11,050,000 | 90 ns |
-| Plain slot read with a caller-supplied clock | 33,392,000 | 30 ns |
-
-And the promise chain, measured with nothing in the functions but the awaits: one await 11,580,000 ops/sec, three awaits 6,542,000, five awaits 3,607,000, against 33,791,000 for a synchronous call.
-
-None of these are fixed in 5.9.0. They are recorded here so the published numbers can be read honestly, and are tracked in the package's `ARCHITECTURE-PERF.md`.
+Each line was timed separately, so read it as attribution and not as a profiler trace. A policy with a condition costs more in the first line, ~150 ns, because the condition has to be evaluated.
 
 ## Scaling
 
-Throughput per check does not degrade with catalog size in production mode: the compiled table is an O(1) index lookup regardless of how many roles or policies exist. What constrains scale is catalog *shape*.
+### Role count
+
+A check looks only at the roles the person holds, so the number of roles that exist does not matter. From `bun run bench role-count`:
+
+| Roles defined | A check for someone who holds three |
+| --- | --- |
+| 14 | ~340 ns |
+| 33 | ~340 ns |
+| 100 | ~340 ns |
+| 1,000 | ~340 ns |
+| 10,000 | ~340 ns |
+
+How many roles the person holds does matter, most of all when the answer is no, because then every one of them has to be tried. The worst case is someone who holds every role except the one that would let them in:
+
+| Roles held | Plain or wildcard grants | Grants with a scope | Grants with a condition |
+| --- | --- | --- | --- |
+| 13 | ~440 ns | ~510 ns | ~2,000 ns |
+| 32 | ~540 ns | ~770 ns | ~4,400 ns |
+| 99 | ~1,100 ns | ~1,700 ns | ~13,000 ns |
+| 999 | ~9,800 ns | ~19,000 ns | ~137,000 ns |
+
+Every role held there has a grant of that kind on the very pair being checked. With conditions, each one is evaluated before the check can say no.
+
+What does grow with the catalog is building the table, which happens once after a policy or role change and once per `cacheTTL`: ~0.015 ms at 14 roles and ~9 ms at 10,000. If all 10,000 inherit one base role with 50 grants, it takes ~38 ms.
+
+### People count
+
+A person is loaded from the adapter once and then kept in the subject cache, `maxCacheSize` of them at a time. How many are kept does not matter to a check, and neither does how many of them ask. From `bun run bench people-count`:
+
+| People asking in turn | 1,000 people cached | 10,000 people cached |
+| --- | --- | --- |
+| 1 | ~340 ns | ~350 ns |
+| 2 | ~360 ns | ~370 ns |
+| 20 | ~370 ns | ~380 ns |
+| 200 | ~380 ns | ~390 ns |
+| all of them | ~370 ns | ~380 ns |
+
+Before 6.0.0 the first rows were the slow ones: with 10,000 people cached, checking the same one again and again took more than 30 microseconds a check.
+
+When more people ask than the cache holds, every check loads one, and takes ~2,500 ns with the in-memory adapter. With a database it takes as long as the query does, so give `maxCacheSize` room for everyone who is active at the same time.
 
 ### Policy count
 
-`evaluateFast` iterates every policy in the merged array, not just the ones that could match. A policy targeted at another action still costs a function call and a WeakMap lookup on every request.
+A policy with literal actions and resources is compiled into the table, so it costs a check nothing unless it covers the request. A policy with a wildcard is evaluated on every request, so each one adds up. From `bun run bench engine`:
 
-| Policies, one of which matches | ops/sec | per check |
+| Policies, the last of which matches | All literal | All with a wildcard |
 | --- | --- | --- |
-| 1 | 15,153,000 | 66 ns |
-| 10 | 3,891,000 | 257 ns |
-| 50 | 765,000 | 1,307 ns |
+| 1 | ~315 ns | ~385 ns |
+| 10 | ~315 ns | ~680 ns |
+| 50 | ~315 ns | ~2,100 ns |
 
-The measured win depends on ordering: with the matching policy first and `allow-overrides`, the current code short-circuits and the cost never appears. The table above puts the matching policy last, which is the honest floor.
+One wildcard rule makes the whole policy a wildcard policy. Adding an unrelated `deny admin:* on secret` rule to a policy of 51 literal rules takes a check from ~330 to ~395 ns. Put wildcard rules in a policy of their own, and keep the number of such policies small. See [rule matching](/duck-iam/core/rule-matching).
 
-### Role inheritance depth
+A wildcard in a *role's* permission is different: it is looked up like any other role grant.
 
-`collectPermissions` copies every ancestor's permissions into each descendant's rule set, so the generated rule count grows as roughly `p * n * (n + 1) / 2`, quadratic in chain depth.
+### Role inheritance
 
-| Hierarchy | Distinct permissions | Generated rules | Blowup |
-| --- | --- | --- | --- |
-| 5 roles, 4 permissions each | 20 | 60 | 3x |
-| 10 roles, 5 permissions each | 50 | 275 | 5.5x |
-| 20 roles, 5 permissions each | 100 | 1,050 | 10.5x |
-
-Every generated RBAC rule also carries a `subject.roles contains ROLE` guard, and the precompute step in `indexPolicy` skips any rule that has conditions. So the RBAC policy (usually the largest one, evaluated on every request) cannot use the fast path it would benefit from most: 15,631,000 ops/sec for an unconditional precomputed hit against 3,764,000 for the same rule with one `contains` condition, a 4.15x difference.
-
-Rebuilding the generated policy costs too: `rolesToPolicy` on that 20-role hierarchy runs at 7,858 per second, about 127 microseconds, paid on every role-cache refresh.
-
-### Wildcards
-
-One wildcard rule anywhere in a policy disables the precomputed table for that entire policy, because a wildcard could override a cached answer. The conservatism is correct; the cost is real.
-
-| Policy | ops/sec |
-| --- | --- |
-| 51 literal rules, no wildcard | 15,593,000 |
-| The same policy plus one unrelated `deny admin:* on secret` rule | 5,233,000 |
-
-2.98x, for adding a rule that cannot possibly match the request being checked. Prefer literal action and resource pairs where you can; see [rule matching](/duck-iam/core/rule-matching).
+Inheritance is worked out when the table is built, so a check costs the same at any depth. Development pays more, because the interpreter reads the roles as policy rules, and every role gets a copy of each permission it inherits: 20 roles in one chain with five permissions each become 1,050 rules.
 
 ### Batching
 
-`permissions()` resolves the subject once and loads the catalog once for the whole batch, which is why it beats a loop of `can()`.
+`permissions()` resolves the subject once and loads the catalog once for the whole batch, which is why it beats a loop of `can()`. From `bun run bench engine`:
 
 | Path | per check |
 | --- | --- |
-| 20 separate `engine.can()` calls | 858 ns |
-| `permissions()` with 20 checks | 473 ns |
-| `permissions()` with 20 checks, `telemetry: false` | 457 ns |
+| 20 separate `engine.can()` calls | ~355 ns |
+| `permissions()` with 20 checks | ~325 ns |
 
-`telemetry: false` is worth about 3 percent, not the 2x that older docs claimed. Use it for hot UI gates if you want, but do not expect it to change a profile.
-
-### Things that are already fine
-
-Measured and deliberately left alone, so nobody spends a weekend on them:
-
-- Building the `action\0resource` index key: 33,694,000 ops/sec, indistinguishable from the harness floor. A nested `Map` is marginally *slower*.
-- `Reflect.get` in `resolve()`: 26,284,000 ops/sec against 25,930,000 for plain bracket access. Statistically identical, and `Reflect.get` is there for prototype safety.
-- The per-call dependency bag: 34,003,000 ops/sec built fresh versus 33,723,000 reused. V8's escape analysis removes it entirely.
-- Rule count *inside* a policy: 5 rules 6,821,000 ops/sec, 50 rules 6,977,000, 500 rules 6,970,000. Flat. The scaling problem is across policies, not within one.
+`telemetry: false` skips `onMetrics`, so it only helps when that hook is wired. With the package's own metrics aggregator on it, a check in the batch goes from ~380 ns down to ~325.
 
 ## Bundle size
 
-| Module | Size, gzipped |
+What an app ships for each import, bundled and minified by esbuild 0.25 and then gzipped. `@gentleduck/error`, which the package depends on, is included. Your framework and database driver are not. The engine's figure includes the compiled table, a chunk of its own that the first check loads.
+
+| Import | Size, gzipped |
 | --- | --- |
-| Core engine, typical import | ~15 KB |
-| `core/validate`, admin only, lazily loaded | 12 KB |
-| `core/builder`, config-time only | 9 KB |
-| `core/explain`, development-mode trace | separate chunk |
-| Each adapter | 1.7 – 6 KB |
-| Each server integration | 2.4 – 3.7 KB |
-| Each client | 1.2 – 2.0 KB |
-| `import * from '@gentleduck/iam'` | ~41 KB |
+| `IamEngine` from `core` | ~31 KB |
+| Each adapter, on top of the engine | 1 - 4 KB |
+| Each server integration, on top of the engine | 2.5 - 3.5 KB |
+| Each client, on its own | 2.3 - 2.8 KB |
+| `core/validate`, on its own | ~7 KB |
+| `core/builder`, on its own | ~9 KB |
+| Everything the root exports | ~34 KB |
 
-The 41 KB headline is the worst case: the everything-barrel, pulling every adapter, every server integration, every client, the builder, the explain tracer, and the validator. Nothing imports it that way in real code. Deployments using subpath imports and standard tree-shaking land at 15 to 25 KB.
+Before 6.0.0 this page gave half of that for the engine. Those figures dated from 2.2.0.
 
-### Per-profile numbers
+### Whole apps
 
-<Callout tone="warning" title="Measured at 2.2.0, not re-measured for 5.9.0">
-The per-route profiles below were measured by resolving `dist/` chunks through the import graph and gzipping them, at package version 2.2.0. They are consistent with the module ranges above, but the exact kilobyte figures have not been regenerated. Treat them as shape, not as precision.
-</Callout>
-
-| Profile | Imports | Effective bundle |
+| Profile | Imports | Size, gzipped |
 | --- | --- | --- |
-| Edge function, RBAC only | `core` + `adapters/memory` | ~17 KB |
-| Express plus Redis backend | `server/express` + `adapters/redis` | ~22 KB |
-| Hono plus memory | `server/hono` + `adapters/memory` | ~19 KB |
-| Next.js plus Drizzle | `server/next` + `adapters/drizzle` | ~21 KB |
-| NestJS plus Prisma | `server/nest` + `adapters/prisma` | ~20 KB |
-| Admin dashboard | adds `core/builder` + `core/validate` | +21 KB on the admin route only |
-| React UI gate, browser | `client/react` | ~1.3 KB |
-| Vue UI gate, browser | `client/vue` | ~1.2 KB |
-| Vanilla browser gate | `client/vanilla` | ~2.0 KB |
+| Edge function, RBAC only | `core` + `adapters/memory` | ~32 KB |
+| Hono plus memory | `server/hono` + `adapters/memory` | ~35 KB |
+| NestJS plus Prisma | `server/nest` + `adapters/prisma` | ~36 KB |
+| Express plus Redis backend | `server/express` + `adapters/redis` | ~36 KB |
+| Next.js plus Drizzle | `server/next` + `adapters/drizzle` | ~38 KB |
+| Admin routes | adds `core/builder` + `core/validate` | +2 KB |
+| React UI gate, browser | `client/react` | ~2.8 KB |
+| Vue UI gate, browser | `client/vue` | ~2.7 KB |
+| Vanilla browser gate | `client/vanilla` | ~2.3 KB |
 
 Why the browser numbers are so small: the clients wire a permission map the server produced into local state. The engine, the adapters, and the policy catalog never enter the browser bundle.
 
 Competitor sizes for context, taken from bundlephobia and verified 2026-03-30, minified and gzipped, and stale by construction since they track other projects' releases: `easy-rbac` ~2 KB, `@rbac/rbac` ~4 KB, `@casl/ability` ~6 KB, `accesscontrol` ~8.2 KB, `casbin` ~30 KB.
 
-### Keeping your bundle tight
+### Keeping your bundle small
+
+Import paths are what move the number. Every adapter, server integration and client is an entry of its own:
 
 ```ts
-// Tight: only what you use.
 import { IamEngine } from '@gentleduck/iam/core'
 import { IamMemoryAdapter } from '@gentleduck/iam/adapters/memory'
 import { iamAdminRouter } from '@gentleduck/iam/server/express'
-
-// Wide: the everything-barrel, ~41 KB.
-import { IamEngine } from '@gentleduck/iam'
 ```
 
-The `mode` flag changes runtime behaviour, not bundle size; it is a runtime check, not a build-time one. Import paths are what move the number. The validator is lazily loaded on the first `engine.admin` write, so read-only services never pay for it; the builder ships only if you import `core/builder`; the explain tracer is a separate chunk that production builds drop.
+The `mode` flag changes runtime behaviour, not bundle size. The builder ships only if you import it or call `createIam()`. The validator is part of the engine's figure, although the engine loads it only on the first `engine.admin` write.
 
 ### The smallest possible surface
 
-If you only need policy evaluation (no adapter, no engine, no config layer), build a policy object by hand and call the evaluator directly. This is the floor:
+If you only need policy evaluation (no adapter, no engine, no config layer), build a policy object by hand and call the evaluator directly. This is the floor, ~16 KB:
 
 ```ts
 import { iamEvaluatePolicyFast } from '@gentleduck/iam/core'
@@ -263,45 +248,39 @@ Where it lands in a real request:
 | Network round trip | 5,000 – 50,000 us |
 | Database query | 500 – 5,000 us |
 | JSON serialization | 50 – 500 us |
-| `engine.can()`, production mode | ~0.87 us |
+| `engine.can()`, production mode | ~0.34 us |
 
-At 100 checks per request the engine contributes under 90 microseconds to a request that already costs tens of milliseconds.
+At 100 checks per request the engine contributes about 35 microseconds to a request that already costs tens of milliseconds.
 
 ## Correctness under speed
 
-Speed is only interesting if the fast path agrees with the slow one. `src/core/evaluate/__tests__/oracle.test.ts` runs 1000 deterministic-random iterations per `(combine, defaultEffect)` pair. Each iteration generates a policy set mixing exact, wildcard, colon-prefix, dot-hierarchy, and parent-prefix resource patterns, plus randomized conditions, scoped roles, and target dimensions, then asserts:
+Speed is only interesting if the fast path agrees with the slow one. Two generated suites check that on every run:
 
-```ts
-evaluate(policies, request).allowed === evaluateFast(policies, request)
-```
+- `src/core/engine/__tests__/verdict-differential.test.ts` builds random catalogs of up to 1,000 roles - inheritance, scopes, conditions, wildcards, deny policies, people who hold nearly every role - and asserts that the compiled table and the interpreter give the same answer for each request.
+- `src/core/evaluate/__tests__/oracle.test.ts` does the same one layer down, 1,000 policy sets per `(combine, defaultEffect)` pair, for `evaluate`, `evaluatePolicyFast` and the table.
 
-Across the audit rounds that preceded 5.9.0 the two paths drifted six times: first-match priority order, colon-prefix indexing, parent-prefix lookup, NotApplicable handling, and others. Each was caught by a regression test written after the bug shipped. The oracle is the generative guarantee that they cannot silently disagree on inputs nobody thought to write a test for. Failures print the seed, the policy set, and the request that diverged.
+A failure prints the seed, so it can be replayed. Development mode makes the same comparison on every real check, and throws when the two disagree.
 
-The wider suite stands at 268 test files and 5,474 tests in `src`, counted by `docs/TEST-INVENTORY.md`, which the suite itself fails on if it goes stale. Mutation testing through Stryker and an adapter compliance suite shared by every adapter run alongside it.
+`docs/TEST-INVENTORY.md` lists the rest of the suite. Mutation testing through Stryker and an adapter compliance suite shared by every adapter run alongside it.
 
 ## Reproduce
 
 ```bash
 cd packages/duck-iam
-bun run bench      # vitest bench: head-to-head plus the two micro-benchmark suites
+bun run bench                # builds the package, then runs every suite
+bun run bench people-count   # one suite: benchmark, engine, evaluate, people-count, resolve or role-count
 ```
-
-<Callout tone="warning" title="bun run benchmark does not currently run">
-`scripts/benchmark.ts` still imports `MemoryAdapter`, the flat `Policy` and `AccessRequest` types, and `evaluate` / `evaluatePolicy` off `core/evaluate`, none of which exist under those names any more. The script fails at import until it is updated. Use `bun run bench`.
-</Callout>
-
-The architecture and scaling benchmarks live in `packages/duck-iam/tmp/`, which is gitignored, so they are not in a fresh checkout. Their construction is documented in `ARCHITECTURE-PERF.md` alongside every number reproduced on this page.
 
 ## Gotchas
 
-- If you are reading this against a version other than 5.9.0, the ratios probably still hold and the absolute numbers probably do not.
-- Comparing a number from the head-to-head table against one from the architecture tables is a mistake; the fixtures differ.
-- Benchmarking `iamEvaluateFast()` and reporting it as your authorization cost overstates throughput by roughly 7x against `engine.can()` on the same fixture. Benchmark `engine.can()`.
+- If you are reading this against a version other than 6.0.0, the ratios probably still hold and the absolute numbers probably do not.
+- Comparing a number from one table against one from another is a mistake; the fixtures differ.
+- Benchmarking `iamEvaluatePolicyFast()` and reporting it as your authorization cost overstates throughput by roughly 15x. Benchmark `engine.can()`.
 - Competitor numbers move when competitors release. Re-run `bun run bench` rather than citing this page's table in an argument.
 
 ## See also
 
 - [How it compares](/duck-iam/comparison): the feature axes behind these numbers, and what was never measured.
 - [Development vs production mode](/duck-iam/advanced/engine/modes): what the second evaluator actually buys.
-- [Caching](/duck-iam/advanced/engine/caching): the caches that account for 59 percent of a warm check.
+- [Caching](/duck-iam/advanced/engine/caching): what is kept between checks, and for how long.
 - [Production hardening](/duck-iam/guides/production): TTLs, invalidation, and preloading in a real deployment.

@@ -161,7 +161,7 @@ Two separate walks happen, and they answer different questions.
 `resolveEffectiveRoles` fills `subject.roles`. `collectPermissions` runs inside `rolesToPolicy` and emits the rules. Both use a `visited` set, so a cycle - `a` inherits `b`, `b` inherits `a` - is skipped rather than recursed into.
 
 <Callout tone="warning" title="Inheritance is capped at 32 levels">
-`MAX_INHERITANCE_DEPTH` is 32. Anything past that depth is silently dropped at runtime, which is why `validateRoles` reports `INHERITANCE_TOO_DEEP` as an **error**: a chain that deep would lose permissions without any signal. In practice three to five levels is the readable limit.
+`MAX_INHERITANCE_DEPTH` is 32. Whoever holds a role that inherits another from further up is refused: every check is denied, and `onError` gets `IAM_INHERITANCE_TOO_DEEP`. `validateRoles` reports the same roles as the error `INHERITANCE_TOO_DEEP`. See [the depth cap](/duck-iam/core/roles/inheritance#the-depth-cap). In practice three to five levels is the readable limit.
 </Callout>
 
 ### Multiple inheritance
@@ -205,7 +205,7 @@ defineRole('editor')
 | `.name(n)` | `(n: string) => this` | Display name. Defaults to the role ID. |
 | `.desc(d)` | `(d: string) => this` | Description. Never consulted at evaluation time. |
 | `.inherits(...ids)` | `(...ids: string[]) => this` | Replaces the parent list. Calling it twice does not append. |
-| `.scope(s)` | `(s: TScope) => this` | Adds `scope eq s` to every permission of the role. |
+| `.scope(s)` | `(s: TScope) => this` | The scope of every permission of the role that names none itself. |
 | `.meta(m)` | `(m: Attributes) => this` | Arbitrary metadata carried on the role record. |
 | `.grant(a, r, scope?)` | `(action, resource, scope?) => this` | One permission. `'*'` is allowed for action and resource. |
 | `.grantScoped(s, a, r)` | `(scope, action, resource) => this` | Same, with the scope first. Mixes scoped and global grants in one role. |
@@ -236,7 +236,7 @@ interface IRole {
 }
 ```
 
-Both are plain data. `.build()` sets `inherits` to `undefined` rather than `[]` when no parents were declared, so a round trip through JSON stays stable.
+Both are plain data. `.build()` leaves out every optional key you did not set, `inherits` included, so a round trip through JSON gives back the same object.
 
 ## Wildcards and matching
 
@@ -288,9 +288,12 @@ interface IIssue {
 | --- | --- | --- |
 | `DUPLICATE_ROLE_ID` | error | Two roles share an `id`. |
 | `DANGLING_INHERIT` | error | A role inherits an ID that is not in the set. |
-| `INHERITANCE_TOO_DEEP` | error | A chain is deeper than 32; the runtime would silently drop the tail. |
+| `INHERITANCE_TOO_DEEP` | error | A role inherits another from more than 32 levels up, so whoever holds it is denied. |
 | `CIRCULAR_INHERIT` | warning | A cycle exists. The runtime skips it, so it is survivable but almost always a bug. |
 | `EMPTY_ROLE` | warning | A role has no permissions and no parents. |
+| `UNREACHABLE_TARGET` | error | A grant names an action, resource or scope the config never declared. Only `validateRoles` from `createIam()` checks this. |
+
+A row with the wrong shape, such as a role without a `permissions` list, is an `INVALID_TYPE` error too. [Validation](/duck-iam/advanced/validation) lists every code.
 
 `valid` is `false` only for error-level issues. Treat warnings as build failures in CI anyway - both of them describe configuration that does nothing useful.
 
@@ -310,7 +313,7 @@ Bob's `delete` check fails at step 3: `editor` never emits a `delete` rule, so n
 
 ## Try it
 
-1. Add `commenter` (`create` and `update` on `comment`) and make `editor` inherit both `viewer` and `commenter`. Confirm `getEffectiveRoles('bob')` lists four roles.
+1. Add `commenter` (`create` and `update` on `comment`) and make `editor` inherit both `viewer` and `commenter`. Confirm `getEffectiveRoles('bob')` lists three roles, and Carol's list four.
 2. Introduce a cycle on purpose - `viewer` inherits `admin` - and run `validateRoles`. You get `CIRCULAR_INHERIT` as a warning and `valid` stays `true`. Then confirm `engine.can` still answers rather than hanging.
 3. Make `auditor` with `.grant('read', '*')` and assign it to a new subject. Confirm reads on `document`, `team`, and `user` all pass, but `update` on `document` does not.
 4. Try `grant('read', 'document')` and then check `read` on `document.draft`. It is denied. Change the grant to `'document.*'` and check again.

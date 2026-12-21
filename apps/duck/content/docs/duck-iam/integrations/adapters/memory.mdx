@@ -111,7 +111,10 @@ The factory is equivalent if you prefer functions to `new`:
 ```ts
 import { iamMemoryAdapter } from '@gentleduck/iam/adapters/memory'
 
-const adapter = iamMemoryAdapter({ assignments: { 'user-1': ['admin'] } })
+const adapter = iamMemoryAdapter({
+  roles: [{ id: 'admin', name: 'Administrator', permissions: [{ action: '*', resource: '*' }] }],
+  assignments: { 'user-1': ['admin'] },
+})
 ```
 
 ## API reference
@@ -129,7 +132,7 @@ class IamMemoryAdapter<
 }
 ```
 
-The constructor is fully synchronous, and it **can throw**. The seed goes through the same guards the write path uses, so the constructor cannot reach a state the adapter's own methods forbid: policies are run through `iamNormalizePolicy`, and assignments through the same unstored-role refusal `assignRole` applies. Roles are seeded before assignments, so an init naming its own roles is fine - an init naming a role it does not also define throws.
+The constructor is fully synchronous, and it **can throw**. The seed checks one thing, as `assignRole` does: an assignment must name a role the store holds. Policies go through `iamNormalizePolicy`, like a saved one, but neither they nor roles are validated - see [Gotchas](#gotchas). Roles are seeded before assignments, so an init naming its own roles is fine - an init naming a role it does not also define throws.
 
 ### `IamMemory.IInit`
 
@@ -140,7 +143,7 @@ Every field is optional; `new IamMemoryAdapter()` gives an empty store.
 | `policies` | `AccessControl.IPolicy<TAction, TResource, TRole>[]` | `[]` | Seed policies, keyed into the map on `policy.id`. A later id wins over an earlier duplicate. |
 | `roles` | `AccessControl.IRole<TAction, TResource, TRole, TScope>[]` | `[]` | Seed roles, keyed on `role.id`. |
 | `assignments` | `Record<string, TRole[]>` | `{}` | Subject id to role ids. **Every seeded assignment is unscoped.** |
-| `attributes` | `Record<string, IamPrimitives.Attributes>` | `{}` | Subject id to its attribute bag. Each bag is shallow-copied on the way in, matching `setSubjectAttributes`. |
+| `attributes` | `Record<string, IamPrimitives.Attributes>` | `{}` | Subject id to its attribute bag. Each bag is copied on the way in, arrays and flat records included, matching `setSubjectAttributes`. |
 
 ```ts
 import type { IamMemory } from '@gentleduck/iam/adapters/memory'
@@ -175,12 +178,12 @@ The adapter implements the thirteen required methods plus two of the six optiona
 | Attribute shape guard | A non-plain-object `attrs`, or one carrying a `__proto__` own key, rejects with `IAM_ATTRIBUTES_INVALID` (`meta: { adapter: 'memory', subjectId, reason: 'not-object' \| 'forbidden-key', got? }`) and leaves stored attributes untouched. An empty object is a legal no-op write. |
 | `getSubjectAttributes` on an unknown subject | Returns `{}`. |
 | `savePolicy` / `saveRole` | Upsert on `id`. |
-| `deletePolicy` / `deleteRole` | Idempotent; an unknown id resolves. `deleteRole` also removes every grant naming the role. |
+| `deletePolicy` / `deleteRole` | Idempotent; an unknown id resolves. `deleteRole` also removes every grant naming the role, and its id from every other role's `inherits`. |
 | `IAssignOptions` | `startsAt`, `expiresAt` and per-grant `attributes` are **refused**, not ignored: `assignRole` throws and names the option. Use the [Drizzle adapter](/duck-iam/integrations/adapters/drizzle) for temporal grants. |
 | Grant scopes | `scope: ''` is refused on assign and on revoke; `scope: '*'` is refused on a grant and accepted on a lookup. A scoped grant matches literally, so a row stored at `'*'` would answer only a request whose own scope is the string `"*"`. |
 | Unstored roles | `assignRole` refuses a role the store does not hold, with the same message every adapter uses. |
-| Attribute reads are copies | `getSubjectAttributes` returns a fresh object. It used to hand back the live internal bag, so a caller who read attributes and then edited what they were given rewrote the store - no write call, no validation, and nothing to invalidate a cache from. The copy is shallow: an array value is still shared. |
-| Role and policy objects are shared | `saveRole(r)` stores the object you passed. Mutating `r` afterwards mutates the store. `savePolicy` normalises first, so it stores a fresh row. |
+| Attribute reads are copies | `getSubjectAttributes` returns a fresh object. It used to hand back the live internal bag, so a caller who read attributes and then edited what they were given rewrote the store - no write call, no validation, and nothing to invalidate a cache from. Arrays and flat records inside the bag are copied too. |
+| Role and policy objects are copies | `saveRole(r)` and `savePolicy(p)` store a clone, and reads return clones. Editing `r` afterwards, or a row you were given, changes nothing in the store. |
 
 ### Seeding scoped roles
 
@@ -188,6 +191,10 @@ The `assignments` seed cannot express a scope. Construct first, then assign:
 
 ```ts
 const adapter = new IamMemoryAdapter<string, string, 'viewer' | 'admin', 'org-1'>({
+  roles: [
+    { id: 'viewer', name: 'Viewer', permissions: [{ action: 'read', resource: '*' }] },
+    { id: 'admin', name: 'Administrator', permissions: [{ action: '*', resource: '*' }] },
+  ],
   assignments: { alice: ['viewer'] }, // global
 })
 
@@ -240,8 +247,8 @@ For production, move to [Prisma](/duck-iam/integrations/adapters/prisma), [Drizz
 ## Gotchas
 
 - **Seeded assignments are unscoped.** A test that seeds `{ alice: ['admin'] }` and then asserts a scoped decision is testing a global grant.
-- **Seeded role objects are stored by reference.** Reusing one role object across two adapters in a test suite means a mutation in one test leaks into another. Build fresh objects per test, or per compliance-factory call.
 - **A dangling role id throws.** Seeding `{ u1: ['ghost'] }` with no `ghost` role, or calling `assignRole('u1', 'ghost')`, is refused. It used to produce a live grant that `resolveEffectiveRoles` kept and a hand-written ABAC rule testing `subject.roles contains 'ghost'` fired on - measured, an ALLOW.
+- **Seeded policies and roles are not validated.** One with a broken shape, such as a rule without `actions`, goes in as it is. The engine then cannot build its table, so it denies every check and names the row. `defineRole`, `definePolicy` and `preload({ validator: true })` catch it earlier.
 - **`revokeRole` without a scope is broader than it looks.** It clears the global grant *and* every scoped one.
 
 ## See also

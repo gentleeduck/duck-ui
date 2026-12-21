@@ -32,7 +32,7 @@ Call the factory once and export the result, so the whole app shares one set of 
 
 ```ts
 // lib/access.ts
-import { computed, defineComponent, h, inject, provide, ref } from 'vue'
+import { defineComponent, inject, provide, ref } from 'vue'
 import { createIamVueAccess } from '@gentleduck/iam/client/vue'
 
 type Action = 'create' | 'read' | 'update' | 'delete' | 'manage'
@@ -42,7 +42,7 @@ type Scope = 'org-1'
 export const {
   createAccessState, provideAccess, useAccess, usePermissions,
   createAccessPlugin, Can, Cannot, IAM_ACCESS_INJECTION_KEY,
-} = createIamVueAccess<Action, Resource, Scope>({ ref, computed, inject, provide, defineComponent, h })
+} = createIamVueAccess<Action, Resource, Scope>({ ref, inject, provide, defineComponent })
 ```
 
 The generics are, in order, `TAction`, `TResource`, `TScope`, all constrained to `string` and defaulting to `string`.
@@ -90,18 +90,18 @@ function createIamVueAccess<
 }
 ```
 
-The `vue` parameter is structurally typed as `VueLike` and must supply six members:
+The `vue` parameter is structurally typed as `VueLike` and must supply four members. Two more are accepted and never called:
 
 | Member | Required by the type | Used at runtime |
 | --- | --- | --- |
 | `ref` | yes | yes - holds the permission map |
-| `computed` | yes | no |
+| `computed` | no | no |
 | `inject` | yes | yes - `useAccess` |
 | `provide` | yes | yes - `provideAccess` |
 | `defineComponent` | yes | yes - `Can` and `Cannot` |
-| `h` | yes | no |
+| `h` | no | no |
 
-`computed` and `h` are part of the injected surface but the current implementation does not call them. Pass them anyway: the type demands all six, and omitting one is a compile error rather than a runtime saving.
+Older setups pass `computed` and `h` too. They still compile, and you can drop both.
 
 ## createAccessState
 
@@ -129,7 +129,7 @@ The lowest-level entry point. It wraps the map in a `ref` and returns six member
 | `allowedActions` | `(resource) => string[]` | Every action the map grants on that resource type |
 | `hasAnyOn` | `(resource) => boolean` | Whether the map grants any action on that resource type |
 
-The `ref` holds the caller's object; Vue does not copy the map. Mutating an object you already handed to `createAccessState` changes what `can()` answers and notifies nothing - `ref()` sees writes made through `permissions.value`, not writes to the object you still hold. Treat the map as frozen from the moment you pass it.
+The state keeps a frozen copy of the map, and `update` stores another one. Changing the object you passed does nothing, and neither does writing into `permissions.value`. Call `update` with a new map.
 
 Because `can` dereferences the ref at call time rather than closing over the map, calling it inside a template, a `computed`, or a render function registers a reactive dependency. Calling it once in `setup()` and storing the boolean does not - that value is a snapshot.
 
@@ -232,7 +232,7 @@ async function refresh() {
 ```
 
 <Callout tone="warning" title="useAccess throws when nothing is provided">
-With no plugin and no `provideAccess` above it, `useAccess` throws with the message `[@gentleduck/iam:vue] useAccess() called without provideAccess(). Use provideAccess() in a parent component or install the plugin.` That is deliberate: a missing provider is a wiring bug, and a loud failure beats a silently locked-down screen. There is no environment gate here - Vue throws in production builds too. React throws only under `NODE_ENV=development` and denies otherwise; see [behaviour outside the provider](/duck-iam/integrations/client/react#behaviour-outside-the-provider).
+With no plugin and no `provideAccess` above it, `useAccess` throws the coded `IamError` `IAM_CLIENT_PROVIDER_MISSING` (`meta: { framework: 'vue', detail }`, where `detail` says to use `provideAccess()` or install the plugin). That is deliberate: a missing provider is a wiring bug, and a loud failure beats a silently locked-down screen. There is no environment gate here - Vue throws in production builds too. React throws only under `NODE_ENV=development` and denies otherwise; see [behaviour outside the provider](/duck-iam/integrations/client/react#behaviour-outside-the-provider).
 </Callout>
 
 ## usePermissions
@@ -333,7 +333,7 @@ In templates, write the optional props kebab-cased: `resource-id="post-42"`.
 `Can` has no `fallback` prop - `fallback` is a named slot. `Cannot` has no fallback of any kind.
 
 <Callout tone="info" title="Props are declared as plain strings">
-Both components declare `action` and `resource` as Vue `String` props, so Vue's runtime validation is not union-aware. The generic narrowing happens where you build the factory, and the props are widened back to `string` at the component boundary. A typo in a template is caught by `vue-tsc` against your unions, not by the runtime prop check.
+Both components declare `action` and `resource` as Vue `String` props, so Vue's runtime validation is not union-aware. The generic narrowing happens where you build the factory, and the props are widened back to `string` at the component boundary. Nothing checks a typo in `<Can action="...">`. Call `can()` from `useAccess` in the template where you want that check.
 </Callout>
 
 ## IAM_ACCESS_INJECTION_KEY
@@ -403,7 +403,7 @@ Before hydration the state does not exist, so `useAccess` throws rather than den
 - **`useAccess` throws.** Wrap the risky call site or, better, fix the provider. Do not swallow it - a caught throw becomes an invisible always-denied UI.
 - **There is no `merge`.** Spread into the current map and call `update`.
 - **A boolean captured in `setup()` is a snapshot.** Call `can` in the template, in a `computed`, or in a render function to keep it reactive.
-- **`computed` and `h` are unused today but still required.** Pass all six members of the Vue surface.
+- **Only four members of Vue are used.** Pass `ref`, `inject`, `provide` and `defineComponent`; `computed` and `h` may be left out.
 - **`usePermissions` fires its first fetch synchronously.** Creating the composable starts the request; there is no lifecycle hook to defer or cancel it, which matters under SSR.
 - **`Can` renders nothing when denied without a `fallback` slot.** That is the intended "hide it" behaviour, not a bug.
 

@@ -3,7 +3,7 @@ title: Admin API
 description: engine.admin - runtime CRUD for policies, roles, assignments and attributes, with input validation, cache invalidation and snapshot import/export
 section: Advanced
 ---
-`engine.admin` is a lazily-built facet that wraps the adapter with three things the adapter does not do on its own: argument validation, policy/role schema validation, and cache invalidation. Reads pass through; writes validate, persist, then invalidate. This page documents every method, every error message it can produce, and the two snapshot operations.
+`engine.admin` is a lazily-built facet that wraps the adapter with three things the adapter does not do on its own: argument validation, policy/role schema validation, and cache invalidation. Reads pass through; writes validate, persist, then invalidate. This page documents every method, every guard, and the two snapshot operations.
 
 ## What an admin write does
 
@@ -13,12 +13,16 @@ section: Advanced
     B -- "ok" --> C["lazy import the validator chunk"]
     C --> D["validatePolicy / validateRole"]
     D -- "any error-level issue" --> DX["throw - adapter untouched"]
-    D -- "valid" --> E["adapter write"]
+    D -- "valid" --> T["read the stored rows, count them and the table's pairs"]
+    T -- "past maxPolicies, maxRoles or IAM_MAX_TABLE_PAIRS" --> TX["throw - adapter untouched"]
+    T -- "fits" --> E["adapter write"]
     E --> F["engine.cache.invalidate* for the affected scope"]
     F --> G["invalidator.publish if one is wired"]
-    G --> H["compiled table dropped, generation bumped"]`} />
+    G --> H["compiled table dropped"]`} />
 
-Both guards at `B` and `D` run **before** the adapter is touched, so a rejected write leaves storage untouched - the engine test `does not touch the adapter when validation fails` pins that. The validator at `C` is a dynamic import of roughly 12 KB gzipped, loaded on the first write and memoised, so a read-only service never pays for it; `engine.preload({ validator: true })` front-loads it at boot instead. Step `F` is described in full on [caching and invalidation](/duck-iam/advanced/engine/caching); `H` matters in both modes, since both evaluate through the table.
+Step `T` counts the policies and roles the store would hold once the row is saved, and the pairs of an action and a resource that the [compiled table](/duck-iam/advanced/engine/compiled) would hold, with each entry in the index of the policies that hold a wildcard counted as twelve. More policies than `maxPolicies` or roles than `maxRoles` and the engine would load none of them, so the write is refused with `IAM_VALIDATION_FAILED` and the issue `LIMIT_EXCEEDED`, which names the count and the cap. Past `IAM_MAX_TABLE_PAIRS`, 1,000,000, the table would not be built and every check would be denied, so the write is refused instead: `IAM_VALIDATION_FAILED` with the issue `LIMIT_EXCEEDED`, which names the counts. It costs one read of the stored policies and roles per write. A loop that saves thousands of rows one at a time pays it each time, so load many rows with `import`, which reads them once for the whole snapshot. A list the adapter cannot read, because a stored row is broken, counts as empty: that row already denies every check, and a write is how you fix it.
+
+The guards at `B`, `D` and `T` run **before** the adapter is touched, so a rejected write leaves storage untouched - the engine test `does not touch the adapter when validation fails` pins that. The validator at `C` is a dynamic import of about 7 KB gzipped, loaded on the first write and memoised; `engine.preload({ validator: true })` front-loads it at boot instead. Step `F` is described in full on [caching and invalidation](/duck-iam/advanced/engine/caching); `H` matters in both modes, since both evaluate through the table.
 
 One more step follows `H` when `hooks.onMutation` is wired: the write emits its [mutation event](/duck-iam/advanced/engine/hooks). It fires **after** the adapter write resolves and after invalidation, in that order, so a write that threw emits nothing and a consumer reacting to an event never reads a cache still holding the old answer. With the hook unset the sink is left off entirely and no events are allocated.
 
@@ -86,7 +90,7 @@ await engine.admin.saveRole(
 )
 ```
 
-`saveRole` invalidates with `role.id`, `deleteRole` with the ID you passed. Both therefore evict only the subject-cache entries that hold that role - directly or through inheritance - not the whole subject cache.
+`saveRole` invalidates with `role.id`, `deleteRole` with the ID you passed. Both therefore evict only the subject-cache entries that hold that role - directly or through inheritance - not the whole subject cache. With no role list cached, the engine cannot tell who they are, and every subject goes.
 
 ### Assignments
 
@@ -111,7 +115,7 @@ await engine.admin.revokeRole('user-1', 'admin')              // every scope
 
 Omitting `scope` on `revokeRole` removes the assignment across **all** scopes, in every shipped adapter. That asymmetry with `assignRole` (where omitting `scope` creates one unscoped grant) is deliberate and contractual.
 
-`updateAssignmentScope` moves a grant between scopes. When the adapter implements the optional `updateAssignmentScope`, it is one write; otherwise, or when nothing matched `fromScope`, the engine falls back to `revokeRole(fromScope)` followed by `assignRole(toScope)`. Either way the subject's cache entry is invalidated. The `actor` argument reaches the store's provenance column where one exists (`created_by` on the drizzle schemas) and reaches `onMutation` either way.
+`updateAssignmentScope` moves a grant between scopes. When the adapter implements the optional `updateAssignmentScope`, the engine calls that. Otherwise it checks that the grant is held, then calls `revokeRole(fromScope)` and `assignRole(toScope)`. A grant that is not held at `fromScope` is left alone either way: nothing is written and no event is sent. The `actor` argument reaches the store's provenance column where one exists (`updated_by` on the Drizzle and Prisma schemas) and `onMutation`.
 
 All three invalidate exactly one subject.
 
@@ -147,20 +151,22 @@ interface IMoveRow<TRole, TScope>   { subjectId: string; roleId: TRole; fromScop
 ```ts
 const result = await engine.admin.assignRoles([
   { subjectId: 'user-1', roleId: 'editor', scope: 'org-1' },
-  { subjectId: 'user-2', roleId: 'viewer', scope: 'org-1', opts: { expiresAt: new Date('2026-01-01') } },
+  { subjectId: 'user-2', roleId: 'viewer', scope: 'org-1', opts: { expiresAt: new Date('2030-01-01') } },
 ])
 // result.applied === 2
 // result.outcomes[0] === { row: {...}, ok: true, value: { changed: true } }
 ```
 
+`startsAt`, `expiresAt` and `attributes` need the Drizzle adapter. The others throw `IAM_ASSIGN_OPTIONS_UNSUPPORTED`, since dropping an `expiresAt` would make the grant permanent.
+
 `Batch.Result` is `{ outcomes, applied }`, with one outcome per input row **in input order**, so matching by index stays exact. An outcome carries the row it describes rather than a key derived from it - a `(subject, role, scope)` triple of free-form strings has no unambiguous encoding into one key, and an earlier space-joined version collided whenever an id contained a space.
 
-Every row comes back `ok`: the grant is in place afterwards whether or not this call is what put it there. `outcome.value.changed` distinguishes the two where the driver could say - `true` when this row accounts for a write the statement made, `false` when the row was already in that state or an earlier row of the same batch already accounts for the write, so a write is credited to exactly one row. It is **absent**, not guessed, when the driver could not report it: MySQL has no `RETURNING`, and the per-row fallback's single-row methods return `void`.
+Every row comes back `ok`: the grant is in place afterwards whether or not this call is what put it there. `outcome.value.changed` distinguishes the two where the driver could say - `true` when this row accounts for a write the statement made, `false` when the row was already in that state or an earlier row of the same batch already accounts for the write, so a write is credited to exactly one row. It is **absent**, not guessed, when the driver could not report it: MySQL has no `RETURNING`, and the per-row fallback's single-row methods return `void`. A `moveRoleScopes` row is `ok` even when the grant was not held and nothing moved, and it never has a `value`.
 
 Three behaviours worth knowing:
 
 - **Every row is validated before any is written.** A malformed row aborts the whole batch rather than half-applying it - a caller who fixes that row and retries would otherwise double-apply every row that had already landed.
-- **A batch that throws part-way still settles.** The engine invalidates *every requested* subject, not just the ones known to have landed: the set-based adapters cannot say how far they got, and dropping a cache entry that did not need it costs one reload where keeping a stale one costs a wrong answer. Events are emitted only for rows known to have landed.
+- **A batch that throws part-way still settles.** The engine invalidates *every requested* subject, not just the ones known to have landed: the set-based adapters cannot say how far they got, and dropping a cache entry that did not need it costs one reload where keeping a stale one costs a wrong answer. Events are emitted only for rows known to have landed. `moveRoleScopes` settles row by row instead, so after a throw only the rows it reached are invalidated.
 - **One statement where the adapter offers one.** `assignRoles` uses `adapter.assignRoleMany` when present, otherwise one call per row. `moveRoleScopes` delegates to `updateAssignmentScope` per row.
 
 `invalidateSubjects(ids)` drops several subject cache entries in one call, collapsing duplicate ids. Use it after writing to the store outside `engine.admin`.
@@ -168,7 +174,7 @@ Three behaviours worth knowing:
 <Callout tone="info" title="assignRole is idempotent">
   All six shipped adapters deduplicate a repeated `(subject, role, scope)`:
   memory and file skip an existing pair, Redis uses `SADD`, Drizzle uses
-  `onConflictDoNothing`, and Prisma reads first and swallows a racing writer's
+  `onConflictDoNothing` (`INSERT IGNORE` on MySQL), and Prisma reads first and swallows a racing writer's
   `P2002`. The HTTP adapter behaves however your backend does. On Prisma the
   read cannot make the write atomic, so the unique index is what actually
   decides a race - it has to be the `NULLS NOT DISTINCT` one `schema.prisma`
@@ -191,16 +197,22 @@ const attrs = await engine.admin.getAttributes('user-1')
 Shipped adapters shallow-merge rather than replace, so a partial patch keeps untouched keys. Set a key to `null` to blank it. The merge is a read-then-write in the SQL and Redis adapters and is **not** transactional - concurrent writers to the same subject can lose an update. Wrap it yourself when that matters:
 
 ```ts
-await prisma.$transaction(async (tx) => {
-  const existing = await tx.accessSubjectAttr.findUnique({ where: { subjectId: 'user-1' } })
-  const merged = { ...(existing?.data as Record<string, unknown>), ...newAttrs }
-  await tx.accessSubjectAttr.upsert({
-    where: { subjectId: 'user-1' },
-    create: { subjectId: 'user-1', data: merged },
-    update: { data: merged },
-  })
-})
+await prisma.$transaction(
+  async (tx) => {
+    const existing = await tx.accessSubjectAttr.findUnique({ where: { subjectId: 'user-1' } })
+    const merged = { ...(existing?.data as Record<string, unknown>), ...newAttrs }
+    await tx.accessSubjectAttr.upsert({
+      where: { subjectId: 'user-1' },
+      create: { subjectId: 'user-1', data: merged },
+      update: { data: merged },
+    })
+  },
+  { isolationLevel: 'Serializable' },
+)
+engine.cache.invalidateSubject('user-1')
 ```
+
+The isolation level is what makes it safe: under the database's default one, two transactions can still read the same row and one write is lost. The loser now fails with `P2034`, so retry it. The last line is needed because this write goes around `engine.admin`.
 
 For Redis, use `WATCH`/`MULTI`/`EXEC` or a Lua script.
 
@@ -212,11 +224,14 @@ Every admin method validates before doing anything. Every guard throws a coded `
 | --- | --- | --- |
 | Non-empty string | `id`, `subjectId`, `roleId` | `IAM_ENGINE_PARAM_INVALID` (`meta: { name, reason: 'empty', got }`) |
 | 1024-character cap | the same | `IAM_ENGINE_PARAM_INVALID` (`meta: { name, reason: 'too-long', length }`) |
-| Optional non-empty string | `scope`, `fromScope`, `toScope` | as above, skipped when `undefined` |
+| Optional non-empty string | `scope`, `fromScope`, `toScope`, `actor` | as above, skipped when `undefined` |
+| Not `'*'` | a `scope` or `toScope` to grant | `IAM_SCOPE_INVALID` (`meta: { adapter: 'engine', reason: 'wildcard-on-grant' }`) |
 | Plain object | `attrs` | `IAM_ENGINE_ATTRIBUTES_PARAM_INVALID` (`meta: { reason: 'not-object', got }`) |
 | At most 256 own keys | `attrs` | `IAM_ENGINE_ATTRIBUTES_PARAM_INVALID` (`meta: { reason: 'too-many-keys', count }`) |
 | Nesting depth at most 16 | `attrs` | `IAM_ENGINE_ATTRIBUTES_PARAM_INVALID` (`meta: { reason: 'too-deep', depth }`) |
 | Schema validity | `policy`, `role` | `IAM_VALIDATION_FAILED` (`meta: { kind, issues }`) |
+
+The adapter can refuse a write too: `IAM_ROLE_NOT_FOUND` for granting a role nothing defines, and `IAM_ASSIGN_OPTIONS_UNSUPPORTED` as above. A call that takes longer than `adapterTimeoutMs` throws a plain `Error`, `admin.savePolicy timed out after 5000ms`. The write may still have landed by then, so the caches are dropped either way.
 
 The 1024-character cap exists because these values become URL segments on the HTTP adapter, key components on Redis, and column values on SQL. The 256-key and depth-16 attribute caps bound what a hostile caller can push into a JSON column and what the dot-path resolver has to walk.
 
@@ -226,7 +241,8 @@ The 1024-character cap exists because these values become URL segments on the HT
   further: it strips every issue's own `message` text to `''` before it reaches `meta.issues`,
   because a validator message can echo the caller's submitted value (an invalid enum choice, for
   example) - the builders' equivalent guards keep the message, since they validate
-  developer-authored config, not a live request body. The one place a value is interpolated -
+  developer-authored config, not a live request body. An unknown key does appear, because it is
+  the issue's path: `UNKNOWN_FIELD at "nmae"`. The one place a value is interpolated -
   the snapshot `schemaVersion` - truncates strings at 64 characters and reports arrays and
   objects by shape only.
 </Callout>
@@ -278,7 +294,7 @@ const result = await prodEngine.admin.import(JSON.parse(readFileSync('iam-snapsh
 | `'merge'` (default) | Upserts every entry. Existing IDs are overwritten; IDs absent from the snapshot are left alone. `policiesDeleted` and `rolesDeleted` are `0`. |
 | `'replace'` | First deletes every existing policy and role whose ID is not in the snapshot, then upserts. Use for a full sync from a source of truth. |
 
-The **whole snapshot is validated before the adapter is touched**: `schemaVersion`, then that `policies` and `roles` are arrays, then every policy and every role through the validator. Interleaving meant an invalid row halfway through left the store half-applied - and in `'replace'` mode the deletions had already landed, so deny policies could be gone with nothing written back in their place.
+The **whole snapshot is validated before the adapter is touched**: `schemaVersion`, then that `policies` and `roles` are arrays, then every policy and every role through the validator, then the size of the compiled table the store would get. In `'merge'` mode that counts the stored rows the snapshot keeps; in `'replace'` mode, the snapshot alone. `'replace'` has to list every stored row it deletes, so a stored row the adapter cannot read stops it before any write; delete that row first, or use `'merge'`. Interleaving meant an invalid row halfway through left the store half-applied - and in `'replace'` mode the deletions had already landed, so deny policies could be gone with nothing written back in their place.
 
 `schemaVersion` must be exactly `1`. Anything else throws before a single write: the coded `IamError` `IAM_ENGINE_SNAPSHOT_VERSION_UNSUPPORTED` (`meta: { got }`, `got` formatted through the same 64-char-truncating, shape-only interpolation described above - e.g. `` got: "string 'v2'" ``). A `policies`/`roles` field that is not an array throws `IAM_ENGINE_SNAPSHOT_FIELD_INVALID` (`meta: { field }`) instead.
 
@@ -306,9 +322,11 @@ app.use(
 )
 ```
 
+In TypeScript the two routers need a cast each: see [the Express page](/duck-iam/integrations/server/express).
+
 Omitting it throws at boot: the coded `IamError` `IAM_SERVER_ADMIN_AUTHORIZE_REQUIRED` (`meta: { framework: 'express', fn: 'iamAdminRouter' }` - `framework`/`fn` vary by binding).
 
-The same secure-by-default contract holds for `iamBindAdminRouter` (Hono), `createIamAdminHandlers` (Next.js) and `createIamAdminOperations` (NestJS). All four also apply a default `Sec-Fetch-Site` CSRF check on mutating routes; pass `csrfCheck: false` to opt out, or your own predicate to replace it.
+The same secure-by-default contract holds for `iamBindAdminRouter` (Hono), `createIamAdminHandlers` (Next.js) and `createIamAdminOperations` (NestJS). All four also apply a default CSRF check, on reads as well as writes. It refuses a browser request from another origin, a sibling subdomain included, and a write that is not sent as JSON. Pass `csrfCheck: false` to opt out, or your own predicate to replace it.
 
 ## When not to use admin
 
@@ -330,7 +348,7 @@ Admin is the right surface for admin UIs, internal scripts, and IdP or SCIM sync
 - **`revokeRole` without a scope removes every scope.** That is not a bug; passing `undefined` is not the same as passing an unscoped grant.
 - **`assignRole` is idempotent on every shipped adapter.** A repeat grant is a no-op, not an error.
 - **`setAttributes` merges, and the merge is not transactional.** Concurrent writers to the same subject can lose data.
-- **There is no `listSubjectRoles` on the admin facet.** Use `engine.getEffectiveRoles(subjectId, scope?)` for the resolved role list, or the adapter's own `getSubjectRoles` for the raw assignments.
+- **There is no `listSubjectRoles` on the admin facet.** Use `engine.getEffectiveRoles(subjectId, scope?)` for the resolved role list, or the adapter's own `getSubjectRoles` (unscoped) and `getSubjectScopedRoles` for the raw assignments.
 - **`'*'` cannot be assigned as a scope, but can be revoked.** The two directions ask different questions.
 - **A batch row that comes back `ok` does not mean this call wrote it.** Read `value.changed`, and treat `undefined` as "the driver could not say".
 

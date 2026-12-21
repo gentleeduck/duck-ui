@@ -178,14 +178,13 @@ The tie-break is part of the contract, not an artefact of the interpreter, so th
 `highest-priority` runs the same selection as `first-match`: scan the matched rules, keep the one with the largest priority, and let the earliest declared rule win a tie. They are one algorithm with two labels - both call the same `topByPriority`, so they cannot drift - and return the same effect and the same deciding rule for every input. Only the reason string differs (`Highest priority: rule "x" (p=100)` versus `First match: rule "x" (allow)`), which is what an operator reads in an audit log.
 
 <MermaidDiagram chart={`flowchart TD
-    S["matched rules"] --> E{"matched is empty?"}
+    S["the policy applies to the request"] --> P{"every rule has a finite priority?"}
+    P -- "no (NaN or Infinity)" --> THROW["IAM_EVALUATE_RULE_PRIORITY_INVALID - the policy is Indeterminate"]
+    THROW --> IND["deny if the policy holds any deny rule, else defaultEffect"]
+    P -- "yes" --> E{"matched is empty?"}
     E -- "yes" --> DEF["defaultEffect"]
     E -- "no" --> RED["reduce: keep current only when priority(current) > priority(best)"]
-    RED --> P{"priority is a finite number?"}
-    P -- "yes" --> USE["rank by that number"]
-    P -- "no (NaN or Infinity)" --> THROW["IAM_EVALUATE_RULE_PRIORITY_INVALID - the policy is Indeterminate"]
-    USE --> OUT["best.effect - reason: Highest priority: rule id (p=value)"]
-    THROW --> IND["deny if the policy holds any deny rule, else defaultEffect"]`} />
+    RED --> OUT["best.effect - reason: Highest priority: rule id (p=value)"]`} />
 
 Choose `highest-priority` when you want the reader (and the explain trace) to understand the policy as a set of ranked tiers rather than an ordered list. Choose `first-match` when the rules are meant to be read as a sequence.
 
@@ -219,7 +218,7 @@ const tiered = definePolicy('classified-docs')
 | Anyone reads a top-secret document | `normal-read`, `classified-deny` | `classified-deny` (p=50) | **deny** |
 | Incident commander with `breakGlass` reads it | all three | `break-glass` (p=100) | **allow** |
 
-`priority` defaults to `10` and must be a finite number - `priority(NaN)` and `priority(Infinity)` are rejected by `build()` with `INVALID_TYPE`. A row that reached the store with a non-finite priority anyway - a seed, a migration, a direct write - is not ranked as `0`: `rulePriority()` throws `IAM_EVALUATE_RULE_PRIORITY_INVALID` the moment it is read, which both evaluators treat as the policy going Indeterminate, denying if it holds any deny rule and falling back to `defaultEffect` otherwise. Ranking it as `0` was the earlier behavior and was itself the bug - it let a deny at a broken priority lose to any allow with a positive one, which reads the same as the deny silently disappearing. Details on [rules](/duck-iam/core/policies/rules#priority).
+`priority` defaults to `10` and must be a finite number - `priority(NaN)` and `priority(Infinity)` are rejected by `build()` with `INVALID_TYPE`. A row that reached the store with a non-finite priority anyway - a seed, a migration, a direct write - is not ranked as `0`. The two ranking algorithms refuse the whole policy with `IAM_EVALUATE_RULE_PRIORITY_INVALID` before they test a rule, even when the broken rule does not cover the request. Both evaluators treat that as the policy going Indeterminate, denying if it holds any deny rule and falling back to `defaultEffect` otherwise. Ranking it as `0` was the earlier behavior and was itself the bug - it let a deny at a broken priority lose to any allow with a positive one, which reads the same as the deny silently disappearing. Details on [rules](/duck-iam/core/policies/rules#priority).
 
 ## When no rule matched
 
@@ -246,6 +245,10 @@ This is why a deny-only policy can deny more than you intended: a policy whose r
 
 Under `deny-overrides`, `r.allow().on('*').of('*')` as the last rule turns the policy into "allow unless one of the deny rules fires". Denies still win, because deny-overrides ignores order.
 
+<Callout tone="warning" title="A catch-all allow is a real grant">
+  The roles vote only on an action and resource that at least one role grants. On any other pair the catch-all is the only vote, so it allows everyone, including a subject with no role. Two ways to avoid that: list the actions and resources your roles grant instead of `'*'`, or keep a role that grants everything, such as an `admin` with `grantAll('*')`, so that the roles vote on every pair.
+</Callout>
+
 <Step>Narrow the policy with targets</Step>
 
 `target({ actions: [...] })` makes the policy NotApplicable for everything else, so it abstains instead of voting. See [targets](/duck-iam/core/policies/targets).
@@ -256,7 +259,7 @@ Under `deny-overrides`, `r.allow().on('*').of('*')` as the last rule turns the p
 
 </Steps>
 
-Since 5.4.0, `PolicyBuilder.build()` catches the most common version of this mistake at build time with `UNREACHABLE_TARGET`.
+Since 5.4.0, `PolicyBuilder.build()` catches a related mistake with `UNREACHABLE_TARGET`: in a policy that has allow rules, a target that none of them covers. A deny-only policy builds without a warning.
 
 ## API reference
 
@@ -312,12 +315,12 @@ const verdict = iamEvaluatePolicyFast(strict, request, 'deny')
 // true | false | null - null means NotApplicable, the production-mode shape
 ```
 
-`iamEvaluatePolicy` takes `(policy, request, defaultEffect?, caches?)`; `defaultEffect` defaults to `'deny'`. The multi-policy entry points are `iamEvaluate` and `iamEvaluateFast`.
+`iamEvaluatePolicy` takes `(policy, request, defaultEffect?, caches?, onRuleError?, allowFailOpen?)`; `defaultEffect` defaults to `'deny'`. The multi-policy entry point is `iamEvaluate`.
 
 ## Gotchas
 
 - The algorithm only ranks rules **within** one policy. A policy that decides `allow` can still lose to another policy's deny under the default `policyCombine: 'and'`.
-- `deny-overrides` and `allow-overrides` ignore `priority` completely. Setting priorities on their rules changes nothing but the explain trace's ordering commentary.
+- `deny-overrides` and `allow-overrides` ignore `priority` completely. Setting priorities on their rules changes nothing but the `priority` the explain trace shows for each rule.
 - `first-match` does not mean "first in the file" unless every matched rule shares a priority. Read it as "highest priority, then first".
 - A policy with `first-match` and no explicit priorities behaves exactly like the classic first-in-the-list semantics, because every rule sits at the default `10`.
 - `policyCombine: 'first-applicable'` is refused by the engine constructor in `production` mode; the per-policy algorithm is unaffected by that restriction.

@@ -45,7 +45,7 @@ Every field of `IamConfig.IAccessConfigInput`.
 | `actions` | `TActions extends readonly string[]` | yes | none | `grant(action, ...)`, `grantWhen(action, ...)`, `rule.on(...)`, `engine.can(_, action, ...)`, entries in `checks()` |
 | `resources` | `TResources extends readonly string[]` | yes | none | `grant(_, resource)`, `rule.of(...)`, `when().resourceType(...)`, the `type` field of a resource passed to the engine |
 | `scopes` | `TScopes extends readonly string[]` | no | `[]` on the returned object; the type parameter defaults to `readonly string[]` | The third argument of `grant`, `role.scope(...)`, `when().scope(...)` / `when().scopes(...)`, the `scope` argument of engine checks |
-| `roles` | `TRoles extends readonly string[]` | no | `[]` on the returned object; the type parameter defaults to `readonly string[]` | `defineRole(id)`, `inherits(...)`, `when().role(...)` / `when().roles(...)`, `policy.targets.roles` |
+| `roles` | `TRoles extends readonly string[]` | no | `[]` on the returned object; the type parameter defaults to `readonly string[]` | `defineRole(id)`, `when().role(...)` / `when().roles(...)`, `policy.targets.roles`. `inherits(...)` only suggests them |
 | `context` | `TContext extends object` | no | `DotPath.IDefaultContext` | Field paths and value types on `when().check/eq/neq/in/attr/resourceAttr/env` - see [typed context](/duck-iam/advanced/config/context) |
 
 <Callout tone="info" title="context is a phantom field">
@@ -94,10 +94,10 @@ export const access = createIam({ actions: ACTIONS, resources: RESOURCES })
 | `definePolicy(id)` | `PolicyBuilder<TAction, TResource, TRole, TScope, TContext>` | `id` is a free `string` |
 | `defineRule(id)` | `RuleBuilder<TAction, TResource, TScope, TRole, TContext>` | `id` is a free `string`; note the swapped scope/role parameter order |
 | `when()` | `When<TAction, TResource, TRole, TScope, TContext>` | Fresh builder per call |
-| `createEngine(config)` | `IamEngine<TAction, TResource, TRole, TScope, TMode>` | `TMode` defaults to `'production'`, and is **not** inferred from `config.mode` |
+| `createEngine(config)` | `IamEngine<TAction, TResource, TRole, TScope, TMode>` | `TMode` is inferred from `config.mode`, `'production'` when that is left out |
 | `checks(arr)` | the same array, typed | Identity at runtime |
 | `validateRoles(roles)` | `IamValidate.IResult` | Takes the unconstrained `IRole[]`; forwards the declared vocabulary alongside it |
-| `validatePolicy(input)` | `IamValidate.IResult` | Takes `unknown`; forwards to the standalone `validatePolicy` |
+| `validatePolicy(input)` | `IamValidate.IResult` | Takes `unknown`; forwards the declared vocabulary alongside it |
 
 Full signatures and examples are on the [methods reference](/duck-iam/advanced/config/methods).
 
@@ -130,7 +130,7 @@ access.scopes // []
 access.roles  // []
 ```
 
-Declaring `roles` flips `defineRole`, `inherits`, `when().role()`, and `when().roles()` to the declared union. Declaring `scopes` flips the scope argument of `grant`, `role.scope()`, `when().scope()`, and `when().scopes()`. Declaring `context` is what turns on dot-path autocomplete; without it the builders accept any string field path and `IamPrimitives.AttributeValue` for values, and runtime behaviour is unchanged.
+Declaring `roles` flips `defineRole`, `when().role()`, and `when().roles()` to the declared union; `inherits` suggests it and still takes any string. Declaring `scopes` flips the scope argument of `grant`, `role.scope()`, `when().scope()`, and `when().scopes()`. Declaring `context` is what turns on dot-path autocomplete; without it the builders accept any string field path and `IamPrimitives.AttributeValue` for values, and runtime behaviour is unchanged.
 
 ## Deriving the unions elsewhere
 
@@ -154,9 +154,9 @@ Those aliases are what you pass to `IamMemoryAdapter`, `IamDrizzleAdapter`, or a
 
 - **`defineRule` has a different generic order.** It is `RuleBuilder<TAction, TResource, TScope, TRole, TContext>` while `defineRole`, `definePolicy`, and `when` are `<TAction, TResource, TRole, TScope, TContext>`. This only bites when you write an explicit type annotation for a rule builder; the factory wires it correctly for you.
 - **`validateRoles` takes the *unconstrained* `IRole`, on purpose.** A runtime validator exists for data whose type you do not trust, and a signature narrowed to the declared unions could only accept values already proven correct. Roles read from a database go through this method directly - and this one, unlike the bare export, also flags a grant naming vocabulary the config never declared (`UNREACHABLE_TARGET`).
-- **`createEngine` does not infer `TMode` from `config.mode`.** `mode` is optional, so the type argument and the config field move independently. Pass both or neither.
-- **`createIam` pulls the validator into your bundle.** `core/index.ts` deliberately does not re-export the validator functions so the roughly 12 KB chunk stays opt-in, but `config.ts` imports `validatePolicy` and `validateRoles` directly and the returned object closes over both. If you use `createIam`, that code is reachable whether or not you call the validate methods.
-- **`as const` on the outer object does nothing useful.** The `const` type parameters already capture the tuples. Annotating each array is what matters.
+- **`createEngine` infers `TMode` from `config.mode`.** Leave the type argument out. `createEngine<'development'>({ adapter })` without `mode` compiles and gives you a production engine typed as development.
+- **`createIam` pulls the validator into your bundle.** `core/index.ts` deliberately does not re-export the validator functions so that their 7 KB stay opt-in, but `config.ts` imports `validatePolicy` and `validateRoles` directly and the returned object closes over both. If you use `createIam`, that code is reachable whether or not you call the validate methods.
+- **Arrays written inside the call need no `as const`.** The `const` type parameters already capture them. Only an array you declare in its own variable needs it, as in `vocabulary.ts` above.
 
 ## See also
 

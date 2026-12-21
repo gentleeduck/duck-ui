@@ -30,12 +30,12 @@ interface IMetricsEvent<TAction extends string = string, TResource extends strin
 | `allowed` | `boolean` | Final verdict |
 | `durationMs` | `number` | Wall-clock evaluation time from `performance.now()`, sub-millisecond precision |
 | `mode` | `'development' \| 'production'` | Engine mode in effect |
-| `failOpen` | `boolean` | `true` only when the verdict was `allow` purely because `defaultEffect: 'allow'` fired with no applicable policy |
+| `failOpen` | `boolean` | `true` when an allow rests on `defaultEffect: 'allow'`: nothing applied to the request, or a policy that applied did not decide |
 
 The aggregator reads three of these - `allowed`, `durationMs`, `failOpen` - and ignores `subjectId`, `action`, `resource`, and `mode`. If you want per-action or per-resource breakdowns, read them off the event yourself in the hook; see [Multiple aggregators](#multiple-aggregators).
 
 <Callout tone="info" title="The timer only runs when you ask for it">
-The engine takes `performance.now()` at the top of an evaluation only if `hooks.onMetrics` is configured. Without the hook there is no clock read at all, so leaving metrics unwired costs nothing.
+The engine takes `performance.now()` at the top of an evaluation only if a hook needs it: `onMetrics`, `afterEvaluate` or `onDeny`. Without them the evaluation is not timed at all, so leaving metrics unwired costs nothing.
 </Callout>
 
 ## Every metric in a snapshot
@@ -47,14 +47,14 @@ The engine takes `performance.now()` at the top of an evaluation only if `hooks.
 | `total` | `number` | counter | Events recorded since construction or the last `reset()`. Not capped by `sampleSize` |
 | `allow` | `number` | counter | Allow verdicts. `allow + deny === total` always |
 | `deny` | `number` | counter | Deny verdicts, including fail-closed denies from evaluation errors |
-| `failOpen` | `number` | counter | Allows attributable solely to `defaultEffect: 'allow'`. A strict subset of `allow` |
+| `failOpen` | `number` | counter | Allows that rest on `defaultEffect: 'allow'` instead of a rule. A subset of `allow` |
 | `p50` | `number` (ms) | gauge | Median `durationMs` over the rolling window |
 | `p95` | `number` (ms) | gauge | 95th percentile over the rolling window |
 | `p99` | `number` (ms) | gauge | 99th percentile over the rolling window |
 | `max` | `number` (ms) | gauge | Largest `durationMs` **in the window**, not all-time |
 | `samples` | `number` | gauge | Current window size: usable latency samples since reset, capped at `sampleSize` |
 
-An empty window returns every field as `0` - no `NaN`, no `null`, so a scrape never has to special-case a cold process.
+An empty window returns the five gauges as `0` - no `NaN`, no `null`, so a scrape never has to special-case a cold process.
 
 Three of these have edges worth stating explicitly.
 
@@ -70,7 +70,7 @@ Percentiles are nearest-rank over a sorted copy of the live window - index `clam
 
 ### Charting fail-open
 
-`failOpen` is the canary for a silently broken policy set - a rule dropped by the ReDoS guard, a mass deletion, an adapter that returned zero policies. Under `defaultEffect: 'allow'` the boolean verdict hides all of that; every request still says "allowed". `failOpen` is the only field that separates "a policy said yes" from "nothing had an opinion".
+`failOpen` is the canary for a silently broken policy set - a mass deletion, an adapter that returned zero policies, an allow-only policy that could not be evaluated. Under `defaultEffect: 'allow'` the boolean verdict hides all of that; every request still says "allowed". `failOpen` is the only field that separates "a policy said yes" from "nothing had an opinion".
 
 ```ts
 // Page when more than 1% of allows in a one-minute window were fail-open.
@@ -216,7 +216,7 @@ The same shape gives per-resource or per-action aggregators keyed out of a `Map`
 
 ### Batch checks opt out
 
-`engine.permissions(subjectId, checks)` emits one metrics event per check in the batch. A permission map built for a UI can be dozens of checks in one call, so `permissions()` accepts `{ telemetry: false }` to skip `onMetrics` entirely for hot gates - roughly double the throughput. Those checks then contribute nothing to `total`, which is worth knowing before you compare `total` against your request count.
+`engine.permissions(subjectId, checks)` emits one metrics event per check in the batch. A permission map built for a UI can be dozens of checks in one call, so `permissions()` accepts `{ telemetry: false }` to skip `onMetrics` entirely for hot gates, which saves about a tenth of the time. Those checks then contribute nothing to `total`, which is worth knowing before you compare `total` against your request count.
 
 ```ts
 const map = await engine.permissions(userId, checks, undefined, { telemetry: false })
@@ -273,7 +273,7 @@ A larger window buys tail accuracy and costs snapshot time, not record time. `re
 
 ## Overhead
 
-**Per event.** One counter increment, one conditional increment for `failOpen`, one `Float64Array` store, one modulo. No allocation, no closure creation, no object churn. The event object itself is built by the engine whether or not you aggregate it.
+**Per event.** Two counter increments, one conditional increment for `failOpen`, one `Float64Array` store, one modulo. No allocation, no closure creation, no object churn. The engine builds the event object, and only when `onMetrics` is set.
 
 **Memory.** Eight bytes per sample, allocated once at construction and never resized: 8 KB at the default `sampleSize: 1000`. Counters are four numbers. There is no per-subject or per-action state, so nothing scales with cardinality.
 
@@ -348,7 +348,7 @@ Upgrade note: the bare aliases `IMetricsAggregator`, `IMetricsSnapshot`, and `IM
 
 ## Gotchas
 
-- **`total` is not your request count.** Batch checks through `permissions()` contribute one event per check, and `{ telemetry: false }` contributes none. A `permissions()` call that fails to load the subject or the policy set returns an all-deny map through `onError` and emits no events at all, so an adapter outage depresses the batch event rate instead of showing up as denies. The single-check path does emit on its error path, with `allowed: false, failOpen: false`.
+- **`total` is not your request count.** Batch checks through `permissions()` contribute one event per check, and `{ telemetry: false }` contributes none. A `permissions()` call that fails to load the subject or the policy set still emits one event per check, each with `allowed: false, failOpen: false`, so an adapter outage shows up as a deny spike there too.
 - **`samples` below `total` is a signal, not rounding.** Non-finite or negative durations are dropped from the window; see [Every metric in a snapshot](#every-metric-in-a-snapshot).
 - **`max` decays.** It is the window maximum, so a latency spike disappears once `sampleSize` newer samples have landed. Scrape faster than your window turns over, or track the peak in your sink.
 - **`snapshot()` does not reset.** Two consecutive snapshots with no reset in between report overlapping totals. Pick one convention - cumulative or windowed - and stick to it across dashboards.

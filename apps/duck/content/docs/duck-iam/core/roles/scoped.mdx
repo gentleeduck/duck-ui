@@ -23,8 +23,8 @@ There are really two mechanisms, and the first two rows above are both spellings
 | `'*'` means | global - no scope condition emitted | **refused on write**; a stored one is the literal tenant `"*"` |
 | `''` means | an ordinary scope; `validateRole` rejects it | refused on write |
 | `undefined` means | global | global |
-| Matched by | the `scope` condition in `__rbac__` | `enrichSubjectWithScopedRoles`, literal comparison |
-| Under `scopeMode: 'hierarchical'` | the emitted condition widens to cover `scope.*` | the match widens to every ancestor of the request scope |
+| Matched by | the compiled table, through `scopeCovers` (`explain()` shows it as a `scope` condition in `__rbac__`) | `enrichSubjectWithScopedRoles`, literal comparison |
+| Under `scopeMode: 'hierarchical'` | the match widens to cover `scope.*` | the match widens to every ancestor of the request scope |
 
 ## 1. Role-level scope
 
@@ -77,9 +77,17 @@ defineRole('global-editor').grant('update', 'post', '*').build()
 // generated rule conditions: only the subject.roles check
 ```
 
-<Callout tone="warning" title="Only undefined and '*' are global">
-The test is `effectiveScope !== undefined && effectiveScope !== '*'`, not truthiness. Every other string is an ordinary scope value, `''` included; testing truthiness here once let `scope: ''` grant everywhere. `validateRole` rejects `''` at both the role and the permission level, and the shipped Postgres schema has `ch_iam_roles_scope_not_blank` / `ch_iam_assignments_scope_not_blank` CHECK constraints - but a permission-level `scope: ""` inside a `jsonb` column has no constraint, so that shape can still arrive from the store. It is pinned to grant nothing rather than to read as global. A permission-level `scope: null` behaves the same way. A permission-level `scope: '*'` **is** global, and only for the role that declares it.
+<Callout tone="warning" title="Only no scope and '*' are global">
+No scope means `undefined`, or the `null` a nullable column gives back. The test is not truthiness: every other string is an ordinary scope value, `''` included, and testing truthiness here once let `scope: ''` grant everywhere. `validateRole` rejects `''` and `null` at both the role and the permission level, and the shipped Postgres schema has `ch_iam_roles_scope_not_blank` / `ch_iam_assignments_scope_not_blank` CHECK constraints. They do not reach inside the `jsonb` column that holds the permissions, so either shape can still be stored there, and the adapter then refuses the row when it reads it. A permission-level `scope: '*'` **is** global, also for every role that inherits it.
 </Callout>
+
+A scope is plain text, and so is a role's `id`. `scope: '$subject.attributes.org'` is compared as it is written, not looked up in the request. For a grant that follows the person's own org, use a [condition](/duck-iam/core/roles/conditional) instead:
+
+```ts
+defineRole('own-org-editor')
+  .grantWhen('update', 'post', (w) => w.check('scope', 'eq', '$subject.attributes.org'))
+  .build()
+```
 
 ## 3. Scoped assignments
 
@@ -112,7 +120,7 @@ updateAssignmentScope(
 
 All three invalidate the subject's cache entry. `updateAssignmentScope` moves an assignment in one write on adapters that implement it and falls back to revoke-plus-assign otherwise; the emulation checks the grant exists first, because falling through on a `false` return created the grant for a subject who held nothing.
 
-`IAssignOptions` carries `startsAt`, `expiresAt`, `attributes` and `actor`. The per-grant `attributes` surface as `subject.scopedRoles[].attributes`, distinct from the subject's own global bag.
+`IAssignOptions` carries `startsAt`, `expiresAt`, `attributes` and `actor`. The per-grant `attributes` land on `subject.scopedRoles`, distinct from the subject's own global bag. A condition can read them only by position, as in `subject.scopedRoles.0.attributes.department`.
 
 <Callout tone="warning" title="Only drizzle stores the temporal bounds">
 `iamAssertNoAssignOptions` **throws** when `startsAt`, `expiresAt` or `attributes` is passed to an adapter with no columns for them. The other five used to take the argument and drop it, so a break-glass grant issued with `expiresAt` was permanent and `admin.assignRoles` still reported `ok: true, applied: 1`. `actor` is deliberately exempt: dropping it changes nothing about a future decision, because the engine emits it on the `role.assigned` / `role.revoked` mutation event whether or not a column exists.
@@ -132,7 +140,7 @@ await engine.admin.assignRole('u1', 'admin', '*')
 // meta: { adapter: 'engine', reason: 'wildcard-on-grant' }
 ```
 
-`''` is refused the same way, with `meta.reason: 'empty'`.
+`''` is refused earlier, as `IAM_ENGINE_PARAM_INVALID` with `meta: { name: 'scope', reason: 'empty', got: 'string' }`. An adapter called directly answers `IAM_SCOPE_INVALID` with `reason: 'empty'`.
 
 **Omitting the scope is how the contract spells global.** Write `assignRole('u1', 'admin')`.
 
@@ -169,14 +177,14 @@ Two independent things happen with a request's scope: it decides which scoped as
     Engine->>Engine: resolveEffectiveRoles closes both sets over inherits
     Engine->>Engine: enrichSubjectWithScopedRoles(subject, "org-acme")
     Note over Engine: roles become ["viewer", "admin"] for this request only
-    Engine->>Engine: evaluate __rbac__ and your policies
-    Note over Engine: resolve("scope") returns "org-acme" - scope eq conditions compare against it
+    Engine->>Engine: look up the compiled table: the roles and your policies vote
+    Note over Engine: a grant with a declared scope counts only when that scope covers "org-acme"
     Engine-->>App: decision`} />
 
 - `getSubjectRoles()` returns **unscoped assignments only** on every shipped adapter. Scoped grants come back separately from the optional `getSubjectScopedRoles()`. An adapter that collapses them would leak a tenant's role into global requests.
 - Both sets are closed over `inherits` (since 5.4.0). A scoped assignment of `admin` also brings in whatever `admin` inherits, so a condition reading `subject.roles` sees the same closure a global assignment would.
 - The merge is per request and never written back to the cached subject. The cached subject holds the global roles plus the untouched `scopedRoles` list; enrichment happens after the cache read, on every `authorize()`, `can()`, `explain()`, and each entry of `permissions()`.
-- Inside the policy, `scope` is a resolver shorthand: `resolve(request, 'scope')` returns `request.scope ?? null`. That is what the emitted `scope eq "org-1"` conditions read.
+- Inside the policy, `scope` is a resolver shorthand: `resolve(request, 'scope')` returns `request.scope ?? null`. That is what a `scope` condition in your own policies reads, and what the `scope eq "org-1"` conditions of `__rbac__` read under `explain()`.
 
 `engine.explain()` reports the merge as `scopedRolesApplied` - the roles that were added by the request's scope - next to the subject's original roles, which makes "why did this role not apply" answerable in one call. See [explain](/duck-iam/advanced/explain).
 
@@ -213,6 +221,8 @@ const engine = access.createEngine({
 Hierarchical mode is safe to enable for apps that do not use dotted scopes: a scope with no dot has exactly one ancestor - itself - so it degrades to exact match. Hierarchical union is purely additive; there is no per-level revoke.
 
 The prefix is a **path segment, not a string prefix**. `org-10` is not under `org-1`, and `org-a` is not under `org`. `enrichSubjectWithScopedRoles` gets that by matching against `scopeAncestors(scope)`, which cuts at each `.`; `scopeCovers` and the hierarchical `rolesToPolicy` condition get it by requiring `scope + '.'`.
+
+A role assigned at an empty scope is held nowhere. The adapters refuse to store one, so one in the store is a scope that went missing. `scopeAncestors` stops before an empty level, so `''` is not the parent of `.x`.
 
 `override` never grants anything `union` would not, but it can deny what `union` allows, and the shape that surprises people is inheritance-driven.
 
@@ -276,7 +286,7 @@ To confine an inherited permission, declare the scope on the role that declares 
 
 A permission that carries its own scope keeps it, because `perm.scope` wins over `owner.scope`. A permission granted with `.grantScoped('org-2', ...)` stays bound to `org-2` however it is inherited.
 
-For scoped **assignments**, inheritance is resolved before enrichment: a scoped grant of `admin` expands to `admin` plus everything `admin` inherits. The directly assigned role keeps the scope it was actually assigned at; every inherited role is **re-tagged** with its own `IRole.scope`, falling back to the assignment row's scope when it declares none. That retag matches how `rolesToPolicy` gates each role's rules, and it is where the surprising answers come from:
+For scoped **assignments**, inheritance is resolved before enrichment: a scoped grant of `admin` expands to `admin` plus everything `admin` inherits. The directly assigned role keeps the scope it was actually assigned at; every inherited role is **re-tagged** with its own `IRole.scope`, falling back to the assignment row's scope when it declares none or `'*'`, which mean the same. That retag matches how `rolesToPolicy` gates each role's rules, and it is where the surprising answers come from:
 
 - **Cross-tenant reach.** `lead` (no declared scope) inherits `b-admin` (declares `org-b`), assigned to `u1` at `org-a`. Then `getEffectiveRoles('u1', 'org-a')` is `['lead']` and `getEffectiveRoles('u1', 'org-b')` is `['b-admin']`. A grant made only in org-a produces an allow in org-b.
 - **Upward escalation.** A grant made only at `org-a.team-1`, of a role that inherits one declaring `org-a`, answers at `org-a`. This happens in **flat** mode too - it is the retag, not a hierarchy walk.
@@ -304,7 +314,7 @@ There is no recursion here: `matchesScope` never treats `org-1` as covering `org
 ## Gotchas
 
 - **A scoped role assigned globally still does nothing outside its scope - for the permissions it declares itself.** `IRole.scope` puts a condition on the rules generated from that role's own permissions, independent of how it was assigned. Anything it *inherits* from an unscoped role stays unscoped.
-- **`'*'` type-checks on a permission and not on a role.** `IPermission.scope` is `TScope | '*'`; `IRole.scope` is `TScope`. Both are read as global at runtime, so under a narrowed `TScope` union the difference is only the type checker's. Declare the global marker on the permission, or leave `IRole.scope` off entirely - omitting it is the same thing at runtime.
+- **`'*'` type-checks only on a hand-written `IPermission`.** `IPermission.scope` is `TScope | '*'`, but `grant()`, `grantScoped()` and `.scope()` take `TScope`, so with declared scopes none of them accepts it. Leave the scope off for a global grant - omitting it is the same thing at runtime.
 - **Scope is not authentication.** Nothing verifies that the caller may act in the scope they passed. Derive the scope from the authenticated session or a verified path parameter, never from an unvalidated request body. See [production hardening](/duck-iam/guides/production).
 - **`getSubjectScopedRoles` is optional on the adapter interface.** An adapter that omits it never produces scoped roles, and enrichment is a no-op. Check [adapter comparison](/duck-iam/integrations/adapters/comparison) before relying on scoped assignments.
 - **Enrichment is skipped when the request has no scope**, even under hierarchical mode. There is no "root" scope that matches everything.

@@ -7,10 +7,664 @@ order: 999
 
 This page mirrors the package changelog shipped inside `@gentleduck/iam` at
 `packages/duck-iam/CHANGELOG.md`. That file is the source of truth; this page is
-kept in sync with it by hand. Entries run newest first, from 5.10.0 down to the
+kept in sync with it by hand. Entries run newest first, from 6.0.0 down to the
 first published release. Names in each entry are the names that were current in
 that release: the `Iam*` / `IAM_*` export prefixes only exist from 5.0.0 onward,
 so a 2.x entry naming `FileAdapter` refers to what is called `IamFileAdapter` today.
+
+## 6.0.0
+
+### Major Changes
+
+- **The 32-role limit is gone, and so is everything that served it.** The compiled table holds any number of roles, so
+  there is no slower path left to fall back to. If your code names one of these, delete that code. Nothing replaces them:
+
+  - the error code `IAM_ROLE_LIMIT_EXCEEDED`
+  - `healthCheck().compiledTable`. A table that cannot be built turns `ok` to `false`.
+  - the console warning about more than 32 roles, if one of your log alerts looks for it
+
+  **Production no longer falls back to the interpreter.** The interpreter is there for development: `explain()`,
+  `policyCombine: 'first-applicable'`, and the double-check of the table. `permissions()` and `preload()` no longer turn
+  your roles into the policy rules that only it reads, so both do less work after a role or policy changes.
+  `stats.get().rbacPolicy` and `stats.get().mergedPolicies` count those rules and stay at zero in production. Take them
+  off your production dashboards.
+
+  **`permissions()` reports a broken policy once.** When the table cannot be built, `onError` and `onPolicyError` used to fire
+  for every check in the batch. They now fire once. `onDeny` still fires for every check.
+
+  **5.x gets no more fixes.** Security fixes go to the latest minor version only, and that is now 6.0.
+
+- **Check your stored rows before you upgrade.** A role or policy with a broken shape now stops the table from being built,
+  and every check is denied until you fix it. 5.x refused some of these rows and passed over others, so a deny could go
+  missing without a word, and production and development could give different answers. These are refused now, with any
+  number of roles:
+
+  - a role without a text `id` or a list of `permissions`, or whose `inherits` is not a list of text
+  - a permission whose `action` or `resource` is missing or not text
+  - a policy without a list of `rules`, or a rule without a list of `actions` and `resources`
+  - `actions`, `resources` or `targets` that hold anything but lists of text
+  - a row that is not an object at all, such as `null`
+
+  `explain()` throws for such a row, and `policyCombine: 'first-applicable'` denies, though neither of them uses the table.
+  The `iamEvaluate` functions, which run without an engine, throw `IAM_POLICY_COMPILE_FAILED` too, and
+  `resolveEffectiveRoles()` throws for a role whose `inherits` it cannot read. `validateRoles()` names a role with a broken
+  permission as well.
+
+  The file, HTTP, Redis, Prisma and Drizzle adapters already refuse such a row when they read it, so this is about
+  `IamMemoryAdapter` and adapters of your own. These lines name every broken row, and they run on 5.x too:
+
+  ```ts
+  import { validatePolicy, validateRole } from '@gentleduck/iam/core/validate'
+
+  for (const role of await adapter.listRoles()) {
+    const { valid, issues } = validateRole(role)
+    if (!valid) console.log(role, issues)
+  }
+  for (const policy of await adapter.listPolicies()) {
+    const { valid, issues } = validatePolicy(policy)
+    if (!valid) console.log(policy, issues)
+  }
+  ```
+
+  A table that cannot be built is also printed now, once, when you set no `onPolicyError`. The line names the policy or the
+  role, or its place in the list when it has no `id`. A policy without `rules` used to deny every check without a word.
+
+  **Drizzle refuses a policy whose `targets` it cannot read.** A column holding `''`, `0` or `false` was read as no
+  targets, so a policy meant for one role applied to everybody. The lines above do not find such a row on 5.x. Store
+  `null` for no targets.
+
+  **Conditions that cannot be read never grant.** On a role permission, `conditions` of `''`, `0` or `false` counted as no
+  conditions, so everyone with the role got the permission. They now skip it, like any other `conditions` that cannot be
+  read. Leaving `conditions` out, or `null`, still means there are none.
+
+  **The file adapter refuses a store whose `assignments` or `attributes` is not an object.** It read such a field as empty,
+  so a deny that looks at a role or an attribute stopped applying, and the next write replaced the field in the file.
+  `policies` and `roles` were refused already. A list is refused too, also an empty one: write `{}`, or leave the field
+  out.
+
+  **A broken rule is not passed over.** In an `allow-overrides` policy with a wildcard, production could allow on one rule
+  and never look at a deny whose `conditions` it cannot read. Development denied. Both now deny, and `onPolicyError` gets
+  the error.
+
+  **`admin.saveRole()` finishes when another stored role is broken.** It saved the role and then threw, so your other
+  servers were not told. That save is often the one that repairs the row.
+- **Twenty security weaknesses of 5.x are fixed.** Each of them now refuses what it used to let through, so look at what
+  changes for you. The first one can concern any app with a route that matches a whole path, and the fourth any app that
+  reads attributes from a database.
+
+  **A request that holds something else than text is denied.** A route that matches a whole path, `/files/*id` in Express
+  5 or `[...id]` in Next, gives its parameter as a list, and the guards passed that list on as the resource id. A list
+  equals no text, so a deny that names an id was skipped, while an allow on the type still applied. The guards now join
+  the list with `/`, so the id is the path the route matched, and rules on it apply. A path with an empty, `.` or `..`
+  segment, or with a `\`, is refused, because `path.join` opens `x/../secret` as `secret` where a deny on `secret` does
+  not look. That goes for a route's `:id` as well, where a `%2F` arrives as a `/`. The guards join the list for the
+  route's own `id` only. A list that your `getResourceId` returns, such as `?id=42&id=1` or a body field sent twice, is
+  denied. To give a parameter of another name the same checks, read it through `iamResourceIdOf` from
+  `@gentleduck/iam/server/generic`, as in `getResourceId: (req) => iamResourceIdOf(req.params.postId)`.
+
+  The engine denies such a request wherever it comes from, and `onError` gets `IAM_VALIDATION_FAILED`. The `action`, the
+  resource `type` and `id`, the `scope` and the `subject.id` must be text, and the subject's roles a list of text. Only a
+  subject id given to `can()` or `check()` is denied as before, without `onError`. `explain()`, `explainEvaluation()` and
+  the `iamEvaluate` functions throw, and so does `permissions()` for a check with a field that is not text. 5.x threw a
+  `TypeError` there that named no field. **Look for numbers in your own calls before you upgrade**: an id from the
+  database needs `String(row.id)`. An id or a scope you leave out, or `null`, is fine. If you wrote your own adapter,
+  `getSubjectRoles` must return the ids of the roles, not their rows.
+
+  **A role assigned at an empty scope is held nowhere.** The adapters refuse to store one, so one in the store is a scope
+  that went missing, and an empty scope in a request most often is one too. In `hierarchical` mode 5.x took `''` for the
+  parent of a scope such as `.x`, and granted the role there. `getEffectiveRoles(id, '')` listed the role as well, while a
+  check at `''` left it out. Now none of them does, and `iamScopeAncestors('.x')` ends at `.x`.
+
+  **A field that a class defines counts in a condition.** In 5.x a condition read only the fields an object holds itself.
+  The models of an ORM keep theirs in getters of their class, so a deny that asks about such a field missed it, while an
+  allow on the type still applied. A request body with a `__proto__` key can also put a value above an object, where your
+  app reads it and the engine did not. A getter of the object's class counts now, also in the copies the engine makes. Any
+  other inherited value makes the condition throw `IAM_VALIDATION_FAILED`, so its policy denies if it holds a deny rule,
+  and `onPolicyError` names the field. What every object inherits, such as `toString`, and a method are still no fields.
+
+  **A condition refuses a field it cannot compare.** In 5.x a field of another type than the rule's answered `false`.
+  Databases hand over such fields all the time: a Postgres `numeric` or `bigint` arrives as text, a MySQL boolean as `1`,
+  a timestamp as a `Date`. So a deny on `amount gt 1000` was skipped for an amount of `'5000'`, and a deny on `locked eq
+  true` for a `locked` of `1`. A `Date` read as no field at all, so an allow on `deletedAt not_exists` let a deleted row
+  through. Now a field that is there and of a type its operator cannot compare makes the condition throw
+  `IAM_CONDITION_OPERAND_TYPE`, so its policy denies if it holds a deny rule, and `onPolicyError` names the field. That
+  goes for `eq` and `neq` too, for a number that is `NaN`, and for a list that holds none of the type it is compared with.
+  A value that a `$`-reference reads from the request is held to the same rule, so `deny if environment.now after
+  $resource.attributes.expiresAt` no longer passes over an `expiresAt` of `''`. A missing field answers as before, and a
+  `Date` is there for `exists` and `not_exists`. **Convert what your database returns before the check**: numbers with
+  `Number()`, ids as text, as `subject.id` is, and a `Date` with `getTime()` or `toISOString()`. A rule that compared
+  another type by chance, an allow too, now makes its policy deny, or vote its `defaultEffect` if it holds no deny rule,
+  and `onPolicyError` shows where.
+
+  **A `matches` pattern that can keep a check busy for long is refused.** The guard knew the usual slow patterns, such as
+  `(a+)+`, and let others pass. `^(\d+)(\d+)(\d+)x` takes a second on 2,048 digits, and `^(\w\d?)+$` or `^(.*,){11}P` do
+  not come to an end at all. The whole process waits that long, and whoever sends the value decides when. The guard now
+  works out how many steps a pattern can take, and refuses one that can need more than about a second. It counts what V8
+  takes longer over too: a class of more than 16 ranges, a backreference that ignores case, and compiling a pattern with
+  very many ways to read 8 characters in a row, such as 30 optional letters. A `^` after a part that can read a character,
+  as in `a?^b`, is refused as well, since V8 is slow to compile what comes before it. Write the `^` first. A part that
+  repeats and reads no character, such as `(?:\b)+`, is refused too. It means the same written once, and Bun runs every
+  step of a pattern that holds one about six times slower. The guard also no longer gets stuck itself: a pattern such as
+  `a+((|)(|)(|))a+`, with forty of the `(|)`, kept `validatePolicy()` busy for hours.
+
+  **Two long lists no longer keep a check busy.** `in`, `nin`, `subset_of` and `superset_of` looked each element up with
+  `includes`, so a check cost the product of the two lengths. A request can carry both lists, one in a body and one that a
+  `$`-reference reads: two lists of 100,000 numbers took 1.4 seconds, and of 260,000 numbers nine. Once both lists hold
+  more than 64 elements they are now compared through a `Set`, which matches as `includes` does, and the same checks take
+  milliseconds.
+
+  **The compiled table has a size limit.** It holds a cell for each pair of an action and a resource that a role or a
+  policy names, about 21 bytes each, in every process that checks. The pairs grow with the square of the names, so one
+  policy of 130 KB that `admin.savePolicy` accepted made every process take half a gigabyte, and one of 671 KB within
+  every limit of `validatePolicy` could ask for about twenty gigabytes. The table now holds at most `IAM_MAX_TABLE_PAIRS`,
+  1,000,000 pairs. Past that it is not built, and every check is denied with `IAM_TABLE_TOO_LARGE`. `admin.savePolicy`,
+  `admin.saveRole` and `admin.import` refuse the write that would get there, with `IAM_VALIDATION_FAILED` and the issue
+  `LIMIT_EXCEEDED`. To count, each of them now reads the stored policies and roles once, so a loop that saves thousands of
+  rows one at a time is slower: use `admin.import` for those. A stored row the adapter cannot read is left out of the
+  count, so it does not stop the write that repairs it. Ten actions on a hundred resources are 1,000 pairs. A policy with
+  a wildcard in a rule or in `targets` stays out of the table and is read through an index of its rules, and that index
+  went around the limit: one such policy within every limit of `validatePolicy` took about 90 MB in every process, and
+  each further one as much again. The index now counts toward the limit as well. Each rule, each action or resource it
+  files a rule under, and each pair of them counts as twelve pairs, since one takes up to twelve times a cell's room. That
+  leaves room for about 83,000, and `IAM_TABLE_TOO_LARGE` counts them as `indexed`. The admin also refuses a write that
+  would take the store past `maxPolicies` or `maxRoles`, after which the engine loaded no row and denied every check as
+  well.
+
+  `validatePolicy()` reports such a pattern as `ERR_REGEX_CATASTROPHIC`. In a check its policy denies if it holds any deny
+  rule, and `onPolicyError` names the field. **Run the new `validatePolicy()` over your stored policies before you put
+  this version into production.** A pattern with two `.*` or `.+` and no `^` is the one most likely to be refused now,
+  such as `.*foo.*bar` or `prod.*-.*eu`. `matches` looks anywhere in the value, so `foo.*bar` finds what `.*foo.*bar`
+  finds. Otherwise start the pattern with `^` if the text is at the start, or say what stands between the repeats, as in
+  `prod[^-]*-.*eu` or `<script[^>]*>`.
+
+  Node 24 and 25 read some `(?i:...)` patterns wrong, so a rule written with one can match the wrong values. The page on
+  conditions says which, and what to write instead.
+
+  **An `operator` or an `algorithm` that is not text is refused.** A stored condition can hold the list `["matches"]`
+  where the text `matches` belongs. The engine ran the operator but skipped the checks on it, so a pattern could come from
+  the request, and an operand of the wrong type could make an allow apply or a deny go missing. A policy whose `algorithm`
+  is the list `["deny-overrides"]` allowed in production when its rules named a wildcard such as `*` and the allow had the
+  higher priority. Both now make the policy fail, as a misspelled name does: it denies if it holds any deny rule, and
+  `onPolicyError` names the value.
+
+  **A person whose role inherits another from more than 32 levels up is denied.** The engine follows `inherits` 32 levels
+  up. It left out the roles past that without a word, so a deny on such a role did not apply, while the roles below it
+  still granted everything. Now it does not decide from a list that misses a role: every check for that person is denied,
+  and `onError` gets the new code `IAM_INHERITANCE_TOO_DEEP`, which names both roles. `resolveEffectiveRoles()`,
+  `getEffectiveRoles()` and `explain()` throw it. Nobody else is affected. `validateRoles()` reports the same roles as
+  `INHERITANCE_TOO_DEEP`, so you can look for them before you upgrade.
+
+  **`validateRoles()` does not hang on roles that share their parents.** It tried every way up through `inherits`, and
+  when each role inherits both roles of the next level, the ways double with every level: 44 such roles took a second, and
+  66 would take half an hour. Such a list now takes a few milliseconds. This matters when you call it on roles from a form
+  or an import. A circle of 35 roles or more gets its `CIRCULAR_INHERIT` warning too, and one of 33 is no longer reported
+  as too deep.
+
+  **A deleted role takes its grants with it on every database.** The Drizzle adapter left that to the foreign key on
+  `iam_assignments.role_id`, and the refusal of a role that is not stored as well. SQLite checks a foreign key only on a
+  connection that runs `PRAGMA foreign_keys = ON`, and `bun:sqlite` and the `sqlite3` shell do not. There the grants of a
+  deleted role stayed, and went back to everyone who held it once a role was created under the same id. A grant of a role
+  that did not exist yet was stored too, and applied once the role was created. Prisma's `relationMode = "prisma"` checks
+  no foreign key on a create either. Both adapters now delete a role's grants themselves and look a role up before they
+  grant it, and again after, so a grant made while the role is deleted does not stay either. On MySQL such a grant was
+  skipped without a word, and is now refused with `IAM_ROLE_NOT_FOUND`. **If you ran SQLite without that pragma, or Prisma
+  in that mode, delete the grants already left behind**: they are the rows of `select * from iam_assignments where role_id
+  not in (select id from iam_roles)`.
+
+  **A Next middleware rule applies under a `basePath` or a locale.** `createIamNextMiddleware` matched its rules on the
+  path in the URL. Next serves the `/admin` page for `/fr/admin` under the Pages Router's `i18n`, and for `/app/admin`
+  under `basePath: '/app'`, so a `/admin` rule let those requests through unchecked. The rules now see the path Next
+  routes on, `req.nextUrl.pathname`, and the path in the URL as well, so a rule you wrote with the `basePath` or a locale
+  still applies. Where the two paths match different rules, both must allow. With a `basePath` and `i18n` together, Next
+  16 leaves both in that path for every locale but the default one. **Pass your `basePath` to `createIamNextMiddleware` if
+  you use both**, and it takes them off.
+
+  **The admin routers refuse a write that a page on another site could send.** The default `csrfCheck` refused
+  `Sec-Fetch-Site: cross-site` and let everything else through. A page on a sibling subdomain sends `same-site`, and an
+  older browser sends no `Sec-Fetch-Site`, so either could post an HTML form to the admin routes with the admin's cookies
+  and grant itself a role. The default now refuses `same-site` too. Without `Sec-Fetch-Site`, the `Origin` must name the
+  host the request went to, and a request with neither header is taken for a server, as before. A `POST`, `PUT` or `PATCH`
+  must also be sent as `application/json`, which no form can do. **Send your admin writes with `Content-Type:
+  application/json`**: `fetch` with a string body sends `text/plain` unless you set it, and `IamHttpAdapter` already sets
+  it. An admin UI on another subdomain is refused now. Allow its origin as well as the default, with `csrfCheck: (req) =>
+  iamDefaultCsrfCheck(req) || ADMIN_ORIGINS.has(origin)`.
+
+  **The Express middleware refuses a resource in a case Express may route elsewhere.** Express matches routes without
+  regard to case, so `/ADMIN/1` runs the `/admin/:id` handler, while `iamAccessMiddleware` checked the resource `ADMIN`. A
+  deny on `admin` was skipped wherever a broader grant applied. The middleware now refuses a type it reads from the path
+  when that type holds an upper-case letter, also in an app that sets `case sensitive routing`, since a router made with
+  `express.Router()` ignores case inside it. The id keeps its case, as the handler gets it. **If your routes use upper
+  case, pass `getResource`.**
+
+  **The Nest guard reads the route on Fastify.** `@IamAuthorize({ infer: true })`, the default, took the path and the
+  route template from `request.path` and `request.route`, which Express's request has and Fastify's does not. On
+  `@nestjs/platform-fastify` every route was the resource `root`, so a deny on any other resource never applied, and an
+  ambiguous path such as `/public/../admin` was not refused. The guard now reads `request.url` and
+  `request.routeOptions.url` there.
+
+  **A hook that only logs no longer lets a request through on Hono, Next and Nest.** On Hono, and in Next's
+  `createIamNextMiddleware`, the request went on to the route when `onDenied`, `onError` or `onUnauthorized` gave no
+  response, as a hook that only logs does. The types ask for a `Response`, so such a hook took plain JavaScript or a cast.
+  It now gets the default response, and so do the hooks of `withIamAccess` and of both admin routers. Nest's guard let the
+  request through when its `onError` returned anything truthy, such as the winston logger that `logger.error()` returns.
+  Only `true` allows now, and the hook may be async.
+
+  **A grant no longer outlives its role on Redis.** `assignRole` checked that the role was there, then added the grant. A
+  `deleteRole` that ran in between removed the role and its grants before that grant existed, so it stayed, and whoever
+  later created a role with the same id gave it back. `assignRole` now looks again after adding the grant, and when the
+  role is gone it takes the grant back and throws `IAM_ROLE_NOT_FOUND`.
+
+  **A policy can no longer take the id of the one built from the roles.** `explain()` and `first-applicable` tell the
+  policy built from the roles by its id, `__rbac__`, which `validatePolicy` accepted for any policy. One saved under it
+  went after the roles' allow under `first-applicable`, so its deny was missed, and a rule of it that threw was skipped.
+  `validatePolicy` now answers `RESERVED_ID`, which is a new code, and the engine refuses such a policy in the store like
+  any other row it cannot read: every check is denied until it is deleted. **Look for a policy with the id `__rbac__`
+  before you upgrade.** Save its rules under another id and delete it. The admin's writes still work while one is stored,
+  so you can also do this after the upgrade.
+
+  **What a hook writes to the request stays with that check.** The engine keeps a person's subject for `cacheTTL`, and the
+  hooks got the request that holds it. A `beforeEvaluate` that pushed a role onto `req.subject.roles` for one request gave
+  it to that person on every later check until the cache ran out, and one that spliced a role out took it away as long.
+  `afterEvaluate`, `onDeny` and `onError` could do the same, and so could a caller writing to what `explain()` returned.
+  The types mark the subject read-only, so this took plain JavaScript or a cast. Each check now hands its hooks a copy of
+  the subject, as deep as a condition can read. An object of a class among the attributes is not copied, so replace it
+  rather than change it. The copy is made only when a hook runs, and adds about half a microsecond to a check for a
+  subject with a dozen attributes.
+
+  **Engines that share one Redis invalidator hear each other's writes.** The invalidator drops its own messages when the
+  bus brings them back, and engines that share it send theirs under the same id. So a role revoked through one engine
+  stayed granted in the others until their `cacheTTL` ran out. `publish` now hands the event to every engine on the
+  invalidator first, whether or not Redis takes it. If you wrote your own invalidator and it drops its own messages, do
+  the same in its `publish`.
+- **`iamEvaluateFast` is gone.** Use `iamEvaluate(...).allowed`, which takes the same arguments and gives the same answer.
+  The engine stopped calling it when the compiled table took over. Three things to know when you switch:
+
+  - `iamEvaluate` also builds the reason for its answer, so it takes longer: about 0.2us instead of 0.04us on one small
+    policy. If you have a single policy, `iamEvaluatePolicyFast` is still there. It returns `null` when the policy does
+    not apply.
+  - `iamEvaluateFast` could pass over a deny whose `conditions` it cannot read, and allow. `iamEvaluate` denies.
+  - With `first-applicable`, `iamEvaluateFast` combined the policies as `and`. `iamEvaluate` takes the first policy that
+    applies.
+
+  **The rules in what `iamIndexPolicy` returns no longer carry `resources`.** Nothing read that set. Each one still has its
+  `rule`, so use `rule.resources`.
+
+### Minor Changes
+
+- **Any number of roles runs at full speed.** The compiled table could hold 32 roles. One more, and every check went to
+  the interpreter, which is far slower and gets slower with every role you add. The table now holds any number of roles,
+  and a check looks only at the ones the person holds, so its cost does not grow with the catalog.
+  `IAM_ROLE_LIMIT_EXCEEDED` is no longer thrown and `healthCheck().compiledTable` is no longer set.
+
+  **The first check for a person costs the same however many roles you define.** Loading a person used to go through the
+  whole role catalog. The catalog is now indexed once, when it is loaded. `resolveEffectiveRoles` also accepts a map of
+  roles by id, for code that resolves many people against one catalog.
+
+  **`preload({ validator: true })` accepts a large role catalog.** It threw once your roles had more than 1,000
+  permissions between them, because it also validated the policy the engine generates from them. It now validates what
+  you stored: every policy and every role.
+
+  **A `beforeEvaluate` hook that loses the role list is refused.** If the hook returns a request whose `subject.roles`
+  is not an array, the check is denied and `onError` gets `IAM_VALIDATION_FAILED`. Some of these used to count as
+  holding no roles, which skipped every deny that targets a role. `explain()` throws the same error.
+
+  **An `undefined` in `subject.roles` no longer hides the other roles.** Production skips it, or an object in its place,
+  and the rest of the list counts. Wildcard grants, and with more than 32 roles every grant, used to be lost with it.
+  Development still refuses the check, with `IAM_ENGINE_INTERPRETER_DISAGREEMENT`.
+
+  **With more than 32 roles, look at how many actions and resources you have.** The table takes 21 bytes for every
+  action paired with every resource. 200 actions and 500 resources take 2 MB. Roles that each bring their own action and
+  their own resource take far more: 84 MB for 2,000 of them, 525 MB for 5,000. If yours do, let them share action names
+  before you upgrade.
+
+  **A stored role means the same thing everywhere.** Development, `explain()`, wildcard grants and production with up to
+  32 roles did not always agree about a role with an unusual value. Now they do:
+
+  - A role's `id` and `scope` are plain text. A scope such as `$subject.attributes.org` is not looked up in the request.
+    For a grant that follows the person's own org, use a condition:
+    `{ all: [{ field: 'scope', operator: 'eq', value: '$subject.attributes.org' }] }`.
+  - A `scope` of `null` is no scope, so the grant counts in every scope.
+  - One condition where `conditions` needs a group is read as that condition.
+  - `conditions` that cannot be read skip that one permission. They used to make `preload()` throw and `permissions()` deny
+    the whole batch. In development, and with more than 32 roles, they also denied every check for everybody, and
+    `explain()` threw. `preload({ validator: true })` still throws and names the role.
+
+  **A deny that targets an inherited role applies when that role's `scope` is `'*'`.** Take a person who holds `editor` in
+  one org, where `editor` inherits `base`. With `scope: '*'` on `base`, 5.x dropped `base` from the person's roles there.
+  What `base` grants still worked, but a policy with `targets: { roles: ['base'] }` did not apply to them. `'*'` now means
+  what it means everywhere else: every scope. 5.x also found `base` for a request that sends `'*'` itself as its scope, and
+  let it through. That person holds no role in a scope called `'*'`, so the request is now denied.
+
+  **A request with `scope: null` is a request without a scope.** Under `scopeMode: 'hierarchical'`, 5.x could throw on one
+  and deny it.
+
+  **`onMetrics` reports every fail-open allow.** With `defaultEffect: 'allow'`, production left `failOpen` at `false`
+  when the answer came from a wildcard policy whose rules did not match and whose conditions use `matches` or a `$` value.
+
+### Patch Changes
+
+- **A wildcard grant costs the same however many roles have one.** A role permission on `*`, or on a pattern such as
+  `posts:*` or `org.*`, stayed outside the compiled table. Every check went through all of them, so each role that had one
+  made it slower. They are now looked up by pattern. With 14 to 32 such roles a check is two to six times faster, and with
+  10,000 it costs about what it does with 14.
+
+- **A check does less work.** The compiled table keeps the votes of a check in one number instead of several lists. With
+  14 or 32 roles a check takes between the same time and 40% less than in 5.13.0, depending on what the roles grant.
+
+  **The people who ask most are no longer the slowest to check.** The subject cache moved an entry to the end of a `Map`
+  on every read, and that gets slower the more often one key moves. With 1,000 people cached, which is the default limit,
+  a check for one busy person goes from 1.8us to 0.4us. With 10,000 cached it goes from about 30us to 0.4us. The order is
+  now a linked list, so `IamLRUCache.entries()` yields entries in the order they were stored, not last read.
+
+  **A grant that asks nothing is found first.** When one held role grants something outright and another grants it under a
+  condition, production no longer runs the condition. If that condition is broken, `onPolicyError` no longer hears about it
+  on a check that did not need it.
+
+- **A changed role or policy is seen within one `cacheTTL`.** When something else changes your store, the engine has to
+  notice by itself within one `cacheTTL`. It could take two. If the cached roles lapsed while the policies were still
+  being read, or the other way round, what was built from the old list was kept for another full `cacheTTL`. A right you
+  had taken away lasted that much longer. Everything built from a list now lapses with that list. That also holds when an
+  adapter of your own answers `getSubjectGrantBoundary` with something that is no moment, such as `NaN`.
+
+  **Development no longer reports a disagreement that is not there.** It checks the table against the interpreter. When
+  the store changed between the two, they could read different rows, and the check was denied with
+  `IAM_ENGINE_INTERPRETER_DISAGREEMENT`. Both now read the same rows. So in development too, `stats.get().rbacPolicy` and
+  `stats.get().mergedPolicies` count only what `explain()` and `'first-applicable'` read.
+
+  **A policy that your adapter edits in place is read again after `invalidate()`.** If the policy had a wildcard, an edited
+  rule kept the actions, resources and conditions it had before.
+
+- **`explain()` agrees with the engine about a condition that cannot be evaluated.** The engine reads the conditions of a
+  group in order and stops as soon as the answer is known. `explain()` read on, and when a later condition failed, it called
+  the whole policy an error. With `any: [<true>, <broken>]` the engine allowed and `explain()` said denied. It now gives the
+  engine's answer, and leaves out a failing condition that the engine never asked.
+
+  **The summary says why a policy voted as it did.** `explain().summary` printed "no matching rules" for a policy that could
+  not be evaluated. It now prints the `reason` of every policy that applies, and how many of its rules matched.
+
+- **Under NestJS 12, a refusal answers with its own status again.** Nest 12 reads more from a thrown error than Nest 11
+  did, and ours did not have it. A request without a user, a refused admin call, a failed CSRF check and a malformed
+  document were all answered with a 500 instead of 401, 401, 403 and 400. They were refused all the same. If you build the
+  error yourself in `onUnauthorized`, `onForbidden` or `onError`, return an `HttpException`, or set `status`, `statusCode`
+  and a boolean `expose` on it.
+
+  **A failed admin read in NestJS goes through `onError`.** `listPolicies` and `listRoles` let the engine's error out as it
+  was thrown. They now answer a fixed 500 with the original as `cause`, as the mutations do and as the other three adapters
+  do.
+
+  **The audit trail calls an `IamError` an `IamError`.** `event.error` said `KitErrorImpl`, an internal class name.
+
+  **`createIamVueAccess` takes Vue's own functions in TypeScript.** It asked for `computed` and `h` without using them, and
+  its type for `h` did not fit Vue's, so the call the docs show did not compile. Both are optional now. `ref`, `inject`,
+  `provide` and `defineComponent` are enough.
+
+  **The server helpers take an engine in development mode in TypeScript.** Nearly all of them asked for one in production
+  mode, so with `mode: 'development'` a call like `iamGuard(engine, 'read', 'post')` did not compile without a cast. It
+  worked at runtime.
+
+  **A generated `PrismaClient` fits `IamPrismaAdapter` in TypeScript.** It did not, on Prisma 6 or 7, so
+  `new IamPrismaAdapter(prisma)` needed a cast. `IamPrisma.IRoleRow.inherits` is `unknown` now instead of `string[] | null`,
+  because a database without arrays keeps it as JSON.
+
+  **A role you revoke stays revoked while Redis is migrated.** With `migrateLegacyAssignments: true`, a role revoked
+  between the adapter's read and its migration script was written back. The script now rewrites only what is still there.
+
+  **A production bundle blocks the devtools.** A bundler writes `NODE_ENV` into the code, and the guard did not see it
+  there. So in a browser, an engine with `mode: 'development'` showed the devtools in production too. They now render
+  nothing in a production bundle, whatever the engine's mode, as the docs say.
+
+  **A broken `onPolicyError` is logged once.** When the hook itself throws, the engine logged that on every check. Now it
+  does so once per hook.
+
+  **Four messages say what happens.** If a log alert looks for the old words, change it.
+
+  - A condition on a path that can never resolve: the warning said the rule never fires. With `neq`, `nin`,
+    `not_contains` or `not_exists` the condition always holds, so an allow grants everybody.
+  - A target role that nothing defines: the warning said the policy applies to nobody, also when it targets other roles.
+  - `UNREACHABLE_TARGET` said the policy denies such a request. It only never allows it.
+  - Drizzle without `ops.isNull`: the warning said a move falls back to revoke and assign. Nothing is moved without it.
+
+- **The Subjects panel keeps to one person.** It kept the attributes of the subject you loaded when you typed another id,
+  so "save" wrote them to the new one. Another id starts empty now. After a save the panel shows what is stored. Saving
+  merges, so a key you took out of the JSON is still there, and it used to look gone.
+
+  **The Decision panel names the request it evaluated.** Its header took the action, the resource and the subject from the
+  form, so after you typed the next request it showed the old verdict beside the new one.
+
+  **Roles and traces show every row once.** Two permissions on the same action and resource, or two conditions on the same
+  field, were told apart by neither panel. After you picked another role, one of them could stay on screen as if that role
+  had it.
+
+  **A blocked panel reads nothing.** Outside development `<IamPoliciesPanel>` and `<IamRolesPanel>` rendered nothing, but
+  on their own they still loaded every policy and role. The metrics panel kept polling.
+
+  **Smaller things in the devtools.**
+
+  - The arrow keys move the resize edge the way they point. They moved it the other way in both versions.
+  - In v2 the left and right arrows open the next panel. They only moved the focus.
+  - "copy entry" does nothing where the browser has no clipboard, as over plain http. It threw an error into your page.
+  - A panel you made large on a big screen fits a smaller one. Its header, with the close button, was out of sight.
+  - Closing v2 puts the focus back on the launcher.
+  - In v1 a permission that only has a scope can no longer be opened. There was nothing inside.
+
+- **The console no longer says a malformed row was dropped.** The file, Redis, HTTP and Drizzle adapters refuse a policy
+  or role row they cannot read, and the read throws. For roles that is so since 5.11.0. The warning they print when you
+  set no `onPolicyError` still said `dropped malformed row "<id>"`. It now says `malformed row "<id>"`. If a log alert
+  looks for the old words, change it.
+
+## 5.13.0
+
+### Minor Changes
+
+- 1e8409a: **The HTTP adapter refuses every IP literal outside the public internet as its `baseUrl`.** Its SSRF guard knew
+  loopback, RFC 1918, link-local and unique-local, and let the other non-public ranges through: CGNAT
+  `100.64.0.0/10`, where `100.100.100.200` is Alibaba Cloud's metadata server, site-local `fec0::/10`, multicast, and
+  the reserved, benchmarking and documentation ranges. The SIIT form `::ffff:0:a.b.c.d` went past its IPv4 unwrapping
+  as well, so `http://[::ffff:0:7f00:1]` reached `127.0.0.1`. Literals are now classified by the same table
+  `@gentleduck/auth`'s outbound guard uses.
+
+  **Breaking: an IPv6 address that carries an IPv4 is refused, whatever IPv4 it carries.** A mapped, compatible, 6to4
+  or NAT64 address was judged by the IPv4 inside it, so one carrying a public address passed, and a SIIT or Teredo
+  address passed unexamined. Each is now refused whole, so no unwrapping can miss a private address inside one. Write
+  the IPv4 itself, or set `allowPrivateHosts: true`.
+
+  Names are still not checked: a `baseUrl` of `localhost` or `metadata.google.internal` passes the guard as before.
+  Constrain them with `allowedHosts`.
+
+## 5.12.0
+
+### Minor Changes
+
+- d59f7ef: Security and correctness fixes from the ongoing audit, grouped by what goes wrong
+  if you do not take them.
+
+  **An async CSRF check could not refuse anything.** The admin router's CSRF
+  phase (`express`, `hono`, `nest` and `next` all share it) called `csrfCheck(req)`
+  and tested its return value directly. A synchronous predicate worked; an async
+  one did not — a `Promise` is always truthy, so a check that would have resolved
+  to `false` let the mutation through anyway, and one that rejected produced an
+  unhandled rejection on top of the same bypass. `csrfCheck` is now awaited, and
+  its type is `(req) => boolean | Promise<boolean>`, matching `authorize`'s
+  existing shape. If your `csrfCheck` is already synchronous, nothing changes.
+
+## 5.11.0
+
+### Minor Changes
+
+- 919e62e: Security and correctness fixes from the ongoing audit, grouped by what goes wrong
+  if you do not take them.
+
+  **A request could reach a protected route with no decision made.**
+  `createIamNextMiddleware` tested each rule against the caller's own `RegExp`
+  object. A pattern carrying `/g` or `/y` advances `lastIndex` and keeps it on the
+  shared rule, so every second request matched no rule at all — and a middleware
+  that matches no rule returns `null`, which the documented caller turns into
+  `NextResponse.next()`. Where a broader rule followed, the request was authorised
+  under the wrong one instead. The stateful flags are now stripped once, when the
+  middleware is built.
+
+  **A read-only subject could delete.** In Nest, `@IamAuthorize({ resource })` with
+  no `action` and no `infer` resolved to the literal `'read'` on every HTTP method,
+  so a DELETE route was guarded by a read check: the viewer got through and the
+  editor who actually held `delete` was refused. The action now falls back to the
+  request method, as `createIamNextMiddleware` already did. On a GET route the
+  derived action is still `read`, so this can only turn wrong allows into denies.
+
+  **An unauthenticated Nest request could look the same as a denied one.**
+  `iamNestAccessGuard`'s `canActivate` can only return `boolean`, and Nest maps a
+  plain `false` to its own default `ForbiddenException` (403) — so a request
+  carrying no valid subject id was indistinguishable from one the engine actually
+  denied, unlike every other adapter's "401 without a user, 403 on deny" contract
+  (already pinned for Express by this package's own tests, just never checked for
+  Nest). A client that redirects to login on 401 but shows "access denied" on 403
+  got the wrong one for every logged-out visitor. The guard now throws the same
+  `statusCode`-carrying error the admin gate already uses for this, via a new
+  `onUnauthorized` option.
+
+  **Your denies could go missing while your grants survived.** Over HTTP, a list
+  endpoint answering with anything but a bare array — an envelope such as
+  `{"policies": [...]}`, a proxy's `{"status":"ok"}`, a JSON `null`, an empty body
+  — was read as an empty list. That is not fail-closed: `loadAllPolicies` merges
+  the RBAC policy built from `/roles`, a separate read, so every role grant stayed
+  and only the explicit denies vanished. A single unreadable _row_ already refused
+  for exactly this reason; losing the whole list now refuses too. Note that
+  `engine.healthCheck()` probes `listPolicies`, so an affected node had also been
+  reporting healthy on an empty policy model. A `baseUrl` ending in a bare `?` or
+  `#` — what a URL builder emits for empty search params — also slipped past its
+  own validation and sent every request into the query string, which is one way to
+  reach that empty body.
+
+  **A grant you issued could silently not exist.** In the drizzle adapter an
+  assignment's identity is `(subject, role, scope)` and does not include its
+  window, so re-granting a role whose window had elapsed hit the unique index and
+  did nothing — no error, no role, and an audit log that recorded `role.assigned`
+  regardless. An elapsed row is no longer treated as a duplicate. The same applied
+  to `assignRoleMany`, and to `updateAssignmentScope`, which on a move onto an
+  elapsed target deleted the _live_ source row and returned `true`. A live
+  duplicate is still a no-op, so idempotence is unchanged.
+
+  **A corrupt role row could turn a deny into an allow.** Every adapter refused a
+  malformed _policy_ row but skipped a malformed _role_ row, on the grounds that a
+  role's permissions only grant. They do — but the role **id** is what a deny
+  selects on, through `targets.roles` and through `subject.roles contains "x"` in a
+  rule condition. Skipping the definition drops the id out of the subject's
+  effective roles (the `inherits` edge that reached it becomes dangling and is
+  pruned), so those denies stop applying while the grants from the subject's other
+  roles stand. A subject holding `super` (which inherits `admin`) and `staff` went
+  from denied to allowed on `delete post` purely because the `admin` row failed to
+  parse. The `targets.roles` spelling was at least reported by
+  `reportUnreachableRoleTargets`; the condition spelling produced no warning at all
+  beyond the row-level parse error. Malformed role rows are now refused like policy
+  rows, in all five adapters.
+
+  **A grant you issued could be impossible to revoke.** The HTTP adapter validated
+  role ids that travel in the URL path but not the one `assignRole` sends in the
+  body, so a server-owned id containing `/` assigned cleanly and then failed every
+  `revokeRole` with "role id cannot contain a path separator". Nothing in
+  `validateRole` forbids that id, and the shared helper already documents that
+  "reads and writes share it, so a write cannot store an id no read can fetch" —
+  `assignRole` was the one call site that skipped it.
+
+  **Stored data could be read as absent.** The redis adapter tested read values for
+  truthiness, so an empty string — a stored blob, not a missing key — bypassed the
+  corrupt-row guards. Subject attributes came back as `{}`, dropping every
+  attribute from the decision, and `getPolicy`/`getRole` reported "no such row"
+  where `listPolicies` threw on the same bytes. These now test for `null`.
+
+  **A revocation could be cached over.** `admin.setAttributes` was the only admin
+  write that did not go through `writeThenInvalidate`, so a call that rejected or
+  timed out but still landed left the old attributes cached for a full `cacheTTL`
+  — and subject attributes feed ABAC conditions, so a downgrade that landed kept
+  allowing. `admin.import()` had the same gap in a different shape: it invalidated
+  only on the success path, so a failure partway through left the rows that did
+  land absent from every cache, and in `replace` mode the deletes had already run,
+  so store and cache disagreed in both directions. Both now invalidate whatever the
+  outcome.
+
+  **A signing secret nobody set could look configured.** The redis invalidator
+  accepted `secret: ''` as a key. `createHmac('sha256', '')` is legal, so with the
+  documented `secret: process.env.IAM_INVALIDATE_SECRET` wiring, an environment
+  variable that exists but is empty ran the channel "signed" with a key anyone can
+  forge — and the "accepting unsigned pub/sub" warning stayed silent, because a
+  secret was present. Peers holding a real key dropped this node's publishes, so
+  fleet invalidation died one-way with both ends looking configured. An empty
+  secret is now refused at construction.
+
+  **A re-subscribe could leave the fleet silently deaf.** Tearing the redis
+  invalidator down while a subscribe was still in flight cleared `subscribed` but
+  left `subscribing` set, so the next `subscribe()` returned early and never
+  re-registered with the client — after which the in-flight promise set
+  `subscribed` back to `true`. The node then reported a subscription it did not
+  have, `publish`'s opportunistic retry short-circuited on the same flag, and
+  `healthCheck` omits the invalidator field when status says subscribed, so it kept
+  serving stale allows after a fleet-wide revoke with no path back. This is not a
+  race — a fully synchronous client hits it too — and it is reachable from
+  `dispose()` plus re-construct, or from `setInvalidator` re-attaching one
+  instance.
+
+  **A permissions endpoint could crash your UI.** React and Vue `usePermissions`
+  stored the fetch body as-is; a JSON `null` reached `iamPermissionGranted` and
+  threw out of render. Both now keep a frozen copy, matching `IamAccessClient`,
+  `fromServer`, React's `AccessProvider` and Vue's `createAccessState`.
+
+  **Smaller fixes.** A `baseUrl` of the form `http://[::127.0.0.1]` arrives from
+  Node as `[::7f00:1]` and was the one spelling of loopback the SSRF guard let
+  through; it now unwraps the hex tail like the mapped, 6to4 and NAT64 forms beside
+  it. A deny policy whose `actions` end in `.*` never matches at request time and
+  was also never reported as dead, because the dead-target reporter read `.*` as a
+  prefix on both axes while `matchesAction` honours `:*` only; the reporter now
+  agrees with the matcher. An engine that hit the role limit could latch itself
+  onto the interpreter permanently using a role count the store had already
+  retired, and now carries the same generation guard as the compiled table beside
+  it. And the role-cache invalidation path no longer moves the hit/miss counters
+  that feed `cacheHitRate`, so a replica applying broadcasts does not drift its own
+  reported rate. Every `engine.admin` write now checks `actor` the way it checks the
+  ids beside it, so a JavaScript caller's non-string actor is refused before the write
+  instead of reaching the adapter's provenance columns and the mutation event.
+
+  Also removed two dead branches: an unreachable empty-scope check in the file
+  adapter that duplicated the shared guard called two lines above it, and two arms
+  of `IamAdminAudit.Target` that nothing emits.
+
+  **The error surface changed shape.** Every `IamXxxError` class this package used
+  to throw — `IamRegexInputTooLargeError`, `IamConditionGroupError`,
+  `IamOperandTypeError`, `IamPatternRefusedError`, `IamUserSourcedPatternError`,
+  `IamRoleLimitExceededError`, `IamPolicyCompileError`, `IamValidationError` — is
+  gone, root export included. Every one of those throws, and every other throw
+  across the package, is now a single `IamError` carrying a `.code` from the new
+  `IAM_ERRORS` map. `.name` is `'IamError'` on all of them, so code that switched
+  on `.name` to tell error kinds apart stops distinguishing anything; code that
+  read `.message` now gets the bare code (`'IAM_CONDITION_OPERAND_TYPE'`, not the
+  old field/operator sentence) — `explain()`'s `conditionError` trace field
+  inherits this, so a rule that Indeterminates now traces to the code alone,
+  not the old prose. Whatever the deleted classes carried as properties
+  (`.policyId`, `.field`, `.reason`, and so on) lives in `.meta` instead, read
+  with the new `metaOf(err, code)` — root-exported alongside `IamError`,
+  `IAM_ERRORS`, `hasIamErrorCode`, `throwIamError`, `asIamError` and
+  `rethrowIamError`. `hasIamErrorCode(err, code)` replaces every adapter's old
+  bespoke `isXxx`/`instanceof` check for matching an error thrown by a
+  separately-installed copy of this package.
+
+  **Behaviour and type changes to be aware of.** The Nest action fallback and the
+  drizzle re-grant semantics both change observable behaviour, in the fail-closed
+  direction in the first case and from a lost write to a completed one in the
+  second. The HTTP list change turns a silently empty catalog into a thrown error,
+  which is the point, but a server answering with an envelope will now fail loudly
+  where it used to fail quietly. The same applies to role rows across every
+  adapter: `listRoles` and `getRole` now reject where they used to skip the row or
+  answer `null`, so a store with a corrupt role row stops serving decisions instead
+  of serving one with the denies missing. An empty `secret` on the redis
+  invalidator is now a constructor error. `iamNestAccessGuard` now throws instead
+  of resolving `false` when no valid subject id is found; a caller relying on
+  Nest's default 403-via-`false` for that case needs an exception filter (or a
+  custom `onUnauthorized` returning what it wants) — the same shape
+  `createIamAdminOperations` already requires. An `actor` that is empty, longer than
+  1024 characters or not a string now throws `IAM_ENGINE_PARAM_INVALID` from
+  `engine.admin`; the server admin routers already drop an empty one. `IamAdminAudit.Target` narrows from five members to
+  `'policy' | 'role' | 'role-assignment'`; consumers receive these events rather
+  than construct them, so a narrowing removes switch arms that could never be hit,
+  but it is a public type change. The release bump is left as it stands for you to
+  decide.
 
 ## 5.10.0
 

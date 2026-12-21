@@ -4,7 +4,7 @@ description: The storage layer for duck-iam - the IamAdapter.IAdapter contract m
 section: Integrations
 ---
 
-An adapter is the only thing `IamEngine` requires. It is a plain object implementing `IamAdapter.IAdapter`: nineteen async methods, thirteen required and six optional, that read and write policies, roles, role assignments, and subject attributes. Evaluation, caching, role inheritance, scope resolution, explain traces, and timeouts all live in the engine, so an adapter never decides anything - it only stores and returns rows.
+An adapter is the only thing `IamEngine` requires. It is a plain object implementing `IamAdapter.IAdapter`: nineteen methods, thirteen required and six optional, that read and write policies, roles, role assignments, and subject attributes. Evaluation, caching, role inheritance, scope resolution, explain traces, and timeouts all live in the engine, so an adapter never decides anything - it only stores and returns rows.
 
 ## The three stores
 
@@ -14,13 +14,13 @@ An adapter is the only thing `IamEngine` requires. It is a plain object implemen
     class IPolicyStore {
         +listPolicies(opts) IPolicy[]
         +getPolicy(id, opts) IPolicy or null
-        +savePolicy(policy) void
+        +savePolicy(policy, opts) void
         +deletePolicy(id) void
     }
     class IRoleStore {
         +listRoles(opts) IRole[]
         +getRole(id, opts) IRole or null
-        +saveRole(role) void
+        +saveRole(role, opts) void
         +deleteRole(id) void
     }
     class ISubjectStore {
@@ -63,36 +63,36 @@ export interface IAdapter<
 
 ## Method reference
 
-Every read method takes an optional `IamAdapter.IReadOptions` - currently just `{ signal?: AbortSignal }`. Every method returns a promise.
+Every read method takes an optional `IamAdapter.IReadOptions` - currently just `{ signal?: AbortSignal }`. A write that can name who made it takes `{ actor?: string }`, which fills the audit columns where the adapter has them. Every method except `withClient` returns a promise.
 
 | Method | Required | Returns | Contract |
 |---|---|---|---|
 | `listPolicies(opts?)` | yes | `IPolicy[]` | Every stored policy, any order. Also the liveness probe behind `engine.healthCheck()`. |
 | `getPolicy(id, opts?)` | yes | `IPolicy` or `null` | `null` on a miss - never `undefined`, never a throw. |
-| `savePolicy(policy)` | yes | `void` | Upsert on `policy.id`. The engine invalidates its policy cache afterwards. |
+| `savePolicy(policy, opts?)` | yes | `void` | Upsert on `policy.id`. The engine invalidates its policy cache afterwards. |
 | `deletePolicy(id)` | yes | `void` | Idempotent; an unknown id resolves. |
 | `listRoles(opts?)` | yes | `IRole[]` | Every stored role. |
 | `getRole(id, opts?)` | yes | `IRole` or `null` | `null` on a miss. |
-| `saveRole(role)` | yes | `void` | Upsert on `role.id`. Invalidates the role cache. |
-| `deleteRole(id)` | yes | `void` | Idempotent, and it **cascades**: the role and every grant naming it go together. Leaving the grants is not the harmless option - they still read as grants, and a role later recreated under the reused id hands them back to everyone who once held it. |
+| `saveRole(role, opts?)` | yes | `void` | Upsert on `role.id`. Invalidates the role cache. |
+| `deleteRole(id)` | yes | `void` | Idempotent, and it **cascades**: the role, every grant naming it and every `inherits` entry naming it go together. Leaving them is not the harmless option - a role later recreated under the same id goes back to everyone who once held it. |
 | `getSubjectRoles(subjectId, opts?)` | yes | `TRole[]` | **Unscoped assignments only**, deduplicated. `[]` for an unknown subject. |
 | `getSubjectScopedRoles?(subjectId, opts?)` | optional | `IamRequest.IScopedRole[]` | **Scoped assignments only**, one entry per `(role, scope)` pair. Omit it and every subject looks like it has no scoped roles. |
 | `assignRole(subjectId, roleId, scope?, opts?)` | yes | `void` | Idempotent on `(role, scope)`. Refuses a role that is not stored, refuses `scope: ''` and `scope: '*'`, and refuses any `IAssignOptions` field it cannot store. |
-| `revokeRole(subjectId, roleId, scope?)` | yes | `void` | With a scope: that scoped grant only. Without: **every** grant of that role, scoped and unscoped. |
+| `revokeRole(subjectId, roleId, scope?, opts?)` | yes | `void` | With a scope: that scoped grant only. Without: **every** grant of that role, scoped and unscoped. |
 | `updateAssignmentScope?(subjectId, roleId, fromScope, toScope, actor?)` | optional | `boolean` | Move one grant in a single write; `false` when nothing matched `fromScope` - and `false` must mean nothing was written. |
 | `assignRoleMany?(rows)` | optional | `number[]` or `null` | Set-based assign. Returns indices into `rows` of the grants actually written, or `null` when the driver cannot say which were new. |
 | `revokeRoleMany?(rows)` | optional | `number[]` or `null` | Set-based revoke, same reporting rule. |
 | `getSubjectGrantBoundary?(subjectId, opts?)` | optional | `number` or `null` | Earliest future `startsAt` / `expiresAt` across the subject's grants, epoch ms, so the engine can cap its cache entry there. `null` when nothing is time-boxed. |
 | `withClient?(client)` | optional | `IAdapter` | Re-bind to a driver handle, typically a transaction. Returns a **new** adapter; the original keeps writing to its own client. |
 | `getSubjectAttributes(subjectId, opts?)` | yes | `IamPrimitives.Attributes` | `{}` for an unknown subject. Throw on a corrupt stored blob rather than returning `{}`. |
-| `setSubjectAttributes(subjectId, attrs)` | yes | `void` | **Merge**, never replace. Keys absent from `attrs` survive. |
+| `setSubjectAttributes(subjectId, attrs, opts?)` | yes | `void` | **Merge**, never replace. Keys absent from `attrs` survive. |
 
 ### Optional methods and their fallbacks
 
-Omitting an optional method costs correctness nowhere - each one is either an optimisation the engine falls back for, or a capability the engine refuses outright rather than approximating:
+What the engine does when an optional method is missing:
 
 - **`getSubjectScopedRoles` absent** - the engine has no scoped grants to merge. There is no error and no warning, so scope-aware evaluation degrades silently. All six shipped adapters implement it.
-- **`updateAssignmentScope` absent, or present and returning `false`** - `engine.admin.updateAssignmentScope(...)` falls back to `revokeRole` + `assignRole`. Same end state, but you lose row identity (`id`, `createdAt`) and atomicity, and there is a window where the subject holds neither.
+- **`updateAssignmentScope` absent** - the engine checks that the subject holds the grant, then calls `revokeRole` + `assignRole`. You lose row identity (`id`, `createdAt`) and atomicity, and there is a window where the subject holds neither. Moving an unscoped grant also removes the subject's scoped grants of that role, because a revoke without a scope removes them all. When the method exists, `false` means there is no such grant, and nothing is written.
 - **`assignRoleMany` / `revokeRoleMany` absent** - the engine loops per row instead of issuing one statement.
 - **`getSubjectGrantBoundary` absent** - the engine caches the subject for the full `cacheTTL` instead of capping the entry at the next grant transition.
 - **`withClient` absent** - `engine.withTransaction(tx)` **throws** the coded `IAM_ENGINE_ADAPTER_NOT_TRANSACTIONAL`, rather than silently writing outside the caller's transaction.
@@ -101,19 +101,21 @@ Which adapter implements what is declared once, in `src/adapters/__compliance__/
 
 ### Thrown errors
 
-The engine treats any rejection from an adapter as a hard failure and routes it through its fail-closed path (`onError`, then the configured `defaultEffect`). These throws are expected, and the last two come from the engine rather than from the adapter:
+The engine treats any rejection from an adapter as a hard failure and routes it through its fail-closed path (`onError`, then a deny, whatever `defaultEffect` says). These throws are expected, and the last four come from the engine rather than from the adapter:
 
 | Situation | Who throws | `IamError` code (`meta`) |
 |---|---|---|
-| Backend unreachable, permission denied, disk error | the adapter | driver-specific (e.g. `IAM_FILE_READ_FAILED`, `IAM_FILE_MKDIR_FAILED` on the file adapter); the built-ins wrap the driver error as `.cause` rather than in the message |
+| Backend unreachable, permission denied, disk error | the adapter | driver-specific (e.g. `IAM_FILE_READ_FAILED`, `IAM_FILE_MKDIR_FAILED` on the file adapter, with the errno in `meta`); the others let the driver's own error through |
 | `attrs` is not a plain object, or carries a `__proto__` own key, in `setSubjectAttributes` | the adapter, before writing | `IAM_ATTRIBUTES_INVALID` (`meta: { adapter, subjectId, reason: 'not-object' \| 'forbidden-key', got? }`) |
 | A stored attributes blob is corrupt | the adapter, on read | `IAM_ATTRIBUTES_CORRUPT` (`meta: { adapter, subjectId, reason: 'parse-failed' \| 'not-object' }`) - same shared code on every backend, `meta.adapter` distinguishes them |
 | A stored **policy** row will not parse | the adapter, on read, after reporting it | `IAM_UNREADABLE_POLICY` (`meta: { adapter, policyId, detail }`) - a dropped policy may be the one that denies |
-| `assignRole` names a role the store does not hold | the adapter, before writing | `IAM_ROLE_NOT_FOUND` (`meta: { adapter }` - deliberately no role id, it reaches operator logs) |
+| A stored **role** row will not parse | the adapter, on read, after reporting it | `IAM_UNREADABLE_ROLE` (`meta: { adapter, roleId, detail }`) - a deny can select on a role's id, so it can stop applying when the role is dropped |
+| `assignRole` names a role the store does not hold | the adapter | `IAM_ROLE_NOT_FOUND` (`meta: { adapter }` - deliberately no role id, it reaches operator logs). On HTTP your server decides, and it is `IAM_HTTP_RESPONSE_ERROR` with the server's status |
 | `assignRole` is given an option the adapter cannot store | the adapter, before writing | `IAM_ASSIGN_OPTIONS_UNSUPPORTED` (`meta: { adapter, fields: string[] }`) |
 | `engine.withTransaction(tx)` on an adapter with no `withClient` | the **engine** | `IAM_ENGINE_ADAPTER_NOT_TRANSACTIONAL` - refuses rather than silently writing outside your transaction |
-| The read exceeded `adapterTimeoutMs` | the **engine**, not the adapter | still a plain `Error`, not a coded `IamError`: `` `[@gentleduck/iam:engine] <label> timed out after <N>ms` `` |
+| The call exceeded `adapterTimeoutMs` | the **engine**, not the adapter | still a plain `Error`, not a coded `IamError`: `` `[@gentleduck/iam:engine] <label> timed out after <N>ms` `` |
 | More than `maxPolicies` / `maxRoles` rows came back | the **engine**, when filling the cache | `IAM_ENGINE_ROW_CAP_EXCEEDED` (`meta: { noun, count, cap, capField }`); raise the cap rather than paginating inside the adapter |
+| A policy or role came back that the engine cannot read | the **engine**, when building its table | `IAM_POLICY_COMPILE_FAILED` (`meta: { policyId, detail }`) - every check is denied until the row is repaired, see [the compiled table](/duck-iam/advanced/engine/compiled#lifecycle) |
 
 The shape guard on `setSubjectAttributes` is shared: every built-in adapter calls the same `iamAssertAttributesParam` helper, so a string like `'admin=true'` cannot spread into per-character attribute keys. A rejected call leaves existing attributes untouched.
 
@@ -125,9 +127,9 @@ The shape guard on `setSubjectAttributes` is shared: every built-in adapter call
 
 The engine calls adapters concurrently and expects them to cope; it does **not** serialise writes for you.
 
-- **Reads are collapsed, not serialised.** The engine keeps an in-flight map, so 500 simultaneous cold requests for one subject produce one `getSubjectRoles`, not 500. `maxConcurrentSubjectLoads` (default `512`; `0` restores unbounded) caps how many *distinct* subjects may be loading at once; past the cap a new load rejects with a message containing `subject load shed`.
+- **Reads are collapsed, not serialised.** The engine keeps an in-flight map, so 500 simultaneous cold requests for one subject produce one `getSubjectRoles`, not 500. `maxConcurrentSubjectLoads` (default `512`; `0` restores unbounded) caps how many *distinct* subjects may be loading at once; past the cap a new load rejects with `IAM_ENGINE_SUBJECT_LOAD_SHED`.
 - **Writes are not transactional across methods by default.** `engine.admin` calls one adapter method per operation. An adapter implementing `withClient` can join a caller's transaction through `engine.withTransaction(tx)`; drizzle and prisma do, and the other four throw there rather than writing outside it.
-- **`setSubjectAttributes` is a read-modify-write in every built-in adapter**, and it is not wrapped in a transaction. Two concurrent merges to the same subject can lose one of them. Use an atomic merge in your backend if that matters (`jsonb ||`, a Mongo `$set`, a DynamoDB `UpdateExpression`).
+- **`setSubjectAttributes` is a read-modify-write on Redis, Prisma and Drizzle**, and it is not wrapped in a transaction. Two concurrent merges to the same subject can lose one of them. Memory and File cannot interleave two merges in one process, and HTTP sends one `PATCH`, so your server does the merge. Use an atomic merge in your backend if that matters (`jsonb ||`, a Mongo `$set`, a DynamoDB `UpdateExpression`).
 - **Cancellation is best-effort.** Adapters that can honour `opts.signal` should; adapters that cannot (memory, file) may ignore it. The engine releases the request either way when `adapterTimeoutMs` (default `5000`, `0` disables) elapses - the orphaned work just runs to completion in the background.
 
 ## Built-in adapters
@@ -136,9 +138,9 @@ The engine calls adapters concurrently and expects them to cope; it does **not**
 |---|---|---|---|---|
 | [Memory](/duck-iam/integrations/adapters/memory) | `@gentleduck/iam/adapters/memory` | tests, prototypes | none, in-process | none |
 | [File](/duck-iam/integrations/adapters/file) | `@gentleduck/iam/adapters/file` | CLIs, dev fixtures, single-process apps | one JSON file | none, you pass the `fs` driver |
-| [Prisma](/duck-iam/integrations/adapters/prisma) | `@gentleduck/iam/adapters/prisma` | production on Prisma | any Prisma-supported database | `@prisma/client` |
+| [Prisma](/duck-iam/integrations/adapters/prisma) | `@gentleduck/iam/adapters/prisma` | production on Prisma | Postgres, MySQL or SQLite | none, you pass the client |
 | [Drizzle](/duck-iam/integrations/adapters/drizzle) | `@gentleduck/iam/adapters/drizzle` | production on Drizzle | Postgres, MySQL, SQLite | `drizzle-orm` |
-| [Redis](/duck-iam/integrations/adapters/redis) | `@gentleduck/iam/adapters/redis` | distributed deployments | Redis hashes and sets | `ioredis` or `redis` |
+| [Redis](/duck-iam/integrations/adapters/redis) | `@gentleduck/iam/adapters/redis` | distributed deployments | Redis hashes and sets | none, you pass the client |
 | [HTTP](/duck-iam/integrations/adapters/http) | `@gentleduck/iam/adapters/http` | a central authorization service | remote, whatever it fronts | none, uses `fetch` |
 | [Custom](/duck-iam/integrations/adapters/custom) | your package | anything else | your choice | your choice |
 
@@ -153,12 +155,12 @@ Adapters are behind two cache layers, which is why a warm process barely touches
     SC -- "yes" --> PC{"policies and roles cached?"}
     SC -- "no" --> IF{"load already in flight?"}
     IF -- "yes" --> JOIN["join the in-flight promise"]
-    IF -- "no" --> READ["getSubjectRoles + getSubjectScopedRoles + getSubjectAttributes"]
+    IF -- "no" --> READ["getSubjectRoles + getSubjectAttributes + listRoles, then getSubjectScopedRoles"]
     READ --> ADP["Adapter"]
     JOIN --> PC
     READ --> PC
     PC -- "yes" --> EVAL["Evaluate"]
-    PC -- "no" --> LIST["listPolicies + listRoles"]
+    PC -- "no" --> LIST["listPolicies, and listRoles if it was not read yet"]
     LIST --> ADP
     LIST --> EVAL
     EVAL --> DEC["Decision"]`} />
@@ -184,7 +186,7 @@ Swapping `IamMemoryAdapter` for `IamDrizzleAdapter` changes those two lines and 
 
 ## Verifying an adapter
 
-Every shipped adapter runs the same vitest matrix, `runAdapterCompliance(name, factory, { supports })`, which pins the cross-backend contract: empty stores return `[]` and `null`, saves upsert, deletes are idempotent, `deleteRole` cascades, `getSubjectRoles` returns only unscoped roles, `getSubjectScopedRoles` returns only scoped ones, revoke with a scope removes just that grant while revoke without one removes them all, and `setSubjectAttributes` merges rather than replaces. `supports` declares which optional methods you implement; clauses for the rest are never registered, so an unimplemented method cannot show up as a pass. A second suite, `runEngineCapabilityCompliance`, runs the same behaviour one rung up through `engine.admin`, where the fallbacks live. See [Custom adapter](/duck-iam/integrations/adapters/custom).
+Every shipped adapter runs the same vitest matrix, `runAdapterCompliance(name, factory, { supports })`, which pins the cross-backend contract: empty stores return `[]` and `null`, saves upsert, deletes are idempotent, `deleteRole` cascades, `getSubjectRoles` returns only unscoped roles, `getSubjectScopedRoles` returns only scoped ones, revoke with a scope removes just that grant while revoke without one removes them all, and `setSubjectAttributes` merges rather than replaces. `supports` declares which optional methods you implement; clauses for the rest are skipped. A second suite, `runEngineCapabilityCompliance`, runs the same behaviour one rung up through `engine.admin`, where the fallbacks live. See [Custom adapter](/duck-iam/integrations/adapters/custom).
 
 ## See also
 

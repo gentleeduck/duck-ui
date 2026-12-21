@@ -63,7 +63,7 @@ Not sure which one? [Choosing an adapter](/duck-iam/integrations/adapters/compar
 
 | Framework | Subpath | Page |
 |---|---|---|
-| Framework-agnostic helpers | `server` | [Generic helpers](/duck-iam/integrations/server/generic) |
+| Framework-agnostic helpers | `server/generic` | [Generic helpers](/duck-iam/integrations/server/generic) |
 | Next.js app router | `server/next` | [Next.js](/duck-iam/integrations/server/next) |
 | Express | `server/express` | [Express](/duck-iam/integrations/server/express) |
 | Hono | `server/hono` | [Hono](/duck-iam/integrations/server/hono) |
@@ -74,7 +74,7 @@ Not sure which one? [Choosing an adapter](/duck-iam/integrations/adapters/compar
 | Target | Subpath | Page |
 |---|---|---|
 | The wire shape itself | type-only | [PermissionMap reference](/duck-iam/integrations/client/permission-map) |
-| Vanilla JS | `client` | [Vanilla JS](/duck-iam/integrations/client/vanilla) |
+| Vanilla JS | `client/vanilla` | [Vanilla JS](/duck-iam/integrations/client/vanilla) |
 | React | `client/react` | [React](/duck-iam/integrations/client/react) |
 | Vue | `client/vue` | [Vue](/duck-iam/integrations/client/vue) |
 
@@ -105,7 +105,7 @@ const db = drizzle(pool)
 const adapter = new IamDrizzleAdapter({
   db,
   tables: { policies: iamPolicies, roles: iamRoles, assignments: iamAssignments, attrs: iamSubjectAttrs },
-  ops: { and, eq, isNull, or }, // isNull and or are optional; omitting either warns and takes a slower path
+  ops: { and, eq, isNull, or }, // or is optional (slower without it); without isNull scope moves do nothing
 })
 
 // 2. sideways: every node drops its caches when any node writes
@@ -127,7 +127,7 @@ const engine = new IamEngine({
 
 await engine.preload() // warm the policy and role caches before first request
 
-// 4. request edge
+// 4. request edge (in TypeScript both mounts need a cast, see the Express page)
 app.delete('/posts/:id', iamGuard(engine, 'delete', 'post'), handler)
 app.use('/admin/iam', iamAdminRouter(engine, { authorize: (req) => req.user?.role === 'admin' })(Router))
 
@@ -136,7 +136,7 @@ app.get('/metrics', (_, res) => res.json(metrics.snapshot()))
 ```
 
 <Callout tone="warning" title="The invalidator needs a secret">
-  `createIamRedisInvalidator` accepts unsigned envelopes when `secret` is omitted, and warns once per process. In that mode anyone with `PUBLISH` rights on the channel can wipe every node's cache. Set `secret` in production - see [Redis invalidator](/duck-iam/integrations/invalidators/redis).
+  `createIamRedisInvalidator` accepts unsigned envelopes when `secret` is omitted, and warns once per channel. In that mode anyone with `PUBLISH` rights on the channel can wipe every node's cache. Set `secret` in production - see [Redis invalidator](/duck-iam/integrations/invalidators/redis).
 </Callout>
 
 ## How the pieces sit in a fleet

@@ -34,6 +34,10 @@ export const engine = new IamEngine({ adapter: new IamRedisAdapter({ client }) }
 The default `getUserId` reads `c.get('userId')` and nothing else. Populate it from a verified source in an upstream middleware.
 
 ```ts
+import { Hono } from 'hono'
+
+const app = new Hono<{ Variables: { userId: string } }>()
+
 app.use('*', async (c, next) => {
   const session = await verifySession(c.req.header('cookie'))
   if (session) c.set('userId', session.userId)
@@ -74,14 +78,14 @@ This sequence diagram traces `DELETE /posts/42` through a Hono app with the auth
             G-->>C: 403 onDenied
         else allowed
             E-->>G: true
-            G->>H: await next(), outside the try
+            G->>H: await next(), outside the check
             H-->>C: 200, or the app's own onError
         end
     end`} />
 
-**`await next()` sits outside the wrapper's `try`, deliberately.** Hono was once the only one of the five integrations that awaited the downstream handler inside its own try, so a business-logic error thrown by the route came back out of `await next()`, was caught here, and was reported through this middleware's `onError`, pre-empting the app's own `app.onError` and turning every route failure into an authorization-shaped 500. Both `iamAccessMiddleware` and `iamGuard` now let a route error past. An evaluation error still reaches `onError`.
+**`await next()` sits outside the check, deliberately.** Inside it, a business-logic error thrown by the route would come back out of `await next()` and be reported through this middleware's `onError`, pre-empting the app's own `app.onError` and turning every route failure into an authorization-shaped 500. Both `iamAccessMiddleware` and `iamGuard` let a route error past, as the Express gates and the Next.js handler wrapper do. An evaluation error still reaches `onError`.
 
-Everything before that (`getUserId` included) runs inside the `try`, so a throwing or rejecting extractor reaches this middleware's `onError` rather than the framework boundary.
+Everything before that (`getUserId` included) runs inside the check, so a throwing or rejecting extractor reaches this middleware's `onError` rather than the framework boundary.
 
 ## `iamAccessMiddleware`
 
@@ -94,23 +98,25 @@ export function iamAccessMiddleware<
   TRole extends string = string,
   TScope extends string = string,
 >(
-  engine: IamEngine<TAction, TResource, TRole, TScope>,
-  opts?: IamHono.IOptions<TScope>,
+  engine: IamEngine<TAction, TResource, TRole, TScope, AccessControl.Mode>,
+  opts?: IamHono.IOptions<TScope, TAction, TResource>,
 ): (c: HonoContext, next: HonoNext) => Promise<Response | undefined>
 ```
 
 | Option | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `getUserId` | `(c) => string \| null` | `c.get('userId') ?? null` | Subject id. Never reads a header. |
-| `getResource` | `(c) => IamRequest.IResource` | first two segments of `c.req.path` | `{ type: parts[0] ?? 'root', id: parts[1], attributes: {} }`. |
-| `getAction` | `(c) => string` | `iamActionForMethod(c.req.method)` | Method map from the generic helpers; an unmapped method yields the reserved refusal token, **not** `'read'`. |
+| `getResource` | `(c) => IamRequest.IResource<TResource>` | first two segments of `c.req.path` | `{ type: parts[0] ?? 'root', id: parts[1], attributes: {} }`. |
+| `getAction` | `(c) => TAction` | `iamActionForMethod(c.req.method)` | Method map from the generic helpers; an unmapped method yields the reserved refusal token, **not** `'read'`. |
 | `trustCloudflareHeaders` | `boolean` | `false` | Opt in to reading `cf-connecting-ip` into `environment.ip`. Off, `ip` stays `undefined`. |
 | `getEnvironment` | `(c) => IamRequest.IEnvironment` | the Hono `defaultEnv` below | `{ ip, userAgent, timestamp }`. |
 | `getScope` | `(c) => TScope \| undefined` | none: `scope` stays `undefined` | Multi-tenant scope. |
 | `onDenied` | `(c) => Response` | `c.json({ error: 'Forbidden' }, 403)` | Runs when `engine.can()` returns `false`. |
 | `onError` | `(err, c) => Response` | `c.json({ error: 'Internal server error' }, 500)` | Runs when an extractor or `engine.can()` throws. **Not** for a downstream route error; that goes to your `app.onError`. |
 
-The 401 response is fixed at `c.json({ error: 'Unauthorized' }, 401)` and has no option. `resource.attributes` is always `{}`.
+A hook must answer with a `Response`. One that answers nothing, as a hook that only logs does in plain JavaScript or through a cast, gets the default response, and the route does not run. Before 6.0.0 the request went on to the route.
+
+The 401 response is fixed at `c.json({ error: 'Unauthorized' }, 401)` and has no option. The default `getResource` leaves `resource.attributes` at `{}`. Your own may fill it, but it is synchronous: attributes an earlier middleware already put on the context work, loading the row here does not.
 
 ```ts
 app.use(
@@ -127,7 +133,7 @@ Resource types come from the URL verbatim, so `/posts/42` checks `posts`, not `p
 
 ## `iamGuard`
 
-Per-route middleware with a fixed action and resource type. The resource id is `c.req.param('id')`.
+Per-route middleware with a fixed action and resource type. The resource id is `c.req.param('id')` unless you name another source.
 
 ```ts
 export function iamGuard<
@@ -136,14 +142,32 @@ export function iamGuard<
   TRole extends string = string,
   TScope extends string = string,
 >(
-  engine: IamEngine<TAction, TResource, TRole, TScope>,
+  engine: IamEngine<TAction, TResource, TRole, TScope, AccessControl.Mode>,
   action: TAction,
   resourceType: TResource,
-  opts?: Pick<IamHono.IOptions<TScope>, 'getUserId' | 'getEnvironment' | 'onDenied' | 'onError'> & { scope?: TScope },
+  opts?: Pick<
+    IamHono.IOptions<TScope>,
+    'getUserId' | 'getEnvironment' | 'onDenied' | 'onError' | 'trustCloudflareHeaders'
+  > & {
+    scope?: TScope
+    getScope?: (c: HonoContext) => TScope | undefined
+    getResourceId?: (c: HonoContext) => string | undefined
+    getResourceAttributes?: (
+      c: HonoContext,
+      ctx: IamResourceAttributesContext<TAction, TResource, TScope>,
+    ) => Readonly<IamPrimitives.Attributes> | Promise<Readonly<IamPrimitives.Attributes>>
+  },
 ): (c: HonoContext, next: HonoNext) => Promise<Response | undefined>
 ```
 
-Unlike the Express guard, the Hono guard **does** accept `onError`; it takes `getUserId`, `getEnvironment`, `onDenied`, `onError`, and a fixed `scope`. It has no `getAction`, `getResource`, or `getScope`.
+`getUserId`, `getEnvironment`, `onDenied`, `onError` and `trustCloudflareHeaders` are the middleware's own. There is no `getAction` and no `getResource`, because the action and the resource type are the arguments. The rest of the request is named by four options of the guard itself:
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `scope` | `TScope` | none | Fixed scope for the route. Wins over `getScope`. |
+| `getScope` | `(c) => TScope \| undefined` | none: `scope` stays `undefined` | The scope the request names, such as `:orgId`. Without either, a scoped grant does not apply and a rule reading `scope` cannot fire. |
+| `getResourceId` | `(c) => string \| undefined` | `c.req.param('id')` | Which instance the check is about. A path with an empty, `.` or `..` segment, or with a `\`, is refused. Read your own through `iamResourceIdOf` from `@gentleduck/iam/server/generic` to keep that refusal. |
+| `getResourceAttributes` | `(c, { action, resource, resourceId, scope }) => Attributes \| Promise<Attributes>` | none: attributes stay `{}` | The record's own attributes. May be async, so this is where a guard can load the row. Use `null` for a value that is absent, never `undefined`. |
 
 ```ts
 // Fixed action and resource; id from c.req.param('id').
@@ -161,6 +185,21 @@ app.get(
   }),
   readDraft,
 )
+
+// A nested route: name the parameter that holds the post, and the tenant, or the check runs on the wrong row.
+// `iamResourceIdOf` (`@gentleduck/iam/server/generic`) keeps the checks the guard makes on its own `id`.
+app.delete(
+  '/orgs/:orgId/posts/:postId',
+  iamGuard(engine, 'delete', 'post', {
+    getResourceId: (c) => iamResourceIdOf(c.req.param('postId')),
+    getScope: (c) => c.req.param('orgId'),
+    getResourceAttributes: async (_c, { resourceId }) => {
+      const post = resourceId ? await posts.findById(resourceId) : null
+      return { ownerId: post?.ownerId ?? null, status: post?.status ?? null }
+    },
+  }),
+  deletePostHandler,
+)
 ```
 
 <Callout tone="warning" title="Identity never comes from request headers">
@@ -173,9 +212,10 @@ Neither gate falls back to the `x-user-id` header; that fallback was removed in 
 | --- | --- | --- |
 | subject id | `c.get('userId')` | `getUserId` (both gates) |
 | resource type | first segment of `c.req.path` (middleware) or the `resourceType` argument (guard) | `getResource` / the argument |
-| resource id | second path segment (middleware) or `c.req.param('id')` (guard) | `getResource` / check in the handler |
+| resource id | second path segment (middleware) or `c.req.param('id')` (guard) | `getResource` / `getResourceId` |
+| resource attributes | `{}` | `getResource`, synchronous (middleware) / `getResourceAttributes`, may be async (guard) |
 | action | `iamActionForMethod(c.req.method)` (middleware) or the `action` argument (guard) | `getAction` / the argument |
-| scope | `getScope(c)` (middleware) or `opts.scope` (guard) | either |
+| scope | none: `undefined` | `getScope` (both gates) / a fixed `scope` (guard), which wins |
 | environment | the Hono `defaultEnv` | `getEnvironment` |
 
 ### Forwarded-IP normalisation
@@ -211,12 +251,15 @@ Cloudflare overwrites it on every request, which is what makes it usable, but a 
 A condition on `environment.ip` with the flag off reads as a **non-match**, not an error: a deny rule keyed on it never fires, and the request is allowed, silently.
 
 ```ts
-// Two trusted proxies: take the second entry from the right, and keep the
-// rest of the extractor's output rather than rebuilding IEnvironment by hand.
+import { iamExtractEnvironment } from '@gentleduck/iam/server/generic'
+
+// Two trusted proxies: take the second entry from the right, and let the
+// extractor fill in the timestamp and the user agent.
 iamAccessMiddleware(engine, {
   getEnvironment: (c) => {
     const hops = (c.req.header('x-forwarded-for') ?? '').split(',').map((h) => h.trim())
-    return { ...defaultEnvFor(c), ip: hops[hops.length - 2] }
+    const environment = iamExtractEnvironment({ headers: { 'user-agent': c.req.header('user-agent') } })
+    return { ...environment, ip: hops[hops.length - 2] }
   },
 })
 ```
@@ -231,10 +274,10 @@ The parser's own message is deliberately not repeated: it quotes the offending b
 
 | Situation | Where it is caught | Response |
 | --- | --- | --- |
-| `getUserId` returns a non-string, `''`, or a blank string | `iamIsSubjectId`, inside the `try` | `401 { error: 'Unauthorized' }`, not overridable |
+| `getUserId` returns a non-string, `''`, or a blank string | `iamIsSubjectId`, inside the check | `401 { error: 'Unauthorized' }`, not overridable |
 | `engine.can()` returns `false` | after the call | `onDenied`, default `403 { error: 'Forbidden' }` |
-| any extractor throws, `getUserId` included | `try` around the check | `onError`, default `500 { error: 'Internal server error' }` |
-| `engine.can()` rejects | same `try` | `onError` |
+| any extractor throws or rejects, `getUserId` included | inside the check | `onError`, default `500 { error: 'Internal server error' }` |
+| `engine.can()` rejects | inside the check | `onError` |
 | the downstream chain (`await next()`) throws | **not caught here** | your `app.onError` |
 
 A blank subject id is refused here, not by the engine: `engine.can` guards `length === 0`, not `trim()`, so `'   '` is a perfectly good cache key to it and any assignment stored under that key would grant its permissions. `iamIsSubjectId` closes that and answers 401.
@@ -253,7 +296,7 @@ export function iamBindAdminRouter<
   TScope extends string = string,
 >(
   router: IamHono.IRouterLike,
-  engine: IamEngine<TAction, TResource, TRole, TScope>,
+  engine: IamEngine<TAction, TResource, TRole, TScope, AccessControl.Mode>,
   opts: IamHono.IAdminOptions,
 ): IamHono.IRouterLike
 ```
@@ -266,7 +309,8 @@ import { Hono } from 'hono'
 const admin = new Hono()
 
 iamBindAdminRouter(admin, engine, {
-  authorize: (c) => c.req.header('x-admin-token') === ADMIN_TOKEN,
+  // Return who it is, not `true`: a string names the caller in the audit event and on the write itself.
+  authorize: (c) => (c.req.header('x-admin-token') === ADMIN_TOKEN ? 'admin-token' : false),
   csrfCheck: false, // bearer-token API, no browser involved
   onAdminMutation: (event) => auditLog.write(event),
 })
@@ -279,8 +323,8 @@ app.route('/api/access-admin', admin)
 | --- | --- | --- | --- |
 | `GET /policies` | `admin.listPolicies()` | none (reads never audit) | — |
 | `GET /roles` | `admin.listRoles()` | none | — |
-| `PUT /policies` | `admin.savePolicy(await c.req.json())` | `replace` / `policy` | `undefined` |
-| `PUT /roles` | `admin.saveRole(await c.req.json())` | `replace` / `role` | `undefined` |
+| `PUT /policies` | `admin.savePolicy(await c.req.json())` | `replace` / `policy` | the `id` in the body |
+| `PUT /roles` | `admin.saveRole(await c.req.json())` | `replace` / `role` | the `id` in the body |
 | `POST /subjects/:id/roles` | `admin.assignRole(id, roleId, scope)` | `create` / `role-assignment` | `c.req.param('id')` |
 | `DELETE /subjects/:id/roles/:roleId` | `admin.revokeRole(id, roleId)` | `delete` / `role-assignment` | `c.req.param('id')` |
 
@@ -288,37 +332,41 @@ Mutations write `c.req.method` and `c.req.path` into the audit event, and `targe
 
 ### Body validation on role assignment
 
-`POST /subjects/:id/roles` is the only admin endpoint in any wrapper that validates its body before touching the engine:
+`POST /subjects/:id/roles` checks its body with the edge validators all four adapters share, so one request gets one answer on every framework. A refusal is `400 { error: 'Invalid request', issues: [...] }`, with one of these in `issues`:
 
-| Condition | Response |
+| Body | Issue |
 | --- | --- |
-| body is not a non-null, non-array object | `400 { error: 'invalid body' }` |
-| `roleId` is not a string, is empty, or exceeds 128 characters | `400 { error: 'invalid roleId' }` |
-| `scope` is present and is not a string of 1–128 characters | `400 { error: 'invalid scope' }` |
+| not valid JSON | `MALFORMED_JSON` |
+| valid JSON, but not an object | `NOT_AN_OBJECT` |
+| `roleId` is missing, empty, or not a string | `INVALID_FIELD` |
+| `scope` is `null`, empty, or not a string | `INVALID_FIELD`; leave the field out for an unscoped grant |
+| `roleId` or `scope` is only whitespace | `BLANK_FIELD` |
+| `roleId` or `scope` is longer than 1024 characters | `FIELD_TOO_LONG` |
 
-These are returned responses, not throws, so `iamWithAdminAudit` records them with `success: true`. A hook counting failed assignments must inspect the response, not `event.success`.
+The refusal happens inside the audited handler, so `onAdminMutation` fires with `success: false`.
 
 ### Options
 
 | Option | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `authorize` | `(c) => unknown \| Promise<unknown>` | **required** | Runs on every endpoint, read and write. A falsy return (`false`, `0`, `''`, `null`, `undefined`, `NaN`) is 401; a throw is 500. Return the actor itself, not `true`: `true` authorizes and records `actor: undefined` with a one-time `console.warn`. |
-| `csrfCheck` | `((c) => boolean) \| false` | `iamDefaultCsrfCheck` | Runs on **every** admin request, reads included. `false` disables the phase. |
+| `authorize` | `(c) => IamAdminAuthzAnswer \| Promise<IamAdminAuthzAnswer>` | **required** | Runs on every endpoint, read and write. A falsy return (`false`, `0`, `''`, `null`, `undefined`, `NaN`) is 401; a throw is 500. Return the actor itself, not `true`: `true` authorizes and records `actor: undefined` with a one-time `console.warn`. |
+| `csrfCheck` | `((c) => boolean \| Promise<boolean>) \| false` | `iamDefaultCsrfCheck` | Runs on **every** admin request, reads included. `false` disables the phase. |
 | `onUnauthorized` | `(c) => Response` | `c.json({ error: 'Unauthorized' }, 401)` | Replaces the falsy-`authorize` response. |
 | `onError` | `(err, c) => Response` | `c.json({ error: 'Internal server error' }, 500)` | Wraps a throwing `authorize` or handler. |
 | `onAdminMutation` | `IamAdminAudit.Hook` | none | Fire-and-forget, fires on success and failure, never on GET. |
+| `getMutationActor` | `(actor: IamAdminActor) => string \| undefined` | none | Names the caller for `engine.admin`, which the adapters store as `created_by` / `updated_by`. A string from `authorize` is used without it; an object names nobody until this picks the field. |
 | `redactPath` | `(path: string) => string` | identity | Rewrites `event.path` before the hook. |
 | `onAuditHookError` | `(err, event) => void` | `console.error` | Sink for a throwing hook. |
 | `includeErrorMessage` | `boolean` | `false` | `event.error` becomes `err.message` instead of the class name. |
 
-The last four are the shared `IamAdminAudit.IOptions`; their exact semantics, the event shape, and the CSRF predicate are documented once on the [generic helpers page](/duck-iam/integrations/server/generic).
+`csrfCheck`, `redactPath`, `onAuditHookError` and `includeErrorMessage` are the shared `IamAdminAudit.IOptions`; their exact semantics, the event shape, and the CSRF predicate are documented once on the [generic helpers page](/duck-iam/integrations/server/generic).
 
 <Callout tone="warning" title="authorize is mandatory">
 `iamBindAdminRouter` throws at construction when `opts.authorize` is not a function: the coded `IamError` `IAM_SERVER_ADMIN_AUTHORIZE_REQUIRED` (`meta: { framework: 'hono', fn: 'iamBindAdminRouter' }`). The router writes policies, roles, and assignments straight to the adapter, so there is no useful unauthenticated mode.
 </Callout>
 
 <Callout tone="warning" title="CSRF check is on by default">
-All six routes (the two GETs included) run `iamDefaultCsrfCheck` **before** `authorize`, rejecting requests whose `Sec-Fetch-Site` is `cross-site` or `cross-origin` with `c.json({ error: 'Forbidden (CSRF check failed)' }, 403)` and firing no audit event. That response is fixed and not covered by `onUnauthorized` or `onError`. A predicate that throws is also a 403. Requests with no such header (curl, Workers-to-Workers) pass and must be gated by bearer or mTLS auth inside `authorize`. A one-time `console.info` names the change when you did not pass `csrfCheck` explicitly.
+All six routes (the two GETs included) run `iamDefaultCsrfCheck` **before** `authorize`, refusing a browser request from another origin, a sibling subdomain included, and a `POST`, `PUT` or `PATCH` whose body is not JSON. The answer is `c.json({ error: 'Forbidden (CSRF check failed)' }, 403)`, and no audit event fires. That response is fixed and not covered by `onUnauthorized` or `onError`. A predicate that throws is also a 403. Requests with neither `Sec-Fetch-Site` nor `Origin` (curl, Workers-to-Workers) pass and must be gated by bearer or mTLS auth inside `authorize`; their writes must still be sent as JSON. A one-time `console.info` names the change when you did not pass `csrfCheck` explicitly.
 </Callout>
 
 <Callout tone="info" title="Scoped revoke is not on the router">
@@ -345,9 +393,9 @@ An isolate is short-lived and may be recycled between requests, so the engine's 
 | `iamAccessMiddleware(engine, opts?)` | function | Blanket middleware with inferred action and resource |
 | `iamGuard(engine, action, resourceType, opts?)` | function | Per-route middleware with a fixed action and resource |
 | `iamBindAdminRouter(router, engine, opts)` | function | Wires the six admin endpoints onto a router and returns it |
-| `IamHono.IOptions<TScope>` | interface | Options for both gates |
-| `IamHono.IAdminAuthorize` | type | `(c) => boolean \| Promise<boolean>` |
-| `IamHono.IAdminOptions` | interface | `authorize` plus `onUnauthorized`, `onError`, and `IamAdminAudit.IOptions` |
+| `IamHono.IOptions<TScope, TAction, TResource>` | interface | Options for the middleware; the guard takes five of them |
+| `IamHono.IAdminAuthorize` | type | `(c) => IamAdminAuthzAnswer \| Promise<IamAdminAuthzAnswer>`: an actor, a boolean, or nothing |
+| `IamHono.IAdminOptions` | interface | `authorize` plus `onUnauthorized`, `onError`, `onAdminMutation`, `getMutationActor`, and `IamAdminAudit.IOptions` |
 | `IamHono.IRouterLike` | interface | Minimal `.get` / `.put` / `.post` / `.delete` router surface |
 
 ```ts
@@ -357,19 +405,20 @@ const opts: IamHono.IOptions = {
   getUserId: (c) => (c.get('userId') as string | undefined) ?? null,
 }
 
-const adminAuth: IamHono.IAdminAuthorize = (c) => c.req.header('x-admin-token') === ADMIN_TOKEN
+const adminAuth: IamHono.IAdminAuthorize = (c) =>
+  c.req.header('x-admin-token') === ADMIN_TOKEN ? 'admin-token' : false
 ```
 
 The namespace is type-only and costs nothing at runtime.
 
 ## Gotchas
 
-- `await next()` sits **outside** the wrapper's `try`. A route-handler exception reaches your `app.onError`, not this middleware's.
+- `await next()` sits **outside** the check. A route-handler exception reaches your `app.onError`, not this middleware's.
 - Nothing in this module ever answers 404. Every refusal it produces is 400, 401, 403 or 500.
 - `c.get('userId')` is typed `unknown`; the default extractor narrows it to `string | undefined`. A non-string value in that slot is treated as absent, giving a 401.
 - `trustCloudflareHeaders` is off by default, so `environment.ip` is `undefined` until you turn it on. Only turn it on when Cloudflare is genuinely the sole ingress.
-- The guard reads `c.req.param('id')` only. For `:postId`, use the middleware with a custom `getResource` or check inside the handler.
-- Both gates pass `attributes: {}`. Ownership and status conditions belong in the handler with the loaded record.
+- The guard reads `c.req.param('id')` unless told otherwise. On `/orgs/:id/posts/:postId` that is the org's id, not the post's: pass `getResourceId`.
+- Both gates pass `attributes: {}` by default. Ownership and status rules need `getResourceAttributes` on the guard, a `getResource` that fills them on the middleware, or a second check in the handler against the loaded record.
 - `iamBindAdminRouter` mutates the router you pass; the return value is the same object, offered only for chaining.
 
 ## See also

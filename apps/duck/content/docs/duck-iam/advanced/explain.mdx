@@ -33,7 +33,7 @@ async explain(
   subjectId: string,
   action: TAction,
   resource: IamRequest.IResource<TResource>,
-  environment?: IamRequest.IAccessRequest<TAction, TResource, TScope>['environment'],
+  environment?: IamRequest.IEnvironment,
   scope?: TScope,
 ): Promise<Explain.IResult>
 ```
@@ -42,17 +42,23 @@ async explain(
 |---|---|
 | `mode: 'production'` | Throws the coded `IamError` `IAM_ENGINE_EXPLAIN_UNAVAILABLE` |
 | `subjectId` not a string, empty, or over 1024 chars | Throws the coded `IamError` `IAM_ENGINE_PARAM_INVALID` (`meta: { name: 'explain(): subjectId', reason: 'empty' \| 'too-long', got?, length? }`) |
+| A request that cannot be read, such as a `resource.id` that is a list | Throws the coded `IamError` `IAM_VALIDATION_FAILED` (`meta: { kind: 'request', issues }`) |
+| A stored policy or role that cannot be read | Throws the coded `IamError` `IAM_POLICY_COMPILE_FAILED` (`meta: { policyId, detail }`) |
 
 The explain module is loaded with a dynamic `import('../explain')` *after* the mode check,
 so a production bundle never pulls in the explain chunk at all.
 
 `explain()` is diagnostic, not observable. It runs `beforeEvaluate` (so the traced request
 matches what a real evaluation would see, and a throwing hook rejects the explain call) and
-then defaults the evaluation clock. It does **not** run `afterEvaluate`, `onDeny`,
-`onError`, `onPolicyError`, or `onMetrics`, and it does not write to any cache except the
-shared policy/role loaders.
+then defaults the evaluation clock. It does **not** run `afterEvaluate`, `onDeny`, `onError`
+or `onMetrics`. `onPolicyError` can fire, when loading the policies finds a broken row. A cold
+call fills the same loader caches a check does, but never builds the compiled table.
 
 `explain()` also runs **no validator**. It reads whatever the loaders handed over.
+
+It does not use the [compiled table](/duck-iam/advanced/engine/compiled) either, but it refuses
+the same rows. If a stored role or policy is so broken that the table cannot be built, every
+check is denied, and `explain()` throws the error that names the row.
 
 ### The reserved refusal token
 
@@ -91,13 +97,13 @@ down to the summary string.
     C --> D["loadAllPolicies: rbac policy first, then stored policies"]
     D --> E["explainEvaluation(policies, request, defaultEffect, subjectInfo, combine)"]
     E --> F["tracePolicy for every policy, no short-circuit"]
-    F --> G{"policyTargetsMatch?"}
+    F --> G{"policyApplies?"}
     G -- "no" --> H["IPolicyTrace with targetMatch false, rules empty, result defaultEffect"]
     G -- "yes" --> I["traceRule for every rule"]
     I --> J["matchesAction and matchesResource"]
     I --> K["traceGroup on rule.conditions, depth capped at 10"]
-    K --> L["traceLeaf: resolve actual, iamResolveConditionValue expected, iamEvaluateOperator"]
-    J --> M["applyCombiner on matched rule traces"]
+    K --> L["traceLeaf: resolve actual, iamResolveConditionValue expected, iamEvalCondition"]
+    J --> M["the evaluator's combining algorithm on the matched rules"]
     K --> M
     M --> N["IPolicyTrace with result, reason, decidingRuleId, decidingRule"]
     H --> O["decideFinal across all traces under the combine mode"]
@@ -111,14 +117,16 @@ Three things in that graph are easy to miss:
 - `tracePolicy` runs for **every** policy, including ones whose targets do not match. A
   non-matching policy still produces an `IPolicyTrace`, with `targetMatch: false`, an empty
   `rules` array, and `result` set to the engine's `defaultEffect`.
-- `traceGroup` is depth-capped at `MAX_TRACE_DEPTH = 10`, and past it it **throws** the coded
-  `IamError` `IAM_CONDITION_GROUP_INVALID` rather than returning `false`. `traceRule` catches
+- `traceGroup` takes a group's `result` from the engine's own evaluator, so it **throws** where
+  the engine refuses to answer. Groups nested more than 10 deep throw the coded `IamError`
+  `IAM_CONDITION_GROUP_INVALID` rather than returning `false`, for example. `traceRule` catches
   that, records its message - the bare code, since an `IamError`'s `message` is just its
   `code` and the detail lives on `meta` - on the rule trace's `conditionError` field, and
   leaves `conditions` as an empty failing `all` group. `tracePolicy` then casts the
   Indeterminate vote the decision path casts; see
   [when a condition cannot be traced](#when-a-condition-cannot-be-traced).
-- `applyCombiner` reproduces the per-policy combining algorithm; `decideFinal` then applies
+- The matched rules go through the evaluator's own combining algorithms, so the trace names
+  the rule that really decided. `decideFinal` then applies
   the cross-policy `policyCombine` strategy. They are two separate steps and both appear in
   the output: the per-policy result on each `IPolicyTrace`, the final one on `decision`.
 
@@ -200,6 +208,7 @@ a recursive condition tree of `IGroupTrace` and `ILeafTrace` per rule.
       resourceMatch
       conditionsMet
       matched
+      conditionError
     }
     class IGroupTrace {
       type
@@ -266,12 +275,13 @@ interface IResult {
 |---|---|---|
 | `allowed` | `boolean` | `effect === 'allow'`. |
 | `effect` | `'allow' \| 'deny'` | Final effect after the cross-policy combine. |
-| `rule` | `AccessControl.IRule \| undefined` | The deciding rule object. `undefined` on the default-effect path where no rule fired. |
-| `policy` | `string \| undefined` | Id of the policy that decided. `undefined` on the default-effect path. |
+| `rule` | `AccessControl.IRule \| undefined` | The deciding rule object. `undefined` when no rule fired, when the deciding policy could not be evaluated, and for the reserved refusal token. |
+| `policy` | `string \| undefined` | Id of the policy that decided, also when it voted the default. `undefined` when no policy applies, and for the reserved refusal token. |
 | `reason` | `string` | Same string as the deciding policy trace's `reason`, or the default-effect message. |
 | `duration` | `number` | Milliseconds spent inside `explainEvaluation`, from `performance.now()`. |
 | `timestamp` | `number` | `Date.now()` at the end of the trace. |
 | `failure` | `'input' \| 'resolution' \| 'evaluation' \| undefined` | Set only when the deny came from the engine failing rather than a policy saying no. In a trace this is `'input'`, for the reserved refusal token. |
+| `applicable` | `boolean \| undefined` | Never set here. `iamEvaluatePolicy` sets it to `false` on one policy's decision when that policy has no say in the request. |
 
 ### `Explain.IPolicyTrace`
 
@@ -293,14 +303,14 @@ interface IPolicyTrace {
 |---|---|
 | `policyId` / `policyName` | Copied from the policy. The RBAC policy is `__rbac__` / `"RBAC Policies"`. |
 | `algorithm` | The policy's combining algorithm: `deny-overrides`, `allow-overrides`, `first-match`, or `highest-priority`. |
-| `targetMatch` | `false` when `targets.actions`, `targets.resources`, or `targets.roles` excluded the request. `rules` is then empty and `result` is the engine `defaultEffect`. Use this field, not `result`, to tell "policy did not apply" from "policy denied". |
+| `targetMatch` | `false` when `targets.actions`, `targets.resources`, or `targets.roles` excluded the request. `rules` is then empty and `result` is the engine `defaultEffect`. `true` does not mean the policy applied: it also has no say when no rule has both `actionMatch` and `resourceMatch`, and `result` is then the default too. |
 | `rules` | One `IRuleTrace` per rule, in declaration order, matched or not. |
 | `result` | The policy's own effect after its combining algorithm. |
 | `reason` | Generated by the combiner. See the reason-string table below. |
-| `decidingRuleId` | Id of the rule the combiner picked. Absent when no rule matched. |
-| `decidingRule` | The rule object itself, looked up from `policy.rules` by that id. |
+| `decidingRuleId` | Id of the rule the combiner picked. Absent when no rule matched or the policy could not be evaluated. |
+| `decidingRule` | The rule object itself. |
 
-The exact `reason` strings, straight from `applyCombiner` and `tracePolicy`:
+The exact `reason` strings:
 
 | Situation | `reason` |
 |---|---|
@@ -309,7 +319,8 @@ The exact `reason` strings, straight from `applyCombiner` and `tracePolicy`:
 | `deny-overrides` or `allow-overrides` picked an allow | `Allowed by rule "<ruleId>"` |
 | `first-match` picked a rule | `First match: rule "<ruleId>" (<effect>)` |
 | `highest-priority` picked a rule | `Highest priority: rule "<ruleId>" (p=<priority>)` |
-| No rule matched | `No matching rules. Defaulted to <defaultEffect>` |
+| No rule matched, or none is about the request | `No matching rules. Defaulted to <defaultEffect>` |
+| The policy could not be evaluated | See [when a condition cannot be traced](#when-a-condition-cannot-be-traced) |
 
 `first-match` is not "the first rule in the array": it scans the matched rules and keeps the
 one with the highest `rulePriority`, so it agrees with the fast and compiled paths.
@@ -334,7 +345,7 @@ interface IRuleTrace {
 | Field | Meaning |
 |---|---|
 | `actionMatch` | `rule.actions.some(a => matchesAction(a, req.action))`. |
-| `resourceMatch` | If either the pattern or the request resource type contains a `.`, `matchesResourceHierarchical` is used; otherwise `matchesResource`. |
+| `resourceMatch` | `rule.resources.some(r => matchesResource(r, req.resource.type))`. |
 | `conditionsMet` | The root condition group's `result`. |
 | `conditions` | The full condition tree, always present, even for `{ all: [] }` (which is `result: true` with no children). |
 | `matched` | `actionMatch && resourceMatch && conditionsMet`. Only matched rules reach the combiner. |
@@ -345,20 +356,39 @@ failed on `actionMatch` still shows you what its conditions would have done.
 
 #### When a condition cannot be traced
 
-A condition can be unanswerable rather than false: a group nested past `MAX_TRACE_DEPTH`, an
+A condition can be unanswerable rather than false: a group nested more than 10 deep, an
 operand of the wrong type, a `matches` pattern read from request data, a pattern that will
 not compile. `traceRule` catches the throw, puts the message on `conditionError`, and sets
 `conditions` to an empty failing `all` group, so `matched` reads `false` on that rule.
 
-Do not read that as "the rule did not apply". `tracePolicy` checks for any rule carrying a
-`conditionError` **before** running the combiner, and casts the Indeterminate vote instead:
+Do not read that as "the rule did not apply". Before it runs the combiner, `tracePolicy` looks
+at the rules whose action and resource match. If one of them carries a `conditionError`, the
+policy casts the Indeterminate vote instead:
 
 | Policy contains | `result` | `reason` |
 |---|---|---|
 | at least one `deny` rule | `deny` | `Policy evaluation error - denied (indeterminate)` |
 | allow rules only | the engine `defaultEffect` | `Policy evaluation error - defaulted to <effect> (indeterminate)` |
 
-That is the same vote the decision path casts, computed with the same `policyHasDenyRule`
+The policy generated from your roles is the exception: each of its rules is a grant of its own,
+so it leaves out the one that failed and answers with the rest.
+
+Some policies cannot be evaluated although every condition can. They cast the same vote, and
+the reason names the cause after `Policy evaluation error: `, since no rule carries a
+`conditionError`:
+
+| Cause | In the `reason` |
+|---|---|
+| `algorithm` is none of the four | `unknown combining algorithm "<algorithm>"` |
+| A `priority` that is not a finite number, under `first-match` or `highest-priority` | `a rule priority is not a finite number` |
+| A matched rule whose `effect` is neither `allow` nor `deny` | `unknown effect on rule "<ruleId>"` |
+
+Only a condition the engine asked counts. It reads the items of a group in order and stops at
+the one that settles it, such as a `true` in an `any`. The trace still shows the items after
+that one, so you can see what they would have said. If one of them cannot be answered, it
+changed nothing, so it is left out of `children` and sets no `conditionError`.
+
+The vote is the one the decision path casts, computed with the same `policyHasDenyRule`
 helper rather than a second reading of the rule list. Reporting a deny rule as merely "not
 matching" would make the trace disagree with the engine on exactly the request the operator
 opened it to understand.
@@ -390,17 +420,17 @@ type Trace = ILeafTrace | IGroupTrace
 | `all` | `children.every(c => c.result)` |
 | `any` | `children.some(c => c.result)` |
 | `none` | `children.every(c => !c.result)` |
-| unknown key, or depth `>= 10` | the group throws; the rule trace records `conditionError` and shows `logic: 'all'`, `result: false`, no children |
+| unknown key, or nested more than 10 deep | the group throws; the rule trace records `conditionError` and shows `logic: 'all'`, `result: false`, no children |
 
 On a leaf, `actual` is `resolve(request, cond.field)` and `expected` is
 `iamResolveConditionValue(request, cond.value ?? null)`. That means `expected` is the value
 *after* `$`-path resolution: a condition written `value: '$subject.id'` shows the resolved
-subject id, not the literal `'$subject.id'`. `result` is
-`iamEvaluateOperator(cond.operator, actual, expected)`.
+subject id, not the literal `'$subject.id'`. `result` is the answer of
+`iamEvalCondition(request, cond)`, the function the engine decides with.
 
 ### `Explain.ISubjectInfo`
 
-The fifth thing `explainEvaluation` needs, and the shape custom explain tooling must build.
+The fourth argument of `explainEvaluation`, and the shape custom explain tooling must build.
 
 ```ts
 interface ISubjectInfo {
@@ -449,7 +479,8 @@ const trace = await engine.explain('u-42', 'update', {
 })
 ```
 
-The trace comes back as:
+The trace comes back as below. Each policy also carries `decidingRule`, the whole rule it
+names in `decidingRuleId`, left out here to keep it short.
 
 ```json
 {
@@ -653,9 +684,8 @@ The exact templates:
 | Header | `<ALLOWED\|DENIED>: "<subjectId>" attempting <action> on <resourceType>` plus ` [scope: <scope>]` when a scope was passed |
 | Roles, no scoped roles | `  Roles: [<originalRoles>]` |
 | Roles, with scoped roles | `  Roles: [<originalRoles>] + scoped: [<scopedRolesApplied>]` |
-| Policy, targets excluded it | `  <policyId>: targets don't match (<result>)` |
-| Policy, a rule decided | `  <policyId> [<algorithm>]: <reason> (<matched>/<total> rules matched)` |
-| Policy, no rule decided | `  <policyId> [<algorithm>]: no matching rules. Defaulted to <result> (0/<total> rules evaluated)` |
+| A policy that does not apply | `  <policyId>: not applicable to this request` |
+| Any other policy | `  <policyId> [<algorithm>]: <reason> (<matched>/<total> rules matched)` |
 | Footer | `  Result: <decision.reason>` |
 
 <Callout tone="warning" title="INFO-B: the summary is unescaped">
@@ -666,16 +696,16 @@ operator-controlled; subject ids often come from a request path. Run it through
 
 ## Cross-policy combine in the trace
 
-`decideFinal` skips every trace whose `targetMatch` is `false` (a non-applicable policy
-contributes nothing in any mode) and then applies the engine's `policyCombine`:
+`decideFinal` skips every policy that does not apply, because its targets do not match or
+because none of its rules is about this action and resource. Such a policy has no say in any
+mode. It then applies the engine's `policyCombine`:
 
 | `policyCombine` | Rule |
 |---|---|
 | `'and'` (default) | The first applicable policy whose `result` is not `allow` decides the deny. If every applicable policy allowed, the last one is credited with the allow. |
 | `'allow-overrides'` | The first applicable policy whose `result` is `allow` decides. Otherwise the last denying policy is credited. |
-| `'first-applicable'` | The first applicable policy that has a `decidingRule` decides, effect and all. |
+| `'first-applicable'` | The first applicable policy decides, whether or not it has a `decidingRule`. The policy generated from your roles goes last. |
 | No applicable policy | `defaultEffect`, reason `No applicable policy across <n> policies. Defaulted to <effect>` |
-| Applicable policies but no rule fired | `defaultEffect`, reason `No matching rules across <n> applicable policies. Defaulted to <effect>` |
 | No policies configured at all | `defaultEffect`, reason `No policies configured` |
 
 See [cross-policy combining](/duck-iam/core/cross-policy) for how the same strategies apply
@@ -738,9 +768,10 @@ Output for the trace above:
 
 ### The request was denied and I do not know why
 
-Print `trace.summary` first. If it says `no matching rules` for every policy, the subject
-holds no role granting the action: check `trace.subject.roles`. If a specific policy
-denies, open that policy's `decidingRuleId` and read its rule trace.
+Print `trace.summary` first. If `__rbac__` says `No matching rules`, or is not applicable, no
+role the subject holds grants the action: check `trace.subject.roles`. If a policy says
+`Policy evaluation error`, the reason names the cause, or one of its rules has a
+`conditionError`. If a policy denies, open its `decidingRuleId` and read that rule's trace.
 
 ### The request was allowed and should not have been
 
@@ -763,7 +794,7 @@ the broadest form of this as `BROAD_ALLOW`; see [validation](/duck-iam/advanced/
 const trace = await engine.explain(
   'u-42',
   'manage',
-  { type: 'dashboard' },
+  { type: 'dashboard', attributes: {} },
   undefined,
   'org-1',
 )
@@ -782,27 +813,28 @@ means the dot-path does not resolve: either the root is wrong (only `subject`, `
 
 ## Gotchas
 
-- **`result` on a non-applicable policy is not a verdict.** When `targetMatch` is `false`,
-  `result` mirrors the engine's `defaultEffect`. Branch on `targetMatch`.
+- **`result` on a non-applicable policy is not a verdict.** When `targetMatch` is `false`, or
+  no rule has both `actionMatch` and `resourceMatch`, `result` mirrors the engine's
+  `defaultEffect` and the policy has no say. `summary` says `not applicable to this request`.
 - **Every policy is traced, so cost scales with the whole policy set**, not with the first
   match. This is deliberate: a trace that stopped early would not show you the rules you
   are trying to debug.
 - **`expected` is post-resolution.** A `$`-reference is already resolved in the trace. If
   you need the literal, read the policy, not the trace.
-- **Depth 10 is Indeterminate, not false.** A condition tree nested deeper than
-  `MAX_TRACE_DEPTH` sets `conditionError` on the rule and makes the whole *policy* vote
-  Indeterminate: deny if it holds any deny rule, otherwise the default effect. The rule's
-  own `matched: false` is not the story; read `conditionError`.
+- **Too deep is Indeterminate, not false.** A condition tree nested more than 10 deep sets
+  `conditionError` on the rule. If the rule is about this action and resource, the whole
+  *policy* votes Indeterminate: deny if it holds any deny rule, otherwise the default effect.
+  The rule's own `matched: false` is not the story; read `conditionError`.
 - **A trace can disagree with a single policy's `result`.** The reserved refusal token
   forces `decision.effect: 'deny'` while leaving the policy traces intact. Check
   `decision.failure === 'input'` before reading a policy's allow as the answer.
-- **Duplicate rule ids blur the trace.** `decidingRule` is looked up by id with
-  `policy.rules.find`, so with duplicate ids the first match wins. `validatePolicy` emits
+- **Duplicate rule ids blur the trace.** `decidingRule` is the rule that decided, but
+  `decidingRuleId` and `reason` then fit more than one rule. `validatePolicy` emits
   `DUPLICATE_RULE_ID` as a warning for exactly this reason: evaluation still works, but
   the breadcrumb gets ambiguous.
 - **`decision.rule` *is* populated.** The deciding rule is threaded from the policy trace
-  onto the top-level decision. It is `undefined` only when no rule fired and the default
-  effect decided.
+  onto the top-level decision. It is `undefined` when no rule fired and the default effect
+  decided, when the deciding policy could not be evaluated, and for the reserved refusal token.
 
 ## See also
 
@@ -810,4 +842,4 @@ means the dot-path does not resolve: either the root is wrong (only `subject`, `
 - [Validation](/duck-iam/advanced/validation): catch the config mistakes a trace exposes.
 - [Engine modes](/duck-iam/advanced/engine/modes): why `explain()` is development-only.
 - [Evaluation pipeline](/duck-iam/core/evaluation): the non-tracing path.
-- [Utility helpers](/duck-iam/advanced/utilities): `resolve`, `iamEvaluateOperator`, and the matchers the tracer calls.
+- [Utility helpers](/duck-iam/advanced/utilities): `resolve`, `iamEvalCondition`, and the matchers the tracer calls.

@@ -60,7 +60,7 @@ A request passes through concentric filters. Each layer decides whether the next
 - `T` is the [target](/duck-iam/core/policies/targets) check: actions, resources, roles.
 - `SHAPE` is the rule action/resource match described in [rule matching](/duck-iam/core/rule-matching). A policy with no rule for this action/resource pair is NotApplicable, exactly like a target miss.
 - `COND` evaluates [conditions](/duck-iam/core/policies/conditions) and [nested groups](/duck-iam/core/policies/nesting).
-- `COMB` is the policy's [combining algorithm](/duck-iam/core/policies/combining-algorithms). When the policy applied but no rule matched, `defaultEffect` is folded in (`DEF`) - this is the one place a policy "votes" without a matching rule.
+- `COMB` is the policy's [combining algorithm](/duck-iam/core/policies/combining-algorithms). When the policy applied but no rule matched, `defaultEffect` is folded in (`DEF`). Besides a policy that threw, this is the one place a policy "votes" without a matching rule.
 - `CROSS` is the engine-level merge described in [evaluation pipeline](/duck-iam/core/evaluation) and [cross-policy combining](/duck-iam/core/cross-policy).
 
 Put broad preconditions in targets, rule-local matching in actions/resources, and contextual logic in conditions.
@@ -85,24 +85,26 @@ import { definePolicy } from '@gentleduck/iam'
 
 const weekendDeny = definePolicy('deny-weekends')
   .name('Deny on Weekends')
-  .desc('Block all write operations on weekends')
+  .desc('Block writes to posts and comments on weekends')
   .version(1)
   .algorithm('deny-overrides')
   .rule('r-deny-weekends', (r) =>
     r
       .deny()
       .on('create', 'update', 'delete')
-      .of('*')
+      .of('post', 'comment')
       .when((w) => w.env('dayOfWeek', 'in', [0, 6])),
   )
+  .rule('r-allow-weekdays', (r) => r.allow().on('create', 'update', 'delete').of('post', 'comment'))
   .build()
 ```
 
 This policy:
 
 - Uses `deny-overrides` - any matching deny rule makes the policy deny.
-- Only has a rule for writes, so a `read` request finds no rule shape and the policy is NotApplicable for it.
+- Only has rules for writes to posts and comments, so a `read` request finds no rule shape and the policy is NotApplicable for it.
 - Denies when `environment.dayOfWeek` is Sunday (`0`) or Saturday (`6`). The value `[0, 6]` is a literal array; see [conditions](/duck-iam/core/policies/conditions) for how `in` treats arrays.
+- Lets the other days through with `r-allow-weekdays`. Without that rule the policy would vote `defaultEffect` on a weekday and deny every write. See [when no rule matched](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched).
 
 ## FAQ
 

@@ -8,9 +8,10 @@ section: Advanced
 (Draft 2020-12) document describing the wire shape of `AccessControl.IPolicy`. It exists for
 the consumers TypeScript cannot reach: editors, form generators, other languages.
 
-The contract with the runtime validator is one-directional and exact: **anything the schema
-rejects, `validatePolicy` rejects too**, so a policy the runtime accepts always validates
-here. The converse does not hold, and the gap is exactly four checks wide (below).
+The contract with the runtime validator is one-directional: **anything the schema rejects,
+`validatePolicy` rejects too**, so a policy the runtime accepts always validates here. The
+converse does not hold. See
+[what only the validator checks](#what-only-the-validator-checks).
 
 It covers **policies only**. There is no published role schema, so a role read from JSON
 has no out-of-band gate; `validateRole` is the only one.
@@ -53,28 +54,31 @@ the outside; it is not a substitute for [`validatePolicy`](/duck-iam/advanced/va
 which runs on the inside. Run the schema in the form layer and the validator on the server
 before persisting.
 
-### The four runtime-only checks
+### What only the validator checks
 
-Everything the runtime enforces is in the schema except these, and each cap in the schema
-is read from the same constant the validator uses: `maxItems` from `POLICY_LIMITS`,
-`maxLength` from `MAX_FIELD_LENGTH` and `MAX_CONDITION_VALUE_LENGTH`, the operand branches
-from the same operand-type matrix.
+The schema accepts each of these and `validatePolicy` refuses it. The last four could be in the
+schema but are not.
 
-| Runtime-only | Why JSON Schema cannot express it |
+| Issue code | Why the schema lets it through |
 |---|---|
 | `ERR_REGEX_CATASTROPHIC` | Catastrophic backtracking is a property of the pattern, not of its type |
 | `ERR_REGEX_INVALID` | Deciding whether a string compiles as a regex needs a regex engine |
 | `LIMIT_EXCEEDED` on the cartesian | The cap spans two sibling arrays; only the per-list caps are here |
 | `UNREACHABLE_TARGET` | Reachability is a relation between `targets` and `rules` |
+| `ERR_REGEX_USER_SOURCED` | Any string will do as a `matches` value, one that starts with `$` included |
+| `OPERAND_TYPE_MISMATCH` on `eq`, `neq`, `contains` or `not_contains` | Nothing says that these four compare with a single value, so an array or an object passes |
+| `OPERAND_TYPE_MISMATCH` on a list that holds lists or objects | Only the length of the strings in a list is checked |
+| `INVALID_TYPE` on a control character in `targets` | `NO_CONTROL_CHARS` is on a rule's `actions` and `resources` only |
+| `RESERVED_ID` | The schema takes any non-empty `id`, `'__rbac__'` included |
 
-`priority` is a near-fifth: the runtime requires it finite, JSON has no `NaN` or `Infinity`
-literal, so `type: 'number'` is as close as the schema gets.
+The caps are read from the constants the validator uses: `maxItems` from `POLICY_LIMITS`,
+`maxLength` from `MAX_FIELD_LENGTH` and `MAX_CONDITION_VALUE_LENGTH`. The validator also wants a
+finite `priority`, but JSON has no `NaN` or `Infinity` literal, so `type: 'number'` says it all.
 
-Inside the package nothing imports `POLICY_JSON_SCHEMA` at runtime. Two test files consume
-it: `policy.schema.test.ts` keeps it in lock-step with the builders, and
-`schema-validator-agreement.test.ts` pins the one-directional contract with a hand-written
-mini evaluator over a 17-case corpus plus 4 000 randomised policies from a fixed seed, and
-asserts the runtime-only list is exactly those four.
+Inside the package only tests import `POLICY_JSON_SCHEMA`. `policy.schema.test.ts` keeps it in
+step with the builders. `schema-validator-agreement.test.ts` pins the one-directional contract
+with a hand-written mini evaluator, over a fixed corpus and 4 000 randomised policies from a
+fixed seed, and has a case for every row above.
 
 ## Structure
 
@@ -126,8 +130,8 @@ schema violation rather than being ignored.
 `additionalProperties: false`.
 
 `NO_CONTROL_CHARS` is the pattern `^[^\u0000-\u001F\u007F]*$`. It mirrors the validator's
-`hasControlChar`, and applies to the same two lists only: not on a policy `id` or `name`, not on a rule `id`, which
-is also where the runtime does not check. The two agree by omission as well as by rule.
+`hasControlChar` on these two lists. The validator checks the entries of `targets` as well.
+Neither checks a policy's `id` or `name`, or a rule's `id`.
 
 ### `$defs.conditionGroup`, the `conditionList` chain, `condition`
 
@@ -154,7 +158,7 @@ through an `allOf` of `if`/`then` branches:
   `MISSING_VALUE`);
 - `in` / `nin` / `subset_of` / `superset_of` take an array, `gt` / `gte` / `lt` / `lte` a
   number, `starts_with` / `ends_with` / `matches` a string, `before` / `after` a number or
-  string: the runtime's operand-type matrix, restated;
+  string: the validator's operand types, written out by hand;
 - a string operand starting with `$` satisfies every operand type, because it resolves from
   the request and its type is unknowable until then;
 - a string `value` is capped at `MAX_CONDITION_VALUE_LENGTH`, and so is each string element
@@ -246,16 +250,25 @@ if (!check(candidate)) {
 }
 ```
 
-Then still run `validatePolicy(candidate)` before persisting. The two catch different
-classes of problem and neither subsumes the other.
+Then still run `validatePolicy(candidate)` before persisting. It refuses everything the schema
+refuses and more; the schema only gives the answer earlier.
 
 ## Editor integration
 
-Serve the document at a stable URL and point authored files at it:
+Serve the document at a stable URL, or write it to a file, and map your policy files to it in the
+editor's settings. In VS Code:
 
 ```json
 {
-  "$schema": "https://my-app.example/policy.schema.json",
+  "json.schemas": [{ "fileMatch": ["policies/*.json"], "url": "https://my-app.example/policy.schema.json" }]
+}
+```
+
+The JetBrains editors have the same mapping under "JSON Schema Mappings". You then get completion
+and a squiggle on every shape mismatch in a file like this one:
+
+```json
+{
   "id": "post.editor",
   "name": "Post editor",
   "algorithm": "deny-overrides",
@@ -272,19 +285,19 @@ Serve the document at a stable URL and point authored files at it:
 }
 ```
 
-VS Code, IntelliJ, and most JSON editors give autocomplete, inline docs from the schema, and
-squiggles on shape mismatches with no further wiring.
+Do not put a `$schema` key into the policy file. A policy takes no unknown keys, so the schema
+rejects it and `validatePolicy` reports `UNKNOWN_FIELD`.
 
 ## Gotchas
 
-- **Schema-valid is not engine-valid.** Regex safety, regex compilability, the per-rule
-  cartesian bound, and target reachability are outside JSON Schema's reach. Always follow
-  with `validatePolicy`.
+- **Schema-valid is not engine-valid.** The validator refuses more, such as an unsafe regex or a
+  target no rule covers. See [what only the validator checks](#what-only-the-validator-checks),
+  and always follow with `validatePolicy`.
 - **The reverse never happens.** Anything the schema rejects the validator rejects too, so
   a green form and a refused write cannot disagree in that direction.
-- **`value: {}` is the declaration, not the constraint.** The `allOf` branches below it
-  apply the operand-type matrix and both length caps, so a 4 KB pattern or an
-  `nin: 'gold'` fails the schema as well as the validator.
+- **`value: {}` is the declaration, not the constraint.** The `allOf` branches below it check the
+  operand type and both length caps, so a 4 KB pattern or an `nin: 'gold'` fails the schema as
+  well as the validator.
 - **`conditions` is required on a rule.** An unconditional rule is `{ "all": [] }`, not an
   omitted key: the same rule the runtime validator enforces.
 - **Nothing here validates a role.** The schema is policy-only; run `validateRole` and

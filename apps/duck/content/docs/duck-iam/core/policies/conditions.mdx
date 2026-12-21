@@ -5,7 +5,7 @@ section: Core
 ---
 Conditions are the attribute checks inside a rule. The `When` builder produces `AccessControl.ICondition` leaves (`field`, `operator`, `value`) and nested `AccessControl.IConditionGroup` trees; the engine evaluates them against the request at decision time. This page is the operator reference and covers what happens with missing, wrongly typed, and empty values.
 
-The evaluator distinguishes two failures. A field the request does not carry is a **match failure** - the operator answers `false` (or `true`, for the four negated operators). An operand the operator cannot compare against is a **refusal**: `evalCondition` throws a tagged error, the engine reports it through `hooks.onPolicyError`, and the policy becomes **Indeterminate**. The split exists because `false` is fail-closed only on an `allow` rule; on a `deny` rule it retires the deny, and inside a `none` group the negation turns it into a grant.
+The evaluator distinguishes two failures. A field the request does not carry is a **match failure** - the operator answers `false` (or `true`, for the four negated operators). An operand the operator cannot compare against is a **refusal**, and so is a field that is there but of a type the operator cannot compare: `evalCondition` throws a tagged error, the engine reports it through `hooks.onPolicyError`, and the policy becomes **Indeterminate**. The split exists because `false` is fail-closed only on an `allow` rule; on a `deny` rule it retires the deny, and inside a `none` group the negation turns it into a grant.
 
 Indeterminate is a vote, never a skip. A policy that carries any deny rule votes `deny`; an allow-only policy votes `defaultEffect`. Dropping the policy instead is what would turn a throw into an allow - padding a User-Agent past 2048 characters is enough to make a `matches` rule throw, and no validator sees request attributes. The one exception is the generated `__rbac__` policy when it has no deny rule: its rules are independent grants from separate roles, so one rotten permission abstains rather than poisoning the others.
 
@@ -87,47 +87,51 @@ Each leaf goes through the same steps. Knowing them explains every edge case bel
 <MermaidDiagram chart={`flowchart TD
     C["ICondition: field, operator, value"] --> G{"operator is matches and value starts with $?"}
     G -- "yes" --> F0["throw IAM_CONDITION_USER_SOURCED_PATTERN"]
-    G -- "no" --> RF["fieldValue = resolve(request, field)"]
+    G -- "no" --> RF["fieldValue = what the request holds at field, null when missing"]
     RF --> RV["condValue = leading dollar resolves against request, else literal value"]
     RV --> VL{"operator is exists or not_exists?"}
     VL -- "yes" --> OP["ops[operator](fieldValue, condValue)"]
     VL -- "no" --> GD{"value key absent, or a dollar-reference that resolved to null, or wrong operand type?"}
     GD -- "yes" --> ERR["throw IAM_CONDITION_OPERAND_TYPE"]
-    GD -- "no" --> OP
+    GD -- "no" --> GF{"fieldValue is there, and of a type the operator cannot compare?"}
+    GF -- "yes" --> ERR
+    GF -- "no" --> OP
     OP --> R["true or false"]
     F0 --> NA["reported via onPolicyError, policy is Indeterminate"]
     ERR --> NA`} />
 
-- `RF`: an invalid or missing path resolves to `null` and never throws (see "Field resolution"). No guard runs on the field side; each operator's own `typeof` test decides.
+- `RF`: an invalid or missing path is `null`, an absent field, and never throws (see "Field resolution"). A value outside the attribute contract, such as a `Date`, a `bigint` or a nested object, is there: `exists` says so, and so does a test against a literal `null`.
 - `RV`: only a string value starting with `$` is resolved; arrays are never resolved element-wise. See [`$`-variable references](/duck-iam/core/policies/dollar-variables).
 - `GD` is the operand-type guard. It runs at evaluation time and not only in the validator, because `validatePolicy` guards `savePolicy` and `import` while nothing guards a row that was seeded through an adapter constructor, migrated, or written by direct SQL. Both sides read the same `OPERAND_TYPES` table, so write-time and read-time cannot drift.
+- `GF` is the field guard. A field that is there must be of a type the operator can compare, as the "Field it compares" column below says. `false` there would retire a deny rule whose field arrives as text, as a Postgres `numeric` does, or as `1`, as a MySQL boolean does. A list compares its elements, so it must hold a value of the type it is compared with, which a Postgres `int[]` does not for a `bigint` id that arrives as text. An empty list, or one of only `null`s, holds no type and compares as usual. An absent field still answers as the table says.
+- A `$`-reference reads its operand from the request, so `GD` holds it to the same rule: a number that is `NaN`, or for `before` and `after` a value that is not a date or a finite number, is refused. `deny if environment.now after $resource.attributes.expiresAt` would otherwise be skipped for a row whose `expiresAt` is `''`.
 - `exists` and `not_exists` are valueless and skip `GD` entirely: any `value` on them, including a `$`-reference that resolves to nothing, is ignored rather than refused.
 
 ## All condition operators
 
-`AccessControl.Operator` has nineteen members. "Field" is the resolved left-hand side; "operand" is the resolved right-hand side. A missing field resolves to `null`. An operand of the wrong type is refused before the operator runs, so no operator ever sees one.
+`AccessControl.Operator` has nineteen members. "Field" is the resolved left-hand side; "operand" is the resolved right-hand side. A missing field resolves to `null`. An operand of the wrong type is refused before the operator runs, so no operator ever sees one. A field that is there and of a type the operator cannot compare is refused as well, with the same code.
 
-| Operator | Operand required | Semantics | Absent field |
-| --- | --- | --- | --- |
-| `eq` | scalar | `f === v`, strict | `false`; `true` if `v` is the literal `null` |
-| `neq` | scalar | `f !== v`, strict | **`true`**; `false` if `v` is the literal `null` |
-| `gt` | number | `typeof f === 'number' && f > v` | `false` |
-| `gte` | number | `f >= v` | `false` |
-| `lt` | number | `f < v` | `false` |
-| `lte` | number | `f <= v` | `false` |
-| `in` | array of scalars | array field: any element is in `v`; scalar field: `v.includes(f)` | `false`; `true` if `v` contains `null` |
-| `nin` | array of scalars | negation of `in` | **`true`** unless `v` contains `null` |
-| `contains` | scalar | `Array.isArray(f) && f.includes(v)` - array membership, never substring search | `false` |
-| `not_contains` | scalar | `f == null` is `true`; a non-array `f` is `false`; else `!f.includes(v)` | **`true`** |
-| `starts_with` | string | `typeof f === 'string' && f.startsWith(v)` | `false` |
-| `ends_with` | string | `f.endsWith(v)` | `false` |
-| `matches` | string, not a `$`-reference | compiled regex `.test(f)` | `false` |
-| `exists` | none (valueless) | `f !== null && f !== undefined` | `false` |
-| `not_exists` | none (valueless) | `f === null \|\| f === undefined` | **`true`** |
-| `subset_of` | array of scalars | both must be arrays; `f.every((i) => v.includes(i))` | `false` |
-| `superset_of` | array of scalars | both must be arrays; `v.every((i) => f.includes(i))` | `false` |
-| `before` | number or ISO-8601 string | `toEpoch(f) < toEpoch(v)`, both finite | `false` |
-| `after` | number or ISO-8601 string | `toEpoch(f) > toEpoch(v)`, both finite | `false` |
+| Operator | Operand required | Field it compares | Semantics | Absent field |
+| --- | --- | --- | --- | --- |
+| `eq` | scalar | a scalar of the operand's type; anything against `null` | `f === v`, strict | `false`; `true` if `v` is the literal `null` |
+| `neq` | scalar | as `eq` | `f !== v`, strict | **`true`**; `false` if `v` is the literal `null` |
+| `gt` | number | a number, not `NaN` | `f > v` | `false` |
+| `gte` | number | as `gt` | `f >= v` | `false` |
+| `lt` | number | as `gt` | `f < v` | `false` |
+| `lte` | number | as `gt` | `f <= v` | `false` |
+| `in` | array of scalars | a scalar or a list, of a type the operand holds | list field: any element is in `v`; scalar field: `v.includes(f)` | `false`; `true` if `v` contains `null` |
+| `nin` | array of scalars | as `in` | negation of `in` | **`true`** unless `v` contains `null` |
+| `contains` | scalar | a list that holds the operand's type | `f.includes(v)` - list membership, never substring search | `false` |
+| `not_contains` | scalar | as `contains` | `!f.includes(v)` | **`true`** |
+| `starts_with` | string | a string | `f.startsWith(v)` | `false` |
+| `ends_with` | string | a string | `f.endsWith(v)` | `false` |
+| `matches` | string, not a `$`-reference | a string | compiled regex `.test(f)` | `false` |
+| `exists` | none (valueless) | anything | `f !== null && f !== undefined` | `false` |
+| `not_exists` | none (valueless) | anything | `f === null \|\| f === undefined` | **`true`** |
+| `subset_of` | array of scalars | a list of a type the operand holds | `f.every((i) => v.includes(i))` | `false` |
+| `superset_of` | array of scalars | as `subset_of` | `v.every((i) => f.includes(i))` | `false` |
+| `before` | number or ISO-8601 string | a finite number or a date string | `toEpoch(f) < toEpoch(v)`, both finite | `false` |
+| `after` | number or ISO-8601 string | as `before` | `toEpoch(f) > toEpoch(v)`, both finite | `false` |
 
 The four bold `true`s are the whole risk surface for a missing attribute. `allow if subject.attributes.tier neq 'banned'` grants to a subject that has no `tier` at all. Pair a negated operator with a presence check:
 
@@ -141,8 +145,9 @@ The four bold `true`s are the whole risk surface for a missing attribute. `allow
 Notes per family:
 
 - **`eq`/`neq` are bare `===`/`!==`.** The `scalar` operand requirement exists because a non-scalar operand meant reference equality against a value resolved out of the request - never the same object - so `eq` was permanently false and `neq` permanently true.
-- **`contains` is array membership.** A `groups` claim arriving as the CSV string `'not-admins-really'` used to satisfy `contains 'admins'`, which is the normal shape of a JWT claim. A present non-array field now fails both `contains` and `not_contains`, so the same type confusion cannot bypass one in each direction. An absent field is a different case: an empty list contains nothing, so `not_contains` holds.
+- **`contains` is array membership.** A `groups` claim arriving as the CSV string `'not-admins-really'` used to satisfy `contains 'admins'`, which is the normal shape of a JWT claim. A present field that is not a list is refused by both `contains` and `not_contains`, so the same type confusion cannot bypass one in each direction. An absent field is a different case: an empty list contains nothing, so `not_contains` holds.
 - **`in`/`nin`/`subset_of`/`superset_of` require every operand element to be a scalar**, not just the container, because the membership check is `includes`. Object elements compare by reference and never match.
+- **Two long lists take time that grows with their length, not with its product.** Once both hold more than 64 elements, `in`, `nin`, `subset_of` and `superset_of` compare them through a `Set`, which matches as `includes` does. Two lists of 100,000 numbers, as a request body and a `$`-reference can carry, take milliseconds; in 5.x they took over a second.
 - **`before`/`after` coerce with `toEpoch`**: numbers pass through as epoch ms, strings go through `Date.parse`, anything else is `NaN`. Both sides are checked with `Number.isFinite`, so `Infinity` fails too. Pair them with the engine-injected `$environment.now`.
 
 ### What a wrong operand does
@@ -153,14 +158,16 @@ Notes per family:
 | The `value` key absent on a non-valueless operator | coded `IamError` `IAM_CONDITION_OPERAND_TYPE` - detail "requires a `value` and the key is absent" on `meta` |
 | A `$`-reference that resolved to `null` | `IAM_CONDITION_OPERAND_TYPE` - detail "operand reference ... resolved to nothing" on `meta` |
 | Any other type mismatch (`in` with a non-array, `gt` with a string, `matches` with `42`) | `IAM_CONDITION_OPERAND_TYPE`, `meta: { field, operator, detail }` |
+| A field that is there and of a type the operator cannot compare (`gt` on `'5000'`, `eq true` on `1`, `contains` on a string, any comparison on a `Date`) | `IAM_CONDITION_OPERAND_TYPE`, with a `detail` that starts with "the field" |
 | A `$`-reference on `matches` | `IAM_CONDITION_USER_SOURCED_PATTERN`, refused before resolution |
 
 A literal `value: null` is an author explicitly testing for null and still works; only a `$`-reference resolving to nothing is refused. That distinction is what fixed the canonical multi-tenant guard: `subject.attributes.tenant eq $resource.attributes.tenant` compared `null === null` and allowed a request carrying neither attribute, through the fully validated authoring path, because the validator cannot type a `$`-reference.
 
 ### Operand narrowing summary
 
-- **Numeric operators** (`gt`, `gte`, `lt`, `lte`) require `typeof 'number'` on both sides. Numeric strings do not coerce; a non-number operand throws rather than returning `false`.
+- **Numeric operators** (`gt`, `gte`, `lt`, `lte`) require `typeof 'number'` on both sides. Numeric strings do not coerce; a non-number on either side throws rather than returning `false`. Convert a value your database hands over as text, such as a Postgres `numeric` or `bigint`, with `Number()` before the check.
 - **String operators** (`starts_with`, `ends_with`, `matches`) require strings on both sides.
+- **A `Date` is not compared.** Pass a timestamp to `before` and `after` as `getTime()` or `toISOString()`.
 - **Set operators** (`in`, `nin`, `contains`, `not_contains`, `subset_of`, `superset_of`) only see `IamPrimitives.Scalar` elements (`string | number | boolean | null`); object elements never match.
 - **Missing fields** resolve to `null`. Use `exists` / `not_exists` to test presence rather than `eq`/`neq` against `null`.
 
@@ -175,13 +182,13 @@ A literal `value: null` is an author explicitly testing for null and still works
 | ReDoS shape | `detectCatastrophicRegex` refuses it, or it is not a valid regex | `IAM_CONDITION_PATTERN_REFUSED`, `meta: { field, reason: 'uncompilable', detail }` |
 | Input length | the resolved field string is longer than `MAX_REGEX_INPUT_LENGTH` (`2048`) | `IAM_CONDITION_REGEX_INPUT_TOO_LARGE`, `meta: { field, length }` |
 
-`detectCatastrophicRegex` is the single predicate both `getCachedRegex` and the validator run, so a pattern accepted at import time can never be refused at evaluation time or the reverse. It refuses nested quantifiers (`(a+)+`), alternation inside a quantified group (`(a|aa)+`), a backreference followed by a quantifier, a quantified group inside a lookaround, a `{n,m}` bound over 1000, more than four unbounded quantifiers, and unbounded quantifiers competing over overlapping atoms (`^a+a+$`, `.*.*`). Overlap is decided by probing each atom rather than by parsing character classes, so `[a-z]+@[a-z]+\.[a-z]+` stays accepted. At `build()` time the same refusal surfaces as `ERR_REGEX_CATASTROPHIC` (see [building policies](/duck-iam/core/policies/building#what-build-validates)).
+`detectCatastrophicRegex` is the single predicate both `getCachedRegex` and the validator run, so a pattern accepted at import time can never be refused at evaluation time or the reverse. It refuses nested quantifiers (`(a+)+`), alternation inside a quantified group (`(a|aa)+`), a backreference followed by a quantifier, a quantified group inside a lookaround, a `{n,m}` bound over 1000, more than four unbounded quantifiers, unbounded quantifiers competing over overlapping atoms (`^a+a+$`, `.*.*`), and any other pattern that can take too many steps on a value of 2048 characters (`(\d+)(\d+)x`, `.*foo.*bar`) or that V8 would take as long to compile (30 optional letters in a row, or a `^` after a part that can read a character, as in `a?^b`). Two parts that cannot read the same character do not compete, so `[a-z]+@[a-z]+\.[a-z]+` stays accepted. The whole list, and what to write instead, is on [validation](/duck-iam/advanced/validation#detectcatastrophicregex). At `build()` time the same refusal surfaces as `ERR_REGEX_CATASTROPHIC` (see [building policies](/duck-iam/core/policies/building#what-build-validates)).
 
 <Callout tone="warning" title="Why the guards throw instead of returning false">
   A thrown refusal makes the policy Indeterminate, and a policy holding any deny rule then votes `deny`. Returning `false` instead would let an attacker retire a `deny when email matches ...` rule by sending an oversize string - the deny would read as "condition not met" and the banned subject would be allowed, with nothing reported to `onPolicyError`. The error hook cannot change the vote: it is called from inside the catch that casts it, and a hook that throws is caught and latched rather than allowed to take the decision with it.
 </Callout>
 
-Compiled patterns are cached in an LRU of `REGEX_CACHE_MAX` (`256`) entries, re-inserted on hit so eviction drops the least recently used. A refused pattern never reaches `new RegExp` and is never cached. The engine passes a per-instance cache so tenants cannot evict each other; the process-wide fallback is flushed with `iamClearRegexCache()`, or with `iamFlushSharedCaches()` from `@gentleduck/iam/core/engine` to clear the path cache alongside it. See [caching](/duck-iam/advanced/engine/caching).
+Compiled patterns are cached in an LRU of `REGEX_CACHE_MAX` (`256`) entries, re-inserted on hit so eviction drops the least recently used. A refused pattern never reaches `new RegExp` and is never cached. The engine passes a per-instance cache so tenants cannot evict each other; the process-wide fallback is flushed with `iamClearRegexCache()`, or with `iamFlushSharedCaches()` to clear the path cache alongside it. Both come from `@gentleduck/iam`. See [caching](/duck-iam/advanced/engine/caching).
 
 <Callout tone="info" title="evaluateOperator is not the decision path">
   `iamEvaluateOperator(op, field, value)` calls the operator table directly and carries none of the guards above: no operand typing, no `$`-pattern refusal, and the process-wide regex cache rather than a per-Engine one. It exists for a policy linter or a condition preview. Anything deciding or *reporting* access must call `iamEvalCondition` - the explain trace once used `evaluateOperator` and consequently showed a condition as satisfied that the engine had refused.
@@ -197,7 +204,7 @@ Fields are dot-paths resolved against the `IamRequest.IAccessRequest` at evaluat
 | `scope` | The request scope, or `null` when absent |
 | `subject.id` | Subject id |
 | `subject.roles` | Effective roles array (inheritance and scoped-role enrichment applied) |
-| `subject.scopedRoles.<i>.attributes.<key>` | A per-assignment attribute. The bare `subject.scopedRoles` path resolves to `null` - it is an array of objects, which is outside `AttributeValue` |
+| `subject.scopedRoles.<i>.attributes.<key>` | A per-assignment attribute. The bare `subject.scopedRoles` path holds a list of objects, which is outside `AttributeValue`: `exists` holds when there is one, and any comparison throws |
 | `subject.attributes.<key>` | A subject attribute, any depth |
 | `resource.type` / `resource.id` | Resource type and instance id |
 | `resource.attributes.<key>` | A resource attribute |
@@ -207,7 +214,7 @@ Rules:
 
 - Only `subject`, `resource`, and `environment` are valid roots, plus the two shorthands. Any other root resolves to `null` and the validator warns `UNRESOLVABLE_FIELD`.
 - `__proto__`, `constructor`, and `prototype` are refused at any segment (prototype-pollution guard) and the result is memoised as invalid, so the path is rejected once rather than walked per request.
-- **The walk reads own properties only.** A plain `Reflect.get` resolved every `Object.prototype` member - `toString`, `valueOf`, `hasOwnProperty` - to a function on any object, and an `exists`-gated allow fired against a subject with no attributes at all. `exists` asks whether the request *carries* the attribute, which is an own-property question.
+- **The walk reads a field the object holds itself, or a getter of its class.** A plain `Reflect.get` resolved every `Object.prototype` member - `toString`, `valueOf`, `hasOwnProperty` - to a function on any object, and an `exists`-gated allow fired against a subject with no attributes at all. Those and a method are missing now. Any other inherited value throws `IAM_VALIDATION_FAILED`, since a request body with a `__proto__` key can plant one, and the policy is Indeterminate.
 - **The result is narrowed, not asserted.** The final value must be a scalar, an array of scalars, or a flat object of scalars. A `Date`, a nested object, an array of objects, or a function from a live `getSubjectAttributes` all resolve to `null`. Adapters deserialise JSON and hand the result straight through, so those shapes genuinely arrive.
 - Traversal stops at the first non-object; `undefined` becomes `null`. A bad path never throws.
 - There is no distinction between "unknown path", "key absent", "key present with `undefined`", and "key present with `null`" - all four are `null`.
@@ -264,9 +271,10 @@ type IamPrimitives.AttributeValue = Scalar | Scalar[] | Record<string, Scalar>
 Runtime helpers for tooling and tests, exported from `@gentleduck/iam` and `@gentleduck/iam/core` under the `iam` / `IAM_` prefix: `iamEvalCondition`, `iamEvalConditionGroup`, `iamEvaluateOperator`, `iamMatchesUnconditionally`, `iamResolveConditionValue`, `iamResolveValue`, `iamIsCondition`, `iamIsUserSourcedValue`, `iamGetCachedRegex`, `iamDetectCatastrophicRegex`, `iamClearRegexCache`, and the limits `IAM_MAX_CONDITION_DEPTH`, `IAM_MAX_REGEX_LENGTH`, `IAM_MAX_REGEX_INPUT_LENGTH`, `IAM_MAX_BOUNDED_QUANTIFIER`, `IAM_MAX_UNBOUNDED_QUANTIFIERS`, `IAM_REGEX_CACHE_MAX`.
 
 The condition engine does not export its own error classes. Every refusal above throws the
-coded `IamError` with one of `IAM_CONDITION_GROUP_INVALID`, `IAM_CONDITION_OPERAND_TYPE`,
-`IAM_CONDITION_PATTERN_REFUSED`, `IAM_CONDITION_REGEX_INPUT_TOO_LARGE`, or
-`IAM_CONDITION_USER_SOURCED_PATTERN` - `IamError.Code` registry entries, not exported symbols.
+coded `IamError` with one of `IAM_CONDITION_GROUP_INVALID`, `IAM_CONDITION_ITEMS_NOT_ARRAY`,
+`IAM_CONDITION_OPERATOR_UNKNOWN`, `IAM_CONDITION_OPERAND_TYPE`, `IAM_CONDITION_PATTERN_REFUSED`,
+`IAM_CONDITION_REGEX_INPUT_TOO_LARGE`, or `IAM_CONDITION_USER_SOURCED_PATTERN` - `IamError.Code`
+registry entries, not exported symbols.
 Route them through `onPolicyError`, and inside a handler test the code with
 `hasIamErrorCode(err, '<code>')` and read the detail off `metaOf(err, '<code>')`, never by
 string-matching `err.name` or `err.message` (an `IamError`'s `message` is just its bare code).
@@ -279,6 +287,7 @@ The operator table `ops` and the process-wide `regexCache` are deliberately **no
 - `in` with an array field is an overlap test, not equality: `subject.roles in ['admin']` is true for `['viewer', 'admin']`.
 - `eq` takes a scalar operand. An array or object operand is refused as the coded `IamError` `IAM_CONDITION_OPERAND_TYPE`; for set equality use `subset_of` plus `superset_of`.
 - `matches` patterns are strings, so escape backslashes twice in TypeScript source (`'^.*@company\\.com$'`).
+- Node 24 and 25 read `(?i:...)` wrong: a class such as `[a-z]` in its second or a later branch still tells the case apart, so `^(?i:admin|[a-z]+-ops)$` does not match `DEV-OPS` there. Node 26 reads it right, and Node 22 refuses `(?i:` as an invalid pattern. Write both cases out instead, as in `[a-zA-Z]`.
 
 ## See also
 

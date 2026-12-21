@@ -46,14 +46,13 @@ A rule reads the AAL from the environment. Write it so a check without one is de
 import { definePolicy } from '@gentleduck/iam/core'
 
 const stepUp = definePolicy('step-up')
-  .algorithm('first-match')
-  .rule('delete-at-aal2', (r) => r.allow().on('delete').of('*').when((w) => w.env('aal', 'gte', 2)))
-  .rule('delete-otherwise', (r) => r.deny().on('delete').of('*'))
-  .rule('the-rest', (r) => r.allow().on('*').of('*'))
+  .rule('delete-at-aal2', (r) => r.allow().on('delete').of('post', 'comment').when((w) => w.env('aal', 'gte', 2)))
   .build()
 ```
 
-A deny when `aal` is below 2 reads the same but fails open: a check that leaves out the environment has no `aal`, so the rule never matches. Roles still decide the rest; `the-rest` only stops this policy from denying it.
+The policy refuses every other delete of these two, and it says nothing about anything else, so your roles alone decide the rest. A deny when `aal` is below 2 reads the same but fails open: a check that leaves out the environment has no `aal`, so the rule never matches.
+
+Name the resources your roles grant a delete on, rather than `'*'`. Roles have no say on an action and resource that none of them grants, so there [an allow in a policy lets everyone through](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched).
 
 When a delete is denied at AAL 1, [`checkStepUp`](/duck-auth/guides/mfa#asking-for-the-second-factor) names the factors to ask for, and the client retries once the session is stepped up.
 

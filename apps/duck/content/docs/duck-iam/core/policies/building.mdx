@@ -58,20 +58,21 @@ import { definePolicy } from '@gentleduck/iam'
 
 const weekendDeny = definePolicy('deny-weekends')
   .name('Deny on Weekends')
-  .desc('Block all write operations on weekends')
+  .desc('Block writes to posts and comments on weekends')
   .version(1)
   .algorithm('deny-overrides')
   .rule('r-deny-weekends', (r) =>
     r
       .deny()
       .on('create', 'update', 'delete')
-      .of('*')
+      .of('post', 'comment')
       .when((w) => w.env('dayOfWeek', 'in', [0, 6])),
   )
+  .rule('r-allow-weekdays', (r) => r.allow().on('create', 'update', 'delete').of('post', 'comment'))
   .build()
 ```
 
-`definePolicy(id)` returns a `PolicyBuilder`. The `id` doubles as the default `name`.
+`definePolicy(id)` returns a `PolicyBuilder`. The `id` doubles as the default `name`. The second rule matters: without it the policy would deny every write on a weekday too, because a policy whose rules cover the request but do not match votes `defaultEffect`.
 
 ### Inline rules
 
@@ -167,7 +168,7 @@ const p = access
 // access.defineRule('x').on('raed')  -> compile error
 ```
 
-`access.definePolicy`, `access.defineRule`, `access.when`, and `access.defineRole` are the typed entry points. `access.validatePolicy(input)` runs the same validator `build()` uses. Full option table on [access config](/duck-iam/advanced/config/access-config).
+`access.definePolicy`, `access.defineRule`, `access.when`, and `access.defineRole` are the typed entry points. `access.validatePolicy(input)` runs the validator `build()` uses, and also reports an action, resource or role you did not declare. Full option table on [access config](/duck-iam/advanced/config/access-config).
 
 ## Wildcards and patterns
 
@@ -191,7 +192,7 @@ Matching rules, from `matchesAction` / `matchesResource` in `src/core/resolve/re
 | `'dashboard.*'` | `dashboard.users`, `dashboard.users.list` | `dashboard`, `dashboard-x` |
 | `'a.b.*'` | `a.b.c` | `a:b:c` (separator must match) |
 
-A bare literal never matches sub-resources - to cover a subtree you must write the `.*` or `:*` suffix. The full algorithm, including why a dotted request or pattern routes through the hierarchical matcher, is on [rule matching](/duck-iam/core/rule-matching).
+A bare literal never matches sub-resources - to cover a subtree you must write the `.*` or `:*` suffix. The full algorithm is on [rule matching](/duck-iam/core/rule-matching).
 
 ## What build() validates
 
@@ -207,7 +208,7 @@ A bare literal never matches sub-resources - to cover a subtree you must write t
 `build()` throws the coded `IamError` `IAM_VALIDATION_FAILED` (`meta: { kind: 'policy' | 'role' | 'rule' | 'request', issues: string[] }`); every builder's `.build()` shares this one throw path (`throwIamValidationFailed` in `core/errors/errors.validation.ts`). Each entry in `meta.issues` is one failing issue formatted as `` `${code}${path ? ` at "${path}"` : ''}: ${message}` ``:
 
 ```text
-UNREACHABLE_TARGET at "targets": Target admits "delete" but no allow rule covers it, so every request matching it is denied by this policy. Add a rule that allows it, or narrow the target.
+UNREACHABLE_TARGET at "targets": Target admits "delete" but no allow rule covers it, so this policy can never allow it. Add a rule that allows it, or narrow the target.
 
 ERR_REGEX_CATASTROPHIC at "rules[0].conditions.all[0].value": Condition "matches" pattern rejected: nested quantifier (e.g. `(a+)+`) - catastrophic backtracking risk
 ```
@@ -219,13 +220,18 @@ Errors a builder-built policy can hit:
 | Code | Trigger from the builder |
 | --- | --- |
 | `MISSING_FIELD` | Empty `id`; `on()` or `of()` called with zero arguments (actions/resources must be non-empty). Rule-level cases are caught by `RuleBuilder.build()` first |
+| `RESERVED_ID` | The id `'__rbac__'`, which the engine keeps for the policy it builds from the roles |
 | `INVALID_TYPE` | `priority(NaN)` / `priority(Infinity)`; non-number `version` |
+| `MISSING_VALUE` | An operator that needs a value got none, for example `check('subject.attributes.tier', 'eq')` |
+| `OPERAND_TYPE_MISMATCH` | The value has the wrong type for the operator, for example `attr('age', 'gt', '18')` |
 | `UNREACHABLE_TARGET` | Since 5.4.0 an error: `target()` names an action/resource pair no allow rule covers, while the policy has at least one allow rule (5.3.0 made it a warning) |
 | `LIMIT_EXCEEDED` | More than 1000 rules, 100 actions or 100 resources per rule, an action x resource cartesian over 1000, a `field` over 256 chars, a string `value` over 1024 chars, or condition nesting deeper than 10 |
-| `ERR_REGEX_CATASTROPHIC` | A `matches` pattern longer than 128 chars, with nested quantifiers, alternation inside a quantified group, a backreference followed by a quantifier, a quantified group inside a lookaround, a `{n,m}` bound over 1000, more than 4 unbounded quantifiers, or unbounded quantifiers competing over overlapping atoms (`^a+a+$`, `.*.*`) |
+| `ERR_REGEX_CATASTROPHIC` | A `matches` pattern longer than 128 chars, with nested quantifiers, alternation inside a quantified group, a backreference followed by a quantifier, a quantified group inside a lookaround, a `{n,m}` bound over 1000, more than 4 unbounded quantifiers, unbounded quantifiers competing over overlapping atoms (`^a+a+$`, `.*.*`), too many ways to split a value between its parts (`(\d+)(\d+)x`, `.*foo.*bar`), too many ways to read 8 characters in a row (30 optional letters), or a `^` after a part that can read a character (`a?^b`), which make it slow to compile. [What to write instead](/duck-iam/advanced/validation#detectcatastrophicregex) |
+| `ERR_REGEX_INVALID` | A `matches` pattern that is not a valid regular expression, such as `[` |
+| `ERR_REGEX_USER_SOURCED` | A `matches` pattern that is a `$`-path, so the request would supply the pattern |
 | `INVALID_ALGORITHM`, `INVALID_EFFECT`, `INVALID_OPERATOR`, `INVALID_CONDITION`, `INVALID_RULE` | Only reachable when bypassing the typed API (for example `check('x', 'like' as never, 1)`) |
 
-Warnings (returned by `validatePolicy()`, never thrown): `DUPLICATE_RULE_ID`, `UNRESOLVABLE_FIELD` (field root is not `subject`, `resource`, `environment`, `action`, or `scope`), `UNRESOLVABLE_VALUE` (`$`-value with an unresolvable root), `BROAD_ALLOW` (unconditional `allow` on `*`/`*`). Full code reference: [validation](/duck-iam/advanced/validation).
+Warnings (returned by `validatePolicy()`, never thrown): `DUPLICATE_RULE_ID`, `UNRESOLVABLE_FIELD` (field root is not `subject`, `resource`, `environment`, `action`, or `scope`), `UNRESOLVABLE_VALUE` (`$`-value with an unresolvable root), `BROAD_ALLOW` (unconditional `allow` on `*`/`*`), `UNREACHABLE_TARGET` (a target over 1000 action and resource pairs, which is not checked). Full code reference: [validation](/duck-iam/advanced/validation).
 
 ## API reference
 
@@ -292,8 +298,8 @@ Note the generic order differs from `definePolicy` (`TScope` before `TRole`). Me
 export const when: <
   TAction extends string = string,
   TResource extends string = string,
-  TScope extends string = string,
   TRole extends string = string,
+  TScope extends string = string,
   TContext extends object = DotPath.IDefaultContext,
   TActiveResource extends string = string,
 >() => When<TAction, TResource, TRole, TScope, TContext, TActiveResource>

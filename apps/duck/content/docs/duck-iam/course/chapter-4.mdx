@@ -50,12 +50,14 @@ DocDuck now has roles and policies. This chapter is about the thing that runs th
 | `getEffectiveRoles` | `(subjectId, scope?)` | `readonly TRole[]` | same |
 | `preload` | `(opts?: { validator?: boolean })` | `void` | same |
 | `healthCheck` | `()` | `IamEngineTypes.IHealth` | same |
+| `withTransaction` | `(client)` | the engine bound to your transaction | same |
+| `setInvalidator` | `(invalidator \| null)` | `void` | same |
 | `dispose` | `()` | `void` | same |
 | `admin` | getter | `IamEngineTypes.IAdmin` | same |
 | `cache` | facet | `invalidate`, `invalidateSubject`, `invalidatePolicies`, `invalidateRoles` | same |
 | `stats` | facet | `get`, `reset` | same |
 
-Everything except `dispose`, `cache`, and `stats` is asynchronous.
+Everything except `withTransaction`, `setInvalidator`, `dispose`, `cache`, and `stats` is asynchronous.
 
 ### Failure behaviour is not uniform
 
@@ -83,7 +85,7 @@ const request: IamRequest.IAccessRequest = {
 const decision = await engine.authorize(request)
 ```
 
-`authorize` skips subject resolution entirely - no adapter call, no subject cache. It still normalises a non-array `subject.roles` to `[]` (a bare string would substring-match a `contains` check), enriches scoped roles when `scope` is set, and defaults `environment.now`.
+`authorize` skips subject resolution entirely - no adapter call, no subject cache. It still normalises a non-array `subject.roles` to `[]` (a bare string would be read as a list of its letters), enriches scoped roles when `scope` is set, and defaults `environment.now`.
 
 ## Development and production mode
 
@@ -92,14 +94,14 @@ const dev = new IamEngine({ adapter, mode: 'development' })
 const prod = new IamEngine({ adapter })                       // mode defaults to 'production'
 ```
 
-The default is `'production'`, so rich `IDecision` objects are opt-in. An engine that never sets `mode` allocates nothing per call and runs only the compiled table.
+The default is `'production'`, so rich `IDecision` objects are opt-in. An engine that never sets `mode` runs only the compiled table, and builds a decision object only when an `afterEvaluate` or `onDeny` hook needs one.
 
 | Aspect | `development` | `production` |
 | --- | --- | --- |
 | `check` / `authorize` return | full `IDecision` | `boolean` |
 | `explain` | available | throws |
 | Hooks | all seven fire | all seven fire |
-| Evaluation path | policy-by-policy walk | compiled lookup table with role bitmasks |
+| Evaluation path | the compiled table, then a policy-by-policy walk to explain it | the compiled table |
 | Reason strings, timestamps, decision allocation | produced | skipped |
 
 <Callout tone="warning" title="Two configurations the constructor refuses">
@@ -129,8 +131,8 @@ Every hook fires in both modes. Only `beforeEvaluate` can change anything; the o
 | `beforeEvaluate` | before evaluation, and once per batch entry | Returns the request that gets evaluated. Throwing skips evaluation and yields a deny. |
 | `afterEvaluate` | after every decision | Throwing cannot change the verdict. |
 | `onDeny` | after `afterEvaluate`, on deny | Alerting and audit. |
-| `onError` | any throw on the evaluation path | The engine still returns a deny. |
-| `onPolicyError` | one policy threw, or failed to compile | That policy votes Indeterminate: a deny if it carries any deny rule, otherwise its `defaultEffect` vote. Synchronous, takes the policy ID, not the policy. |
+| `onError` | any throw on the evaluation path | The engine still returns a deny. When the evaluation itself or `beforeEvaluate` throws, `can()` and `check()` fire only this hook and `onMetrics`, not `afterEvaluate` or `onDeny`. |
+| `onPolicyError` | one policy threw, or could not be compiled | A policy that throws votes Indeterminate: a deny if it carries any deny rule, otherwise its `defaultEffect` vote. One that cannot be compiled denies every check until it is fixed. Synchronous, takes the policy ID, not the policy. |
 | `onMetrics` | once per evaluation | Primitives only, so production callers can have telemetry without allocating decisions. |
 | `onMutation` | after an `engine.admin` write lands and its caches are dropped | The only evidence a revocation happened. Leave it unset and the audit seam is not merely quiet, it is absent. |
 
@@ -147,7 +149,7 @@ interface IMetricsEvent {
 ```
 
 <Callout tone="warning" title="Chart failOpen">
-`failOpen` is `true` only when the verdict was allow *solely* because `defaultEffect: 'allow'` fired with no applicable policy. A rising `failOpen` rate is how you notice a broken adapter or a mass policy deletion that the allow/deny ratio alone would hide.
+`failOpen` is `true` when an allow rests on `defaultEffect: 'allow'`: nothing applied to the request, or a policy that applied did not decide. A rising `failOpen` rate is how you notice a broken adapter or a mass policy deletion that the allow/deny ratio alone would hide.
 </Callout>
 
 ### `beforeEvaluate` earns its keep
@@ -204,13 +206,17 @@ The caller's own attributes spread last, so an explicit value still wins. Swap t
 <MermaidDiagram chart={`flowchart TD
     REQ["check"] --> SC["subjects<br/>LRU, maxCacheSize entries"]
     SC --> |"miss"| AD["adapter"]
-    REQ --> MP["mergedPolicies<br/>1 entry"]
-    MP --> PC["policies<br/>1 entry"]
+    REQ --> TB["compiled table"]
+    TB --> PC["policies<br/>1 entry"]
+    TB --> RC["roles<br/>1 entry"]
+    EX["explain"] --> MP["mergedPolicies<br/>1 entry"]
+    MP --> PC
     MP --> RB["rbacPolicy<br/>1 entry"]
-    RB --> RC["roles<br/>1 entry"]
+    RB --> RC
     PC --> AD
     RC --> AD
     INV["cache.invalidateRoles(id)"] --> RC
+    INV --> TB
     INV --> RB
     INV --> MP
     INV --> |"only subjects holding that role"| SC`} />
@@ -225,12 +231,14 @@ The caller's own attributes spread last, so an explicit value still wins. Swap t
 
 All five honour `cacheTTL` (seconds, default 60; `0` disables caching). Concurrent misses for the same key are collapsed into one in-flight promise, so a cold start does not stampede the adapter.
 
+A check gets its verdict from a [compiled table](/duck-iam/advanced/engine/compiled) the engine builds from `policies` and `roles` and keeps beside these caches. `rbacPolicy` and `mergedPolicies` are for `explain()`, so in production those two stay empty.
+
 | Call | Clears |
 | --- | --- |
 | `engine.cache.invalidate()` | all five, plus every in-flight loader |
 | `engine.cache.invalidatePolicies()` | `policies`, `mergedPolicies` |
 | `engine.cache.invalidateRoles()` | `roles`, `rbacPolicy`, `mergedPolicies`, **all** subjects |
-| `engine.cache.invalidateRoles('editor')` | the same, but only subjects that hold `editor` directly or as a scoped role |
+| `engine.cache.invalidateRoles('editor')` | the same, but only the subjects that hold `editor`, or a role that inherits it, in any scope |
 | `engine.cache.invalidateSubject('bob')` | that one subject |
 
 Each takes an options object; pass `{ broadcast: false }` when you are *applying* an event that arrived from another instance, so it does not echo back onto the `invalidator` channel.
@@ -238,10 +246,10 @@ Each takes an options object; pass `{ broadcast: false }` when you are *applying
 ```ts
 const s = engine.stats.get()
 // {
-//   policies:       { hits: 0, misses: 1, size: 1 },
-//   roles:          { hits: 3, misses: 1, size: 1 },
+//   policies:       { hits: 1, misses: 2, size: 1 },
+//   roles:          { hits: 5, misses: 1, size: 1 },
 //   rbacPolicy:     { hits: 0, misses: 1, size: 1 },
-//   mergedPolicies: { hits: 8, misses: 1, size: 1 },
+//   mergedPolicies: { hits: 0, misses: 1, size: 1 },
 //   subjects:       { hits: 6, misses: 3, size: 3 },
 // }
 engine.stats.reset()
@@ -274,8 +282,11 @@ interface IPermissionCheck {
   readonly resource: string
   readonly resourceId?: string
   readonly scope?: string
+  readonly attributes?: IamPrimitives.Attributes
 }
 ```
+
+Pass `attributes` when a rule reads `resource.attributes.*`. Without them that rule cannot fire, a deny included, and the map may allow what `can()` refuses.
 
 | Key shape | Produced when |
 | --- | --- |
@@ -327,12 +338,12 @@ Each `IPolicyTrace` carries `policyId`, `policyName`, `algorithm`, `targetMatch`
 
 | Explain does | Explain does not |
 | --- | --- |
-| run `beforeEvaluate` | run `afterEvaluate`, `onDeny`, or `onError` |
+| run `beforeEvaluate` | run `afterEvaluate`, `onDeny`, `onError`, or `onMetrics` |
 | evaluate every rule in every policy | short-circuit on the first deny |
 | resolve the subject through the normal cache | work in production mode |
 
 <Callout tone="warning" title="Explain output is untrusted text">
-`summary` and the condition leaves embed policy names and request attribute values verbatim. If you render a trace in a debug panel, run those strings through `escapeHtml` from `@gentleduck/iam/core/explain` first.
+`summary` and the condition leaves embed policy names and request attribute values verbatim. If you render a trace in a debug panel, run those strings through `iamEscapeHtml` from `@gentleduck/iam/core/explain` first.
 </Callout>
 
 ## The admin API
@@ -373,13 +384,13 @@ const result = await engine.admin.import(snapshot, { mode: 'merge' })
 ## Lifecycle
 
 ```ts
-await engine.preload()                    // warm policies, roles, __rbac__, merged set
-await engine.preload({ validator: true }) // also pull in the lazy validator chunk
-const health = await engine.healthCheck() // { ok, adapter, cacheHitRate, adapterLatencyMs, lastError? }
+await engine.preload()                    // load policies and roles, build the table
+await engine.preload({ validator: true }) // also validate every stored policy and role, and throw if one fails
+const health = await engine.healthCheck() // { ok, adapter, cacheHitRate, adapterLatencyMs, lastError?, invalidator? }
 engine.dispose()                          // release the invalidator subscription
 ```
 
-Call `preload()` at boot so the first real request does not pay the cold load. Wire `healthCheck()` to `/healthz`: it does one timed adapter round trip and reports `ok: false` when the adapter is unreachable, which is the signal an orchestrator needs to pull the instance. `iamFlushSharedCaches()` clears the process-wide regex and dot-path caches - schedule it periodically in multi-tenant deployments.
+Call `preload()` at boot so the first real request does not pay the cold load. Wire `healthCheck()` to `/healthz`: it does one timed adapter round trip and builds the table if it has none, and reports `ok: false` when either fails, which is the signal an orchestrator needs to pull the instance. There is nothing to flush on a schedule: the regex and dot-path caches belong to the engine, so tenants that write their own policies get an engine each.
 
 ## What just happened
 
@@ -388,7 +399,7 @@ Run the finished app and read the log. Four things are worth noticing.
 1. **`beforeEvaluate` removed a whole class of caller bug.** `engine.can('bob', 'update', { type: 'document', id: 'doc-4', attributes: {} })` denies with `Denied by rule "deny-archived-writes"` - the caller never mentioned `status`.
 2. **`afterEvaluate` and `onDeny` fire on every check including every batch entry**, which is why the batch call emits four audit lines. `explain()` emits none.
 3. **Denials name their rule.** `No matching rules. Defaulted to deny` means no rule fired at all - usually a missing grant. `Denied by rule "X"` means a deny rule matched. Those two need different fixes.
-4. **The cache counters tell you the shape of your traffic.** After the demo run, `mergedPolicies` shows 8 hits to 1 miss and `subjects` shows 6 hits to 3 misses - three distinct subjects, each loaded once.
+4. **The cache counters tell you the shape of your traffic.** After the demo run, `subjects` shows 6 hits to 3 misses - three distinct subjects, each loaded once. `mergedPolicies` shows a single miss, from the one `explain()` call.
 
 ## Try it
 
@@ -597,7 +608,7 @@ const hooks: IamEngineTypes.IHooks = {
     console.error(`[iam:error] ${request.subject.id} ${request.action}: ${error.message}`)
   },
   onPolicyError(error, policyId) {
-    console.error(`[iam:policy] "${policyId}" threw and was skipped: ${error.message}`)
+    console.error(`[iam:policy] "${policyId}" threw: ${error.message}`)
   },
   onMetrics(event) {
     if (event.failOpen) console.error('[iam:fail-open]', event)

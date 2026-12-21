@@ -98,7 +98,7 @@ Resolution rules:
 
 ## Where `$` values are accepted
 
-Anywhere the builder takes a value: `check()`, `eq()`, `neq()`, `in()`, `gt`/`gte`/`lt`/`lte`, `contains()`, and the attribute shorthands `attr()`, `resourceAttr()`, `env()`. The builder does not treat them specially - it stores the string, and the evaluator resolves it.
+In `check()`, `eq()`, `neq()`, `contains()`, and the attribute shorthands `attr()`, `resourceAttr()`, `env()`. `in()` takes a list and `gt`/`gte`/`lt`/`lte` take a number, so write `check(field, 'gte', '$...')` there. The builder does not treat a `$` value specially - it stores the string, and the evaluator resolves it.
 
 ```ts
 // Resource owner must not be the subject (four-eyes review)
@@ -120,7 +120,7 @@ Anywhere the builder takes a value: `check()`, `eq()`, `neq()`, `in()`, `gt`/`gt
 Two operators refuse or ignore the `$` form:
 
 - **`matches` refuses it.** A `matches` condition whose value starts with `$` throws the coded `IamError` `IAM_CONDITION_USER_SOURCED_PATTERN` (`meta: { field, value }`) before the reference is resolved, so no attacker-controlled attribute can ever supply the regex. It throws rather than answering `false` because `false` reads as "condition not met": measured through `engine.can` on a seeded policy, `deny when email matches $resource.attributes.bannedPattern` never fired and the banned subject was allowed, with nothing reported to `onPolicyError`. Details on [conditions](/duck-iam/core/policies/conditions#regex-safety-matches).
-- **Array literals are not resolved element by element.** `w.in('resource.attributes.ownerId', ['$subject.id'])` compares against the literal seven-character string `'$subject.id'`, not the subject id, and is therefore always false. Only a whole value that is a `$`-string is resolved.
+- **Array literals are not resolved element by element.** `w.in('resource.attributes.ownerId', ['$subject.id'])` compares against the literal string `'$subject.id'`, not the subject id, and is therefore always false. Only a whole value that is a `$`-string is resolved.
 
 A `$` path that resolves **to** an array does work with the set operators, because the resolved value is a real array:
 
@@ -138,9 +138,9 @@ The second form is the useful one: with an array on both sides, `in` is an overl
 
 `resolve()` never throws: an unknown root, a blocked segment, a typo, or an attribute the request did not carry all produce `null`. What happens next depends on which side of the condition the `null` is on, and the two sides are treated differently on purpose.
 
-**On the field (left-hand) side, `null` is a match failure.** No guard runs; each operator's own `typeof` test decides, and most answer `false`. The four negated operators (`neq`, `nin`, `not_contains`, `not_exists`) answer `true`. That table is on [conditions](/duck-iam/core/policies/conditions#all-condition-operators).
+**On the field (left-hand) side, `null` is a match failure.** Most operators answer `false`; the four negated operators (`neq`, `nin`, `not_contains`, `not_exists`) answer `true`. That table is on [conditions](/duck-iam/core/policies/conditions#all-condition-operators). A field that is there but of a type the operator cannot compare is a refusal instead, with the same error as below.
 
-**On the operand (right-hand) side, a `$`-reference that resolves to `null` is a refusal.** `evalCondition` throws the coded `IamError` `IAM_CONDITION_OPERAND_TYPE` (`meta: { field, operator, detail }`) naming the field, the operator, and the reference that resolved to nothing. The engine reports it through `hooks.onPolicyError` and the policy becomes Indeterminate: it still votes, and a policy carrying any deny rule votes `deny`. Under the default `policyCombine: 'and'` that deny is final.
+**On the operand (right-hand) side, a `$`-reference that resolves to `null` is a refusal.** `evalCondition` throws the coded `IamError` `IAM_CONDITION_OPERAND_TYPE` (`meta: { field, operator, detail }`) naming the field, the operator, and the reference that resolved to nothing. So does a reference to a value that does not compare: `NaN`, or for `before` and `after` a value that is not a date or a finite number. The engine reports it through `hooks.onPolicyError` and the policy becomes Indeterminate: it still votes, and a policy carrying any deny rule votes `deny`. Under the default `policyCombine: 'and'` that deny is final.
 
 <MermaidDiagram chart={`flowchart TD
     V["condition value"] --> S{"string starting with $?"}
@@ -152,7 +152,7 @@ The second form is the useful one: with an array on both sides, `in` is an overl
     RT -- "no" --> N["null"]
     RT -- "yes" --> SEG{"any segment is __proto__, constructor, prototype?"}
     SEG -- "yes" --> N
-    SEG -- "no" --> W["walk the request object, own properties only"]
+    SEG -- "no" --> W["walk the request object: own fields and class getters"]
     W --> F{"resolved to an AttributeValue?"}
     F -- "yes" --> VAL["that value"]
     F -- "no" --> N
@@ -248,6 +248,7 @@ Full type machinery on [typed dollar-paths](/duck-iam/advanced/config/dollar-pat
     .when((w) =>
       w
         .exists('resource.attributes.tenantId')
+        .exists('subject.attributes.tenantId')
         .check('resource.attributes.tenantId', 'eq', '$subject.attributes.tenantId'),
     ),
 )
@@ -263,9 +264,12 @@ Full type machinery on [typed dollar-paths](/duck-iam/advanced/config/dollar-pat
     .of('user')
     .when((w) => w.check('resource.id', 'eq', '$subject.id')),
 )
+.rule('allow-others', (r) => r.allow().on('delete').of('user'))
 ```
 
-A `deny` rule is the right shape here: `resource.id` is on the field side, so a missing id is a match failure, the deny does not fire, and the request falls back to whatever else the policy set decides. `$subject.id` on the operand side always resolves, because the engine cannot assemble a request without a subject.
+A `deny` rule is the right shape here: `resource.id` is on the field side, so a missing id is a match failure and the deny does not fire. `$subject.id` on the operand side always resolves, because the engine cannot assemble a request without a subject.
+
+The second rule is needed. When the deny does not fire and no other rule of the policy matches, the policy votes `defaultEffect`, so without `allow-others` it would deny every delete. As long as some role grants `delete` on `user` it is no loophole: the roles vote too, and a subject without such a role is still denied. The two patterns below need such a rule for the same reason. See [when no rule matched](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched).
 
 ### Clearance must reach classification
 
@@ -279,6 +283,7 @@ A `deny` rule is the right shape here: `resource.id` is on the field side, so a 
       w.check('subject.attributes.clearance', 'lt', '$resource.attributes.classificationLevel'),
     ),
 )
+.rule('allow-cleared', (r) => r.allow().on('read').of('document'))
 ```
 
 The two sides fail differently. A missing or non-numeric `subject.attributes.clearance` is a field-side match failure, so the deny does not fire. A missing `resource.attributes.classificationLevel` is an operand-side refusal: `lt` requires a number, the condition throws, and this policy - which carries a deny rule - votes `deny` as Indeterminate. Put `exists` guards ahead of the comparison if you want the rule to decline rather than refuse.
@@ -293,7 +298,10 @@ The two sides fail differently. A missing or non-numeric `subject.attributes.cle
     .of('*')
     .when((w) => w.check('subject.attributes.suspendedUntil', 'after', '$environment.now')),
 )
+.rule('allow-not-suspended', (r) => r.allow().on('*').of('*'))
 ```
+
+The deny covers every action and resource, so the allow has to as well. That makes it a catch-all allow, which is a real grant wherever no role grants the pair: see [when no rule matched](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched).
 
 ## API reference
 
@@ -331,7 +339,7 @@ type DotPath.FlexibleDollarPaths<TContext> = DotPath.DollarPaths<TContext> | (st
 - A `$` is only special in the **first** character of a **string** condition value. `'price-$100'` is a literal; `['$subject.id']` is a literal array.
 - `$` on the `field` side is not a thing - fields are already paths. `check('$subject.id', ...)` looks for a root named `$subject`, which is unresolvable, and the validator warns `UNRESOLVABLE_FIELD`.
 - `eq` takes a scalar operand, so a `$` path that resolves to an array or object is refused as the coded `IamError` `IAM_CONDITION_OPERAND_TYPE`. Use `subset_of` plus `superset_of` for set equality.
-- `$scope` is `null` for an unscoped request, so `check('resource.attributes.orgId', 'eq', '$scope')` refuses on every unscoped request and takes its policy out of the decision. Guard the rule with `exists('scope')`, or use `forScope()` so the rule only applies to scoped requests.
+- `$scope` is `null` for an unscoped request, so `check('resource.attributes.orgId', 'eq', '$scope')` refuses on every unscoped request, and its policy votes `deny` if it has a deny rule, otherwise `defaultEffect`. `exists('scope')` or `forScope()` stops the refusal, but the policy still votes `defaultEffect` unless another of its rules allows the request.
 - Nothing resolves at build time, so a policy exported to JSON and re-imported behaves identically. See [admin export and import](/duck-iam/advanced/engine/admin).
 
 ## See also

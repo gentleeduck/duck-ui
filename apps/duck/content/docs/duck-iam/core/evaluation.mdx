@@ -7,14 +7,14 @@ This page follows one check from the call site to the returned decision. Every s
 
 ## Entry points
 
-Five methods start a check. All of them converge on `authorize()`.
+Five methods start a check. `can()` and `check()` load the subject and hand over to `authorize()`. `permissions()` and `explain()` run the same steps themselves.
 
 | Method | Input | Returns | Notes |
 | --- | --- | --- | --- |
 | `can(subjectId, action, resource, environment?, scope?)` | subject id | `Promise<boolean>` | Always a boolean, in both modes. Catches subject-resolution errors and fails closed. |
 | `check(subjectId, action, resource, environment?, scope?)` | subject id | `Promise<ModeResult<TMode>>` | `IDecision` in `development`, `boolean` in `production`. |
 | `authorize(request)` | a full `IamRequest.IAccessRequest` | `Promise<ModeResult<TMode>>` | The pipeline proper. Use when you already hold a resolved subject. |
-| `permissions(subjectId, checks, environment?)` | subject id + up to 1024 checks | `Promise<ModePermissionMap<TMode>>` | Loads adapter data once, then evaluates each check through the same path. |
+| `permissions(subjectId, checks, environment?, opts?)` | subject id + up to 1024 checks | `Promise<ModePermissionMap<TMode>>` | Loads adapter data once, then evaluates each check through the same path. |
 | `explain(subjectId, action, resource, environment?, scope?)` | subject id | `Promise<Explain.IResult>` | `development` only; throws in `production`. Read-only. |
 
 `can` and `check` reject a `subjectId` that is not a non-empty string of at most 1024 characters - `can` returns `false`, `check` returns a synthesised deny, and `explain` throws. `permissions` throws on an invalid subject id or on more than 1024 checks, because an oversized batch is a caller bug rather than a request to deny.
@@ -40,9 +40,9 @@ One `engine.can()` call, from the caller to the decision.
     Eng->>Eng: beforeEvaluate hook, then ensureEnvNow
     Eng->>Ad: listPolicies
     Ad-->>Eng: ABAC policies
-    Eng->>Eng: rolesToPolicy, prepend __rbac__
-    Eng->>Ev: evaluate(policies, request, defaultEffect, policyCombine)
-    Ev-->>Eng: IDecision
+    Eng->>Eng: build the compiled table from roles and policies, or reuse it
+    Eng->>Ev: lookup(table, action, resource, request)
+    Ev-->>Eng: verdict
     Eng->>Eng: afterEvaluate, onDeny, onMetrics hooks
     Eng-->>App: boolean`} />
 
@@ -59,7 +59,7 @@ Every adapter arrow above is cache-fronted and single-flighted: a cold start und
     FLY -- "yes" --> JOIN["Await the same promise"]
     JOIN --> OUT
     FLY -- "no" --> SHED{"Concurrent load cap reached?"}
-    SHED -- "yes" --> ERR["Throw: subject load shed"]
+    SHED -- "yes" --> ERR["Throw IAM_ENGINE_SUBJECT_LOAD_SHED"]
     SHED -- "no" --> PAR["Parallel: getSubjectRoles, getSubjectAttributes, listRoles"]
     PAR --> EFF["resolveEffectiveRoles: close assignments over inherits"]
     EFF --> SCOPED{"Adapter has getSubjectScopedRoles?"}
@@ -74,10 +74,10 @@ The steps, in order:
 
 1. **Cache.** `subjectCache` is an LRU sized by `maxCacheSize` (default 1000) with a TTL of `cacheTTL` seconds (default 60). A hit returns immediately.
 2. **Single flight.** Concurrent misses for the same subject id share one promise. An invalidation that lands mid-flight prevents the late resolver from writing stale data back into the cache.
-3. **Load shedding.** When `maxConcurrentSubjectLoads` distinct, never-before-cached subject loads are already in flight, a new load throws the coded `IAM_ENGINE_SUBJECT_LOAD_SHED` (`meta: { subjectId, inFlight, cap }`) rather than joining an unbounded herd. The default is `512`; `0` restores unbounded. A cache hit or a join onto an existing load never counts against the cap.
-4. **Three parallel reads.** `adapter.getSubjectRoles(subjectId)`, `adapter.getSubjectAttributes(subjectId)`, and the cached `listRoles()`. Each adapter call runs under `adapterTimeoutMs` (default 5000) with a real `AbortSignal`; a timeout throws and the entry point fails closed.
-5. **Inheritance closure.** `resolveEffectiveRoles(assignedRoles, allRoles)` walks each assigned role's `inherits` chain. Cycles are cut by a shallowest-depth memo, depth is bounded by `MAX_INHERITANCE_DEPTH` (32), and roles past that depth do not enter `subject.roles` - though `can()` may still grant their permissions, because the bound is on traversal and not on the grant. See [role inheritance](/duck-iam/core/roles/inheritance#the-depth-cap). The result is deduplicated and keeps directly assigned ids even when the catalog does not define them; a dangling *inherited* id is dropped.
-6. **Scoped roles.** Only when the adapter implements the optional `getSubjectScopedRoles`. Each scoped assignment is closed over `inherits` too, so a check at an inherited-into scope can see it. The directly assigned role keeps the scope it was assigned at; every *other* role produced by that closure is retagged with its own `IRole.scope`, falling back to the assignment row's scope when the role declares none. This matches how `rolesToPolicy` gates each role's rules.
+3. **Load shedding.** When `maxConcurrentSubjectLoads` distinct subject loads are already in flight, a new load throws the coded `IAM_ENGINE_SUBJECT_LOAD_SHED` (`meta: { subjectId, inFlight, cap }`) rather than joining an unbounded herd. The default is `512`; `0` restores unbounded. A cache hit or a join onto an existing load never counts against the cap.
+4. **Three parallel reads.** `adapter.getSubjectRoles(subjectId)`, `adapter.getSubjectAttributes(subjectId)`, and the cached `listRoles()`. An adapter with the optional `getSubjectGrantBoundary` is asked that too, so a grant that runs out is not cached past its end. Each adapter call runs under `adapterTimeoutMs` (default 5000) with a real `AbortSignal`; a timeout throws and the entry point fails closed.
+5. **Inheritance closure.** `resolveEffectiveRoles(assignedRoles, allRoles)` walks each assigned role's `inherits` chain. Each role is listed once, which also ends a cycle. A role more than `MAX_INHERITANCE_DEPTH` (32) levels up makes it throw `IAM_INHERITANCE_TOO_DEEP`, so every check for this subject is denied. See [role inheritance](/duck-iam/core/roles/inheritance#the-depth-cap). The result is deduplicated and keeps directly assigned ids even when the catalog does not define them; a dangling *inherited* id is dropped.
+6. **Scoped roles.** Only when the adapter implements the optional `getSubjectScopedRoles`. Each scoped assignment is closed over `inherits` too, so a check at an inherited-into scope can see it. The directly assigned role keeps the scope it was assigned at; every *other* role produced by that closure is retagged with its own `IRole.scope`, falling back to the assignment row's scope when the role declares none or `'*'`. This matches how `rolesToPolicy` gates each role's rules.
 7. **Assemble and cache.** `{ id, roles, scopedRoles, attributes }`.
 
 <Callout tone="info" title="Scoped assignments inherit, since 5.5.0">
@@ -88,11 +88,9 @@ Before 5.5.0, `resolveSubject` closed only the unscoped assignments over `inheri
 
 ## Step 2 - scoped-role enrichment
 
-`authorize()` does two normalisations before anything is evaluated.
+First, `authorize()` refuses a request it cannot read: one whose `action`, `resource.type`, `resource.id`, `scope` or `subject.id` is not text, or whose `subject.roles` is not a list of text. No rule could match such a value, so a deny that names it would be skipped. The check is denied, and `onError` gets `IAM_VALIDATION_FAILED`. An id or a scope you leave out is fine.
 
-First, a `subject.roles` that is not an array is replaced with `[]`. A bare string would substring-match the `contains` condition that `rolesToPolicy` generates.
-
-Second, when the request carries a `scope` and the subject has scoped roles, `enrichSubjectWithScopedRoles()` merges the matching grants into `subject.roles`. It returns the original object unchanged when nothing matches, so the common case allocates nothing.
+Then, when the request carries a `scope` and the subject has scoped roles, `enrichSubjectWithScopedRoles()` merges the matching grants into `subject.roles`. It returns the original object unchanged when nothing matches, so the common case allocates nothing.
 
 <MermaidDiagram chart={`flowchart TD
     IN["scope on request + subject.scopedRoles"] --> MODE{"scopeMode"}
@@ -121,11 +119,11 @@ Second, when the request carries a `scope` and the subject has scoped roles, `en
 
 ## Step 4 - policy-set assembly
 
-`loadAllPolicies()` produces the array the evaluator walks.
+The compiled table, which gives the verdict, is built straight from the roles and your policies. `loadAllPolicies()` produces the array the interpreter walks, for `explain()`, for development, and for `'first-applicable'`:
 
 1. `listPolicies()` from the adapter, cached under a single-entry LRU with the `cacheTTL` TTL. An adapter returning more than `maxPolicies` (default 10000) rows throws rather than silently truncating.
 2. `listRoles()` the same way, capped by `maxRoles` (default 10000).
-3. `rolesToPolicy(roles)` builds the synthetic policy, which is then deep-frozen and cached.
+3. `rolesToPolicy(roles)` builds the synthetic policy, which is then deep-frozen and cached. A role or policy that cannot be read is refused before that, by the same check that runs before the table is built.
 4. The merged array is `[__rbac__, ...adapterPolicies]` - **unless** the generated policy has zero rules, in which case it is omitted entirely so it cannot participate in the combine.
 
 What `rolesToPolicy` emits, for every permission of every role after its own inheritance closure:
@@ -165,7 +163,7 @@ The combiner returns the winning rule, the effect, and a reason string; `evaluat
 
 ## Step 6 - cross-policy combination
 
-`evaluate()` merges the per-policy decisions according to `policyCombine`, skipping every decision marked `applicable: false`. The default is `'and'`: every applicable policy must allow, and the first non-allow short-circuits and is returned as the final decision. A policy that throws is reported through the `onPolicyError` hook and treated as NotApplicable rather than failing the whole request.
+`evaluate()` merges the per-policy decisions according to `policyCombine`, skipping every decision marked `applicable: false`. The default is `'and'`: every applicable policy must allow, and the first non-allow short-circuits and is returned as the final decision. A policy that throws is reported through the `onPolicyError` hook and still votes: deny if it carries any deny rule, otherwise `defaultEffect`.
 
 The full semantics of all three modes, including the fall-through reasons and what changes in `production`, are on [cross-policy combination](/duck-iam/core/cross-policy).
 
@@ -182,9 +180,10 @@ In `development` mode the pipeline returns an `AccessControl.IDecision`:
 | `reason` | Text such as `Denied by rule "block-banned"` or `No policy applicable. Defaulted to deny`. |
 | `duration` | Milliseconds measured across the whole cross-policy walk. |
 | `timestamp` | `Date.now()` at the decision. |
+| `failure` | Set when the deny came from the engine failing, not from a policy: `'input'`, `'resolution'` or `'evaluation'`. |
 | `applicable` | Only ever `false`, only on a per-policy NotApplicable result. Absent on the final decision returned to you. |
 
-In `production` mode the pipeline returns a plain `boolean` - no decision object is allocated.
+In `production` mode the pipeline returns a plain `boolean`. A decision object is built only for `afterEvaluate` and `onDeny`, when one of them is wired.
 
 ```ts
 import { IamEngine } from '@gentleduck/iam'
@@ -222,27 +221,27 @@ if (typeof decision !== 'boolean' && !decision.allowed) {
 
 <MermaidDiagram chart={`flowchart TD
     A["authorize(request)"] --> T["_getCompiledTable()"]
-    T --> N{"table is null?"}
-    N -- "role limit exceeded, or first-applicable" --> I["interpreter: evaluate() over the merged policy array"]
-    N -- "no" --> L["lookup(table, maskFromRoles(...), action, resource, request)"]
+    T --> N{"policyCombine first-applicable?"}
+    N -- "yes, development only" --> I["interpreter: evaluate() over the merged policy array"]
+    N -- "no" --> L["lookup(table, action, resource, request)"]
     L --> M{"mode"}
-    I --> M
+    I --> OUT
     M -- "production" --> P["boolean"]
     M -- "development" --> D["run the interpreter again for the explanation"]
     D --> CMP{"verdicts agree?"}
     CMP -- "no" --> ERR["console.error and throw: caught by authorize, fail-closed deny"]
     CMP -- "yes" --> OUT["boolean plus the full IDecision"]`} />
 
-The table is built from the roles and the raw adapter policies; only policies it could not flatten - targeted ones, and ones with non-literal action or resource patterns - fall back to `evaluatePolicyFast()` per request. It is rebuilt lazily on the first `authorize()` after any policy or role invalidation, under a generation counter so a build that started before an invalidation cannot overwrite a newer one.
+The table is built from the roles and the raw adapter policies; only policies it could not flatten - ones with a wildcard in a rule or in their targets, and ones with an algorithm, an effect or a priority it does not know - run through `evaluatePolicyFast()` per request. It is rebuilt lazily on the first `authorize()` after any policy or role invalidation. A build that started before an invalidation is not kept.
 
 The development-only explanatory run is passed `onPolicyError: undefined` and its own `signals` bag, so a handler wired to an alerting pipeline is not paged twice for one bad policy and a `failOpen` seen only by the explanatory run cannot rewrite what the authoritative path reported. Once the two verdicts agree the signals take the union.
 
 <Callout tone="warning" title="A disagreement is a bug, and development turns it into a deny">
-The table cannot explain itself - `CONST_ALLOW` / `CONST_DENY` cells are a single `kind` byte and `allow` is a raw bitmask, so policy identity is erased at compile time, and that erasure is the optimisation. Running the interpreter alongside it in development is what makes a divergence visible: if the two verdicts differ, the engine `console.error`s and throws, `authorize()` catches it and answers a fail-closed `'Evaluation error'` deny. Production does not run the interpreter and therefore cannot detect a disagreement - which is the point, since the second evaluator is the cost the fast path exists to avoid. The compiled path is also verified against the reference evaluator by differential and property-fuzz tests.
+The table cannot explain itself - `CONST_ALLOW` / `CONST_DENY` cells are a single `kind` byte and `allow` is raw bits, so policy identity is erased at compile time, and that erasure is the optimisation. Running the interpreter alongside it in development is what makes a divergence visible: if the two verdicts differ, the engine `console.error`s and throws, `authorize()` catches it and answers a fail-closed `'Evaluation error'` deny. Production does not run the interpreter and therefore cannot detect a disagreement - which is the point, since the second evaluator is the cost the fast path exists to avoid. The compiled path is also verified against the reference evaluator by differential and property-fuzz tests.
 </Callout>
 
-<Callout tone="warning" title="Past 32 roles there is no compiled table">
-`IAM_MAX_COMPILED_ROLES` is 32. Beyond that `compileTable` throws the coded `IAM_ROLE_LIMIT_EXCEEDED` (`meta: { roleCount, limit }`), the engine catches that specific code, warns once, and **both** modes drop to the interpreter for every subsequent request. Verdicts are unchanged; throughput is not, and `healthCheck().compiledTable` reports `{ available: false, reason: 'role-limit-exceeded' }`. The flag is latched only until the next role invalidation - `admin.saveRole()`/`deleteRole()`, locally or broadcast from another instance - clears it along with the role cache, so deleting roles back under 32 and letting that invalidation land restores the compiled table on the next request; no new engine is required. A bare `cacheTTL` expiry does not clear it, since it does not invalidate roles. Every other compile failure still throws and still denies, because a malformed policy is a bug and answering it on a slower correct path would hide it.
+<Callout tone="info" title="Any number of roles, and no fallback">
+The table holds any number of roles, and a check costs the same however many there are. If it cannot be built, because a stored policy or role is malformed, every request is denied until that is fixed: answering on a slower path would hide it. Past `maxRoles` (10,000 by default) the role load fails, which denies every request too.
 </Callout>
 
 ## Hooks and error semantics
@@ -250,11 +249,11 @@ The table cannot explain itself - `CONST_ALLOW` / `CONST_DENY` cells are a singl
 | Hook | When | Can it change the decision? |
 | --- | --- | --- |
 | `beforeEvaluate(request)` | before the clock is defaulted and policies are loaded | yes - it returns the request that gets evaluated |
-| `onPolicyError(err, policyId)` | a single policy threw | no - that policy is skipped as NotApplicable |
-| `afterEvaluate(request, decision)` | after the decision is final | no |
-| `onDeny(request, decision)` | after a deny decision is final | no |
-| `onError(err, request)` | the whole evaluation threw | no - the engine has already failed closed |
-| `onMetrics(event)` | last, always | no |
+| `onPolicyError(err, policyId)` | a policy threw or cannot be read, a rule or target can never match, or a subject holds a role nobody defined (the second argument is then the role id) | no - a policy that threw has already voted deny if it carries a deny rule, otherwise `defaultEffect` |
+| `afterEvaluate(request, decision)` | after the decision is final. When the evaluation itself threw, only `permissions()` fires it | no |
+| `onDeny(request, decision)` | as `afterEvaluate`, for a deny | no |
+| `onError(err, request)` | the evaluation threw, or the subject could not be loaded | no - the engine has already failed closed |
+| `onMetrics(event)` | last. `permissions()` skips it with `telemetry: false` | no |
 
 The trailing hooks run outside the evaluation `try`, and each is individually wrapped, so a throwing hook cannot rewrite an allow into a deny or suppress its siblings. A throw anywhere in the evaluation itself produces a fail-closed result: `false` in `production`, or a deny decision with reason `Evaluation error`.
 
@@ -268,9 +267,11 @@ Five caches sit in front of the adapter. Four of them hold a single entry; only 
 | --- | --- | --- | --- |
 | `policies` | `'all'` | 1 | `cacheTTL` (default 60s) |
 | `roles` | `'all'` | 1 | `cacheTTL` |
-| `rbacPolicy` | `'rbac'` | 1 | `cacheTTL` |
-| `mergedPolicies` | `'merged'` | 1 | `cacheTTL` |
-| `subjects` | `subjectId` | `maxCacheSize` (default 1000) | `cacheTTL` |
+| `rbacPolicy` | `'rbac'` | 1 | as long as the role list it was built from |
+| `mergedPolicies` | `'merged'` | 1 | as long as the two lists it was built from |
+| `subjects` | `subjectId` | `maxCacheSize` (default 1000) | `cacheTTL`, or less when the role list lapses or a timed grant changes first |
+
+`rbacPolicy` and `mergedPolicies` are there for `explain()` and `'first-applicable'`, so production leaves them empty. The compiled table is kept beside these caches, for as long as the policies and roles it was built from.
 
 `engine.admin.*` writes invalidate the right caches automatically. Manual control is on the `engine.cache` facet: `invalidate()`, `invalidatePolicies()`, `invalidateRoles(roleId?)`, `invalidateSubject(subjectId)`, each taking an optional `{ broadcast?: boolean }`. `engine.stats.get()` reports hits, misses, and size per cache.
 
@@ -288,7 +289,7 @@ const trace = await engine.explain('user-1', 'update', {
 
 console.log(trace.summary)
 console.log(trace.policies) // per-policy breakdown
-console.log(trace.rules)    // per-rule match detail
+console.log(trace.policies.flatMap((p) => p.rules)) // per-rule match detail
 ```
 
 The trace also reports which roles came from scoped enrichment: `explain()` records the subject's roles before enrichment and the ones the request's scope added. `Explain.IResult` is documented field by field on [explain and debug](/duck-iam/advanced/explain).
@@ -298,49 +299,61 @@ The trace also reports which roles came from scoped enrichment: `explain()` reco
 The evaluator is exported from `@gentleduck/iam` and `@gentleduck/iam/core` for callers who want to run it without an engine.
 
 ```ts
-function evaluate(
+type Caches = { regex?: Map<string, RegExp>; path?: Map<string, string[] | null> }
+
+function iamEvaluate(
   policies: AccessControl.IPolicy[],
   request: IamRequest.IAccessRequest,
   defaultEffect?: AccessControl.Effect,      // default 'deny'
   combine?: AccessControl.PolicyCombine,     // default 'and'
-  onPolicyError?: (err: Error, policy: AccessControl.IPolicy) => void,
-  signals?: { failOpen?: boolean },
-  caches?: { regex?: Map<string, RegExp>; path?: Map<string, string[] | null> },
+  onPolicyError?: AccessControl.PolicyErrorHandler, // (err, policy) => void
+  signals?: IEvalSignals,                    // { failOpen?: boolean }
+  caches?: Caches,
+  allowFailOpen?: boolean,                   // default false
 ): AccessControl.IDecision
 
-function evaluatePolicy(
+function iamEvaluatePolicy(
   policy: AccessControl.IPolicy,
   request: IamRequest.IAccessRequest,
   defaultEffect?: AccessControl.Effect,
-  caches?: { regex?: Map<string, RegExp>; path?: Map<string, string[] | null> },
+  caches?: Caches,
+  onRuleError?: AccessControl.PolicyErrorHandler,
+  allowFailOpen?: boolean,
 ): AccessControl.IDecision
 
-function evaluateFast(/* same parameters as evaluate */): boolean
+function iamEvaluatePolicyFast(
+  policy: AccessControl.IPolicy,
+  request: IamRequest.IAccessRequest,
+  defaultEffect?: AccessControl.Effect,
+  caches?: Caches,
+  voteSource?: IVoteSource,                  // { fromDefault: boolean }
+  onRuleError?: AccessControl.PolicyErrorHandler,
+  allowFailOpen?: boolean,
+): boolean | null
 
-function evaluatePolicyFast(/* same parameters as evaluatePolicy */): boolean | null
-
-function indexPolicy(policy: AccessControl.IPolicy): Evaluate.IPolicyRuleIndex
+function iamIndexPolicy(policy: AccessControl.IPolicy): Evaluate.IPolicyRuleIndex
 ```
 
 | Export | Returns | Notes |
 | --- | --- | --- |
-| `evaluate` | `IDecision` | Reference implementation. Never throws for a bad policy; routes it to `onPolicyError`. |
-| `evaluatePolicy` | `IDecision` | One policy. `applicable: false` marks NotApplicable. |
-| `evaluateFast` | `boolean` | Allocation-light multi-policy walk. Treats `'first-applicable'` as `'and'`. |
-| `evaluatePolicyFast` | `boolean \| null` | `null` means NotApplicable. |
-| `indexPolicy` | `Evaluate.IPolicyRuleIndex` | Builds (and `WeakMap`-caches) the rule index the fast path uses. |
+| `iamEvaluate` | `IDecision` | Reference implementation. Never throws for a bad policy; routes it to `onPolicyError`. |
+| `iamEvaluatePolicy` | `IDecision` | One policy. `applicable: false` marks NotApplicable. Throws for a bad policy. |
+| `iamEvaluatePolicyFast` | `boolean \| null` | `null` means NotApplicable. Throws for a bad policy. |
+| `iamIndexPolicy` | `Evaluate.IPolicyRuleIndex` | Builds (and `WeakMap`-caches) the rule index the fast path uses. |
 
-The optional `signals` parameter is an out-parameter, not a returned value. The evaluator sets `signals.failOpen = true` when - and only when - the result is an allow produced by the `defaultEffect` fallback with no applicable policy. Chart it: it is the signal that a policy set has silently gone missing.
+The first three throw `IAM_ENGINE_FAIL_OPEN_NOT_CONFIRMED` for a `defaultEffect` of `'allow'` unless `allowFailOpen` is `true`, as the engine does. They throw `IAM_VALIDATION_FAILED` for a request that `authorize()` refuses in step 2.
+
+The optional `signals` parameter is an out-parameter, not a returned value. The evaluator sets `signals.failOpen = true` when an allow rests on `defaultEffect`: no policy applied, or one that applied had no matching rule or could not be evaluated. It is never set on a deny. Chart it: it is the signal that a policy set has silently gone missing.
 
 `Evaluate` is the namespace holding the index types:
 
 | Type | What it is |
 | --- | --- |
 | `Evaluate.Combiner` | Signature of a combining-algorithm implementation. |
-| `Evaluate.IIndexedRule` | A rule plus its action and resource pattern sets and precomputed wildcard flags. |
-| `Evaluate.IPolicyRuleIndex` | The four buckets (`byActionResource`, `byActionWildcardResource`, `byResourceWildcardAction`, `wildcardBoth`) plus the `precomputed` result map. |
+| `Evaluate.IIndexedRule` | A rule plus its set of actions, whether it has conditions, and its place in the policy. |
+| `Evaluate.IPolicyRuleIndex` | The four buckets (`byActionResource`, `byActionWildcardResource`, `byResourceWildcardAction`, `wildcardBoth`), the `precomputed` result map, and `mayThrow`: whether a condition of the policy can throw. |
 
-The index keys literal rules by a NUL-joined action and resource pair. A rule with an expansive pattern on one side is bucketed by whichever side is still literal, so a request only scans the rules whose literal side already matches. Rules that are expansive on both sides stay a linear scan. When a policy has no expansive patterns at all and its algorithm is `deny-overrides`, `allow-overrides`, or `first-match`, unconditional rules are folded into `precomputed`, giving an O(1) answer with no rule scan.
+The index keys literal rules by action and then by resource. A rule with an expansive pattern on one side is bucketed by whichever side is still literal, so a request only scans the rules whose literal side already matches. Rules that are expansive on both sides stay a linear scan. When a policy has no expansive patterns at all, unconditional rules are folded into `precomputed`, giving an O(1) answer with no rule scan.
 
 ## Gotchas
 
@@ -348,8 +361,8 @@ The index keys literal rules by a NUL-joined action and resource pair. A rule wi
 - **The subject cache holds resolved roles.** Assigning a role does not take effect on other engine instances until their cache TTL expires or an invalidation reaches them.
 - **`explain()` is not free and not available in production.** It loads its own module chunk lazily so production bundles pay nothing for it.
 - **`permissions()` enriches per scope.** Each check in the batch goes through scoped-role enrichment for its own scope, with the enriched subject memoised per scope for the batch.
-- **`environment.now` is defaulted after `beforeEvaluate`.** Pin it in the hook, not before the call, if you need a deterministic clock.
-- **A rule with a non-finite `priority` ranks as `0`.** It does not vanish from `first-match` and `highest-priority` comparisons, and it does not throw.
+- **`environment.now` is defaulted after `beforeEvaluate`, and only when it is absent.** Pass it in `environment`, or set it in the hook, if you need a fixed clock.
+- **A rule with a non-finite `priority` breaks its policy under `first-match` and `highest-priority`.** Evaluating it throws `IAM_EVALUATE_RULE_PRIORITY_INVALID`, so the policy votes deny if it carries any deny rule, otherwise `defaultEffect`. The other two algorithms never read `priority`.
 
 ## See also
 

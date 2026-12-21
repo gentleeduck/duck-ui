@@ -42,14 +42,16 @@ Each instance keeps its own caches and reads through to the same database on a m
 The engine talks to an `IamAdapter.IAdapter` - policy store, role store, subject store. Every adapter implements the same interface, so swapping one is a single-line change and no policy or role definition moves.
 
 ```ts title="src/access.ts"
+import { PrismaPg } from '@prisma/adapter-pg'
 import { PrismaClient } from '@prisma/client'
 import { IamPrismaAdapter } from '@gentleduck/iam/adapters/prisma'
 
-const prisma = new PrismaClient()
+// Prisma calls its own database driver an adapter too. On Prisma 6, `new PrismaClient()` is enough.
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) })
 const adapter = new IamPrismaAdapter(prisma)
 ```
 
-The Prisma adapter expects four models - `accessPolicy`, `accessRole`, `accessAssignment`, `accessSubjectAttr`. The adapters page lists the schema; `IamDrizzleAdapter`, `IamRedisAdapter`, `IamFileAdapter` and `IamHttpAdapter` cover the other shapes, and `IamAdapter.IAdapter` is the contract if you write your own.
+The Prisma adapter expects four models - `accessPolicy`, `accessRole`, `accessAssignment`, `accessSubjectAttr`. The [Prisma page](/duck-iam/integrations/adapters/prisma#setup) has the schema, and an index you write by hand; `IamDrizzleAdapter`, `IamRedisAdapter`, `IamFileAdapter` and `IamHttpAdapter` cover the other shapes, and `IamAdapter.IAdapter` is the contract if you write your own.
 
 Two things follow from persistence:
 
@@ -77,33 +79,39 @@ export const engine = new IamEngine({
 | `cacheTTL` | `60` | cache lifetime in **seconds**; `0` disables caching entirely |
 | `maxCacheSize` | `1000` | subject cache entry ceiling |
 | `adapterTimeoutMs` | `5000` | per-adapter-call timeout; `0` disables |
-| `maxPolicies` / `maxRoles` | `10000` | hard ceilings; an over-cap load throws once per cache fill |
+| `maxPolicies` / `maxRoles` | `10000` | hard ceilings; over the cap the load fails and every check is denied, so raise them before you get there |
 | `maxConcurrentSubjectLoads` | `512` | caps concurrent distinct-subject loads; over the cap a new subject load sheds with an error instead of calling the adapter. `0` restores unbounded |
 | `defaultEffect` | `'deny'` | leave it |
 
 What production mode changes:
 
-- `check()` and `permissions()` return plain booleans instead of decision objects. `can()` returns `boolean` in both modes, so guards and middleware are unaffected.
+- `check()` returns a plain boolean instead of a decision object. `can()` and `permissions()` return booleans in both modes, so guards and middleware are unaffected.
 - `explain()` **throws** the coded `IAM_ENGINE_EXPLAIN_UNAVAILABLE`. Keep a staging deployment in development mode for debugging.
-- Evaluation runs against a compiled lookup table plus a role bitmask, rebuilt lazily and guarded by a generation counter so a concurrent invalidation cannot install a stale table.
+- Evaluation runs against a compiled lookup table alone. It is rebuilt lazily, and a build that an invalidation overtakes is not kept.
 
-Two configurations the constructor refuses outright, both at construction rather than at request time:
+The constructor throws on a value it does not know or a number out of range. It also refuses two combinations:
 
 - `mode: 'production'` with `policyCombine: 'first-applicable'` - the fast path cannot represent it.
 - `defaultEffect: 'allow'` without `allowFailOpen: true` - fail-open is a footgun. Even with the opt-in the engine logs a loud startup warning, on purpose.
 
 ## Step 3: invalidation across instances
 
-With one process, `engine.cache.invalidatePolicies()` after an admin write is enough. With several, instance B keeps serving its cached copy until the TTL lapses. Wire a broadcaster:
+With one process there is nothing to do: every `engine.admin` write drops the caches it touches. With several, instance B keeps serving its cached copy until the TTL lapses. Wire a broadcaster:
 
 ```ts title="src/access.ts"
 import { createIamRedisInvalidator } from '@gentleduck/iam/invalidators/redis'
 
 const invalidator = createIamRedisInvalidator({
-  client: { publish: (ch, msg) => pub.publish(ch, msg), subscribe: (ch, h) => sub.subscribe(ch, h) },
+  // Two node-redis connections. ioredis needs a few lines more, see the Redis invalidator page.
+  client: {
+    publish: (ch, msg) => pub.publish(ch, msg),
+    subscribe: (ch, h) => sub.subscribe(ch, h),
+    unsubscribe: (ch) => sub.unsubscribe(ch),
+  },
   secret: process.env.IAM_INVALIDATE_SECRET,
   tenantId: process.env.TENANT_SLUG,
   onPublishError: (err, channel) => alerting.warn('iam invalidate publish failed', { err, channel }),
+  onSubscribeError: (err, channel) => alerting.error('iam invalidate subscribe failed', { err, channel }),
 })
 
 export const engine = new IamEngine({ adapter, invalidator /* ...the rest */ })
@@ -115,7 +123,7 @@ Without `secret`, envelopes are unsigned and **anyone with PUBLISH rights on the
 
 `tenantId` is the multi-tenant shortcut: it appends `:tenant:<id>` to the channel so tenant A's revoke cannot wipe tenant B's caches. It is validated against `/^[A-Za-z0-9_-]{1,64}$/`, so an attacker-supplied tenant slug cannot inject a channel name.
 
-`onPublishError` matters more than it looks. A publish failure is non-fatal locally - the writing instance already dropped its own caches - but the broadcast is lost, so the other instances stay stale until TTL. A quiet Redis outage is a silent correctness drift; alert on it.
+`onPublishError` matters more than it looks. A publish failure is non-fatal locally - the writing instance already dropped its own caches - but the broadcast is lost, so the other instances stay stale until TTL. A quiet Redis outage is a silent correctness drift; alert on it. `onSubscribeError` matters even more: a lost publish is one event, a lost subscription is all of them.
 
 The invalidation facets, local or broadcast:
 
@@ -168,14 +176,14 @@ await engine.preload({ validator: true })
 `metrics.snapshot()` returns `total`, `allow`, `deny`, `failOpen`, `p50`, `p95`, `p99`, `max`, and `samples` over a rolling ring buffer (default 1000 samples, evicting oldest). `reset()` zeroes it.
 
 <Callout tone="info" title="Chart failOpen">
-`failOpen` counts allow verdicts attributable **solely** to `defaultEffect: 'allow'` - no policy actually fired. On a correctly configured deny-by-default engine it is always zero, which makes it the cheapest possible alarm for a policy set that silently failed to load.
+`failOpen` counts the allows that rest on `defaultEffect: 'allow'` instead of a rule. A deny-by-default engine keeps it at zero. With `defaultEffect: 'allow'` it is the cheapest alarm for a policy set that silently failed to load.
 </Callout>
 
 `engine.stats.get()` returns `{ hits, misses, size }` for each of the five caches - `policies`, `roles`, `rbacPolicy`, `mergedPolicies`, `subjects`. Counters accumulate from construction; `engine.stats.reset()` zeroes them. A collapsing `subjects` hit rate usually means `maxCacheSize` is too small for your active user count.
 
-`engine.healthCheck()` does one timed adapter round-trip (`listPolicies`) and returns `{ ok, adapter: 'ok' | 'fail', cacheHitRate, adapterLatencyMs, lastError? }`. It is cheap enough for a readiness probe, and `ok: false` tells your orchestrator to pull the instance.
+`engine.healthCheck()` does one timed adapter round-trip (`listPolicies`), builds the compiled table if there is none, and returns `{ ok, adapter: 'ok' | 'fail', cacheHitRate, adapterLatencyMs, lastError?, invalidator? }`. It is cheap enough for a readiness probe, and `ok: false` tells your orchestrator to pull the instance. `invalidator: { subscribed: false }` means this instance hears no invalidations. `ok` stays `true` then, so alert on that field too.
 
-`engine.preload()` warms the merged-policy cache and builds the compiled table concurrently, so the first request after boot does not pay the full load-and-index cost. `{ validator: true }` also loads the lazy 12 KB validator chunk up front - worth it on any instance that serves admin writes, skippable on read-only instances.
+`engine.preload()` loads the policies and roles and builds the compiled table, so the first request after boot does not pay for either. `{ validator: true }` also validates every stored policy and role and throws when one has an error, so a bad row stops the boot instead of surfacing later as a refusal. Leave it out if the instance should start anyway.
 
 ## Step 5: validate before you ship
 
@@ -195,13 +203,13 @@ if (!result.valid) {
 `validateRoles` and `validatePolicy` come from `@gentleduck/iam/core/validate`, never from `@gentleduck/iam`. The root export deliberately omits them so the validator chunk stays out of your runtime bundle.
 </Callout>
 
-`IamValidate.IResult` is `{ valid, issues }`, where each issue carries a `type` of `'error'` or `'warning'` plus a `code`. Warnings do not set `valid: false` - decide in your own script whether to fail on them. The admin router runs the same validator before every write and throws on an error-level issue, so a bad policy never reaches the database through that path.
+`IamValidate.IResult` is `{ valid, issues }`, where each issue carries a `type` of `'error'` or `'warning'` plus a `code`. Warnings do not set `valid: false` - decide in your own script whether to fail on them. The admin router runs the same validator before every write and answers 400 on an error-level issue, so a bad policy never reaches the database through that path.
 
 ## What just happened
 
 <MermaidDiagram chart={`stateDiagram-v2
     [*] --> Boot
-    Boot --> Warm : "preload() fills the merged-policy cache"
+    Boot --> Warm : "preload() builds the compiled table"
     Warm --> Serving : "healthCheck ok, joins rotation"
     Serving --> Serving : "cache hit, no I/O"
     Serving --> Reading : "cache miss"
@@ -237,7 +245,7 @@ The failure direction is consistent throughout. An adapter timeout, a shed subje
       - An invalidator wired if more than one instance runs.
       - `secret` set on the invalidator, from an environment variable.
       - `tenantId` set per tenant on a shared Redis instance.
-      - `onPublishError` routed to alerting.
+      - `onPublishError` and `onSubscribeError` routed to alerting.
     </AccordionContent>
   </AccordionItem>
   <AccordionItem value="server">

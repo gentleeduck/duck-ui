@@ -7,7 +7,8 @@ section: Advanced
 `@gentleduck/iam/dt` is a React devtools panel that inspects a live engine from inside your
 app: a flow log of recent checks, an interactive decision tester with the full explain
 trace, and browsable policies, roles, subjects, and cache telemetry. It refuses to render
-without an explicit development signal, and there is no prop to override that.
+for an engine in production mode, or without a development signal, and there is no prop to
+override that.
 
 ## Two builds, opposite contracts
 
@@ -37,7 +38,7 @@ stylesheet's location:
 @source "../node_modules/@gentleduck/iam/dist/dt/v2";
 ```
 
-Without it every utility class in v2 names a rule nobody generated. The exports mirror v1's
+Without it every utility class in v2 names a rule nobody generated. The components mirror v1's
 with a `V2` suffix (`IamDevtoolsV2`, and so on) and `IIamDevtoolsV2Props` is v1's props
 minus `theme` and `inset`.
 
@@ -64,6 +65,9 @@ export function App() {
 }
 ```
 
+Build that engine with `mode: 'development'`. The default is `'production'`, and then nothing
+renders at all, even with `NODE_ENV=development`.
+
 That renders a floating launcher in the bottom-right. Opening it slides a resizable,
 dockable panel in from the bottom.
 
@@ -82,23 +86,25 @@ so the code never ships at all.
 
 `isDevtoolsAllowed` runs before any hook in both `IamDevtools` and `IamDevtoolsInner`, in a
 thin wrapper so the inner component's hook order stays unconditional. It returns `true`
-**only** on an explicit positive development signal.
+**only** when neither side says production and at least one says development.
 
 <MermaidDiagram chart={`flowchart TD
-    A["IamDevtools renders"] --> B{"process defined and NODE_ENV is production?"}
+    A["IamDevtools renders"] --> B{"NODE_ENV is production?"}
     B -- "yes" --> Z["return null"]
-    B -- "no" --> C{"NODE_ENV is development?"}
-    C -- "yes" --> Y["render the panel"]
-    C -- "no" --> D["read engine.mode, then engine.config.mode, then engine._mode"]
-    D --> E{"resolved mode is development?"}
-    E -- "yes" --> Y
-    E -- "no, or production, or unknown" --> Z`} />
+    B -- "no" --> C["read engine.mode, then engine.config.mode, then engine._mode"]
+    C --> D{"engine mode is production?"}
+    D -- "yes, also when mode was left out" --> Z
+    D -- "no" --> E{"NODE_ENV or the engine mode is development?"}
+    E -- "yes" --> Y["render the panel"]
+    E -- "no" --> Z`} />
 
 Read the diagram as three rules:
 
-1. A bundler-set `NODE_ENV=production` always blocks, whatever the engine says.
-2. Either `NODE_ENV=development` **or** an engine constructed with `mode: 'development'` is
-   enough to allow. Neither is required if the other holds.
+1. `production` on either side blocks: `NODE_ENV=production`, also when a bundler wrote it into
+   the code, or an engine in production mode. An engine built without `mode` is in production
+   mode.
+2. With production on neither side, one development signal is enough: `mode: 'development'` on
+   the engine, or `NODE_ENV=development` for a wrapper of your own that carries no mode.
 3. Absence of any signal blocks. `process` being undefined in a raw-browser bundle is not a
    development signal, and neither is `NODE_ENV=test`.
 
@@ -108,11 +114,9 @@ renders nothing.
 
 ```ts
 export function isDevtoolsAllowed(engine: IamIDevtoolsEngine): boolean
-/** @deprecated Prefer isDevtoolsAllowed. Inverse: true means do NOT mount. */
-export function isDevtoolsBlocked(engine: IamIDevtoolsEngine): boolean
 ```
 
-Neither is exported from `@gentleduck/iam/dt`'s barrel; they are internal to the guard.
+It is internal to the guard and not exported from `@gentleduck/iam/dt`.
 There is **no** escape hatch: no prop, no window flag, no environment variable. To use the
 panel in a deployed environment, run a development build behind an admin-only route.
 
@@ -165,8 +169,7 @@ down. Every devtools test at the time handed in a hand-rolled mock implementing 
 shape, so nothing caught it. If you write your own mock, mirror the engine rather than this
 page.
 
-Pass the engine directly, adding `mode` when `NODE_ENV` does not supply a development
-signal:
+Pass the engine directly, built with `mode: 'development'`:
 
 ```tsx
 <IamDevtools engine={engine} />
@@ -187,7 +190,7 @@ signal:
 | `initialPanel` | `IamPanelKey` | `'flow'` | Which tab opens first: `flow`, `decision`, `policies`, `roles`, `subjects`, `metrics`. |
 | `defaultRequest` | `Partial<IamIDecisionInput>` | — | Pre-fills the Decision panel's form. |
 | `pollMs` | `number` | `1000` | Metrics polling interval, in milliseconds. |
-| `embedded` | `boolean` | `false` | Drop the rounded border and background so the panel fills its own container. |
+| `embedded` | `boolean` | `false` | Drop the rounded border and background so the panel fills its own container. Only `IamDevtoolsInner` reads it; `IamDevtools` always embeds its body. |
 | `theme` | `IamDevtoolsTheme` | `'auto'` | Pins v1's own palette: `'auto'`, `'dark'` or `'light'`. `'auto'` follows the viewer's `prefers-color-scheme`; the other two stamp `data-iam-dt-theme` on the root. Not a host-theme hook: v1 has its own palette. v2 has no such prop. |
 
 ### `IIamDevtoolsProps` (chrome, `IamDevtools` only)
@@ -195,11 +198,11 @@ signal:
 | Prop | Type | Default | Meaning |
 |---|---|---|---|
 | `initialIsOpen` | `boolean` | `false` | Open state on first mount, before any persisted value. |
-| `buttonPosition` | `ButtonPosition` | `'bottom-right'` | `bottom-right`, `bottom-left`, `top-right`, `top-left`, or `relative`. `relative` suppresses the floating launcher. |
-| `position` | `PanelPosition` | `'bottom'` | Dock edge: `top`, `bottom`, `left`, `right`. Passing it also pins the value, overriding whatever the user last chose. |
-| `hideButton` | `boolean` | `false` | Hide the launcher and drive `open` from your own UI. |
+| `buttonPosition` | `ButtonPosition` | `'bottom-right'` | `bottom-right`, `bottom-left`, `top-right`, `top-left`, or `relative`. `relative` renders no launcher, like `hideButton`. |
+| `position` | `PanelPosition` | `'bottom'` | Dock edge: `top`, `bottom`, `left`, `right`. Passing it overrides the edge the user last chose, each time the panel mounts. |
+| `hideButton` | `boolean` | `false` | Hide the launcher. There is no `open` prop, so the panel then opens only through `initialIsOpen`, or when it was left open last time. |
 | `storagePrefix` | `string` | `'__GENTLEDUCK_IAM_DEVTOOLS_V1'` | `localStorage` namespace for the persisted state. Set it when two panels share a page, or they fight over the same keys. v2 defaults to `'__GENTLEDUCK_IAM_DEVTOOLS_V2'`. |
-| `inset` | `number` | `0` | Floating gutter in px. `0` sits flush against the edge and drops the outer border on that side; any positive value rounds the corners. |
+| `inset` | `number` | `0` | `0` sits flush against the edge and drops the outer border on that side. Any positive value floats the panel with rounded corners and a fixed 12px gutter; the number itself is not used. |
 
 ```tsx
 <IamDevtools
@@ -221,8 +224,13 @@ Three keys are persisted to `localStorage` under the prefix (`_OPEN`, `_SIZE`, a
 degrades to the defaults rather than throwing.
 
 The panel is resizable by dragging its inner edge: minimum 220 px, maximum 90% of the
-viewport along the drag axis, default 500. The header's dock button cycles
-`bottom -> right -> top -> left`.
+viewport along the drag axis, default 500. A size stored on a larger screen is cut to that
+maximum. The header's dock button cycles `bottom -> right -> top -> left`.
+
+With the keyboard: the arrow keys on the tab bar open the next panel, and on the resize edge
+they move that edge the way they point. Page Up and Page Down move it ten times as far, Home and
+End to the smallest and the largest size. Escape closes the panel and puts the focus back on the
+launcher.
 
 ### Styling is self-contained
 
@@ -235,7 +243,15 @@ v1 reads **no** host CSS variable and emits **no** Tailwind utility, deliberatel
 to render identically in an app that has neither. A lint sweep over `src/dt` (skipping
 `v2/`) fails on a `var(--…)` that is not `--iam-dt-*`, and on an `iam-dt-*` class a
 component emits that has no rule in the shipped sheet. So the panel does not follow your
-theme; it brings its own, and the `theme` prop is how you steer it.
+theme; it brings its own, and the `theme` prop is how you steer it. To change a single colour,
+set its token from your own stylesheet. The selector has to outweigh the sheet's own, which is
+what the repeated `:root` is for:
+
+```css
+:root:root:root .iam-dt {
+  --iam-dt-accent: #a371f7;
+}
+```
 
 ## Panels and the data each reads
 
@@ -258,7 +274,8 @@ Reads `flow.list()` and re-reads on every `flow.subscribe` notification, so the 
 push-driven, not polled. Newest entry first. Filter by free text across subject id, action,
 resource, and resource id; toggle allow and deny with two pills that also show their counts.
 Selecting an entry shows the subject, scope, reason, deciding policy and rule, environment,
-and the raw entry, with a copy-to-clipboard button. Relative timestamps tick once a second.
+and the raw entry, with a copy-to-clipboard button that does nothing where the browser has no
+clipboard, as over plain http. Relative timestamps tick once a second.
 Without a `flow` prop the tab renders a hint telling you to bind a recorder to
 `afterEvaluate`.
 
@@ -266,15 +283,16 @@ Without a `flow` prop the tab renders a hint telling you to bind a recorder to
 
 The interactive tester. It builds an `IamIDecisionInput` from the form (subject id, action,
 scope, resource type, resource id, `resource.attributes` JSON, environment JSON) and calls
-`engine.explain(subjectId, action, resource, environment)`. A non-empty scope field is
-merged into the environment object as `{ scope }`. Both JSON textareas parse through
-`safeParseJson`, so a syntax error becomes an inline `attributes JSON: ...` message rather
-than a crash. The result renders as an allow/deny badge, the `summary` string, the full
-trace tree, and a collapsible raw `Explain.IResult`.
+`engine.explain(subjectId, action, resource, environment, scope)`. An empty scope field means
+no scope. Both JSON textareas parse through `safeParseJson`, so a syntax error, or JSON that is
+not an object, becomes an inline `attributes JSON: ...` message rather than a crash. The result
+renders as an allow/deny badge with the request it was evaluated for, the `summary` string, the
+full trace tree, and a collapsible raw `Explain.IResult`. Typing the next request leaves them as
+they are until you evaluate it.
 
-Because it calls `explain()`, the engine must be in `development` mode or the call throws
-and the error surfaces in the panel. See [explain traces](/duck-iam/advanced/explain) for
-what every field means.
+Because it calls `explain()`, the engine must be in `development` mode; with a production engine
+the panel renders nothing. See [explain traces](/duck-iam/advanced/explain) for what every field
+means.
 
 ### Trace tree
 
@@ -297,15 +315,18 @@ name. The detail view shows the id, name, algorithm, version, description, and e
 Calls `engine.admin.listRoles()` on mount and on refresh. Filters by id or name. The detail
 view shows the role's scope badge, description, `inherits` list, and every permission as
 `action on resource` with a scope badge and a `cond` badge where conditions exist; a
-permission with conditions or a scope expands to show them.
+permission with conditions expands to show them.
 
 ### Subjects
 
 The panel that writes to the store. Enter a subject id and load to fetch
 `engine.admin.getAttributes(subjectId)`. From there you can edit the attribute JSON and save
 it through `setAttributes`, or assign and revoke a role with an optional scope through
-`assignRole` / `revokeRole`. Every adapter error surfaces as an inline alert; successes show
-a status line such as `assigned editor @ org-acme`.
+`assignRole` / `revokeRole`. Saving merges: a key you take out of the JSON stays stored, so set it
+to `null` to blank it. Afterwards the panel shows what is stored. Typing another subject id clears
+what was loaded. Revoking with the scope left empty takes the role away in every scope. Every
+adapter error surfaces as an inline alert; successes show a status line such as
+`assigned editor @ org-acme`.
 
 ### Metrics
 
@@ -313,13 +334,13 @@ The tab is labelled *Metrics*; the pane titles itself *Telemetry*. It polls
 `engine.stats.get()` every `pollMs` and, when a `metrics` aggregator is wired, its
 `snapshot()` too. The reset button calls `engine.stats.reset()` and `metrics?.reset()`.
 
-It polls rather than subscribes deliberately: the engine publishes no metrics event, and a
-hook firing per decision would put devtools rendering on the hot path of every check.
+It polls rather than subscribes deliberately: `onMetrics` fires once per check, and rendering
+from it would put the devtools on the hot path.
 
 Without an aggregator the evaluation tiles say so rather than rendering zeroes that look
-like real measurements. Neither build surfaces `snapshot.failOpen`, the count of allows
-attributable solely to `defaultEffect: 'allow'`: read it from the aggregator yourself if
-you are watching for silent policy-set breakage.
+like real measurements. Neither build has a tile for `snapshot.failOpen`, the count of allows
+that rest on `defaultEffect: 'allow'`. Open **Raw snapshot** to see it, or read it from the
+aggregator yourself if you are watching for silent policy-set breakage.
 
 | Tile | Source |
 |---|---|
@@ -467,7 +488,7 @@ tiles come from `metrics`.
 
 Every panel that takes an `engine` runs `isDevtoolsAllowed` itself, not only `IamDevtools`
 and `IamDevtoolsInner`: Decision, Policies, Roles, Subjects and Metrics each return `null`
-without a development signal. Guarding only the shells meant a panel composed into someone
+without a development signal, and then read nothing from the engine either. Guarding only the shells meant a panel composed into someone
 else's admin UI reached the engine with no check anywhere in its path. `IamFlowPanel` and
 `IamTraceTree` are the two exceptions, and they take no engine; they render a buffer and a
 trace you already hold.
@@ -493,10 +514,12 @@ export type { IamIFlowEntry, IamIFlowRecorder, IamIFlowRecorderOptions }
 ```
 
 The internal UI primitives under `dt/components` (`JsonTree`, `SplitView`, `Badge`, the
-icons) are not part of the public barrel, and neither are `isDevtoolsAllowed` /
-`isDevtoolsBlocked`.
+icons) are not part of the public barrel, and neither is `isDevtoolsAllowed`.
 
-`@gentleduck/iam/dt/v2` mirrors this list with `V2` suffixes and omits
+`@gentleduck/iam/dt/v2` mirrors this list. The components and their props types get a `V2`
+suffix, the two position types are `IamV2ButtonPosition` and `IamV2PanelPosition`, and
+`iamCreateFlowRecorder`, `IamPanelKey` and the `IamI...` types keep their names. It adds the type
+`IamV2Tone` and omits
 `iamEnsureDevtoolsStyles` and `IamDevtoolsTheme`, which have no meaning in a build with no
 stylesheet of its own.
 
@@ -510,9 +533,9 @@ stylesheet of its own.
   Importing v2 without configuring Tailwind renders unstyled boxes.
 - **`hideButton` does not open the panel.** It only hides the launcher; the panel still
   starts closed unless `initialIsOpen` is set or a persisted `_OPEN` says otherwise.
-- **`position` is sticky when passed.** An effect re-applies the prop whenever it changes,
-  so a hard-coded `position` overrides the user's dock choice on every render pass that
-  changes it. Omit the prop to let the dock button win.
+- **`position` wins over the stored dock choice.** It is applied on mount and whenever the prop
+  changes, so with a hard-coded `position` the dock button works until the next page load and
+  is then forgotten. Omit the prop to keep the user's choice.
 - **The guard runs per render, not per import.** Importing `/dt` still pulls the code into
   your bundle. Gate the import too.
 - **Individual panels are guarded too.** Every engine-taking panel calls `isDevtoolsAllowed`
@@ -520,6 +543,9 @@ stylesheet of its own.
   is a floor, not a licence: gate the import as well.
 - **The Subjects panel is a write surface.** It can grant any role to any subject. Treat
   mounting it as granting admin.
+- **In the Next.js App Router, import it from a client file.** The published files carry no
+  `'use client'` line, so wrap the panel in a component of your own that starts with one.
+  Create the engine in that file too: a server component cannot pass one down as a prop.
 
 ## See also
 

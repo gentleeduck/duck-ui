@@ -8,10 +8,10 @@ order: 99
 Everything here is operational: what to set, what it costs, and what breaks if you skip it. Single-node development setups can ignore it. Read it before mounting duck-iam in any deployment with more than one engine instance, a network adapter, a revocation SLA, or a latency SLO. The [pre-flight checklist](#pre-flight-checklist) at the bottom links every item back to the section or page that explains it.
 
 <Callout tone="warning" title="Read SECURITY.md alongside this guide">
-The package ships a 10-section Deployment Hardening Guide in
+The package ships an 11-section Deployment Hardening Guide in
 [SECURITY.md](https://github.com/gentleeduck/duck-iam/blob/main/packages/duck-iam/SECURITY.md)
 covering identity sourcing, admin CSRF, Redis tenancy, cache
-scoping, `defaultEffect: 'allow'`, `explain()` output trust, adapter trust,
+scoping, `defaultEffect: 'allow'`, `explain()` output trust, client-side checks, adapter trust,
 file `rootDir`, HTTP `allowedHosts`, and observability wiring. This page is
 the operational playbook; SECURITY.md is the threat model.
 </Callout>
@@ -49,15 +49,16 @@ Every option that matters in production, with its real default.
 | Option | Type | Default | What it does |
 |---|---|---|---|
 | `adapter` | `IamAdapter.IAdapter` | required | Storage for policies, roles, assignments, attributes |
-| `mode` | `'development'` \| `'production'` | `'development'` | Production returns plain booleans via the compiled table; development returns `IDecision` objects |
+| `mode` | `'development'` \| `'production'` | `'production'` | Production returns plain booleans from the compiled table; development returns `IDecision` objects |
 | `defaultEffect` | `'allow'` \| `'deny'` | `'deny'` | Verdict when no rule matches |
 | `allowFailOpen` | `boolean` | `false` | Explicit opt-in required to combine `defaultEffect: 'allow'` with any mode |
 | `policyCombine` | `'and'` \| `'allow-overrides'` \| `'first-applicable'` | `'and'` | Cross-policy strategy |
 | `cacheTTL` | `number` (seconds) | `60` | Lifetime of every cache entry. `0` disables caching |
 | `maxCacheSize` | `number` | `1000` | Subject cache capacity |
-| `maxPolicies` | `number` | `10_000` | Load-time cap; a larger adapter result throws |
+| `maxPolicies` | `number` | `10_000` | Load-time cap; with more policies the load fails and every check is denied |
 | `maxRoles` | `number` | `10_000` | Same, for roles |
-| `adapterTimeoutMs` | `number` | `5_000` | `AbortController` timeout per adapter read. `0` disables |
+| `adapterTimeoutMs` | `number` | `5_000` | `AbortController` timeout per adapter call. `0` disables |
+| `hookTimeoutMs` | `number` | `5_000` | How long a check waits for a promise a hook returns. After that `beforeEvaluate` denies the check, and the other hooks are logged and left running. `0` disables |
 | `maxConcurrentSubjectLoads` | `number` | `512` | Cap on concurrent distinct-subject adapter loads; `0` restores unbounded |
 | `invalidator` | `IInvalidator` | none | Cross-instance cache-invalidation broadcaster |
 | `scopeMode` | `'flat'` \| `'hierarchical'` | `'flat'` | Exact scope match, or dot-path ancestor match |
@@ -68,7 +69,7 @@ Every option that matters in production, with its real default.
 
 ## Set `mode: 'production'`
 
-`mode` defaults to `'development'`. Development mode allocates a full `AccessControl.IDecision` per policy per request with a reason string, a duration, and a timestamp; production mode compiles roles and policies into a lookup table and returns a bare boolean.
+`mode` defaults to `'production'` since 5.8.1, so this only makes the choice visible. Both modes answer from the same compiled table. Production returns a bare boolean; development also runs the interpreter, and returns a full `AccessControl.IDecision` with a reason string, a duration, and a timestamp.
 
 ```ts
 const engine = access.createEngine({ adapter, mode: 'production' })
@@ -78,13 +79,13 @@ What changes in production mode:
 
 - `check()` and `authorize()` return `boolean` instead of `IDecision`.
 - `explain()` throws the coded `IAM_ENGINE_EXPLAIN_UNAVAILABLE`.
-- `afterEvaluate` and `onDeny` never fire - they receive a `IDecision` that is never built. `onError`, `onPolicyError`, and `onMetrics` still fire.
+- `afterEvaluate` and `onDeny` still fire, with a decision that has no `policy` or `rule` and a fixed `reason`. `onError`, `onPolicyError`, and `onMetrics` are unchanged.
 - `policyCombine: 'first-applicable'` is refused at construction; the fast path cannot represent it.
 
 See [development vs production mode](/duck-iam/advanced/engine/modes).
 
-<Callout tone="warning" title="Production mode caps the catalog at 32 roles">
-The compiled table addresses roles through a 32-bit grant mask. `compileTable()` throws when the role count exceeds 32 - role N and role N+32 would silently share a bit. The throw happens inside `authorize()`, so it is caught, routed to `onError`, and every request fails closed to deny. Count your roles before flipping the mode, and alert on `onError`. Deployments that legitimately need more roles must run `mode: 'development'`.
+<Callout tone="warning" title="Raise maxRoles before your catalog reaches it">
+Any number of roles compiles, and a check costs the same with 10,000 of them as with 14. But `maxRoles` is a guard against a runaway read, 10,000 unless you set it. Past it the role load throws, which reaches `onError`, and **every** request is denied. Alert on `onError`.
 </Callout>
 
 ## Cache TTL trade-off
@@ -95,7 +96,7 @@ The compiled table addresses roles through a 32-bit grant mask. `compileTable()`
 - **Higher TTL** (`60` to `300` s) - fewer round-trips. A revoked permission can be honored for up to `cacheTTL` on a node that has the subject cached.
 - **Zero TTL** - every check hits the adapter. Only sensible with `IamMemoryAdapter` or strong adapter-side caching.
 
-For most deployments `cacheTTL: 30` plus a cross-instance invalidator is the right balance. There are five caches - policies, roles, the generated RBAC policy, the merged policy set, and subjects - and they all share the TTL. Only the subject cache is sized by `maxCacheSize`; the other four hold a single entry each. See [caching](/duck-iam/advanced/engine/caching).
+For most deployments `cacheTTL: 30` plus a cross-instance invalidator is the right balance. There are five caches - policies, roles, the generated RBAC policy, the merged policy set, and subjects - and they all share the TTL. What is built from a cached list lapses with that list, so a node is never more than one `cacheTTL` behind. Only the subject cache is sized by `maxCacheSize`; the other four hold a single entry each. See [caching](/duck-iam/advanced/engine/caching).
 
 ## Multi-instance cache invalidation
 
@@ -127,23 +128,25 @@ The Redis helper:
 - Delivers at-least-once; `engine.cache.invalidate*()` is idempotent.
 - Defaults to the channel `'duck-iam:invalidate'`.
 - Signs each envelope with HMAC-SHA256 when `secret` is set - the signature covers the channel, so an envelope signed for one tenant is refused on another's - and drops anything unverified, outside a 30-second replay window, or over the 16 KiB pre-auth wire cap.
-- Surfaces publish failures through `onPublishError` (a throw **or** a rejection), subscribe failures through `onSubscribeError`, and refused inbound messages through `onMessageDropped`. Without a hook, each falls back to a rate-limited `console.warn` - one per channel per kind per minute, with a coalesced suppressed count.
+- Surfaces publish failures through `onPublishError` (a throw **or** a rejection), subscribe failures through `onSubscribeError`, and refused inbound messages through `onMessageDropped`. Without a hook, each falls back to `console.warn`. Publish failures and refused messages are limited to one line per channel and kind a minute, which counts the ones it held back. A failed subscribe warns every time.
 
 Every inbound `reason` is a fixed string from the module, safe as a metric label. The outbound `publish failed (<message>)` reason interpolates the driver's error text and is not; collapse it to a constant before labelling with it.
 
 <Callout tone="warning" title="`healthCheck()` is not invalidation liveness">
-The invalidator never re-issues SUBSCRIBE. Once the first subscribe resolves the
-latch stays set, so a `CLIENT KILL`, a failover, or a Redis restart leaves the
-node deaf unless the client library resubscribes - ioredis and node-redis v4 do,
-a hand-rolled client may not. Nothing in duck-iam notices either way, and
-`engine.healthCheck()` never consults the invalidator: a permanently deaf
-replica still answers `ok: true` while serving pre-revocation decisions for up
-to one `cacheTTL`. Monitor `PUBSUB NUMSUB <channel>` and alert when it sits
-below the replica count for longer than one `cacheTTL`. That is the only
-external signal, and `onSubscribeError` is the only internal one.
+`engine.healthCheck()` adds `invalidator: { subscribed: false }` until the first
+subscribe has succeeded. `ok` stays `true`, so alert on that field. Only the next
+`publish()` tries a failed subscribe again, at most every five seconds, so a node
+that never writes stays deaf until you restart it.
+
+It cannot see a connection that drops later. The invalidator does not subscribe
+twice, so after a `CLIENT KILL`, a failover or a Redis restart the node is deaf
+unless the client library resubscribes - ioredis and node-redis do, a
+hand-rolled client may not - and it serves revoked grants for up to one
+`cacheTTL`. Monitor `PUBSUB NUMSUB <channel>` and alert when it sits below the
+replica count for longer than one `cacheTTL`.
 </Callout>
 
-`createIamRedisInvalidator` needs only `publish`, `subscribe`, and an optional `unsubscribe`. Both ioredis and node-redis v4+ satisfy that shape directly. Pass two clients - Redis requires a separate connection for a subscriber. Detail: [Redis invalidator](/duck-iam/integrations/invalidators/redis).
+`createIamRedisInvalidator` needs only `publish`, `subscribe`, and an optional `unsubscribe`. node-redis v4+ has that shape; ioredis needs a few lines around it, because its `subscribe` hands messages to an event instead of a callback. Redis wants a second connection for the subscriber either way. Detail: [Redis invalidator](/duck-iam/integrations/invalidators/redis).
 
 <Callout tone="warning" title="SECURITY - multi-tenant Redis">
 On a shared Redis instance, pass `tenantId` so the channel is auto-prefixed
@@ -177,26 +180,27 @@ Where the subject ID comes from when you pair with duck-auth: [auth bridge](/duc
 
 Every admin router refuses to mount without an `authorize` callback - `iamAdminRouter`, `iamBindAdminRouter`, `createIamAdminHandlers`, and `createIamAdminOperations` all throw `IAM_SERVER_ADMIN_AUTHORIZE_REQUIRED` at construction (`meta: { framework, fn }`, e.g. `{ framework: 'next', fn: 'createIamAdminHandlers' }`). A stub that returns `true` defeats the point; wire it to your real admin check.
 
-Admin mutation endpoints also run a `Sec-Fetch-Site` check by default. Browsers populate that header automatically; cross-site form posts are rejected with 403 while same-site and same-origin requests pass. Non-browser callers send no header and pass - they must be gated by bearer tokens or mTLS.
+Admin routes also run a CSRF check by default. Browsers set `Sec-Fetch-Site` and `Origin` themselves, and the check refuses a request from another origin with 403, a sibling subdomain included. It also refuses a write that is not sent as JSON, which is all an HTML form or a beacon can send. Non-browser callers send neither header and pass - they must be gated by bearer tokens or mTLS, and send their writes as JSON.
 
 <Callout tone="warning" title="SECURITY - opt out of CSRF only for bearer/mTLS APIs">
 Cookie-authenticated admin UIs get CSRF protection with no operator action.
 Pass `csrfCheck: false` only for server-to-server bearer-token or mTLS APIs
-that intentionally post cross-site. For a stricter check, pass a predicate -
-an `Origin` allowlist, for instance. Also wire `onAdminMutation` for the
+that intentionally post cross-site. For an admin UI on another subdomain, pass
+a predicate that allows its origin as well as the default. Also wire `onAdminMutation` for the
 audit trail; it is fire-and-forget and can never alter the response.
 See the [admin API](/duck-iam/advanced/engine/admin).
 </Callout>
 
 ## Fail-closed defaults
 
-Production engines refuse three footguns at construction time:
+Production engines refuse two footguns at construction time:
 
 - `mode: 'production'` with `policyCombine: 'first-applicable'` - the fast path cannot distinguish "rule fired" from "default applied". The constructor throws.
-- `defaultEffect: 'allow'` without `allowFailOpen: true` - fail-open authorization. The constructor throws ``defaultEffect 'allow' is a fail-open footgun. Pass `allowFailOpen: true` to confirm intent.`` Even with the opt-in it logs a loud startup warning on every boot, so a log grep always finds a fail-open fleet.
-- An adapter returning more rows than `maxPolicies` or `maxRoles` (defaults `10_000`) - the load throws when the cache is filled, which routes through `onError` to a fail-closed deny.
+- `defaultEffect: 'allow'` without `allowFailOpen: true` - fail-open authorization. The constructor throws `IAM_ENGINE_FAIL_OPEN_NOT_CONFIRMED`. Even with the opt-in it logs a loud startup warning on every boot, so a log grep always finds a fail-open fleet.
 
-Subject-resolution errors, adapter timeouts, and per-policy evaluation errors all fail closed too. A thrown error is logged through `hooks.onError` / `hooks.onPolicyError` and the request denies. A single malformed policy row is treated as NotApplicable so the rest of the policy set still evaluates - `onPolicyError` is the only signal that a stored row is broken.
+Too many rows fail closed as well, later: an adapter that returns more than `maxPolicies` or `maxRoles` (defaults `10_000`) makes the load throw when the cache is filled, which goes to `onError`, and the request is denied.
+
+Subject-resolution errors and adapter timeouts do the same. An error inside one policy goes to `hooks.onPolicyError` instead: a policy that throws votes deny if it carries any deny rule, otherwise `defaultEffect`. One whose `rules`, `actions` or `resources` is not an array cannot be compiled at all, and denies every request until it is fixed. `onPolicyError` names the row in both cases.
 
 <Callout tone="warning" title="SECURITY - `defaultEffect: 'allow'` is a guard, not a default">
 `allowFailOpen: true` exists to support carefully scoped allowlist policies
@@ -204,8 +208,8 @@ Subject-resolution errors, adapter timeouts, and per-policy evaluation errors al
 deny). In any deployment where the engine guards user-facing surfaces,
 keep `defaultEffect: 'deny'` and let your policies grant explicitly. Wire
 `onMetrics` and chart `failOpen` - any non-zero rate under
-`defaultEffect: 'allow'` means a request landed with no applicable
-policy and was allowed by fallback.
+`defaultEffect: 'allow'` means requests were allowed by the fallback,
+not by a rule.
 </Callout>
 
 ## Bounding the cold-start herd
@@ -216,7 +220,7 @@ policy and was allowed by fallback.
 const engine = access.createEngine({ adapter, mode: 'production', maxConcurrentSubjectLoads: 256 })
 ```
 
-The rejection message contains `subject load shed` and surfaces through the same fail-closed `catch` to `onError` path as any other resolution failure - no new wiring. A call that hits the subject cache, or joins an already-in-flight load for the same subject, never counts against the cap. This is load shedding, not a queue: shed requests deny rather than wait.
+The rejection is `IAM_ENGINE_SUBJECT_LOAD_SHED` and surfaces through the same fail-closed `catch` to `onError` path as any other resolution failure - no new wiring. A call that hits the subject cache, or joins an already-in-flight load for the same subject, never counts against the cap. This is load shedding, not a queue: shed requests deny rather than wait.
 
 ## Recommended hook set
 
@@ -242,27 +246,30 @@ const engine = new IamEngine({
 |---|---|---|
 | `beforeEvaluate` | before evaluation, may rewrite the request | Enrichment; pin `environment.now` for replay |
 | `afterEvaluate` | after every evaluation, both modes | Debug tracing. In production mode the decision is a synthesised verdict-only `IDecision` - no `policy`/`rule` |
-| `onDeny` | on every deny, both modes | Audit log. Required for SOC 2 / ISO 27001 - fires in production too, just without policy/rule identity |
-| `onError` | adapter failures, timeouts, condition-tree throws | Page on rate. Every one of these is a denied request |
-| `onPolicyError` | one malformed policy row | Page on rate. The only signal a stored row is rotten |
-| `onMetrics` | once per evaluation, both modes | Latency and outcome telemetry |
+| `onDeny` | on a deny, both modes, except when the evaluation itself threw: that goes to `onError` | Audit log. Required for SOC 2 / ISO 27001 - fires in production too, just without policy/rule identity |
+| `onError` | adapter failures and timeouts, a throwing `beforeEvaluate`, a table that cannot be built, a row the adapter cannot read | Page on rate. Every one of these is a denied request |
+| `onPolicyError` | a policy that throws or cannot be compiled, and a stored row that can never do what it says | Page on rate. It names the row |
+| `onMetrics` | once per check, both modes | Latency and outcome telemetry |
 | `onMutation` | after every `engine.admin` write lands, both modes | The audit seam for writes. A revocation hard-deletes the grant row, so this is the only record it happened. One event per row on a batch |
 
-A hook that throws cannot change a decision. `afterEvaluate` and `onDeny` run outside the evaluation `try` block, and every hook call is individually wrapped, so an operator bug is routed to `console.error` rather than rewriting an allow into a deny. Signatures: [hooks](/duck-iam/advanced/engine/hooks).
+Only `beforeEvaluate` can change a decision: it may rewrite the request, and when it throws the request is denied. The others cannot. They run outside the evaluation `try` block, and every call is individually wrapped, so an operator bug is routed to `console.error` rather than rewriting an allow into a deny. Signatures: [hooks](/duck-iam/advanced/engine/hooks).
 
 <Callout tone="info" title="onDeny fires in production too, just without policy/rule identity">
 `onDeny` and `afterEvaluate` both fire in production mode - the engine synthesises a verdict-only
-`IDecision` (`allowed`, `effect`, `reason`, `duration`, `timestamp`; no `policy`, `rule`, or
-`failure`) rather than skipping the hook. The request itself (`subjectId`, `action`, `resource`,
-`scope`) is still the real one passed to the hook alongside it, so `onDeny` alone is enough for an
-audit trail - it just cannot name which policy or rule denied. Add `onMetrics` if you also want
+`IDecision` (`allowed`, `effect`, `reason`, `duration`, `timestamp`; no `policy` or `rule`) rather
+than skipping the hook. `failure` says when nothing was evaluated at all: `'input'` for a bad
+subject id, `'resolution'` for a person who could not be loaded. The request itself (`subjectId`, `action`, `resource`,
+`scope`) is still the real one passed to the hook alongside it, so `onDeny` and `onError` together
+are enough for an audit trail - they just cannot name which policy or rule denied. `onError` is
+needed for the checks denied because the policies could not be loaded or a `beforeEvaluate` hook
+threw: those never reach `onDeny`. Add `onMetrics` if you also want
 `durationMs`/`mode`/`failOpen` on the same event, or run the audited surface in development mode
 deliberately if policy/rule attribution is required.
 </Callout>
 
 ## Adapter timeout and HTTP adapter tuning
 
-`adapterTimeoutMs` (default `5_000`) caps every adapter read. On timeout the engine aborts through an `AbortController` and rejects with `[@gentleduck/iam:engine] <label> timed out after <n>ms`, which routes through `onError` to a deny. Set it conservatively - a long timeout under load multiplies into queue depth. Adapters that honour `IReadOptions.signal` hard-cancel; the rest just stop being waited on.
+`adapterTimeoutMs` (default `5_000`) caps every adapter call. On timeout the engine aborts through an `AbortController` and rejects with `[@gentleduck/iam:engine] <label> timed out after <n>ms`. For a check that goes to `onError` and denies; an admin write rejects with it. Set it conservatively - a long timeout under load multiplies into queue depth. Adapters that honour `IReadOptions.signal` hard-cancel; the rest just stop being waited on.
 
 For `IamHttpAdapter`:
 
@@ -274,13 +281,13 @@ new IamHttpAdapter({
   allowedHosts: ['iam.internal.example.com'], // SEC - see below
   timeoutMs: 2_000,           // per request, layered with the engine timeout
   retries: 2,                 // 3 total attempts; 4xx is never retried
-  backoffMs: 100,             // exponential: 100 -> 200 -> 400, plus jitter
+  backoffMs: 100,             // waits 100, then 200, doubling, plus jitter
   circuitBreakerThreshold: 5, // open after 5 consecutive transient failures
   circuitBreakerCooldownMs: 30_000,
 })
 ```
 
-The circuit breaker is **closed** while traffic flows, **open** for `circuitBreakerCooldownMs` after the threshold is hit (rejecting immediately with `circuit open - refusing request`), then **half-open**, where one serialized probe is allowed - success closes it, failure re-opens it. A second concurrent probe is refused with `circuit half-open probe in flight`.
+The circuit breaker is **closed** while traffic flows, **open** for `circuitBreakerCooldownMs` after the threshold is hit (rejecting immediately with `IAM_HTTP_CIRCUIT_OPEN`, `meta.state: 'open'`), then **half-open**, where one serialized probe is allowed - success closes it, failure re-opens it. A request during the probe is refused with the same code and `meta.state: 'half-open-busy'`.
 
 <Callout tone="warning" title="SECURITY - set `allowedHosts` on the HTTP adapter">
 Without `allowedHosts` the adapter warns once at construction and accepts any
@@ -310,21 +317,16 @@ Returns `IamEngineTypes.IHealth`:
   adapter: 'ok' | 'fail',
   cacheHitRate: number,   // 0..1, aggregate across all five caches; 0, not NaN, with no traffic
   adapterLatencyMs: number,
-  lastError?: string,     // adapter error message when adapter === 'fail'
-  compiledTable?: {       // present only when the table could not be built
-    available: false
-    reason: 'role-limit-exceeded'
-    roleCount: number
-    limit: number
-  },
+  lastError?: string,     // why, when adapter === 'fail'
+  invalidator?: { subscribed: false }, // present only when invalidations are known not to arrive
 }
 ```
 
-The probe runs one `listPolicies` under the configured `adapterTimeoutMs`, plus a compiled-table read. It never throws - a health endpoint that throws tells a load balancer nothing it can act on. Cheap enough to call every 5 to 10 seconds.
+The probe runs one `listPolicies` under the configured `adapterTimeoutMs`, plus a compiled-table build when none is cached. It never throws - a health endpoint that throws tells a load balancer nothing it can act on. Cheap enough to call every 5 to 10 seconds.
 
-`compiledTable` present means the role count outran the 32-bit grant mask and this engine dropped to the interpreter. The flag is set once and never cleared, so it keeps reporting the count observed at the trip even after roles are deleted back under 32; recovering the compiled table means constructing a new engine.
+`ok` is also `false` when the compiled table cannot be built, because that engine denies every request. `lastError` says which of the two it was.
 
-What the probe does **not** cover is the invalidator. It reports `ok: true` on a replica that never subscribed. Pair `/healthz` with a `PUBSUB NUMSUB` check - see [multi-instance cache invalidation](#multi-instance-cache-invalidation).
+What does **not** turn the probe red is the invalidator. A replica that never subscribed still answers `ok: true`, with `invalidator: { subscribed: false }` beside it, and a subscription that drops later goes unnoticed. Pair `/healthz` with a `PUBSUB NUMSUB` check - see [multi-instance cache invalidation](#multi-instance-cache-invalidation).
 
 ## Metrics aggregation
 
@@ -342,35 +344,26 @@ app.get('/metrics', (_, res) => res.json(metrics.snapshot()))
 
 `sampleSize` must be a positive integer and defaults to `1000`; anything else throws `IAM_METRICS_SAMPLE_SIZE_INVALID` (`meta: { got }`). The buffer is a fixed-size `Float64Array` ring - memory does not grow with traffic, and percentiles are computed over the most recent `sampleSize` durations. Push the snapshot into your Prometheus or OTel pipeline at your scrape interval.
 
-`failOpen` counts allow verdicts that fired solely because the `defaultEffect: 'allow'` fallback matched with no applicable policy. Chart it to detect silent policy-set breakage - a broken adapter, a mass deletion, rules dropped by a ReDoS guard - that the boolean verdict alone hides. Under `defaultEffect: 'deny'` it stays at zero. Detail: [metrics aggregator](/duck-iam/integrations/observability/metrics).
+`failOpen` counts the allows that rest on `defaultEffect: 'allow'` instead of a rule. Chart it to notice policies that are gone - a mass deletion, an empty store, an allow rule whose pattern is refused - which the boolean verdict alone hides. A broken adapter does not show here: those checks are denied, and reach `onError`. Under `defaultEffect: 'deny'` it stays at zero. Detail: [metrics aggregator](/duck-iam/integrations/observability/metrics).
 
 For per-cache detail, `engine.stats.get()` returns `{ hits, misses, size }` for each of `policies`, `roles`, `rbacPolicy`, `mergedPolicies`, and `subjects`; `engine.stats.reset()` zeroes them.
 
 ## Cold-start warmup
 
-Boot-time `engine.preload()` primes the merged policy cache so the first request after deploy does not pay the full load and index cost - the bench shows roughly a 15x speedup on that first call.
+Boot-time `engine.preload()` loads the policies and roles and builds the permission table, so the first request after a deploy does not wait for any of it.
 
 ```ts
 await engine.preload()
 server.listen(PORT)
 ```
 
-Pass `{ validator: true }` to also eagerly load the lazy 12 KB validator chunk, so an operator front-loads that cost at boot instead of paying it on the first admin write. Read-only services can leave it off.
+Pass `{ validator: true }` to also validate every stored policy and role. It throws `IAM_ENGINE_PRELOAD_VALIDATION_FAILED` and names every row that has an error, also one the table could not be built from, so a bad row stops the boot instead of surfacing as refusals. Leave it off if the instance should start anyway. The validator is about 7 KB, loaded here instead of on the first admin write.
 
-## Shared cache flushing (multi-tenant)
+## One engine per tenant
 
-`iamFlushSharedCaches()` wipes the process-wide compiled-regex cache (the `matches` operator) and the dot-path segment cache. Both are module globals shared across every engine instance in the process. In multi-tenant deployments, a hostile tenant flooding distinct `matches` patterns or dot-paths evicts neighbours' hot entries; a periodic flush bounds that influence.
+Every engine keeps its own cache of compiled `matches` patterns (256) and of split dot-paths (10,000). Tenants that share one engine share those, so one that floods it with patterns slows the others down. Give tenants that write their own policies an engine each.
 
-```ts
-import { iamFlushSharedCaches } from '@gentleduck/iam/core'
-
-// Multi-tenant operators: flush every 5 minutes.
-setInterval(() => iamFlushSharedCaches(), 5 * 60 * 1000)
-```
-
-The cost is that the next request from every tenant pays one regex compile per pattern and one segment split per dot-path. Tune the interval against your request volume and pattern variety. The stronger mitigation is one process per tenant, which removes the sharing entirely.
-
-`clearPathCache()` is also exported if you only want to flush the dot-path cache. There is no public export for clearing the regex cache alone - use `iamFlushSharedCaches()`. See [utilities](/duck-iam/advanced/utilities).
+There is nothing to flush on a schedule. `iamFlushSharedCaches()` clears two process-wide caches that no check uses, only direct `iamEvaluate()` and `iamEvaluateOperator()` calls and `explain()`. See [utilities](/duck-iam/advanced/utilities).
 
 ## Snapshot policies and roles (environment promotion)
 
@@ -391,29 +384,29 @@ const result = await prodEngine.admin.import(JSON.parse(readFileSync('iam-snapsh
 - `mode: 'merge'` (default) - upserts every snapshot entry and leaves existing rows alone.
 - `mode: 'replace'` - first deletes every existing policy and role *not* in the snapshot, then upserts. Use for a full sync from a source of truth.
 
-The snapshot carries `schemaVersion: 1` and `exportedAt`. `import()` validates the version before any write and throws `unsupported snapshot schemaVersion <n>; expected 1` on a mismatch - it never partially applies an unknown shape.
+The snapshot carries `schemaVersion: 1` and `exportedAt`. `import()` validates the version before any write and throws `IAM_ENGINE_SNAPSHOT_VERSION_UNSUPPORTED` on a mismatch - it never partially applies an unknown shape.
 
 Subject assignments are **intentionally excluded**: they are user data, they vary per environment, and most adapters cannot enumerate subjects cheaply. Migrate assignments separately. See [admin API](/duck-iam/advanced/engine/admin).
 
 ## SLO targets
 
-Published figures from `bun run bench` (vitest bench against five competing libraries, regenerated for 5.x against `mode: 'production'`):
+Published figures from `bun run bench` (vitest bench against five competing libraries, measured at 6.0.0):
 
 | Path | Throughput |
 |---|---|
-| `evaluateFast()` raw, no engine wrapper | ~7.6 M ops/s |
-| `engine.can()`, `mode: 'production'`, cache-warm | ~1.15 M ops/s |
-| `engine.can()`, `mode: 'development'`, cache-warm | ~155 K ops/s |
+| `iamEvaluatePolicyFast()` raw, no engine wrapper | ~48 M ops/s |
+| `engine.can()`, `mode: 'production'`, cache-warm | ~3.1 M ops/s |
+| `engine.can()`, `mode: 'development'`, cache-warm | ~570 K ops/s |
 | Adapter cold miss | adapter-bound |
 
-Absolute numbers are machine-specific; the ratios are the point. Roughly 1.15 M ops/s is about 0.87 µs per check on one core - the network, the database, and serialization around it all cost more. Throughput does not degrade with catalog size, because the compiled table is an O(1) index lookup. What constrains scale is catalog *shape*: role count (hard cap 32 in production mode), very wide action x resource grids, and deeply nested hierarchical resource types.
+Absolute numbers are machine-specific; the ratios are the point. Roughly 3.1 M ops/s is about 0.32 µs per check on one core - the network, the database, and serialization around it all cost more. Throughput does not degrade with the number of roles, because a check looks only at the roles the person holds. What constrains scale is catalog *shape*: very wide action x resource grids, which take memory, and policies with wildcards, which are evaluated on every request.
 
 Target a `engine.can()` p95 under 1 ms at sustained QPS. If you breach it:
 
 1. Check `engine.stats.get()` for a cache hit rate below 95% - `cacheTTL` too low, or `maxCacheSize` too small for your subject cardinality.
 2. Check `metrics.snapshot()` - is `max` far above `p99`? That is timeouts firing, not steady-state cost.
 3. Check `healthCheck().adapterLatencyMs` - the adapter is the bottleneck. Tune the driver pool, or put a Redis cache in front.
-4. Confirm `mode: 'production'` actually took effect. Development mode is roughly 7x slower on the same catalog.
+4. Confirm `mode: 'production'` actually took effect. Development mode is roughly 5x slower on the same catalog.
 
 Methodology and per-profile numbers: [benchmarks](/duck-iam/benchmarks).
 
@@ -421,7 +414,7 @@ Methodology and per-profile numbers: [benchmarks](/duck-iam/benchmarks).
 
 Each item links to the section or page that explains it.
 
-- [ ] [`mode: 'production'` set](/duck-iam/advanced/engine/modes) and the role catalog is at or under 32 roles
+- [ ] [`mode: 'production'` set](/duck-iam/advanced/engine/modes), and `maxRoles` / `maxPolicies` comfortably above your catalog
 - [ ] [`defaultEffect` left at `'deny'`](#fail-closed-defaults), or `allowFailOpen: true` justified in the PR
 - [ ] [`cacheTTL` tuned to the revocation SLA](#cache-ttl-trade-off)
 - [ ] [`IConfig.invalidator` wired](/duck-iam/integrations/invalidators/redis) if more than one instance
@@ -430,19 +423,19 @@ Each item links to the section or page that explains it.
 - [ ] [Admin routers mounted with a real `authorize` callback](/duck-iam/advanced/engine/admin), not a stub
 - [ ] [Admin CSRF default kept on](#admin-router-hardening); `csrfCheck: false` only for bearer or mTLS APIs
 - [ ] [`onError` and `onPolicyError` wired and paged on](/duck-iam/advanced/engine/hooks)
-- [ ] [`onMetrics` wired; the decision audit trail built from it in production mode](#recommended-hook-set), not from `onDeny`
+- [ ] [`onMetrics` and `onDeny` wired](#recommended-hook-set), knowing that production does not name the policy or rule that decided
 - [ ] [`onMutation` wired](#recommended-hook-set) if admin writes need an audit trail - a revocation hard-deletes the grant row
 - [ ] [`failOpen` charted](/duck-iam/integrations/observability/metrics), especially under `defaultEffect: 'allow'`
 - [ ] [`adapterTimeoutMs` at or below the upstream SLO](#adapter-timeout-and-http-adapter-tuning)
 - [ ] [HTTP adapter `allowedHosts` set and circuit breaker sized](/duck-iam/integrations/adapters/http)
 - [ ] [File adapter `rootDir` set](/duck-iam/integrations/adapters/file) if any path is request-derived
 - [ ] [`maxConcurrentSubjectLoads` set](#bounding-the-cold-start-herd) if cold-start bursts are possible
-- [ ] [`/healthz` returns `engine.healthCheck()`](#health-check-probe), and `PUBSUB NUMSUB <channel>` is monitored separately - the probe does not know whether this node is subscribed
+- [ ] [`/healthz` returns `engine.healthCheck()`](#health-check-probe), and `PUBSUB NUMSUB <channel>` is monitored separately - the probe stays green on a node that receives no invalidations
 - [ ] [`/metrics` returns the aggregator snapshot](#metrics-aggregation)
 - [ ] [`engine.preload()` at startup](#cold-start-warmup) and `engine.dispose()` on shutdown
-- [ ] [`iamFlushSharedCaches()` scheduled](#shared-cache-flushing-multi-tenant) in shared-process multi-tenant deployments
+- [ ] [One engine per tenant](#one-engine-per-tenant) if tenants write their own policies
 - [ ] [Policies and roles bounded under `maxPolicies` / `maxRoles`](#engine-configuration-reference)
-- [ ] [`validateRoles()` / `validatePolicy()` run at boot](/duck-iam/advanced/validation) against the live catalog
+- [ ] [The stored catalog validated at boot](#cold-start-warmup), with `preload({ validator: true })`
 - [ ] [Promotion path uses `admin.export()` / `import()`](#snapshot-policies-and-roles-environment-promotion), not hand-edited rows
 
 ## See also

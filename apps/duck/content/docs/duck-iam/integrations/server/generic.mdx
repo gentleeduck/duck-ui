@@ -11,18 +11,20 @@ Each framework wrapper imports from this module and adds only request/response p
 
 | Helper | Express | Hono | Next.js | NestJS |
 | --- | --- | --- | --- | --- |
-| `iamActionForMethod` / `IAM_METHOD_ACTION_MAP` | default `getAction` | default `getAction` | middleware rule without `action` | `@IamAuthorize({ infer: true })` |
+| `iamActionForMethod` / `IAM_METHOD_ACTION_MAP` | default `getAction` | default `getAction` | middleware rule without `action` | `infer: true`, or a decorator without `action` |
 | `iamDefaultResource` / `iamPathIsAmbiguous` | default `getResource` | default `getResource` | middleware path refusal | `inferResource` |
-| `iamIsSubjectId` | subject gate | subject gate | subject gate | subject gate |
+| `iamResourceIdOf` | default `getResourceId` of `iamGuard` | default `getResourceId` of `iamGuard` | default `getResourceId` of `withIamAccess` | default `getResourceId` |
+| `iamRunAccessCheck` | both gates | both gates | `withIamAccess` and the middleware | not used (the guard throws its 401) |
+| `iamIsSubjectId` | inside `iamRunAccessCheck` | inside `iamRunAccessCheck` | inside `iamRunAccessCheck` | subject gate |
 | `iamExtractEnvironment` | default `getEnvironment` | default `getEnvironment` (plus `trustCloudflareHeaders`) | default `getEnvironment` | default `getEnvironment` |
 | `iamRequireStringField` / `iamOptionalStringField` / `iamRequirePathParam` | admin edge validation | admin edge validation | admin edge validation | admin edge validation |
 | `iamReadJsonBody` | not used (host parses) | admin body parse | admin body parse | not used (host parses) |
-| `iamDefaultCsrfCheck` | `iamAdminRouter` | `iamBindAdminRouter` | `createIamAdminHandlers` | `createIamAdminOperations` |
-| `iamRunAdminAuthz` | mutation gate | mutation gate | mutation gate | not used (throws instead) |
-| `iamWithAdminAudit` | mutation gate | mutation gate | mutation gate | `runMutation` |
-| `iamNoticeCsrfDefaultIfNeeded` | once at construction | once at construction | once at construction | once at construction |
+| `iamResolveCsrfCheck` (default check and notice) | `iamAdminRouter` | `iamBindAdminRouter` | `createIamAdminHandlers` | `createIamAdminOperations` |
+| `iamRunAdminAuthz` | every admin request | every admin request | every admin request | every admin operation, which throws the refusal |
+| `iamWithAdminAudit` / `iamAuditIdOf` / `iamAdminActorOptions` | admin mutations | admin mutations | admin mutations | admin mutations |
+| `generateIamPermissionMap` | not used | not used | `getIamPermissions` | not used |
 
-`generateIamPermissionMap` and `createIamSubjectCan` are not used by the wrappers; they are for handlers, jobs, and tests.
+`createIamSubjectCan` is used by none of them; it is for handlers, jobs, and tests.
 
 ## Install
 
@@ -44,26 +46,72 @@ import {
   iamPathIsAmbiguous,
   iamIsSubjectId,
   iamExtractEnvironment,
+  iamRunAccessCheck,
+  iamResolveCsrfCheck,
   iamDefaultCsrfCheck,
   iamRunAdminAuthz,
   iamWithAdminAudit,
   iamFireAdminMutation,
   iamErrorToAuditString,
+  iamAuditIdOf,
   iamIsNameableActor,
+  iamAdminActorOptions,
   iamNoticeCsrfDefaultIfNeeded,
   iamReadJsonBody,
   iamRequireStringField,
   iamOptionalStringField,
   iamRequirePathParam,
 } from '@gentleduck/iam/server/generic'
-import type { IamAdminAudit, IamIAdminAuthzResult } from '@gentleduck/iam/server/generic'
+import type {
+  IamAccessCheckResult,
+  IamAdminActor,
+  IamAdminAudit,
+  IamAdminAuthzAnswer,
+  IamIAdminAuthzResult,
+  IamResourceAttributesContext,
+} from '@gentleduck/iam/server/generic'
 ```
 
 All runtime names carry the `iam` prefix since 5.0.0 (`createSubjectCan` became `createIamSubjectCan`, and so on).
 
+## Gate a request
+
+`iamRunAccessCheck` is the gate the Express, Hono and Next.js wrappers run. It resolves the subject, refuses one that is not a non-blank string, runs your check, and catches whatever either of them throws. What to answer is yours:
+
+```ts
+export async function iamRunAccessCheck<TReq>(
+  req: TReq,
+  getUserId: (req: TReq) => string | null | Promise<string | null>,
+  check: (userId: string) => Promise<boolean>,
+): Promise<IamAccessCheckResult> // { phase: 'ok' | 'unauthorized' | 'denied' } or { phase: 'error', error }
+```
+
+```ts
+// A Fastify hook: the same gate in a framework without a wrapper.
+app.addHook('preHandler', async (request, reply) => {
+  const result = await iamRunAccessCheck(
+    request,
+    (r) => r.user?.id ?? null,
+    (userId) =>
+      engine.can(
+        userId,
+        iamActionForMethod(request.method),
+        // The raw path without its query. `new URL()` would resolve a `..` before the helper can refuse it.
+        iamDefaultResource(request.url.split('?', 1)[0]),
+        iamExtractEnvironment(request),
+      ),
+  )
+  if (result.phase === 'unauthorized') return reply.code(401).send({ error: 'Unauthorized' })
+  if (result.phase === 'denied') return reply.code(403).send({ error: 'Forbidden' })
+  if (result.phase === 'error') return reply.code(500).send({ error: 'Internal server error' })
+})
+```
+
+Call your route after the check, never inside it. An error the route throws is not a failed authorization, and answering it as one hides it from the framework's own error handling.
+
 ## Bind a subject
 
-`createIamSubjectCan` returns a `can` function bound to one subject and one optional environment. Every call goes to `engine.can()` with `attributes: {}` on the resource.
+`createIamSubjectCan` returns a `can` function bound to one subject and one optional environment. Every call goes to `engine.can()`.
 
 ```ts
 export function createIamSubjectCan<
@@ -72,10 +120,16 @@ export function createIamSubjectCan<
   TRole extends string = string,
   TScope extends string = string,
 >(
-  engine: IamEngine<TAction, TResource, TRole, TScope>,
+  engine: IamEngine<TAction, TResource, TRole, TScope, AccessControl.Mode>,
   subjectId: string,
   environment?: IamRequest.IEnvironment,
-): (action: TAction, resourceType: TResource, resourceId?: string, scope?: TScope) => Promise<boolean>
+): (
+  action: TAction,
+  resourceType: TResource,
+  resourceId?: string,
+  scope?: TScope,
+  attributes?: Readonly<IamPrimitives.Attributes>,
+) => Promise<boolean>
 ```
 
 ```ts
@@ -90,9 +144,14 @@ if (await can('delete', 'post', req.params.postId)) {
 if (await can('read', 'analytics', undefined, 'org-1')) {
   return renderAnalytics()
 }
+
+// The record's own values, for a rule that reads them.
+if (await can('update', 'post', post.id, undefined, { ownerId: post.ownerId })) {
+  await updatePost(post.id, body)
+}
 ```
 
-The test `createIamSubjectCan() supports resourceId parameter` pins that the third argument becomes `resource.id`. Because the resource carries no attributes, use this for role-shaped checks; for attribute conditions call `engine.can()` with the loaded record.
+The third argument becomes `resource.id` and the fifth `resource.attributes`. Without the fifth, the resource is a type and an id, and a rule on `resource.attributes.*` cannot fire, a deny included.
 
 ## Generate a permission map
 
@@ -104,8 +163,9 @@ export async function generateIamPermissionMap<
   TResource extends string = string,
   TRole extends string = string,
   TScope extends string = string,
+  TMode extends AccessControl.Mode = AccessControl.Mode,
 >(
-  engine: IamEngine<TAction, TResource, TRole, TScope>,
+  engine: IamEngine<TAction, TResource, TRole, TScope, TMode>,
   subjectId: string,
   checks: readonly IamClient.IPermissionCheck<TAction, TResource, TScope>[],
   environment?: IamRequest.IEnvironment,
@@ -251,6 +311,18 @@ Step 1 refuses rather than resolves, and that is the whole design. A traversal h
 
 The literal backslash case is worth restating: the WHATWG URL parser rewrites `\` to `/` in a special-scheme URL *before* resolving dot segments, so `new URL('http://x/posts\\..\\admin').pathname` is `/admin`. `%5C` was already refused; the plain character - the easier one to send - was not, until it joined the same check.
 
+## Read a resource id from a route parameter
+
+```ts
+export function iamResourceIdOf(param: string | string[] | undefined): string | undefined
+```
+
+What the guards do with their own `id` parameter, for a `getResourceId` of yours. The list that a catch-all route gives, `/files/*id` in Express 5 or `[...id]` in Next, is joined with `/`. A path with an empty, `.` or `..` segment, or with a `\`, throws `IAM_VALIDATION_FAILED`, which the guards answer through `onError`: a deny on `secret` does not cover `x/../secret`, while `path.join` opens the same file for both. The guards pass what your own `getResourceId` returns on as it is, so without this a parameter of another name skips that check.
+
+```ts
+iamGuard(engine, 'read', 'file', { getResourceId: (req) => iamResourceIdOf(req.params.path) })
+```
+
 ## Admin edge validators
 
 Every string arriving from an admin body or a path parameter goes through one of these before the engine sees it, and all four adapters apply the identical rules.
@@ -282,7 +354,7 @@ The four admin surfaces share one mutation pipeline built from three helpers. It
 ```ts
 export namespace IamAdminAudit {
   export type Action = 'create' | 'update' | 'delete' | 'replace'
-  export type Target = 'policy' | 'role' | 'assignment' | 'role-assignment' | 'attributes'
+  export type Target = 'policy' | 'role' | 'role-assignment'
 
   export interface IEvent {
     actor?: unknown
@@ -302,7 +374,7 @@ export namespace IamAdminAudit {
     redactPath?: (path: string) => string
     onAuditHookError?: (err: unknown, event: IEvent) => void
     includeErrorMessage?: boolean
-    csrfCheck?: ((req: unknown) => boolean) | false
+    csrfCheck?: ((req: unknown) => boolean | Promise<boolean>) | false
   }
 }
 ```
@@ -311,7 +383,7 @@ export namespace IamAdminAudit {
 
 | Option | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `csrfCheck` | `((req) => boolean) \| false` | `iamDefaultCsrfCheck` | Run before `authorize` on **every** admin request, reads included. `false` disables the phase; a function replaces it. A predicate that throws is a refusal, not a 500. |
+| `csrfCheck` | `((req) => boolean \| Promise<boolean>) \| false` | `iamDefaultCsrfCheck` | Run before `authorize` on **every** admin request, reads included. `false` disables the phase; a function replaces it and may be async. A predicate that throws or rejects is a refusal, not a 500. |
 | `redactPath` | `(path: string) => string` | identity | Rewrites `event.path` before the hook sees it. The raw path includes expanded route parameters (subject IDs, role IDs, tenant IDs). |
 | `onAuditHookError` | `(err, event) => void` | `console.error` | Sink for a throwing or rejecting `onAdminMutation`. Errors thrown by the sink itself are last-resort logged and never propagate. |
 | `includeErrorMessage` | `boolean` | `false` | When `true`, `event.error` is `err.message`. Default is the error class name only, because driver errors can carry SQL or credentials. |
@@ -329,6 +401,8 @@ Values of `IEvent` per endpoint:
 
 `actor` is **not** simply whatever `authorize` returned. `authorize` may return an `IamAdminActor` (a non-blank string, or an object identifying someone), `true`, or a falsy value; all three shapes authorize as they always did, but only a *nameable* value is recorded. `true`, `42`, `[]`, `'   '` and a symbol authorize and record `actor: undefined`, plus a one-time `console.warn` naming the shape - never the value - and telling the operator to return the actor itself. An audit trail that names `true` as the person who changed a policy cannot attribute the mutation to anybody, which is the whole reason the event exists. `iamIsNameableActor` is exported if you want the same test.
 
+The write itself is recorded separately. `engine.admin` takes an `actor` that is a **string**, which the adapters store as `created_by` / `updated_by`. A string answer from `authorize` is forwarded as it is; for an object, every admin option bag has `getMutationActor: (actor) => string | undefined` to pick the field, and without it the write names nobody. `iamAdminActorOptions(actor, getMutationActor)` is that rule, for a custom integration.
+
 `event.path` carries the request URL with route parameters already expanded (`/admin/policies/policy-123/tenant-acme`), so subject, role and tenant ids flow into audit sinks unredacted unless `redactPath` is supplied. Nest is the exception: it uses `req.route?.path ?? req.path ?? ''`, so under express-backed Nest the event carries the *route template* (`/admin/subjects/:id/roles`) and `redactPath` will be operating on a template.
 
 ### `iamDefaultCsrfCheck`
@@ -337,18 +411,24 @@ Values of `IEvent` per endpoint:
 export function iamDefaultCsrfCheck(req: unknown): boolean
 ```
 
-Reads `sec-fetch-site` from three request shapes: a record headers bag (Express, Nest; first element if array), a fetch-API `Headers` via `.get()` (Next.js), or `c.req.header()` (Hono). Returns `false` only when the value is `'cross-site'` or `'cross-origin'`. Missing header (curl, server-to-server, native apps) and `same-origin`, `same-site`, `none` all pass. `admin-shared.test.ts` covers each shape.
+Reads the request in three shapes: a record headers bag (Express, Nest; first element if array), a fetch-API `Request` (Next.js), or a Hono context through `c.req`. It returns `false`:
+
+- when `Sec-Fetch-Site` is anything but `same-origin` or `none`. A page on a sibling subdomain sends `same-site`, and it is refused.
+- when there is no `Sec-Fetch-Site` and the `Origin` does not name the host the request went to: `Host`, the first `X-Forwarded-Host`, or the host of the request URL. `Origin: null` is refused.
+- for a `POST`, `PUT` or `PATCH`, or a request whose method it cannot read, whose `Content-Type` is not `application/json` or a `+json` type. An HTML form or `navigator.sendBeacon` sends a body to another site with no CORS preflight, but never as JSON.
+
+A request with neither header (curl, server-to-server, native apps) passes. `admin-shared.test.ts` covers each shape.
 
 ```ts
 import { iamDefaultCsrfCheck } from '@gentleduck/iam/server/generic'
 
-// Keep the default behaviour AND require a known Origin.
-const allow = new Set(['https://admin.example.com'])
+// The admin UI on admin.example.com, the API on api.example.com: same site, another origin.
+const ADMIN_ORIGINS = new Set(['https://admin.example.com'])
 const csrfCheck = (req: Request) =>
-  iamDefaultCsrfCheck(req) && allow.has(req.headers.get('origin') ?? '')
+  iamDefaultCsrfCheck(req) || ADMIN_ORIGINS.has(req.headers.get('origin') ?? '')
 ```
 
-Non-browser callers omit `Sec-Fetch-Site` and pass; they must be gated by bearer or mTLS auth in `authorize`.
+Non-browser callers send neither header and pass; they must be gated by bearer or mTLS auth in `authorize`, and send their writes as JSON.
 
 ### `iamNoticeCsrfDefaultIfNeeded`
 
@@ -356,27 +436,30 @@ Non-browser callers omit `Sec-Fetch-Site` and pass; they must be gated by bearer
 export function iamNoticeCsrfDefaultIfNeeded(csrfCheckPassed: boolean): void
 ```
 
-Logs one `console.info` line per process the first time an admin factory is constructed without an explicit `csrfCheck` (any value, including `false`, suppresses it). The message names the 2.1.0 behaviour change. You only need to call it from a custom integration.
+Logs one `console.info` line per process the first time an admin factory is constructed without an explicit `csrfCheck` (any value, including `false`, suppresses it). The message says what the default refuses. A custom integration does not call it directly: `iamResolveCsrfCheck(csrfCheck)` prints it when needed and returns the predicate to run, or `null` when the option is `false`.
 
 ### `iamRunAdminAuthz`
 
 ```ts
 export async function iamRunAdminAuthz<TReq>(
   req: TReq,
-  csrfCheck: ((req: TReq) => boolean) | null,
-  authorize: (req: TReq) => unknown | Promise<unknown>,
+  csrfCheck: ((req: TReq) => boolean | Promise<boolean>) | null,
+  authorize: (req: TReq) => IamAdminAuthzAnswer | Promise<IamAdminAuthzAnswer>,
 ): Promise<IamIAdminAuthzResult>
 
 export type IamIAdminAuthzResult =
   | { phase: 'forbidden' }
   | { phase: 'unauthorized' }
   | { phase: 'error'; error: Error }
-  | { phase: 'ok'; actor: unknown }
+  | { phase: 'ok'; actor: IamAdminActor | undefined }
+
+export type IamAdminActor = string | object
+export type IamAdminAuthzAnswer = IamAdminActor | boolean | null | undefined
 ```
 
 Order is fixed: CSRF first - `authorize` is never called when it fails, and no audit event fires - then `authorize`. Any falsy return (`false`, `0`, `''`, `null`, `undefined`, `NaN`) is `unauthorized`. A throw is wrapped into `{ phase: 'error' }` with a real `Error` even when a non-Error was thrown; a *CSRF predicate* that throws is `forbidden` instead, because a predicate that cannot answer has not said yes.
 
-Express, Hono and Next write 403, 401 and 500 for the three phases. Nest throws instead, with both `status` and `statusCode` set on the error - `statusCode` because Nest's base filter routes a non-`HttpException` to `handleUnknownError`, whose only non-500 branch duck-types `err.statusCode && err.message`.
+Express, Hono and Next write 403, 401 and 500 for the three phases. Nest throws instead, and the error has `status`, `statusCode` and a boolean `expose`, the shape of an `http-errors` error. Nest's base filter reads `statusCode` alone up to Nest 11 and all three from Nest 12; an error without them is answered with a 500.
 
 ### `iamWithAdminAudit`
 
@@ -439,13 +522,15 @@ export function iamErrorToAuditString(err: unknown, includeMessage?: boolean): s
 
 | Input | `includeMessage` omitted | `includeMessage: true` |
 | --- | --- | --- |
-| `Error` instance | constructor name (`'TypeError'`, `'PolicyValidationError'`) | `err.message` |
+| `Error` instance | class name (`'TypeError'`, `'IamError'`) | `err.message` |
 | `undefined` / `null` | `'undefined'` / `'null'` | same |
 | string | `'string'` | `'<non-Error string> ' + value`, capped at 256 chars plus `...` |
 | number, boolean, symbol | `typeof` (`'number'`, …) | `'<non-Error number> ' + value`, same cap |
 | other object | `'object'` | `'<non-Error object> ' + JSON.stringify(value)`; circular values fall back to `String(value)` |
 
 The default is the class name rather than the message because downstream driver errors carry credentials, query fragments and SQL inside `err.message`. `includeErrorMessage` governs the audit string only - it never changes what the caller receives, which is a fixed `'Internal server error'`.
+
+An `IamError`, such as the one a refused document raises, is recorded as `'IamError'`. Its message is its code and nothing else, so `includeErrorMessage` gives you `IAM_VALIDATION_FAILED` there.
 
 ## When to use
 
@@ -458,7 +543,7 @@ The default is the class name rather than the message because downstream driver 
 ## When not to use
 
 - If Express, Hono, Next.js, or NestJS defaults fit your routing, use the wrapper; it already composes these helpers.
-- For attribute-based checks on loaded records, call `engine.can()` or `engine.check()` directly with real `resource.attributes`; the helpers here always pass `attributes: {}`.
+- For a check on a record you have just loaded, call `engine.can()` or `engine.check()` directly with its `resource.attributes`; a helper bound to a subject adds nothing there.
 
 ## API reference
 
@@ -475,17 +560,24 @@ The default is the class name rather than the message because downstream driver 
 | `iamRequireStringField`, `iamOptionalStringField`, `iamRequirePathParam` | functions | The shared admin edge validators |
 | `IAM_MAX_ADMIN_FIELD_LENGTH` | `1024` | The engine's own cap, applied at the edge so nothing the engine accepts is refused earlier |
 | `iamIsNameableActor(value)` | type guard | Whether an `authorize` return value can be recorded as `event.actor` |
-| `createIamSubjectCan(engine, subjectId, environment?)` | function | Subject-bound `can(action, resource, resourceId?, scope?)` |
+| `iamRunAccessCheck(req, getUserId, check)` | function | The gate of the Express, Hono and Next.js wrappers; discriminated result |
+| `createIamSubjectCan(engine, subjectId, environment?)` | function | Subject-bound `can(action, resource, resourceId?, scope?, attributes?)` |
 | `generateIamPermissionMap(engine, subjectId, checks, environment?)` | function | Wraps `engine.permissions()` |
-| `iamExtractEnvironment(req)` | function | `{ ip, userAgent, timestamp }` with forwarded-IP normalisation |
-| `iamDefaultCsrfCheck(req)` | function | `Sec-Fetch-Site` predicate |
+| `iamExtractEnvironment(req, opts?)` | function | `{ ip, userAgent, timestamp }`; `ip` only with `trustProxy`, normalised |
+| `iamDefaultCsrfCheck(req)` | function | The default CSRF predicate: same origin only, writes as JSON |
+| `iamResolveCsrfCheck(csrfCheck)` | function | The predicate an option stands for, or `null` for `false`; prints the one-time notice |
 | `iamNoticeCsrfDefaultIfNeeded(passed)` | function | One-time console notice |
 | `iamRunAdminAuthz(req, csrfCheck, authorize)` | function | CSRF then authorize; discriminated result |
 | `iamWithAdminAudit(ctx, handler)` | function | try/catch/finally audit wrapper |
 | `iamFireAdminMutation(hook, event, opts?)` | function | Fire-and-forget hook invoker |
 | `iamErrorToAuditString(err, includeMessage?)` | function | Safe error string for audit sinks |
+| `iamAuditIdOf(body)` | function | The `id` of a policy or role body, for the event's `targetId` |
+| `iamAdminActorOptions(actor, map?)` | function | `{ actor }` for `engine.admin`, or `{}` when the actor names nobody |
 | `IamAdminAudit` | namespace | `Action`, `Target`, `IEvent`, `Hook`, `IOptions` |
 | `IamIAdminAuthzForbidden`, `IamIAdminAuthzUnauthorized`, `IamIAdminAuthzError`, `IamIAdminAuthzOk`, `IamIAdminAuthzResult` | types | Phases of `iamRunAdminAuthz` |
+| `IamAccessCheckUnauthorized`, `IamAccessCheckDenied`, `IamAccessCheckError`, `IamAccessCheckOk`, `IamAccessCheckResult` | types | Phases of `iamRunAccessCheck` |
+| `IamAdminActor`, `IamAdminAuthzAnswer` | types | What names an admin, and what `authorize` may return |
+| `IamResourceAttributesContext` | interface | The `{ action, resource, resourceId, scope }` a guard hands `getResourceAttributes` |
 
 ## Gotchas
 

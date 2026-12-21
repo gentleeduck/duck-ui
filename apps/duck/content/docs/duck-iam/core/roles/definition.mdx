@@ -33,7 +33,7 @@ Each call sets one field of the built role. The diagram maps builder methods to 
     ROLE --> SCOPE["scope: scope(s), default undefined"]
     ROLE --> META["metadata: meta(m), default undefined"]`} />
 
-`ID`, `NAME`, `DESC`, and `META` never affect a decision. `PERMS`, `INH`, and `SCOPE` are the three fields [`rolesToPolicy()`](/duck-iam/core/roles/roles-to-policy) reads.
+`NAME`, `DESC`, and `META` never affect a decision. [`rolesToPolicy()`](/duck-iam/core/roles/roles-to-policy) gates every rule on `ID`, takes the grants from `PERMS`, `INH`, and `SCOPE`, and copies `NAME` into the rule's `description`.
 
 ## API reference
 
@@ -195,6 +195,7 @@ MISSING_FIELD at "id": Role must have a non-empty string "id"
 | --- | --- |
 | `MISSING_FIELD` | `id` is not a non-empty string, `permissions` is not an array, or a permission is missing `action` or `resource`. |
 | `INVALID_TYPE` | The role is not a plain object, `inherits` is present but not an array of strings, or a `scope` is `''` at either the role or the permission level. Control characters in an `id`, `action` or `resource` are rejected here too - NUL is the redis assignment member separator, so a role carrying one stored fine and then threw on `assignRole`. |
+| `INVALID_CONDITION`, `INVALID_OPERATOR`, `MISSING_VALUE`, `OPERAND_TYPE_MISMATCH`, `UNKNOWN_FIELD`, `LIMIT_EXCEEDED`, `ERR_REGEX_*` | A permission's `conditions` are malformed. See [validation](/duck-iam/advanced/validation). |
 
 It never reads `name`, and it accepts unknown keys on a role or a permission, so a misspelled `scope` or `conditions` on a permission validates clean and the grant is not the one you wrote.
 
@@ -234,7 +235,7 @@ It grants nothing and contributes no rules to the generated policy. `validateRol
   role.permissions.length // 1
   ```
 
-- Optional fields are **absent**, not `undefined`. `description`, `inherits`, `scope` and `metadata` are spread in conditionally, so `'scope' in role` is `false` on a role that never called `.scope()`. This matters because the memory, file and http stores keep the caller's own object while a `jsonb` column or a `JSON.stringify` round trip drops an `undefined` key - a role holding the key read back unequal from two adapters.
+- Optional fields are **absent**, not `undefined`. `description`, `inherits`, `scope` and `metadata` are spread in conditionally, so `'scope' in role` is `false` on a role that never called `.scope()`. This matters because the memory and file stores keep a copy that still has an `undefined` key, while a `jsonb` column or a `JSON.stringify` round trip drops it - a role holding the key read back unequal from two adapters.
 - `name` silently defaults to the ID. Generated rule descriptions read `"<name>: <action> on <resource>"`, so unnamed roles produce descriptions like `"editor: update on post"` in [explain traces](/duck-iam/advanced/explain).
 - `meta()` replaces the whole metadata bag; there is no merge. Build the object once and pass it in a single call.
 

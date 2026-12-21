@@ -30,7 +30,7 @@ const adapter = new IamFileAdapter({
   fs: await import('node:fs/promises'),
   path: path.join(stateDir, 'iam.json'),
   rootDir: stateDir,
-  onPolicyError: (err, ctx) => logger.error({ err, rowId: ctx.rowId }, 'iam row dropped'),
+  onPolicyError: (err, ctx) => logger.error({ err, rowId: ctx.rowId }, 'unreadable iam row'),
 })
 
 const engine = new IamEngine({ adapter })
@@ -47,8 +47,8 @@ await adapter.savePolicy({
 const allowed = await engine.can('user-1', 'read', { type: 'post', attributes: {} })
 ```
 
-<Callout tone="warning" title="The parent directory must already exist">
-  The adapter calls `mkdir` on the immediate parent **without** `{ recursive: true }`, so a missing grandparent is an error rather than a silently created deep tree. If `/var/lib/myapp` does not exist, the first write fails with `IAM_FILE_MKDIR_FAILED` (`meta: { path: '/var/lib/myapp', code: 'ENOENT' }`). Create the directory in your deploy step.
+<Callout tone="warning" title="Only the last directory is created">
+  The adapter calls `mkdir` on the immediate parent **without** `{ recursive: true }`, so a missing grandparent is an error rather than a silently created deep tree. Here the first write creates `/var/lib/myapp` when it is missing. If `/var/lib` is missing too, that write fails with `IAM_FILE_MKDIR_FAILED` (`meta: { path: '/var/lib/myapp', code: 'ENOENT' }`). Create the deeper path in your deploy step.
 </Callout>
 
 ## API reference
@@ -74,12 +74,12 @@ The constructor is synchronous and does no I/O, but it does validate `init.path`
 | Option | Type | Default | Meaning |
 |---|---|---|---|
 | `path` | `string` | required | **Absolute** path of the JSON store. Rejected if it is not absolute, or if any segment is `..`, or if `rootDir` is set and it escapes it. The file is created on first write. |
-| `rootDir` | `string` | `undefined` | Absolute containment root. When set, `path` must resolve inside it, re-checked through `realpath` on every read and write. When omitted the adapter accepts any absolute path and logs one `console.warn` per process. |
+| `rootDir` | `string` | `undefined` | Absolute containment root. When set, `path` must resolve inside it, re-checked through `realpath` on every write, and on a read that goes to disk. When omitted the adapter accepts any absolute path and logs one `console.warn` per process. |
 | `fs` | `IamFile.IFS` | required | The filesystem driver. Pass `await import('node:fs/promises')` in Node or Bun, or any object with the same shape. |
-| `onPolicyError` | `(err: Error, ctx: { adapter: 'file'; rowId: string }) => void` | `undefined` | Called for every row dropped at load time. Without it the adapter falls back to `console.warn` with the message ``[@gentleduck/iam:file] dropped malformed row "<id>": <reason>``. |
+| `onPolicyError` | `(err: Error, ctx: { adapter: 'file'; rowId: string }) => void` | `undefined` | Called for every malformed row found at load time. Without it the adapter falls back to `console.warn` with the message ``[@gentleduck/iam:file] malformed row "<id>": <reason>``. |
 
 <Callout tone="info" title="Set rootDir whenever the path is derived from input">
-  `rootDir` is what stops a caller-supplied path component from steering the store somewhere else, and it is the only defence against a symlink swapped in after the first read. Since 2.1.0 the containment check runs on **every** read and write, not just the first.
+  `rootDir` is what stops a caller-supplied path component from steering the store somewhere else, and it is the only defence against a symlink swapped in after the first read. Since 2.1.0 the containment check runs before **every** write and on every read that goes to disk, not just the first.
 </Callout>
 
 ### `IamFile.IFS`
@@ -90,7 +90,7 @@ The minimal `node:fs/promises` surface the adapter uses. `realpath` is optional;
 export interface IFS {
   readFile(path: string, encoding: 'utf8'): Promise<string>
   writeFile(path: string, data: string, encoding: 'utf8'): Promise<void>
-  /** Always called WITHOUT options - the immediate parent must already exist. */
+  /** Always called WITHOUT options, so it creates the store's own folder and nothing above it. */
   mkdir(path: string, options?: { recursive?: boolean }): Promise<unknown>
   /** Optional. Used for the rootDir symlink check when available. */
   realpath?(path: string): Promise<string>
@@ -139,6 +139,8 @@ export interface IState<TAction extends string, TResource extends string, TRole 
   attributes: Record<string, IamPrimitives.Attributes>
   /** Runtime only, never serialised: subject id to the raw corrupt value, written back verbatim on every flush. */
   corruptAttributes?: Map<string, unknown>
+  /** The same for a malformed assignments row. */
+  corruptAssignments?: Map<string, unknown>
 }
 ```
 
@@ -183,19 +185,19 @@ One JSON object with four maps, written with `JSON.stringify(state, null, 2)` so
 
 Points that matter when you edit it by hand:
 
-- **Both maps are keyed by id**, and the adapter reads rows back by their *map key*, not by the `id` field inside the row. Keep them the same.
+- **`policies` and `roles` are keyed by id**, and the adapter reads rows back by their *map key*, not by the `id` field inside the row. Keep them the same.
 - **Assignments carry the scope inline.** An entry with no `scope` is a global grant and surfaces through `getSubjectRoles`; an entry with a `scope` surfaces only through `getSubjectScopedRoles`. A `scope` must be a non-empty string when present.
-- **Missing top-level keys are fine.** `{}` is a valid store; every absent map defaults to empty with no warning.
+- **Missing top-level keys are fine.** `{}` is a valid store; every map that is absent or `null` defaults to empty with no warning.
 - **A hand edit is picked up on the next load, not immediately.** Once the adapter has read the file it serves from its in-memory cache until the process restarts, and the next write overwrites your edit with the cached state. Edit while the process is stopped.
-- **A damaged attributes row is written back verbatim.** The `corruptAttributes` marker is runtime-only and never reaches the file; the raw value stays exactly as it was on every flush. Otherwise an unrelated write would quietly repair a store the adapter had refused to read.
+- **A damaged attributes or assignments row is written back verbatim.** The `corruptAttributes` and `corruptAssignments` markers are runtime-only and never reach the file; the raw value stays exactly as it was on every flush. Otherwise an unrelated write would quietly repair a store the adapter had refused to read.
 
 ## Loading and validation
 
-Every read goes through `_loadState`, which is where the adapter decides what to trust. Not every problem is treated the same way: a missing file is normal, a damaged row is dropped, and a damaged *file* refuses to load.
+Every read goes through `_loadState`, which is where the adapter decides what to trust. Not every problem is treated the same way: a missing file is normal, a damaged assignments or attributes row refuses the reads of that one subject, and a damaged policy row, role row or *file* refuses to load.
 
 <MermaidDiagram chart={`flowchart TD
     START["first read"] --> ROOT{"realpath inside rootDir?"}
-    ROOT -- "no" --> ESC["throw: IAM_FILE_PATH_INVALID (escapes-rootdir)"]
+    ROOT -- "no" --> ESC["throw: IAM_FILE_PATH_INVALID (symlink-escapes-rootdir)"]
     ROOT -- "yes" --> RD["fs.readFile"]
     RD -- "ENOENT" --> EMPTY["empty store, cached"]
     RD -- "other errno" --> IOERR["throw: IAM_FILE_READ_FAILED"]
@@ -203,13 +205,14 @@ Every read goes through `_loadState`, which is where the adapter decides what to
     JSONP -- "no" --> CORRUPT["report + throw: IAM_FILE_STORE_CORRUPT"]
     JSONP -- "yes" --> ISOBJ{"root is an object?"}
     ISOBJ -- "no" --> CORRUPT
-    ISOBJ -- "yes" --> ROWS["validate each policy and role row"]
-    ROWS --> BADPOL["bad policy row: report then throw"]
-    ROWS --> DROP["bad role row: report and drop"]
-    DROP --> PARSE["parse assignments and attributes"]
+    ISOBJ -- "yes" --> FIELDS{"each field an object, null or missing?"}
+    FIELDS -- "no" --> BADFIELD["throw: IAM_FILE_STORE_FIELD_INVALID"]
+    FIELDS -- "yes" --> ROWS["validate each policy and role row"]
+    ROWS -- "a bad one" --> BADROW["report + throw: IAM_UNREADABLE_POLICY or IAM_UNREADABLE_ROLE"]
+    ROWS -- "all good" --> PARSE["parse assignments and attributes, mark the subject of a bad row"]
     PARSE --> CACHE["cache the state"]`} />
 
-Reading the branches from the top: the containment check runs first, so a hostile symlink is rejected before any bytes are read. `ENOENT` is the only recoverable read error - a genuinely missing file becomes an empty store. Any other errno (`EACCES`, `EISDIR`, `EIO`) throws `IAM_FILE_READ_FAILED` (`meta: { code, detail }`) rather than presenting an empty store, because an empty store means "deny everything" under `defaultEffect: 'deny'` and "allow everything" under `'allow'`. A file that exists but is not parseable JSON, or whose root is not an object, throws `IAM_FILE_STORE_CORRUPT` (`meta: { path, reason: 'parse-failed' | 'not-object', got? }`) and - crucially - does **not** populate the cache, so a later `_flush` cannot overwrite a recoverable file. Only individual rows are dropped silently-but-reported.
+Reading the branches from the top: the containment check runs first, so a hostile symlink is rejected before any bytes are read. `ENOENT` is the only recoverable read error - a genuinely missing file becomes an empty store. Any other errno (`EACCES`, `EISDIR`, `EIO`) throws `IAM_FILE_READ_FAILED` (`meta: { code, detail }`) rather than presenting an empty store, because an empty store means "deny everything" under `defaultEffect: 'deny'` and "allow everything" under `'allow'`. A file that exists but is not parseable JSON, or whose root is not an object, throws `IAM_FILE_STORE_CORRUPT` (`meta: { path, reason: 'parse-failed' | 'not-object', got? }`) and - crucially - does **not** populate the cache, so a later `_flush` cannot overwrite a recoverable file. A bad policy or role row throws the same way, with the cache left empty.
 
 ### What happens to bad data
 
@@ -219,16 +222,14 @@ Reading the branches from the top: the containment check runs first, so a hostil
 | `readFile` fails with a non-`ENOENT` errno | throws `IAM_FILE_READ_FAILED` (`meta: { code, detail }`); nothing is cached, so a later read can still succeed | no |
 | File is not valid JSON | throws `IAM_FILE_STORE_CORRUPT` (`meta: { path, reason: 'parse-failed' }`) | yes, with the path as `rowId` |
 | Root is an array, string, or `null` | throws `IAM_FILE_STORE_CORRUPT` (`meta: { path, reason: 'not-object', got }`) | yes |
-| `policies` or `roles` is present but not an object | throws `IAM_FILE_STORE_FIELD_INVALID` (`meta: { field, got }`) | yes |
+| `policies`, `roles`, `assignments` or `attributes` is present, not `null`, and not an object | throws `IAM_FILE_STORE_FIELD_INVALID` (`meta: { field, got }`). An empty list counts too: write `{}`, or leave the field out | no |
 | A **policy** row fails `parsePolicyRow` | reported, then the read **throws** `IAM_UNREADABLE_POLICY` (`meta: { adapter: 'file', policyId, detail }`) - no policy is returned | yes, with the row's key and the validator's issues |
-| A **role** row fails `parseRoleRow` | that row is dropped, the rest of the catalog loads | yes |
-| `assignments` is not an object | all assignments load empty | yes |
-| One `assignments` entry is malformed | that entry alone is dropped, reported with its index; the subject's other grants survive | yes |
-| `attributes` is not an object | all attributes load empty | yes |
-| One `attributes` row is not an object | that subject is marked corrupt; `getSubjectAttributes` **throws** `IAM_ATTRIBUTES_CORRUPT` (`meta: { adapter: 'file', subjectId, reason: 'not-object' }`) until an admin write replaces it | yes |
+| A **role** row fails `parseRoleRow` | reported, then the read **throws** `IAM_UNREADABLE_ROLE` (`meta: { adapter: 'file', roleId, detail }`) - no role is returned | yes, with the row's key and the validator's issues |
+| One `assignments` entry is malformed | that subject is marked corrupt: reading or changing its roles **throws** `IAM_FILE_ASSIGNMENTS_CORRUPT` (`meta: { subjectId }`). The row stays in the file as it was, so repair it there | yes, with the index of the entry |
+| One `attributes` row is not an object, or holds a value nested deeper than one flat record | that subject is marked corrupt; `getSubjectAttributes` **throws** `IAM_ATTRIBUTES_CORRUPT` (`meta: { adapter: 'file', subjectId, reason: 'not-object' }`) until an admin write replaces it | yes |
 | Subject id is `__proto__` or `constructor` | reads return `[]` / `{}`; writes do not touch `Object.prototype` | no |
 
-Two of those are deliberate fail-closed choices rather than conveniences. A corrupt `policies` field throws rather than loading empty, because zero policies reads as "no denies exist"; a malformed policy *row* throws for the same reason, while a malformed role row is only dropped, because role permissions are allow-only and losing one can only cost a subject a grant. And a corrupt attributes row throws instead of returning `{}`, because `{}` would silently strip every ABAC condition about that subject - which usually widens access. An admin write recovers it:
+The throws are deliberate. A corrupt `policies` field throws rather than loading empty, because zero policies reads as "no denies exist", and a malformed policy *row* throws for the same reason. A malformed role row or assignments entry throws because a deny can select on a role's id: lose the role, and that deny can stop applying. And a corrupt attributes row throws instead of returning `{}`, because `{}` would silently strip every ABAC condition about that subject - which usually widens access. An `assignments` or `attributes` field that is not an object would do both to everybody, so it throws too, and no write replaces it. An admin write recovers an attributes row:
 
 ```ts
 await adapter.setSubjectAttributes('user-bad', { tier: 'pro' })
@@ -267,11 +268,11 @@ Three consequences either way:
 - **The realpath containment check runs on every write**, not only the first, so a file swapped for a symlink after startup cannot steer later writes outside `rootDir`.
 - **A failed flush discards the cache.** Every mutating method - `savePolicy`, `deletePolicy`, `saveRole`, `deleteRole`, `assignRole`, `revokeRole`, `updateAssignmentScope`, `setSubjectAttributes` - rejects with the driver's errno, and the adapter throws its in-memory state away rather than serving it. It used to keep the mutation: the caller was told the write failed, and the adapter then answered every later read as though it had succeeded, until an unrelated `assignRole` for a different subject serialised the whole cache and committed the refused grant to disk permanently.
 
-The cost of discarding is one behaviour worth knowing. A write already **queued** behind a failing one mutated the cache that was discarded, so it is neither on disk nor replayable, and it rejects with `IamFileAdapter discarded its in-memory state after an earlier write failed, so this write did not reach the store. Reload and retry it.` A write *issued* after the failure reloads from disk and succeeds normally.
+The cost of discarding is one behaviour worth knowing. A write already **queued** behind a failing one mutated the cache that was discarded, so it is neither on disk nor replayable, and it rejects with `IAM_FILE_STATE_DISCARDED`. Issue it again. A write *issued* after the failure reloads from disk and succeeds normally.
 
-### Attribute reads share the cache
+### Attribute reads are copies
 
-`getSubjectAttributes` returns the object held in the cache, not a copy. Editing what it returns edits adapter state directly: a later read answers the edited bag, and because every flush serialises the whole cache, the next write of any kind - for any subject - persists that edit to disk, with no `setSubjectAttributes` call, no shape guard, and nothing to invalidate an engine cache from. Treat the returned bag as read-only, or copy it before touching it. The [memory adapter](/duck-iam/integrations/adapters/memory) copies on the way out; this one does not.
+`getSubjectAttributes` returns a copy of the cached bag, and `setSubjectAttributes` copies the patch you pass in. That matters more here than on the other adapters: the cache *is* the store, and every flush writes the whole of it to disk, so an edit to a shared bag would reach the file on the next write of any kind, for any subject. Editing what you got back changes nothing in the adapter.
 
 ## Concurrency
 
@@ -280,7 +281,7 @@ The cost of discarding is one behaviour worth knowing. A write already **queued*
 Within one process the picture is better:
 
 - **Concurrent first reads are coalesced.** A single-flight latch means a burst of cold reads produces exactly one `readFile`; the tests assert this. It is cleared on **any** throw, including a symlink-escape rejection, so a transient failure cannot pin the adapter in a permanently broken state - a later read retries from scratch.
-- **Flushes are serialised, writes are not independent.** A flush chain makes one write/rename pair complete before the next begins, so at most one `.tmp` file exists at a time and a reader never observes the store mid-swap. It does not make two concurrent writers independent: the cache is serialised at flush time, not at issue time, so both writers' mutations end up in both payloads.
+- **Flushes are serialised, writes are not independent.** A flush chain makes one write/rename pair complete before the next begins, so at most one `.tmp` file is being written at a time and a reader never observes the store mid-swap. It does not make two concurrent writers independent: the cache is serialised at flush time, not at issue time, so both writers' mutations end up in both payloads.
 - **The engine adds its own coalescing on top.** Cold subject loads for the same subject collapse into one adapter call, so the file is read far less often than requests arrive.
 
 If you need concurrent writers, the answer is a different adapter, not a lock file:
@@ -331,9 +332,8 @@ Bad fits:
 - **The parent directory is not created recursively.** This is the most common first-run failure; create it in your deploy step.
 - **A hand edit made while the process is running is lost** on the next write, because the cache wins.
 - **A failed write discards the cache,** and a write already queued behind it is rejected as unreachable. Reload and retry it.
-- **`getSubjectAttributes` hands back the cached bag itself.** Edit the copy, not the return value.
 - **`assignRole` refuses a role that is not stored,** and refuses `scope: ''` and `scope: '*'` on a grant.
-- **`deleteRole` takes the subject grants with it.**
+- **`deleteRole` takes the subject grants with it,** and its id out of every other role's `inherits`.
 - **`revokeRole` without a scope removes every grant of that role**, scoped and unscoped, matching the cross-adapter contract.
 - **`IamAdapter.IAssignOptions` is refused, not ignored.** `startsAt` / `expiresAt` / `attributes` throw and name the option rather than being dropped. Use [Drizzle](/duck-iam/integrations/adapters/drizzle) for temporal grants.
 - **`IReadOptions.signal` is ignored.** There is nothing to cancel; the engine still enforces `adapterTimeoutMs`.
@@ -343,4 +343,4 @@ Bad fits:
 - [Memory adapter](/duck-iam/integrations/adapters/memory) - the same shape without persistence
 - [Custom adapter](/duck-iam/integrations/adapters/custom) - implement `IamAdapter.IAdapter` for any backend
 - [Choosing an adapter](/duck-iam/integrations/adapters/comparison) - the feature matrix across all six
-- [Validation](/duck-iam/advanced/validation) - the `parsePolicyRow` / `parseRoleRow` helpers behind row dropping
+- [Validation](/duck-iam/advanced/validation) - the `parsePolicyRow` / `parseRoleRow` helpers behind the row checks

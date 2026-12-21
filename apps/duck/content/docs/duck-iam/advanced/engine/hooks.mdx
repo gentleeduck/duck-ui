@@ -1,6 +1,6 @@
 ---
 title: Hooks
-description: The six engine hooks - exact signatures, firing order, which modes they run in, and what happens when one of them throws
+description: The seven engine hooks - exact signatures, firing order, which modes they run in, and what happens when one of them throws
 section: Advanced
 ---
 `IamEngineTypes.IHooks` carries seven optional callbacks. One of them can rewrite the request; the other six observe. This page gives each hook its signature and arguments, pins the order they fire in, and states exactly what the engine does when a hook throws.
@@ -29,9 +29,11 @@ interface IHooks<TAction, TResource, TScope, TRole> {
 | `afterEvaluate` | Once per evaluation, after it | yes | both | no |
 | `onDeny` | After `afterEvaluate`, only on a deny | yes | both | no |
 | `onError` | On any caught evaluation or resolution error | yes | both | no |
-| `onPolicyError` | Per policy that throws during evaluation, and on a compile failure | no | both | no |
+| `onPolicyError` | Per policy that throws during evaluation, on a compile failure, and for a stored row that can never do what it says | no | both | no |
 | `onMetrics` | Once per terminal path | no | both | no |
 | `onMutation` | After every `engine.admin` write lands and its caches are invalidated | yes | both | no |
+
+An awaited hook is waited for at most `hookTimeoutMs`, five seconds unless you set it. A `beforeEvaluate` that takes longer denies the check. Any other hook is given up on with a `console.error`, and the verdict stands.
 
 `afterEvaluate` and `onDeny` fire in production too. A denial log is a production concern if there is one, so the engine synthesises a verdict-only `IDecision` for them there: verdict, `effect`, `duration` and `timestamp`, but no `policy` / `rule` and a generic `reason`. That is not a shortcut - production evaluates through the compiled table, where a `CONST_ALLOW` cell is one byte and `allow` is a raw bitmask, so policy identity is erased at compile time. Reconstructing it means running the interpreter, which is what development mode is. The decision object is built **only** when one of the two hooks is wired, so leaving them unset still costs no allocation.
 
@@ -44,6 +46,7 @@ interface IHooks<TAction, TResource, TScope, TRole> {
     C->>E: can / check / authorize
     E->>H: beforeEvaluate
     H-->>E: possibly modified request
+    E->>E: refuse a request that cannot be read
     E->>E: ensureEnvNow defaults environment.now
     E->>E: compiled lookup, plus the interpreter in development
     E->>H: onPolicyError per broken policy
@@ -52,22 +55,36 @@ interface IHooks<TAction, TResource, TScope, TRole> {
     E->>H: onMetrics
     E-->>C: decision or boolean`} />
 
-Two ordering facts that matter. First, `ensureEnvNow` runs **after** `beforeEvaluate`, so a hook that pins `environment.now` for a test or a replay wins; the engine only injects a clock when nobody set one. Second, `afterEvaluate`, `onDeny` and `onMetrics` all run outside the evaluation `try` block, which is what makes the throw semantics below possible.
+Each check hands its hooks a copy of the subject the engine loaded: its roles, its scoped roles and its attributes, as deep as a condition can read, an object without a prototype included. The engine keeps a person's subject for `cacheTTL`, so what a hook writes to the request, such as a role pushed onto `subject.roles`, applies to that check alone. An object of a class among the attributes is not copied; replace it rather than change it. `explain()` returns a copy as well.
 
-On the error path the order collapses to `onError` then `onMetrics`, with the metrics event reporting `allowed: false` and `failOpen: false`.
+The copy is made before `beforeEvaluate` runs, and for the other hooks only when one of them runs. So an `onError` that never fires costs a check nothing. A hook that runs on every check, such as `afterEvaluate`, adds about half a microsecond for a subject with a dozen attributes.
+
+Three ordering facts that matter. First, `ensureEnvNow` runs **after** `beforeEvaluate`, so a hook that pins `environment.now` for a test or a replay wins; the engine only injects a clock when nobody set one. Second, the request is checked after the hook too, so the hook may turn a list that a catch-all route gave into text. Do not leave the scope or the roles to it: the scoped roles are merged before the hook runs. Third, `afterEvaluate`, `onDeny` and `onMetrics` all run outside the evaluation `try` block, which is what makes the throw semantics below possible.
+
+A check the engine denies without evaluating it takes a shorter path:
+
+| What happened | Hooks, in order | `decision.failure` |
+| --- | --- | --- |
+| `can` or `check` got an invalid `subjectId` | `afterEvaluate`, `onDeny`, `onMetrics` | `'input'` |
+| The action or the resource type is the reserved `'unknown'` | `beforeEvaluate`, `afterEvaluate`, `onDeny`, `onMetrics` | `'input'` |
+| The subject could not be loaded | `onError`, `afterEvaluate`, `onDeny`, `onMetrics` | `'resolution'` |
+| The evaluation threw, `beforeEvaluate` included, or the table cannot be built | `onError`, `onMetrics` | the two decision hooks do not fire |
+
+The metrics event reports `allowed: false` and `failOpen: false` in all four.
 
 ### In permissions()
 
 Each entry in the batch runs the **full** per-check pipeline: its own `beforeEvaluate`, its own `ensureEnvNow`, its own scope enrichment, its own `afterEvaluate` / `onDeny`, its own `onMetrics`. Scope enrichment is memoised per scope inside the batch, so twenty checks sharing one scope rebuild the merged role list once, not twenty times.
 
-Two batch-specific behaviours:
+Three batch-specific behaviours:
 
-- If subject resolution or the policy load fails, `onError` fires **once** with a synthetic request (`roles: []`, the first check's action and resource) and the whole map comes back all-`false`. No per-check hooks run.
+- If the subject or the policies cannot be loaded, or the table cannot be built, `onError` fires **once** with a synthetic request (`roles: []`, the first check's action and resource) and the whole map comes back all-`false`. Every check in it still reaches `afterEvaluate`, `onDeny` and `onMetrics` as a deny, so an outage shows up as denies and not as traffic that stopped. `decision.failure` is `'evaluation'` when a policy or role does not compile and `'resolution'` otherwise.
+- A check that throws on its own denies only itself: `onError`, then `afterEvaluate`, `onDeny` and `onMetrics` with `failure: 'evaluation'`. The rest of the batch goes on.
 - `{ telemetry: false }` suppresses the per-check `onMetrics` emission and the `performance.now()` calls behind it. Every other hook still fires.
 
 ### In explain()
 
-Only `beforeEvaluate` runs. `afterEvaluate`, `onDeny`, `onError`, `onPolicyError` and `onMetrics` do **not** fire - an explain trace is read-only diagnostics and is deliberately invisible to your telemetry.
+Only `beforeEvaluate` runs. `afterEvaluate`, `onDeny`, `onError` and `onMetrics` do **not** fire, and `onPolicyError` fires only for a broken row found while loading - an explain trace is read-only diagnostics and is deliberately invisible to your telemetry.
 
 ## Throw semantics
 
@@ -79,7 +96,7 @@ Only `beforeEvaluate` runs. `afterEvaluate`, `onDeny`, `onError`, `onPolicyError
     B -- "onError" --> D
     B -- "onMetrics" --> D
     B -- "onMutation" --> F["swallowed, logged; the write it reports already landed"]
-    B -- "onPolicyError" --> E["propagates into the evaluator's own catch for that policy"]`} />
+    B -- "onPolicyError" --> E["swallowed, logged once per hook; the policy's vote stands"]`} />
 
 `beforeEvaluate` is the only hook that can affect the outcome, because it is the only one that runs inside the evaluation `try`. A throw there is indistinguishable from an adapter failure: `onError` fires and the engine returns a fail-closed deny.
 
@@ -112,6 +129,8 @@ const hooks: IamEngineTypes.IHooks = {
   }),
 }
 ```
+
+A spread copies only an object's own fields. If an object you spread is an instance of a class, the getters of that class are not in the copy, and a condition on one of them finds nothing.
 
 Common uses: server-side timestamps, derived time fields (`hour`, `dayOfWeek`), geo-IP enrichment, feature flags, subdomain-to-tenant translation. It runs on every check, so anything expensive belongs in subject resolution or a cache instead.
 
@@ -170,13 +189,14 @@ const hooks: IamEngineTypes.IHooks = {
 Fires when the engine caught something and fell back to a fail-closed verdict:
 
 - The adapter threw, timed out, or returned more rows than `maxPolicies` / `maxRoles`.
-- A subject load was shed because `maxConcurrentSubjectLoads` was reached (the message contains `subject load shed`).
-- `beforeEvaluate` threw.
+- A subject load was shed because `maxConcurrentSubjectLoads` was reached (`IAM_ENGINE_SUBJECT_LOAD_SHED`).
+- `beforeEvaluate` threw, or returned a request without a `subject.roles` list. Read as "no roles", that would skip every deny that targets a role.
+- The request cannot be read: an id, the action, the resource type or the scope is not text, or the roles are not a list of text. No rule could match such a value, so a deny that names it would be skipped. `permissions()` throws instead when it is one of your checks that cannot be read.
 - Anything internal threw, which indicates a bug - including a development-mode disagreement between the compiled table and the interpreter.
 
-A role set over 32 is **not** on this list. It is not an error: the engine drops to the interpreter, warns once, and reports the fallback on `healthCheck().compiledTable`. A compile failure that is not the role limit reaches `onPolicyError`, not `onError`.
+A compiled table that cannot be built lands here too, on every request. A malformed policy or role is also reported to `onPolicyError`, with the id of the policy at fault, or `__rbac__` for a role.
 
-On the `can` / `check` / `permissions` failure paths the request handed to `onError` is *synthetic*: it carries the subject ID with `roles: []` and `attributes: {}`, because the real subject is exactly what could not be resolved. Do not treat `request.subject.roles` in an `onError` handler as authoritative.
+When the subject could not be loaded, the request handed to `onError` is *synthetic*: it carries the subject ID with `roles: []` and `attributes: {}`, because the real subject is exactly what could not be resolved. When the evaluation threw, it is the real request. So do not read an empty `request.subject.roles` in an `onError` handler as a person without roles.
 
 ### onPolicyError
 
@@ -184,22 +204,32 @@ On the `can` / `check` / `permissions` failure paths the request handed to `onEr
 const hooks: IamEngineTypes.IHooks = {
   onPolicyError: (error, policyId) => {
     sentry.captureException(error, { extra: { policyId } })
-    log.warn(`duck-iam: policy "${policyId}" skipped during evaluation`)
+    log.warn(`duck-iam: policy "${policyId}" could not be evaluated`)
   },
 }
 ```
 
-Fires when evaluating **one** policy throws - a malformed rule, a condition tree the adapter stored badly, an attribute that makes an operator blow up - and when a policy fails to compile. It is the only signal an operator gets that a stored row is rotten. It receives the primitive `policyId`, a string, not the policy object the evaluator's own handler receives; there are three `onPolicyError` shapes in this package and they are not interchangeable, so write an inline arrow (contextually typed against all three) rather than a named function.
+Fires when evaluating **one** policy throws - a malformed rule, a condition tree the adapter stored badly, an attribute that makes an operator blow up, a condition that reads a field your object inherits and that is no getter of its class (see [resolve](/duck-iam/advanced/utilities#resolve)) - and when a policy or role fails to compile. It receives the primitive `policyId`, a string, not the policy object the evaluator's own handler receives; there are three `onPolicyError` shapes in this package and they are not interchangeable, so write an inline arrow (contextually typed against all three) rather than a named function.
 
 The offending policy stays **applicable** and votes Indeterminate: it denies if the policy carries any deny rule, and otherwise casts the `defaultEffect` vote. It is not treated as NotApplicable, because skipping a policy that could have denied is exactly what turns a throw into an allow under `policyCombine: 'and'`.
 
-RBAC is the one deliberate exception. `rbacVote` catches per grant group rather than around the whole scan, because scoped and conditioned role grants are independent grants from separate roles that only look like one policy because the compiler folds them into a single allow-only `__rbac__`. Abstaining per grant is safe there precisely because role permissions are allow-only - there is no deny to lose - and wrapping the whole loop instead let one unreadable permission delete every unrelated grant in the cell.
+Role grants are the one deliberate exception. Each is tried on its own, and one that throws skips only itself, reported as `__rbac__`. That is safe because role permissions are allow-only, so there is no deny to lose. Giving up on all of them instead would let one unreadable permission take every other grant with it.
 
-A compile failure is reported the same way: the coded `IamError` `IAM_POLICY_COMPILE_FAILED` (`meta: { policyId, detail }`) is forwarded here with its `policyId` and then rethrown, and every request is denied until the policy is fixed. The forward is wrapped in its own try, so a throwing handler cannot replace the compile error.
+A compile failure is reported the same way: the coded `IamError` `IAM_POLICY_COMPILE_FAILED` (`meta: { policyId, detail }`) is forwarded here with its `policyId` and then rethrown, and every request is denied until the row is fixed. It comes on every check that meets the row, not once. For a role the id is `__rbac__`, and `meta.detail` names the role. The forward is wrapped in its own try, so a throwing handler cannot replace the compile error. Without the hook, the engine prints one `console.error` with the same id and detail, and prints again only if the table breaks after it has worked.
+
+It also receives reports about rows that load fine and can never do what they say. They decide nothing, and each comes once per engine:
+
+- a policy that targets a role nothing defines;
+- a policy whose `targets` let through no request that its own rules match;
+- a rule with an empty action or resource list, or a condition that is false for every request;
+- a condition on a path that never resolves;
+- a subject who holds a role nothing defines. Here the second argument is the role's id.
+
+Without the hook, each of these is one `console.warn`.
 
 <Callout tone="warning" title="An unwired onPolicyError hides broken rows">
-  With no handler, a policy that throws on every request votes Indeterminate
-  forever with nobody told. Under `defaultEffect: 'allow'` an allow-only policy
+  With no handler, a policy that compiles but throws on every request votes
+  Indeterminate forever with nobody told. Under `defaultEffect: 'allow'` an allow-only policy
   in that state is a silent widening of access. Wire it - the cost is a function
   call on a path that should never fire.
 </Callout>
@@ -224,9 +254,9 @@ interface IMetricsEvent<TAction, TResource> {
 | `action` | The action checked. |
 | `resource` | The resource **type** checked, not its ID. |
 | `allowed` | Final verdict. `false` on every error path. |
-| `durationMs` | `performance.now()` delta across the whole evaluation, including hooks that ran inside it. |
+| `durationMs` | Milliseconds from the start of the evaluation to this event, the awaited `beforeEvaluate`, `afterEvaluate` and `onDeny` included. Loading the subject is not in it. |
 | `mode` | `'development'` or `'production'`. |
-| `failOpen` | `true` only when the verdict was allow **solely** because `defaultEffect: 'allow'` fired with nothing applicable. `false` for an explicit allow, and `false` for every deny. |
+| `failOpen` | `true` when an allow rests on `defaultEffect: 'allow'`, because nothing applied to the request or because something that applies did not decide. Always `false` for a deny. |
 
 ```ts
 new IamEngine({
@@ -244,7 +274,7 @@ new IamEngine({
 
 `failOpen` is the alert to build first. A rising fail-open rate means the policy set stopped covering requests it used to cover - a broken adapter, a mass deletion, rules dropped for throwing - and the boolean verdict alone hides that completely. Available since 2.1.0, alongside the matching counter in [the metrics aggregator](/duck-iam/integrations/observability/metrics).
 
-The hook is genuinely free when unwired: the engine only captures `performance.now()` at the start of an evaluation if `onMetrics` is set, so the cost of leaving it off is one property check.
+The hook is genuinely free when unwired: the engine only captures `performance.now()` at the start of an evaluation if `onMetrics`, `afterEvaluate` or `onDeny` is set, so the cost of leaving them off is three property checks.
 
 ### onMutation
 
@@ -284,8 +314,8 @@ Under `withTransaction` events buffer alongside the invalidations and drain on `
 ## Gotchas
 
 - **`afterEvaluate` and `onDeny` fire in production, but with a verdict-only decision.** Auditing that reads `decision.policy` or `decision.rule` silently starts logging `undefined` when you flip `mode`.
-- **Neither `afterEvaluate` nor `onDeny` fires on the error path**, in either mode. Only `onError` and `onMetrics` do. That is deliberate, not an oversight.
-- **`can()` with an invalid `subjectId` fires no hook at all** - not even `onError`.
+- **When `authorize()` catches an error, neither `afterEvaluate` nor `onDeny` fires**, in either mode. Only `onError` and `onMetrics` do. That covers every `can()` and `check()` whose subject was loaded. In a batch they do fire.
+- **An invalid `subjectId` does not reach `onError`.** `can()` and `check()` deny it and report the deny to `afterEvaluate`, `onDeny` and `onMetrics`.
 - **A throwing `afterEvaluate` / `onDeny` / `onError` / `onMetrics` is swallowed, not surfaced.** Watch `console.error` for `hook threw - swallowed to preserve decision`.
 - **`beforeEvaluate` is awaited on every single check.** In a batch it is awaited once per check, not once per batch.
 - **`explain()` fires no telemetry at all.** Traces do not appear in `onMetrics` counts.

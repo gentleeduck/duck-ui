@@ -72,19 +72,25 @@ access
   .definePolicy('banned-users')
   .rule('block-banned', (r) =>
     // 'status' autocompletes from subject.attributes;
-    // the value is constrained to 'active' | 'banned' | 'suspended'
+    // the value suggests 'active' | 'banned' | 'suspended'
     r.deny().on('*').of('*').when((w) => w.attr('status', 'eq', 'banned')),
   )
+  .rule('allow-rest', (r) => r.allow().on('*').of('*'))
   .build()
 
 access
   .definePolicy('maintenance')
   .rule('deny-writes', (r) =>
-    // 'maintenanceMode' autocompletes from environment; the value must be boolean
+    // 'maintenanceMode' autocompletes from environment; a number here is a compile error
     r.deny().on('create', 'update', 'delete').of('*').when((w) => w.env('maintenanceMode', 'eq', true)),
   )
+  .rule('allow-rest', (r) => r.allow().on('create', 'update', 'delete').of('*'))
   .build()
 ```
+
+A value that cannot be right for the field, such as a number for `status`, does not compile. A wrong *string* does, on any field, because it may be a `$`-reference.
+
+Both policies end with an allow rule. A policy that covers a request and decides nothing votes `deny`, so without that rule they would refuse everybody the deny does not name. A catch-all allow is itself a grant where no role grants anything; see [combining algorithms](/duck-iam/core/policies/combining-algorithms).
 
 ## How dot-path.ts derives the paths
 
@@ -129,7 +135,7 @@ The compile-time assertions in `src/core/types/__tests__/types.test.ts` pin ever
 - `AttrPaths` widens to `string` for an open bag instead of collapsing to `never`. `DotPath.EnvAttrs<{ environment: DotPath.IAnyAttributes }>` is `string`.
 - `AttrPaths` recurses only into *plain* objects. Arrays, functions, `Date`, `Map`, and `Set` are leaves. `DotPath.SubjectAttrs<{ subject: { attributes: { profile: { tier: string } } } }>` is `'profile' | 'profile.tier'`.
 
-The value side uses `DotPath.AttrValue`, which strips `undefined` before resolving, so an optional `yearsExperience?: number` narrows to `number` rather than falling back to `AttributeValue`.
+The value side uses `DotPath.AttrValue`. It narrows a required attribute to its declared type. An optional one, `yearsExperience?: number`, falls back to `AttributeValue`, so any value compiles there.
 
 ### Depth limits
 
@@ -139,8 +145,8 @@ The depth limits that do exist are at runtime and belong to other parts of the e
 
 | Limit | Value | Where |
 |---|---|---|
-| `MAX_CONDITION_DEPTH` | `10` | Condition-group nesting; a deeper tree fails closed and evaluates to `false` |
-| `MAX_INHERITANCE_DEPTH` | `32` | Role `inherits` expansion |
+| `MAX_CONDITION_DEPTH` | `10` | Condition-group nesting; a deeper tree throws `IAM_CONDITION_GROUP_INVALID`, so its policy is Indeterminate |
+| `MAX_INHERITANCE_DEPTH` | `32` | Role `inherits` expansion; a longer chain is refused |
 | `PATH_CACHE_MAX` | `10_000` | Entries in the resolved path-segment cache |
 
 ## Per-resource attribute narrowing
@@ -162,24 +168,24 @@ interface AppContext extends DotPath.IDefaultContext {
 // .of('post') - resourceAttr accepts 'ownerId' | 'status' | 'title'
 access
   .definePolicy('post-title')
-  .rule('require-title', (r) =>
-    r.deny().on('create', 'update').of('post').when((w) => w.not((n) => n.resourceAttr('title', 'exists'))),
+  .rule('needs-title', (r) =>
+    r.allow().on('create', 'update').of('post').when((w) => w.resourceAttr('title', 'exists')),
   )
   .build()
 
 // .of('comment') - resourceAttr accepts 'ownerId' | 'body'
 access
   .definePolicy('comment-body')
-  .rule('require-body', (r) =>
-    r.deny().on('create').of('comment').when((w) => w.not((n) => n.resourceAttr('body', 'exists'))),
+  .rule('needs-body', (r) =>
+    r.allow().on('create').of('comment').when((w) => w.resourceAttr('body', 'exists')),
   )
   .build()
 
 // .of('*') - resourceAttr accepts the merged union of every resource's keys
 access
   .definePolicy('global-owner')
-  .rule('deny-non-owner', (r) =>
-    r.deny().on('delete').of('*').when((w) => w.resourceAttr('ownerId', 'neq', '$subject.id')),
+  .rule('owner-deletes', (r) =>
+    r.allow().on('delete').of('*').when((w) => w.resourceAttr('ownerId', 'eq', '$subject.id')),
   )
   .build()
 ```
@@ -219,8 +225,9 @@ A `When` created directly by `access.when()` has no active resource, so it sees 
 | `DotPath.DotPaths<T>` | Every literal path through `T`; arrays are leaves, functions skipped, index signatures give `never` |
 | `DotPath.FlexibleDotPaths<T>` | `DotPaths<T>` for closed contexts; adds `(string & {})` when any branch has an open bag |
 | `DotPath.PathValue<T, P>` | The value type at path `P`, or `never` |
-| `DotPath.FieldValue<T, P>` | `PathValue` wrapped in `ConditionValue`, falling back to `AttributeValue` on a miss |
+| `DotPath.FieldValue<T, P>` | `PathValue` wrapped in `ConditionValue`: `never` on a miss, `AttributeValue` when the type at `P` is not an attribute value |
 | `DotPath.ConditionValue<T, V>` | Passes non-string values through unchanged; adds `$`-paths to the string-capable half |
+| `DotPath.DollarPaths<T>` | Every literal path through `T` with a `$` in front |
 | `DotPath.FlexibleDollarPaths<T>` | `DollarPaths<T> \| (string & {})`, spliced into each method signature so the IDE lists the literals |
 | `DotPath.SubjectAttrShape<T>` | `T['subject']['attributes']` |
 | `DotPath.ResourceAttrShape<T>` | `T['resource']['attributes']` |
@@ -232,7 +239,7 @@ A `When` created directly by `access.when()` has no active resource, so it sees 
 | `DotPath.ResolvedResourceAttrs<T, R>` | The attribute shape for resource `R`; merged union for `'*'` |
 | `DotPath.ResolvedResourceAttrPaths<T, R>` | Keys for `resourceAttr()` under an active resource |
 | `DotPath.AttrValueAt<T, P>` | Raw value at `P` inside a bag; `never` on a miss |
-| `DotPath.AttrValue<T, P>` | `AttrValueAt` with `undefined` stripped |
+| `DotPath.AttrValue<T, P>` | `AttrValueAt`, or `AttributeValue` when the type there is optional or not an attribute value |
 | `DotPath.IAnyAttributes` | The open attribute bag marker |
 | `DotPath.IDefaultContext` | The default context, open bags and all |
 

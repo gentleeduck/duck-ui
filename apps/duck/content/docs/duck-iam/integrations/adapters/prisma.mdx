@@ -10,7 +10,7 @@ section: Integrations
 
 <PackageManagerTabs bun="bun add @gentleduck/iam @prisma/client" npm="npm i @gentleduck/iam @prisma/client" pnpm="pnpm add @gentleduck/iam @prisma/client" yarn="yarn add @gentleduck/iam @prisma/client" />
 
-`prisma` is a dev dependency (`bun add -D prisma`).
+`prisma` is a dev dependency (`bun add -D prisma`). Keep it on the same version as `@prisma/client`. Prisma 7 also needs a driver adapter for your database, such as `@prisma/adapter-pg`.
 
 ```ts
 import { IamPrismaAdapter, iamPrismaAdapter } from '@gentleduck/iam/adapters/prisma'
@@ -21,7 +21,7 @@ import type { IamPrisma } from '@gentleduck/iam/adapters/prisma'
 
 <Steps>
   <Step>
-    **Add the four models** to your `schema.prisma`. A copy ships at `node_modules/@gentleduck/iam/src/adapters/prisma/schema.prisma`.
+    **Add the four models** to your `schema.prisma`. The package does not ship the schema file, so copy the models from here.
 
     ```prisma
     model AccessPolicy {
@@ -89,26 +89,41 @@ import type { IamPrisma } from '@gentleduck/iam/adapters/prisma'
     ```
   </Step>
   <Step>
-    **Replace the unique index by hand.** This step is not hygiene: skip it and `assignRole` accumulates duplicate unscoped grants under concurrency.
+    **On MySQL or SQLite, change two lines.** Neither has arrays, so write `inherits Json` instead of `inherits String[] @default([])`. And leave `@@unique([subjectId, roleId, scope])` out: the next step makes that index by hand, and with the line still there every `prisma migrate dev` tries to create the plain one again. The adapter does not use it.
 
-    `scope` is nullable, SQL unique indexes treat NULLs as distinct, and Prisma can express neither `NULLS NOT DISTINCT` nor a `coalesce` index. So `@@unique([subjectId, roleId, scope])` does **not** prevent two identical *unscoped* grants. `assignRole` is a read-then-write (the composite key includes a nullable column, so `upsert` cannot address the row) and a read cannot make a write atomic. The index is what actually decides the outcome: the e2e suite measures twenty concurrent identical unscoped grants leaving **three** rows under the plain index and exactly one under `NULLS NOT DISTINCT`.
+    SQL Server cannot hold these models, because Prisma has no `Json` type there.
+  </Step>
+  <Step>
+    **Create the migration, and write the unique index by hand.** This step is not hygiene: skip it and `assignRole` accumulates duplicate unscoped grants under concurrency.
+
+    ```bash
+    bunx prisma migrate dev --create-only --name add-iam-models
+    ```
+
+    `scope` is nullable, SQL unique indexes treat NULLs as distinct, and Prisma can express neither `NULLS NOT DISTINCT` nor a `coalesce` index. So `@@unique([subjectId, roleId, scope])` does **not** prevent two identical *unscoped* grants. `assignRole` is a read-then-write (the composite key includes a nullable column, so `upsert` cannot address the row) and a read cannot make a write atomic. The index is what actually decides the outcome: under the plain index each of several concurrent identical unscoped grants can insert its own row. Under `NULLS NOT DISTINCT` the e2e suite runs twenty at once and finds exactly one row.
+
+    Put the lines for your database at the end of the new `migration.sql`:
 
     ```sql
-    -- Postgres 15+
+    -- Postgres 15+: replace the index Prisma generated
     DROP INDEX "iam_assignments_subject_id_role_id_scope_key";
     CREATE UNIQUE INDEX "iam_assignments_subject_id_role_id_scope_key"
       ON "iam_assignments" ("subject_id", "role_id", "scope") NULLS NOT DISTINCT;
 
-    -- MySQL / SQLite
+    -- MySQL 8.0.13+, with no `@@unique` in the model
+    CREATE UNIQUE INDEX `iam_assignments_subject_id_role_id_scope_key`
+      ON `iam_assignments` (`subject_id`, `role_id`, (coalesce(`scope`, '')));
+
+    -- SQLite, with no `@@unique` in the model
     CREATE UNIQUE INDEX "iam_assignments_subject_id_role_id_scope_key"
-      ON "iam_assignments" ("subject_id", "role_id", (coalesce("scope", '')));
+      ON "iam_assignments" ("subject_id", "role_id", coalesce("scope", ''));
     ```
   </Step>
   <Step>
-    **Migrate and generate.**
+    **Apply it and generate the client.**
 
     ```bash
-    bunx prisma migrate dev --name add-iam-models
+    bunx prisma migrate dev
     bunx prisma generate
     ```
   </Step>
@@ -116,14 +131,16 @@ import type { IamPrisma } from '@gentleduck/iam/adapters/prisma'
     **Construct the adapter.** The client is the only argument: there is no config object.
 
     ```ts
+    import { PrismaPg } from '@prisma/adapter-pg'
     import { PrismaClient } from '@prisma/client'
     import { IamEngine } from '@gentleduck/iam'
     import { IamPrismaAdapter } from '@gentleduck/iam/adapters/prisma'
 
-    const prisma = new PrismaClient()
-    const adapter = new IamPrismaAdapter(prisma)
-    const engine = new IamEngine({ adapter })
+    const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) })
+    const engine = new IamEngine({ adapter: new IamPrismaAdapter(prisma) })
     ```
+
+    Prisma calls its database driver an adapter too. The one inside `PrismaClient` is theirs, the one in `IamEngine` is ours. On Prisma 6, `new PrismaClient()` is enough. If your generator writes the client to a folder of its own, import `PrismaClient` from there.
   </Step>
 </Steps>
 
@@ -135,7 +152,7 @@ There is no options object. `IamPrismaAdapter` is generic over `TAction`, `TReso
 
 | Parameter | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `prisma` | `TPrisma extends IamPrisma.ILike` | required | Any object exposing the `accessPolicy`, `accessRole`, `accessAssignment`, and `accessSubjectAttr` delegates. A real `PrismaClient` satisfies it; so does a test double. |
+| `prisma` | `TPrisma extends IamPrisma.ILike` | required | Any object exposing the `accessPolicy`, `accessRole`, `accessAssignment`, and `accessSubjectAttr` delegates. A generated `PrismaClient` satisfies it, and so do a transaction handle, an extended client and a test double. |
 
 <Callout tone="info" title="No `onPolicyError` hook">
   Unlike the drizzle, redis, file, and http adapters, this one has no error hook and no configuration at all: there is nowhere to wire a handler without changing the constructor. Corrupt-row reports therefore go to `console.warn`, which is a fallback and not silence: see [Row validation](#row-validation).
@@ -147,23 +164,23 @@ There is no options object. `IamPrismaAdapter` is generic over `TAction`, `TReso
 export namespace IamPrisma {
   export interface ILike {
     accessPolicy: {
-      findMany: (args?: unknown) => Promise<IPolicyRow[]>
-      findUnique: (args: { where: { id: string } }) => Promise<IPolicyRow | null>
-      upsert: (args: { where: { id: string }; create: Record<string, unknown>; update: Record<string, unknown> }) => Promise<IPolicyRow>
-      deleteMany: (args: { where: { id: string } }) => Promise<{ count: number }>
+      findMany(args?: unknown): Promise<IPolicyRow[]>
+      findUnique(args: { where: { id: string } }): Promise<IPolicyRow | null>
+      upsert(args: { where: { id: string | undefined }; create: Record<string, unknown>; update: Record<string, unknown> }): Promise<IPolicyRow>
+      deleteMany(args: { where: { id: string } }): Promise<{ count: number }>
     }
     accessRole: {
       /* findMany, findUnique, upsert, deleteMany over IRoleRow */
     }
     accessAssignment: {
-      findMany: (args: { where: { subjectId: string; roleId?: string; scope?: string | null }; take?: number }) => Promise<IAssignmentRow[]>
-      create: (args: { data: Record<string, unknown> }) => Promise<IAssignmentRow>
-      deleteMany: (args: { where: Record<string, unknown> }) => Promise<{ count: number }>
-      updateMany: (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => Promise<{ count: number }>
+      findMany(args: { where: { subjectId: string; roleId?: string; scope?: string | null }; take?: number }): Promise<IAssignmentRow[]>
+      create(args: { data: Record<string, unknown> }): Promise<IAssignmentRow>
+      deleteMany(args: { where: Record<string, unknown> }): Promise<{ count: number }>
+      updateMany(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Promise<{ count: number }>
     }
     accessSubjectAttr: {
-      findUnique: (args: { where: { subjectId: string } }) => Promise<IAttrRow | null>
-      upsert: (args: { where: { subjectId: string }; create: Record<string, unknown>; update: Record<string, unknown> }) => Promise<IAttrRow>
+      findUnique(args: { where: { subjectId: string } }): Promise<IAttrRow | null>
+      upsert(args: { where: { subjectId: string | undefined }; create: Record<string, unknown>; update: Record<string, unknown> }): Promise<IAttrRow>
     }
   }
 }
@@ -173,7 +190,7 @@ Row shapes are exported alongside it: `IamPrisma.IPolicyRow`, `IRoleRow`, `IAssi
 
 ## Storage layout
 
-Four models, one relation. `AccessAssignment.roleId` references `AccessRole.id` and cascades on delete; nothing else is related.
+Four models, one relation. `AccessAssignment.roleId` references `AccessRole.id` and cascades on delete; nothing else is related. The adapter does not rely on the relation: it deletes a role's grants itself, and looks a role up before it grants it, because `relationMode = "prisma"` checks no foreign key on a create. It looks again after the grant, and `deleteRole` deletes the grants before the role and again after it, so a grant made while the role is deleted does not stay. Inside a `$transaction` of your own, other connections still see the role until it commits, so in that mode, delete roles outside one.
 
 <MermaidDiagram chart={`erDiagram
     AccessRole ||--o{ AccessAssignment : "roleId onDelete Cascade"
@@ -185,6 +202,8 @@ Four models, one relation. `AccessAssignment.roleId` references `AccessRole.id` 
         String algorithm "default deny-overrides"
         Json rules
         Json targets "nullable"
+        String createdBy "nullable"
+        String updatedBy "nullable"
         DateTime createdAt
         DateTime updatedAt
     }
@@ -196,6 +215,8 @@ Four models, one relation. `AccessAssignment.roleId` references `AccessRole.id` 
         StringList inherits "default empty"
         String scope "nullable, NULL means global"
         Json metadata "nullable"
+        String createdBy "nullable"
+        String updatedBy "nullable"
         DateTime createdAt
         DateTime updatedAt
     }
@@ -218,11 +239,13 @@ Four models, one relation. `AccessAssignment.roleId` references `AccessRole.id` 
         DateTime updatedAt
     }`} />
 
-The models map to the same physical table names the [Drizzle schemas](/duck-iam/integrations/adapters/drizzle#storage-layout) use (`iam_policies`, `iam_roles`, `iam_assignments`, `iam_subject_attrs`) with snake-case column names via `@map`. The two adapters can therefore read the same database. The Prisma schema is a reduced mirror: Prisma cannot express CHECK constraints or partial indexes, so the blank-string and date-ordering checks the Drizzle schemas carry are absent and the adapter validates instead, and `iam_assignments` has no `starts_at` / `expires_at` / `attributes`. If you plan to share a database, generate the tables from the Drizzle schema (it is the superset) and point Prisma at them.
+The models map to the same physical table names the [Drizzle schemas](/duck-iam/integrations/adapters/drizzle#storage-layout) use (`iam_policies`, `iam_roles`, `iam_assignments`, `iam_subject_attrs`) with snake-case column names via `@map`. Do not point both adapters at one database all the same: `inherits` and `algorithm` have different column types, and this adapter does not read `starts_at` / `expires_at`, so a grant that has ended under Drizzle would still count here.
 
-`inherits` is `String[]`, a native array, which restricts this exact schema to Postgres and CockroachDB. On MySQL, SQLite, SQL Server, or MongoDB change it to `Json`: the adapter reads `row.inherits ?? []` and writes `r.inherits ?? []`, so a JSON array round-trips identically.
+The Prisma schema is a reduced mirror. Prisma cannot express CHECK constraints or partial indexes, so the blank-string and date-ordering checks the Drizzle schemas carry are absent, and the adapter does not replace them: a name, subject id or scope of only spaces is stored. `iam_assignments` has no `starts_at` / `expires_at` / `attributes`.
 
-`@@unique([subjectId, roleId, scope])` is what makes an assignment addressable and what `updateAssignmentScope` has to work around, and, once you replace it in a migration, what makes `assignRole` idempotent under concurrency. `@@index([subjectId])` serves every subject read, `@@index([roleId])` backs the cascade and the role-wide revoke, and `@@index([subjectId, scope])` backs the scoped-subject lookup.
+`inherits` is `String[]`, a native array, so this exact schema is for Postgres. With `Json` in its place, as on MySQL and SQLite, a role reads back the same: the adapter takes any JSON array and leaves an empty one out.
+
+The unique index over `subjectId`, `roleId` and `scope` is what `updateAssignmentScope` has to work around, and, once it is the one you wrote by hand, what makes `assignRole` idempotent under concurrency. `@@index([subjectId])` serves every subject read, `@@index([roleId])` backs the cascade and the role-wide revoke, and `@@index([subjectId, scope])` backs the scoped-subject lookup.
 
 ## Method mapping
 
@@ -243,7 +266,7 @@ The models map to the same physical table names the [Drizzle schemas](/duck-iam/
 | `getSubjectAttributes(id)` | `accessSubjectAttr.findUnique({ where: { subjectId } })` |
 | `setSubjectAttributes(id, attrs)` | read, merge in JavaScript, `accessSubjectAttr.upsert` |
 
-`deleteRole(id)` is `accessRole.deleteMany({ where: { id } })`, and the relation's `onDelete: Cascade` removes that role's assignments with it. Both deletes use `deleteMany` rather than `delete` because Prisma's `delete` raises `P2025` when nothing matches, so deleting a row that is already gone threw here and no-opped on the other five adapters.
+`deleteRole(id)` is `accessRole.deleteMany({ where: { id } })`, and the relation's `onDelete: Cascade` removes that role's assignments with it. It then reads every role and saves again each one that inherited the deleted id, without that id. Both deletes use `deleteMany` rather than `delete` because Prisma's `delete` raises `P2025` when nothing matches, so deleting a row that is already gone threw here and no-opped on the other five adapters.
 
 ## Transactions and consistency
 
@@ -256,7 +279,8 @@ Otherwise every call is independent:
 | `savePolicy` / `saveRole` | one `upsert` | yes |
 | `assignRole` | `findMany`, then `create` when absent | idempotent; atomicity comes from the unique index, not the read |
 | `revokeRole` | one `deleteMany` | yes |
-| `deletePolicy` / `deleteRole` | one `deleteMany` | yes, cascade included |
+| `deletePolicy` | one `deleteMany` | yes |
+| `deleteRole` | `deleteMany`, `findMany`, then one `upsert` per role that inherited it | **no**: only the role and its grants go together |
 | `setSubjectAttributes` | `findUnique`, merge in JS, `upsert` | **no**: read-modify-write |
 | `updateAssignmentScope` | `findMany`, `deleteMany`, `updateMany` | **no**: three statements |
 
@@ -274,7 +298,7 @@ Otherwise every call is independent:
 
 ## Scope
 
-`scope` is a nullable column. NULL is a global grant, a non-NULL string is a scoped one, and `@@unique([subjectId, roleId, scope])` keeps one row per combination.
+`scope` is a nullable column. NULL is a global grant, a non-NULL string is a scoped one, and the unique index keeps one row per combination.
 
 `getSubjectRoles` filters in SQL (`where: { subjectId, scope: null }`) and deduplicates; `getSubjectScopedRoles` fetches every row for the subject and filters `scope != null` in JavaScript, mapping each to `{ role, scope }`. Per-grant `attributes` are not part of this schema, so the scoped roles this adapter returns never carry an `attributes` field.
 
@@ -291,7 +315,7 @@ Otherwise every call is independent:
 <MermaidDiagram chart={`flowchart TD
     A["updateAssignmentScope(subject, role, from, to)"] --> B["findMany where scope = from, take 1"]
     B --> C{"source row exists?"}
-    C -- "no" --> D["return false, engine falls back to revoke + assign"]
+    C -- "no" --> D["return false, nothing is written"]
     C -- "yes" --> J{"from and to equal? compared in JavaScript"}
     J -- "yes" --> H
     J -- "no" --> E["deleteMany where scope = to"]
@@ -314,13 +338,9 @@ Other behaviours the tests pin: a global assignment moves by matching `scope: nu
 
 `listPolicies`, `getPolicy`, `listRoles`, and `getRole` all run the row through `parsePolicyRow` / `parseRoleRow` from `@gentleduck/iam/core/validate` before returning it, so a policy whose `rules` no longer match the current shape never reaches the engine. This was a real gap until 3.1.0, when these four methods still returned bare casts.
 
-What happens next is not symmetric, and the difference is the whole of the design.
+A row that does not parse is refused, never skipped. It is `console.warn`'d with the actual validation issues (`` `[@gentleduck/iam:prisma] unreadable policy row "<id>": <issues>` ``, or `unreadable role row`), and the read **throws** `IAM_UNREADABLE_POLICY` (`meta: { adapter: 'prisma', policyId, detail }`) or `IAM_UNREADABLE_ROLE` (`meta: { adapter: 'prisma', roleId, detail }`), so the engine denies until the row is repaired. `getPolicy` and `getRole` throw on a corrupt row rather than returning `null`, so it cannot impersonate a deleted one.
 
-A bad **role** row is **skipped and named**: `listRoles` drops it, returns the readable rows, and warns once per bad row; `getRole` returns `null` and warns. The warning carries the actual validation issues (`[@gentleduck/iam:prisma] unreadable role row "broken": <issues from validateRole>`), not just "it was bad", and a fully readable catalog produces no warning at all. This is a recent correction: the row used to be dropped with a bare null check and nothing written anywhere, so the same corrupt row named itself on file, redis, http and drizzle and vanished on Prisma, while Prisma's own *policy* path both threw and warned. Within one adapter the two halves of "this row is unreadable" disagreed.
-
-What you saw without that warning: the role's permissions stop applying, every role inheriting it silently loses that branch, and, because `resolveEffectiveRoles` keeps a directly assigned id whether or not the catalog defines it, subjects still *hold* the role id while it grants nothing. A support ticket with no log line behind it.
-
-A bad **policy** row is refused outright: it is `console.warn`'d (`` `[@gentleduck/iam:prisma] unreadable policy row "<id>": <issues>` ``) and the read **throws** `IAM_UNREADABLE_POLICY` (`meta: { adapter: 'prisma', policyId, detail }`), so the engine denies until the row is repaired - a dropped policy may be the one that says NO. `getPolicy` on a corrupt row throws rather than returning `null`, so a corrupt row cannot impersonate a deleted one.
+A dropped policy may be the one that says NO. A dropped role looks harmless, because a role only grants, but a deny can select on a role's id, through `targets.roles` or a `subject.roles contains` condition, and dropping the row can take that id, or the ids it inherits, out of what the subject holds. Until 5.11.0 this adapter did drop it.
 
 Reporting is `console.warn` rather than `onPolicyError` for a structural reason: this adapter takes no options object, so there is nowhere to wire a handler without changing its constructor.
 
@@ -330,7 +350,7 @@ Subject attributes behave differently on purpose.
   `getSubjectAttributes` throws `IAM_ATTRIBUTES_CORRUPT` (`meta: { adapter: 'prisma', subjectId, reason: 'not-object' }`, whatever the stored value actually is - array, `null`, a bare string) rather than falling back to an empty bag. An empty bag would silently strip every ABAC condition and flip decisions with no operator signal. The engine routes the throw through `onError`, fails closed with a deny, and records it on `onMetrics`. Since 2.1.0.
 </Callout>
 
-The returned object is rebuilt key by key into a fresh `Record` rather than handed back as the Prisma-managed value, so the engine cannot hold a reference into Prisma's result. `setSubjectAttributes` is the one path that recovers from corruption: it catches the failed read and merges onto `{}`, so an operator can always overwrite a broken row instead of being locked out of fixing it.
+The returned object is rebuilt key by key into a fresh `Record` rather than handed back as the Prisma-managed value, so the engine cannot hold a reference into Prisma's result. `setSubjectAttributes` is the one path that recovers from corruption: it warns and merges onto `{}`, so an operator can always overwrite a broken row instead of being locked out of fixing it. A query that fails is not corruption: the call rejects and nothing is written.
 
 ## Gotchas
 
@@ -340,12 +360,12 @@ The returned object is rebuilt key by key into a fresh `Record` rather than hand
 - **An unstored `roleId` is refused, and the refusal is translated.** The relation always made the database reject it, but Prisma leaked ``Foreign key constraint failed on the field: `roleId` `` straight from the driver where the other five raise the shared message. The error *code* `P2003` is matched rather than the message text, because the code does not move with the server's locale.
 - **Prisma hands back already-parsed JSON.** A `rules` column that arrives as a *string* (the shape a TEXT column migrated in from another adapter produces) is refused, not parsed. `'[]'` read loosely looks like a policy with no rules, which under `deny-overrides` denies nothing.
 - **Without the hand-written unique index,** duplicate unscoped grants accumulate under concurrency. The reads still answer one role and the revoke still clears all of them, so the damage is table growth rather than a wrong decision, but the fix is a migration, not a code change.
-- **Multi-database.** The adapter itself is database-agnostic; only the `inherits String[]` line is Postgres-specific.
+- **The database.** The adapter works on Postgres, MySQL and SQLite. Only the two lines from [Setup](#setup) differ.
 
 ## See also
 
 - [Adapters overview](/duck-iam/integrations/adapters) for how the four stores fit together
-- [Drizzle adapter](/duck-iam/integrations/adapters/drizzle) for the same tables with per-grant expiry, audit columns, and an error hook
+- [Drizzle adapter](/duck-iam/integrations/adapters/drizzle) for per-grant expiry, per-grant attributes, and an error hook
 - [Custom adapter](/duck-iam/integrations/adapters/custom) for the full interface contract and the compliance suite
 - [Scoped roles](/duck-iam/core/roles/scoped) for what a scope means at evaluation time
 - [Admin API](/duck-iam/advanced/engine/admin) for the calls that reach these methods

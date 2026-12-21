@@ -120,7 +120,7 @@ There are five attribute bags in the system, and a condition reaches each throug
     AV["IamPrimitives.Attributes"] --> S["subject.attributes"]
     AV --> R["resource.attributes"]
     AV --> E["environment (custom keys)"]
-    AV --> SR["subject.scopedRoles[].attributes"]
+    AV --> SR["subject.scopedRoles.0.attributes"]
     AV --> M["rule.metadata / role.metadata"]
     S --> C["Readable by conditions"]
     R --> C
@@ -156,8 +156,8 @@ interface ISubject<TRole extends string = string, TScope extends string = string
 | `scopedRoles` | `readonly IScopedRole[]` | Optional. Scoped assignments, also closed over `inherits`. `undefined` when the adapter has no `getSubjectScopedRoles`. |
 | `attributes` | `Readonly<Attributes>` | Whatever the adapter stores for this subject. Reachable as `subject.attributes.*`. |
 
-<Callout tone="warning" title="roles must be an array">
-`engine.authorize()` replaces a non-array `roles` with `[]` before evaluating. A bare string would substring-match the `contains` condition that `rolesToPolicy` generates, so `'administrator'` would satisfy a check for the role `'admin'`. The normalisation closes that; do not defeat it by bypassing `authorize()`.
+<Callout tone="warning" title="roles must be a list of ids">
+`engine.authorize()` denies a request whose `roles` is anything else, and `onError` gets `IAM_VALIDATION_FAILED`. Pass `['admin']`, not `'admin'` and not `[{ id: 'admin' }]`.
 </Callout>
 
 ### `IamRequest.IScopedRole`
@@ -190,7 +190,7 @@ interface IResource<TResource extends string = string> {
 | `id` | `string` (optional) | The specific instance. Never participates in matching; constrain it with a condition on `resource.id` if you need to. |
 | `attributes` | `Readonly<Attributes>` | Record-level data: `ownerId`, `status`, `tenantId`, tags. This is what makes ownership and status rules possible. |
 
-Dotted resource types form a hierarchy, but the hierarchy is opt-in per pattern: a rule for `dashboard` does not cover `dashboard.users` unless it is written `dashboard.*`. See [rule matching](/duck-iam/core/rule-matching) for the two matchers.
+Dotted resource types form a hierarchy, but the hierarchy is opt-in per pattern: a rule for `dashboard` does not cover `dashboard.users` unless it is written `dashboard.*`. See [rule matching](/duck-iam/core/rule-matching) for the matcher.
 
 ### `IamRequest.IEnvironment`
 
@@ -206,7 +206,7 @@ interface IEnvironment {
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `ip` | `string` | Client IP. The server integrations normalise forwarded headers into this. |
+| `ip` | `string` | Client IP. The server integrations leave it unset, because a client can write the forwarded headers itself. Behind a proxy you control, fill it in `getEnvironment`, for example with `iamExtractEnvironment(req, { trustProxy: true })`. |
 | `userAgent` | `string` | Client user agent. |
 | `timestamp` | `number` | Request timestamp in epoch milliseconds, set by the caller. |
 | `now` | `number` | Evaluation clock in epoch milliseconds. Injected by the engine as `Date.now()` when absent. |
@@ -279,7 +279,7 @@ interface IConditionNone { readonly none: ReadonlyArray<ICondition | IConditionG
 type IConditionGroup = IConditionAll | IConditionAny | IConditionNone
 ```
 
-The three arms are named interfaces rather than anonymous object literals on purpose: a schema generator that walks anonymous arms inlines the recursive tree into itself until the stack goes. Exactly one key must be present. Groups nest, and nesting deeper than `MAX_CONDITION_DEPTH` (10) evaluates to `false` for the whole subtree.
+The three arms are named interfaces rather than anonymous object literals on purpose: a schema generator that walks anonymous arms inlines the recursive tree into itself until the stack goes. Exactly one key must be present. Groups nest. One nested deeper than `MAX_CONDITION_DEPTH` (10) throws `IAM_CONDITION_GROUP_INVALID`, and its policy votes as a whole: deny when it has any deny rule, otherwise `defaultEffect`.
 
 ### `AccessControl.IRule`
 
@@ -301,7 +301,7 @@ interface IRule<TAction extends string = string, TResource extends string = stri
 | `id` | `string` | Rule identifier. Appears in `IDecision.reason` and in explain traces. |
 | `effect` | `Effect` | `'allow'` or `'deny'`. |
 | `description` | `string` (optional) | Human-readable text for audit logs and explain output. |
-| `priority` | `number` | Higher wins under `first-match` and `highest-priority`. A missing or non-finite value ranks as `0`. |
+| `priority` | `number` | Higher wins under `first-match` and `highest-priority`, where a missing or non-finite value makes the policy throw. |
 | `actions` | `readonly string[]` | Action patterns. Any entry matching is enough. |
 | `resources` | `readonly string[]` | Resource patterns. Any entry matching is enough. |
 | `conditions` | `IConditionGroup` | The condition tree. An empty object is treated as unconditional. |
@@ -388,9 +388,9 @@ interface IRole<
 }
 ```
 
-A permission's `scope` overrides the scope of the role that **declared** it, not of the role that inherited it. Only `undefined` and `'*'` are global and add no condition at all; every other string is an ordinary scope value, `''` included. Note the type asymmetry: `IPermission.scope` is `TScope | '*'` while `IRole.scope` is `TScope`, though both read `'*'` as global at runtime.
+A permission's `scope` overrides the scope of the role that **declared** it, not of the role that inherited it. Only no scope and `'*'` are global and add no condition at all; every other string is an ordinary scope value, `''` included, and is compared as it is written. Note the type asymmetry: `IPermission.scope` is `TScope | '*'` while `IRole.scope` is `TScope`, though both read `'*'` as global at runtime.
 
-`inherits` is resolved recursively, bounded by `MAX_INHERITANCE_DEPTH` (32). Cycles are cut by a shallowest-depth memo rather than a visited set, and the bound is on traversal, not on the grant. See [role inheritance](/duck-iam/core/roles/inheritance).
+`inherits` is resolved recursively, up to `MAX_INHERITANCE_DEPTH` (32) levels; a longer chain is refused. Cycles are cut. See [role inheritance](/duck-iam/core/roles/inheritance).
 
 ## Result side
 
@@ -425,7 +425,7 @@ interface IDecision {
 | `failure` | `'input' \| 'resolution' \| 'evaluation'` | no | Set only when the deny came from the engine failing rather than a policy saying no - malformed input, a subject the adapter could not resolve, or a throwing evaluation - so a caller can tell a 503 from a 403. Production mode returns a bare boolean and cannot carry this; use `onError` there instead. |
 
 <Callout tone="warning" title="Never read allowed on a per-policy NotApplicable decision">
-`evaluatePolicy()` still fills `allowed` on a NotApplicable result, from `defaultEffect`, so the object stays a well-formed `IDecision`. It is not a verdict. Check `applicable === false` first. The cross-policy combiner does exactly that and skips such decisions; if you call `evaluatePolicy()` yourself, you must too.
+`iamEvaluatePolicy()` still fills `allowed` on a NotApplicable result, from `defaultEffect`, so the object stays a well-formed `IDecision`. It is not a verdict. Check `applicable === false` first. The cross-policy combiner does exactly that and skips such decisions; if you call `iamEvaluatePolicy()` yourself, you must too.
 </Callout>
 
 ### `AccessControl.Mode` and the mode-conditional types
@@ -462,7 +462,7 @@ type PolicyErrorHandler<TAction extends string = string, TResource extends strin
 ) => void
 ```
 
-The shape of the second argument a throwing policy is routed to - but the shape differs by call site, and an inline arrow written for one silently compiles against the others. `iamEvaluate`/`iamEvaluateFast` pass this type, the whole `IPolicy` object; `IamEngineTypes.IHooks.onPolicyError` passes just the policy **id** as a string; an adapter's row-error handler passes `IamAdapter.RowErrorHandler`'s `{ adapter, rowId }`. The throwing policy is always treated as Indeterminate, never NotApplicable, so a malformed deny rule is not silently skipped.
+The shape of the second argument a throwing policy is routed to - but the shape differs by call site, and an inline arrow written for one silently compiles against the others. `iamEvaluate` passes this type, the whole `IPolicy` object; `IamEngineTypes.IHooks.onPolicyError` passes just the policy **id** as a string; an adapter's row-error handler passes `IamAdapter.RowErrorHandler`'s `{ adapter, rowId }`. The throwing policy is always treated as Indeterminate, never NotApplicable, so a malformed deny rule is not silently skipped.
 
 ## API reference
 
@@ -480,7 +480,7 @@ The generic parameters (`TAction`, `TResource`, `TRole`, `TScope`) all default t
 
 - `ISubject.roles` is the *effective* set, not the assignment list. Inheritance has already been applied by the time you see it, so a policy targeting a parent role matches a subject who only holds the child.
 - `IResource.id` is inert for matching. Only `type` is pattern-matched.
-- `IRule.conditions` is required by the type, but rows loaded through an adapter can arrive without it. The evaluator narrows before reading, and a rule with no condition key is unconditional.
+- `IRule.conditions` is required by the type, but rows loaded through an adapter can arrive without it. Such a rule cannot be evaluated, so its policy denies when it has any deny rule and otherwise votes `defaultEffect`. Write `{ all: [] }` for a rule without conditions; `{}` is refused by `validatePolicy()`. On a role's permission they are optional.
 - `IDecision.applicable` is never `true`. It is either `false` or absent.
 - `IEnvironment` has a string index signature typed `AttributeValue | undefined`, so a custom key can hold an array or a flat record - but not a nested object tree.
 

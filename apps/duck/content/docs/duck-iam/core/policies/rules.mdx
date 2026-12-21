@@ -87,7 +87,7 @@ defineRule('emergency-override')
   .build()
 ```
 
-`priority` must be a finite number. `NaN` or `Infinity` is rejected at `build()` (`INVALID_TYPE`). A row that bypassed validation with a non-finite priority ranks as `0` at evaluation time rather than losing every comparison.
+`priority` must be a finite number. `NaN` or `Infinity` is rejected at `build()` (`INVALID_TYPE`). A row that bypassed validation with a non-finite priority makes its policy throw under `first-match` and `highest-priority`, and the policy then votes deny if it carries any deny rule, otherwise `defaultEffect`.
 
 ## Scopes with forScope()
 

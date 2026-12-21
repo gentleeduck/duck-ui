@@ -7,29 +7,34 @@ The engine caches five things, coalesces concurrent misses so a cold start does 
 
 ## The five caches
 
-Each is an `IamLRUCache` - a `Map` with insertion-order LRU eviction and a per-entry TTL.
+Each is an `IamLRUCache`: a `Map`, a linked list that keeps the entries in order of last use, and a TTL per entry. A full cache drops the entry that has gone unread for longest.
 
 | Cache | Key | Max entries | Expires at | Value |
 | --- | --- | --- | --- | --- |
 | Policy | `'all'` | 1 | `now + cacheTTL` | Raw `AccessControl.IPolicy[]` from `adapter.listPolicies()` |
 | Role | `'all'` | 1 | `now + cacheTTL` | Raw `AccessControl.IRole[]` from `adapter.listRoles()` |
-| RBAC policy | `'rbac'` | 1 | `min(now + cacheTTL, roleCache.expiresAt)` | The deep-frozen synthetic `__rbac__` policy built by `rolesToPolicy()` |
-| Merged policies | `'merged'` | 1 | `min(now + cacheTTL, policyCache.expiresAt, rbacPolicyCache.expiresAt)` | `[rbacPolicy, ...policies]`, or just `policies` when RBAC produced no rules |
-| Subject | subject ID | `maxCacheSize` (default `1000`) | `min(now + cacheTTL, grantBoundary)` | `IamRequest.ISubject` - resolved roles, scoped roles, attributes |
+| RBAC policy | `'rbac'` | 1 | with the role list it was built from | The deep-frozen synthetic `__rbac__` policy built by `rolesToPolicy()` |
+| Merged policies | `'merged'` | 1 | with the first of the role and policy lists to lapse | `[rbacPolicy, ...policies]`, or just `policies` when RBAC produced no rules |
+| Subject | subject ID | `maxCacheSize` (default `1000`) | at the next grant boundary, or with the role list it was resolved against | `IamRequest.ISubject` - resolved roles, scoped roles, attributes |
 
-A sixth, the compiled table, is a plain field rather than an LRU, stamped `_derivedBuiltAt + cacheTTL`.
+A sixth, the compiled table, is a plain field rather than an LRU. It expires with the first of the two lists it was built from, the roles and the policies.
 
-The `min(...)` column is the invariant three separate bugs converged on: **a derived cache is never fresher than its oldest input.** `IamLRUCache.set` takes an optional `notAfter` that only ever *shortens* an entry: a non-finite value is ignored, and a value already in the past stores nothing at all. The compiled table computes the same bound itself, stamping the moment its oldest input was read rather than `Date.now()`. Without that, the two clocks separate whenever something nulls the table without clearing the role cache, which is exactly what `savePolicy`, `deletePolicy` and an inbound `{kind: 'policies'}` event all do: measured at `cacheTTL: 60`, a revoke written at t=1s still answered allow at t=111s.
+The RBAC and merged-policy caches are for `explain()` and `policyCombine: 'first-applicable'`, so production never fills them. The table is built from the roles and the raw policies. In development the interpreter checks the table against those same rows, which the engine keeps beside it.
+
+The "Expires at" column is the invariant several separate bugs converged on: **what is built from a cached list never outlives that list.** So a change that another process makes to your store is seen within one `cacheTTL`, whichever of the caches was filled last. `IamLRUCache.set` takes an optional `notAfter` that only ever *shortens* an entry: a non-finite value is ignored, and a value already in the past stores nothing at all.
+
+The engine remembers the expiry of each list by the list itself, not by asking the cache again later. While one list is being read another can lapse, and the cache would then know nothing about the old one. Until 6.0.0 that read as "fresh", and what was built from the lapsed list lasted a second full `cacheTTL`.
 
 `cacheTTL` is in **seconds** and is multiplied by 1000 when the caches are constructed. Only the subject cache is sized by `maxCacheSize`; the other four hold one whole collection each, so a single slot is enough and a save overwrites the entry under the same key.
 
 `IamLRUCache` semantics worth knowing:
 
 - `get` on an expired entry deletes it and counts a **miss**, so a TTL expiry shows up in `engine.stats.get()` exactly like a cold read.
-- `get` on a live entry re-inserts it to refresh LRU position, which is why the subject cache dominates the cost profile of a fully warm check.
+- `get` on a live entry moves it to the recent end of the list. That changes a few links and leaves the `Map` alone, so a read costs the same with ten people cached or 10,000, whoever asks and however often.
 - `clear()` drops entries but **does not** reset the hit/miss counters. Only `engine.stats.reset()` does that.
 - `cacheTTL: 0` is **not** a clean "off" switch. Every entry is expired the instant it is written *and* the compiled table is rebuilt on every request, so each check re-reads `listRoles` and `listPolicies` and re-runs `compileTable`. Correct, and very slow. Tests only.
 - `expiresAt(key)` reads a live entry's expiry without touching LRU order or the hit/miss counters; that is bookkeeping about an entry, not a read of it, and counting it would make the stats lie.
+- `entries()` yields the entries in the order they were stored, not the order they were last read.
 - `entries()` and `get()` agree at the expiry millisecond: both use `>=`, so a grant is inactive at the exact millisecond it expires. Under `>` the iterator yielded an entry the reader could not then fetch.
 
 ### State that is not an LRU cache
@@ -38,12 +43,12 @@ The `min(...)` column is the invariant three separate bugs converged on: **a der
 | --- | --- | --- |
 | Single-flight slots (`policies`, `roles`, `rbac`, `merged`) | Per engine, one promise each | The matching `invalidate*` call |
 | Single-flight subject map | Per engine, keyed by subject ID | `invalidateSubject`, `invalidateRoles`, `invalidate` |
-| Compiled table + generation counter | Per engine, **both** modes | Every `invalidate*` except `invalidateSubject` |
-| Regex + dot-path `Map`s | **Per engine instance** | Nothing; they are bounded by pattern variety, not TTL |
-| Process-wide regex + dot-path caches | Per process, shared by every engine | `iamFlushSharedCaches()` only |
-| Rule index | A `WeakMap` keyed on the policy object itself | Garbage collection, when the policy array is replaced |
+| Compiled table, and the build in flight | Per engine, **both** modes | Every `invalidate*` except `invalidateSubject` |
+| Regex + dot-path `Map`s | **Per engine instance** | Nothing; they hold at most 256 patterns and 10,000 paths, and drop the oldest first |
+| Process-wide regex + dot-path caches | Per process, shared by every engine | `iamFlushSharedCaches()`; the same limits apply |
+| Rule index | A `WeakMap` keyed on a policy's `rules` array | Garbage collection, once the table that uses it is replaced |
 
-The per-instance regex and path caches are a multi-tenant safety property: one engine per tenant means a hostile tenant flooding patterns cannot evict another tenant's compiled regexes. The rule index needs no invalidation at all - a cache refresh produces new policy objects, which get fresh index entries while the old ones are collected.
+The per-instance regex and path caches are a multi-tenant safety property: one engine per tenant means a hostile tenant flooding patterns cannot evict another tenant's compiled regexes. The rule index needs no invalidation at all - each build of the table hands it a new copy of the rules, which gets a fresh entry while the old one is collected. So a policy your adapter edits in place is read again too.
 
 ## The read path
 
@@ -53,7 +58,7 @@ The per-instance regex and path caches are a multi-tenant safety property: one e
     B -- "no" --> D{"in-flight promise for this key?"}
     D -- "yes" --> E["join it - no second adapter call"]
     D -- "no" --> F{"subject load and cap reached?"}
-    F -- "yes" --> G["reject: subject load shed"]
+    F -- "yes" --> G["reject: IAM_ENGINE_SUBJECT_LOAD_SHED"]
     F -- "no" --> H["store pending promise in the slot"]
     H --> I["adapter call wrapped in adapterTimeoutMs"]
     I --> J{"row count over maxPolicies / maxRoles?"}
@@ -72,7 +77,7 @@ The loaders compose:
 | `listRoles` | adapter only | Role |
 | RBAC policy | roles | RBAC policy |
 | Merged policies | policies + RBAC policy | Merged policies |
-| Subject | `getSubjectRoles`, `getSubjectAttributes`, roles, optional `getSubjectScopedRoles` | Subject |
+| Subject | `getSubjectRoles`, `getSubjectAttributes`, roles, optional `getSubjectScopedRoles` and `getSubjectGrantBoundary` | Subject |
 
 The RBAC policy is [deep-frozen](/duck-iam/core/roles/roles-to-policy) before being cached, so a consumer mutating a rule from a cached policy throws in strict mode rather than silently poisoning every subsequent evaluation.
 
@@ -90,16 +95,16 @@ The boundary is **advisory**, and every way a store can get it wrong lands on "c
 
 | Boundary returned | Effect |
 | --- | --- |
-| A finite instant before `now + cacheTTL` | Entry capped there |
-| A finite instant after the TTL | Ignored; `cacheTTL` is still the ceiling |
-| `null` | Full TTL - it means "nothing changes for a while" |
-| `NaN`, `±Infinity` | Ignored, full TTL |
+| A finite instant before the role list lapses | Entry capped there |
+| A finite instant after that | Ignored; the entry lapses with the role list, at most one `cacheTTL` from now |
+| `null` | The same - it means "nothing changes for a while" |
+| `NaN`, `±Infinity` | Ignored, so the same again |
 | A bound already past, including `0` | Nothing is cached; the next call re-reads |
 | The method **throws** | The subject is resolved but not cached at all, plus one `console.warn` naming the subject and the method |
 
-The throw row is the one to internalise. A boundary the store could not produce is not a boundary of `null` - treating it as one buys the entry a full TTL, which is exactly the stale allow the boundary exists to prevent. The window is still enforced by the read itself; only the caching is lost.
+The throw row is the one to internalise. A boundary the store could not produce is not a boundary of `null` - treating it as one keeps the entry until the role list lapses, which is exactly the stale allow the boundary exists to prevent. The window is still enforced by the read itself; only the caching is lost.
 
-Scoped assignments are closed over `inherits` too, since 5.4.0. The directly-assigned role keeps the scope of the row it came from; each *inherited* role is retagged with its own `IRole.scope` when it declares one, falling back to the assignment row's scope. Without that, a deployment that scopes every assignment would have an empty `subject.roles` and a condition reading `subject.roles` would behave as if the hierarchy did not exist.
+Scoped assignments are closed over `inherits` too, since 5.4.0. The directly-assigned role keeps the scope of the row it came from; each *inherited* role is retagged with its own `IRole.scope` when it names one, and gets the assignment row's scope when it names none or `'*'`. Without that, a deployment that scopes every assignment would have an empty `subject.roles` and a condition reading `subject.roles` would behave as if the hierarchy did not exist.
 
 ## Invalidation
 
@@ -127,7 +132,7 @@ Read the diagram as an intersection, not a union: `invalidatePolicies` does **no
 3. Merged cache cleared.
 4. In-flight subject map cleared.
 5. Publishes `{ kind: 'all' }` unless `broadcast: false`.
-6. Drops the compiled table and bumps the generation counter.
+6. Drops the compiled table, and the build in flight with it.
 
 **`engine.cache.invalidateSubject(subjectId, opts?)`**
 
@@ -141,18 +146,18 @@ Read the diagram as an intersection, not a union: `invalidatePolicies` does **no
 1. Policy cache cleared, its in-flight slot nulled.
 2. Merged in-flight slot nulled, merged cache cleared.
 3. Publishes `{ kind: 'policies' }` unless `broadcast: false`.
-4. Drops the compiled table and bumps the generation counter.
+4. Drops the compiled table, and the build in flight with it.
 
 **`engine.cache.invalidateRoles(roleId?, opts?)`**
 
 1. If `roleId` is present but not a valid 1-to-1024-character string, it is treated as absent - the call degrades to the safe clear-everything path rather than silently matching nothing.
 2. Role cache and RBAC policy cache cleared; their in-flight slots nulled.
 3. Merged in-flight slot nulled, merged cache cleared.
-4. **Every** subject in-flight slot is cleared, unconditionally. Then, without a `roleId`, the whole subject cache is cleared; with one, only subjects whose `roles` include it or whose `scopedRoles` grant it are evicted.
+4. **Every** subject in-flight slot is cleared, unconditionally. Then, without a `roleId`, the whole subject cache is cleared. With one, only the subjects holding that role, or a role whose `inherits` chain reaches it, are evicted. The chains come from the cached role list, and with none cached every subject goes.
 5. Publishes `{ kind: 'roles', roleId }` unless `broadcast: false` - carrying the *normalised* `roleId`, so a peer that receives the event performs the same clear-all the local engine did.
-6. Drops the compiled table and bumps the generation counter.
+6. Drops the compiled table, and the build in flight with it.
 
-Because subject entries hold roles already closed over `inherits`, the selective eviction in step 4 catches transitive holders: a subject assigned `admin` is evicted by `invalidateRoles('viewer')` when `admin` inherits `viewer`, since `viewer` is present in that subject's resolved role list.
+The chains in step 4 matter when a role is saved for the first time. Take `admin`, which already names `viewer` in its `inherits` while no `viewer` exists. A subject cached then holds `admin` alone, and saving `viewer` has to evict them too.
 
 The in-flight sweep has to be unconditional for a reason the narrowed cache sweep does not share. The cache sweep can inspect a resolved subject and skip it honestly; an in-flight load has no cache entry yet - that is what "in flight" means - so it could never be reached by a narrowed sweep. A load that started before a revoke resolved with the pre-revocation role set afterwards, passed the single-flight identity check, and was written with a **full** TTL, keeping the revoked role live for the whole window. The cost of the fix is one redundant reload of subjects that were mid-flight when the invalidation landed.
 
@@ -166,24 +171,25 @@ Every `engine.admin` write invalidates before returning.
 | `saveRole(role)` | `invalidateRoles(role.id)` - selective subject eviction |
 | `deleteRole(id)` | `invalidateRoles(id)` - selective subject eviction |
 | `assignRole` / `revokeRole` | `invalidateSubject(subjectId)` |
-| `assignRoles` / `revokeRoles` / `moveRoleScopes` | each affected subject once, however many rows named it - and **every requested** subject when the batch throws part-way |
+| `assignRoles` / `revokeRoles` | each affected subject once, however many rows named it - and **every requested** subject when the batch throws part-way |
+| `moveRoleScopes` | the subject of each row, row by row - after a throw, only the rows it reached |
 | `invalidateSubjects(ids)` | those subjects, duplicates collapsed |
 | `updateAssignmentScope` | `invalidateSubject(subjectId)` |
 | `setAttributes` | `invalidateSubject(subjectId)` |
 | `import(snapshot)` | `invalidatePolicies()` then `invalidateRoles()` - once, after all writes |
 | `export` and every read | nothing |
 
-`saveRole` and `deleteRole` pass the role ID, so they evict only the subjects that hold that role - not the entire subject cache. `import` deliberately invalidates once at the end rather than per row, because a bulk write would otherwise pay per-row invalidation overhead.
+`saveRole` and `deleteRole` pass the role ID, so they evict only the subjects that hold that role, or every subject when no role list is cached. `import` deliberately invalidates once at the end rather than per row, because a bulk write would otherwise pay per-row invalidation overhead.
 
 You need manual invalidation only when authorization data changes outside `engine.admin`: another service writing the shared database directly, an IdP or SCIM webhook, or a test that wants a guaranteed fresh load.
 
-### The compiled table generation counter
+### An invalidation during a table build
 
-The [compiled table](/duck-iam/advanced/engine/compiled) - which both modes read - is a derived cache with a subtler invalidation rule, because building it is asynchronous.
+The [compiled table](/duck-iam/advanced/engine/compiled), which both modes read, is derived from the roles and policies. Building it is asynchronous, so an invalidation can land in the middle.
 
-Every invalidation nulls the table and increments a generation counter. A rebuild records the generation it started under; when it finishes, it installs its result **only if the generation has not moved**. A caller that arrives after a later invalidation is never handed the in-flight promise from the older generation - it starts or joins a fresh build instead. The engine test `a caller arriving after an invalidation that lands mid-rebuild never gets the stale in-flight table` pins exactly that, and a property test drives overlapping `invalidateRoles` / `invalidatePolicies` / `invalidate` calls against concurrent `authorize()` traffic and checks the settled state against a freshly-built oracle table.
+It follows the same rule as the loaders. Every invalidation except `invalidateSubject` forgets the table **and** the build in flight. That build still finishes and answers the checks that were already waiting for it, but its table is not kept. The next check finds neither, and starts a build that reads the new rows.
 
-The net guarantee: an invalidation that lands mid-build always wins over the build it raced.
+So an invalidation always wins over the build it raced. `invalidate-roles-inflight.test.ts` pins it both ways: a permission dropped during a build is gone from the next check, and a role added during one counts in the next check.
 
 ## Multi-instance deployments
 
@@ -241,6 +247,8 @@ The event union is four members, discriminated on `kind`:
 | `{ kind: 'roles', roleId?: TRole }` | `invalidateRoles(roleId, { broadcast: false })` |
 | `{ kind: 'subject', subjectId: string }` | `invalidateSubject(subjectId, { broadcast: false })` |
 
+Anything else that arrives is applied as `'all'`, with one warning for each reason: something changed that this engine cannot place, so it drops everything rather than guess.
+
 Delivery only needs to be at-least-once: every invalidate is idempotent, so re-applying an event is harmless. Applying an `'all'`, `'policies'` or `'roles'` event also drops the receiving engine's compiled table; a `'subject'` event does not, because subject data is not compiled in.
 
 ### Versioned policies
@@ -265,7 +273,9 @@ Rough memory guidance - measure your own workload, these scale with attribute an
 - Subject cache: on the order of 1 KB per cached subject.
 - Role cache: a few hundred bytes per role.
 - Policy cache: a couple of KB per policy.
-- RBAC policy cache: one entry sized to roles times permissions, after inheritance expansion. It grows faster than you expect with deep inheritance, because `rolesToPolicy` emits one rule per role per *inherited* permission.
+- Compiled table: 21 bytes for every action paired with every resource, plus one bit per role for each pair some role grants. See [how many roles](/duck-iam/advanced/engine/compiled#how-many-roles).
+- Index of a policy with a wildcard: 90 to 265 bytes for each rule, each action or resource it files a rule under, and each pair of them.
+- RBAC policy cache, in development only: one entry sized to roles times permissions, after inheritance expansion. It grows faster than you expect with deep inheritance, because `rolesToPolicy` emits one rule per role per *inherited* permission.
 
 If memory is tight, lower `maxCacheSize` and let LRU eviction keep the hot subjects. Cold subjects paying an adapter round trip is usually the right trade.
 
@@ -274,9 +284,8 @@ If memory is tight, lower `maxCacheSize` and let LRU eviction keep the hot subje
 - **`invalidateSubject` with a bad ID is a silent no-op.** It does not throw and does not fall back to clearing everything. `invalidateRoles` with a bad role ID does the opposite: it clears everything. Both are soft on purpose - this is a cache eviction, and the id may have arrived from another process over the invalidator, where refusing it loudly would be worse than doing nothing.
 - **`cache.invalidateSubject` does not rebuild the compiled table.** It does not need to; but if you were relying on a subject invalidation to pick up a *policy* change, it will not.
 - **`clear()` does not reset stats.** A cache hit rate that looks impossibly high after a flush is counters carried over from before it.
-- **`iamFlushSharedCaches()` is not `engine.cache.invalidate()`.** It clears the process-global regex and dot-path caches - the fallbacks used by direct `evaluate()` / operator calls and by `explain()`. Every `can()` path uses the engine's own per-instance maps, which it does not touch, so it is **not** a multi-tenancy mitigation and needs no periodic schedule.
-- **The subject cache is the cost centre.** A fully warm production check spends roughly half its time in the subject cache's LRU re-insert, not in evaluation.
-- **A mid-flight invalidation discards the in-flight result rather than serving it.** The next caller pays a fresh load. That is deliberate: serving the superseded value would be worse.
+- **`iamFlushSharedCaches()` is not `engine.cache.invalidate()`.** It clears the process-global regex and dot-path caches - the fallbacks used by direct `iamEvaluate()` / `iamEvaluateOperator()` calls and by `explain()`. Every `can()` path uses the engine's own per-instance maps, which it does not touch, so it is **not** a multi-tenancy mitigation and needs no periodic schedule.
+- **A mid-flight invalidation keeps the in-flight result out of the cache.** The checks already waiting for it still get it, as they would have a moment earlier. The next one pays a fresh load.
 
 ## See also
 

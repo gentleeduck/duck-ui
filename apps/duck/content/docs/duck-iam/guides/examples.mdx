@@ -6,8 +6,8 @@ section: Guides
 
 `examples/duck-iam` in the repository is not a snippet collection - it's four standalone
 backends, one per framework, pointed at the **same** Postgres database, the same seeded
-company/user/product/order rows, and the same `@gentleduck/iam` config. Sign in on Express,
-change a role, and Hono sees the new grant on its next request. It's the fastest way to see
+company/user/product/order rows, and the same `@gentleduck/iam` config. Change a role through
+Express, and Hono follows within 30 seconds, the `cacheTTL` they share. It's the fastest way to see
 whether a pattern from this site actually holds up wired into real routes, real sessions, and a
 real database - not just in an isolated snippet.
 
@@ -17,17 +17,17 @@ real database - not just in an isolated snippet.
   action vocabulary (`read`/`create`/`update`/`delete`/`manageRoles`) over a fixed resource set
   (`companies`/`users`/`products`/`orders`).
 - **An ABAC ownership condition combined with RBAC** - `deny-self-account-delete`,
-  `deny-overrides`, `isOwner('resource.attributes.id')`, so a manager can delete other users but
+  `deny-overrides`, `isOwner('resource.attributes.id')`, so an admin can delete other users but
   never their own account - the same shape used as the canonical example throughout this site.
 - **Scoped, multi-tenant roles** - every assignment is scoped to a `company`, resolved the same
   way on every framework.
 - **A derived client permission map** - `GET /me/permissions` calls `engine.permissions()` once
-  per request; the Next.js dashboard renders `<Can>`/`<Cannot>` off the result via
+  per request; the Next.js dashboard renders `<Can>` off the result via
   `@gentleduck/iam/client/react`.
 - **Real authentication in front of it** - `@gentleduck/auth` password credentials and cookie
   sessions, CSRF-guarded mutations, not a stubbed bearer token.
-- **`engine.healthCheck()`** wired into an unauthenticated `/health` route on all four
-  frameworks, for a load balancer or uptime probe.
+- **`engine.healthCheck()`** behind an unauthenticated health route on all four frameworks, for
+  a load balancer or uptime probe.
 
 ## Frameworks
 
@@ -63,4 +63,4 @@ in the repository.
 
 - [Quick start](/duck-iam/guides) - the same concepts, built up from an empty project
 - [Cookbook](/duck-iam/guides/cookbook) - the ownership and multi-tenancy recipes this app uses
-- [Pairing with duck-auth](/duck-iam/guides/auth-bridge) - how the examples project a session onto a subject
+- [Pairing with duck-auth](/duck-iam/guides/auth-bridge) - what to do when the roles live in duck-auth instead

@@ -239,7 +239,7 @@ The two axes then compose by intersection. A role declaring `acme`, assigned at 
 
 ## Scope matching rules
 
-Scope is not matched by a special code path. `rolesToPolicy()` turns a scoped permission into an ordinary condition on the request field `scope`:
+A check compares the scope of the grant with the `scope` of the request. For `explain()` and development mode, `rolesToPolicy()` writes the same test as an ordinary condition on the request field `scope`:
 
 ```ts
 // .grant('update', 'document', 'acme') becomes, inside the __rbac__ policy:
@@ -274,7 +274,7 @@ The field `scope` resolves to `request.scope`, or `null` when the request carrie
 
 A request without a scope therefore sees only the unscoped permissions of the subject's global roles. That is a fail-closed default: forgetting the scope narrows access, it never widens it.
 
-`matchesScope(pattern, scope)` is exported from `@gentleduck/iam` with the same semantics for callers building their own filtering; the engine's own path is the condition above.
+`matchesScope(pattern, scope)` is exported from `@gentleduck/iam` with the `flat` rules, for callers building their own filtering.
 
 ## Hierarchical resources
 
@@ -310,7 +310,7 @@ defineRole('all-docs')
 | `'org:*'` | `'org:billing:invoice'` | yes | Colon form, same rule |
 | `'a.b.*'` | `'a:b:c'` | no | Separators do not cross-match |
 
-Which matcher runs is decided per rule: if either the pattern or the request's resource type contains a dot, the dot matcher is used; otherwise the colon matcher. Both enforce the same "bare is literal" rule, so pick one convention for your app and stay with it. Actions follow the colon form only - `'documents:*'` matches `documents:publish`.
+Both endings work on every resource type. Pick one convention for your app all the same, and stay with it. Actions follow the colon form only - `'documents:*'` matches `documents:publish`.
 
 Full detail lives on [rule matching](/duck-iam/core/rule-matching).
 
@@ -320,18 +320,20 @@ Full detail lives on [rule matching](/duck-iam/core/rule-matching).
 
 ```ts title="src/main.ts"
 const perms = await engine.permissions('bob', [
-  { action: 'update', resource: 'document', scope: 'acme.design' },
-  { action: 'update', resource: 'document', scope: 'acme.eng' },
+  { action: 'update', resource: 'document', resourceId: 'doc-1', scope: 'acme.design' },
+  { action: 'update', resource: 'document', resourceId: 'doc-1', scope: 'acme.eng' },
   { action: 'read', resource: 'document' },
 ])
 // {
-//   '@acme.design:update:document': true,
-//   '@acme.eng:update:document': false,
-//   'read:document': false,
+//   '@acme.design:update:document:doc-1': true,
+//   '@acme.eng:update:document:doc-1': false,
+//   'read:document': true,
 // }
 ```
 
-Keys are built by `iamBuildPermissionKey(action, resource, resourceId?, scope?)`, whose format is `[@scope:]action:resource[:resourceId]`. Build them with that helper rather than by hand - it backslash-escapes any `:`, `\` or leading `@` inside a segment, and the client-side lookups in chapter 7 unescape with the matching `iamSplitPermissionKey`. The `@` is what keeps a three-segment key unambiguous; without it `('read', 'doc', '42')` and `('doc', '42', undefined, 'read')` collide.
+Name the document whenever the answer depends on it. Without `resourceId` the hook has no row to load, `ownerId` is missing, and the ownership policy refuses the update even in `acme.design`.
+
+Keys are built by `iamBuildPermissionKey(action, resource, resourceId?, scope?)`, whose format is `[@scope:]action:resource[:resourceId]`. Build them with that helper rather than by hand - it backslash-escapes any `:`, `\` or leading `@` inside a segment, and the clients in chapter 7 build the same key to look it up. The `@` is what keeps a three-segment key unambiguous; without it `('read', 'doc', '42')` and `('doc', '42', undefined, 'read')` collide.
 
 The batch resolves the subject once and memoises the merged role list per scope, so N checks sharing a scope pay for one merge. Batches are capped at 1024 checks; a larger array throws rather than silently truncating.
 
@@ -363,13 +365,13 @@ console.log(trace.summary)
 | `scopedRolesApplied` empty | The scope argument never reached the engine | Pass it as the 5th argument to `can` / `check`, or as `scope` on the batch check |
 | `scopedRolesApplied` empty, scope passed | No scoped row for that subject and scope | `adapter.assignRole(id, role, scope)`, or check the seeding promise was awaited |
 | Ancestor grant ignored | Engine is in the default `flat` mode | Set `scopeMode: 'hierarchical'` |
-| Nothing scoped ever resolves | The adapter does not implement `getSubjectScopedRoles` | It is optional on `IamAdapter.ISubjectStore`; memory, file, redis, prisma and drizzle all implement it |
+| Nothing scoped ever resolves | The adapter does not implement `getSubjectScopedRoles` | It is optional on `IamAdapter.ISubjectStore`; all six adapters in the package implement it, your own may not |
 
 `explain()` is development-mode only and throws in production mode. See [explain](/duck-iam/advanced/explain).
 
 ## Using scope in conditions
 
-`scope` is a first-class condition field, and `$scope` a first-class variable. That lets you write a tenant-isolation policy that denies any cross-tenant read regardless of role:
+`scope` is a first-class condition field, and `$scope` a first-class variable. That lets you write a tenant-isolation policy that keeps a document out of reach of every other team's scope, whatever the role:
 
 ```ts title="src/policies.ts"
 import { definePolicy } from '@gentleduck/iam'
@@ -377,20 +379,29 @@ import { definePolicy } from '@gentleduck/iam'
 export const tenantIsolation = definePolicy('tenant-isolation')
   .name('Tenant Isolation')
   .algorithm('deny-overrides')
+  .target({ actions: ['read', 'update', 'delete', 'share', 'archive'], resources: ['document'] })
   .rule('deny-cross-tenant', (r) => r
     .deny()
-    .on('*')
-    .of('*')
+    .on('read', 'update', 'delete', 'share', 'archive')
+    .of('document')
     .priority(200)
     .when((w) => w
       .exists('scope')
       .resourceAttr('teamId', 'neq', '$scope')
     )
   )
+  .rule('allow-otherwise', (r) => r
+    .allow()
+    .on('read', 'update', 'delete', 'share', 'archive')
+    .of('document')
+    .priority(1)
+  )
   .build()
 ```
 
-The rule only fires when the request carries a scope (`exists('scope')`), then denies whenever the document's own `teamId` attribute differs from it. Push it into the `policies` array in `src/policies.ts` next to `ownershipPolicy` and `lifecyclePolicy`; policies are combined with AND by default, so any one of the three denying is enough.
+The deny only fires when the request carries a scope (`exists('scope')`), and then whenever the document's own `teamId` attribute differs from it. A document whose `teamId` is unknown is refused too, so leaving data out does not get anyone past it. The second rule is the consent vote from chapter 3: without it this policy would refuse every document request. `create` is left out, because a new document has no team to compare yet.
+
+Push it into the `policies` array in `src/policies.ts` next to `ownershipPolicy` and `lifecyclePolicy`; policies are combined with AND by default, so any one of the three denying is enough.
 
 Two shorthands on the `When` builder cover the common cases:
 
@@ -420,9 +431,9 @@ And on the `RuleBuilder`, `.forScope(...)` restricts a whole rule:
 Give Alice a read-only seat in the `acme` org while she keeps her editor seat in `globex.ops`, then prove the isolation holds:
 
 1. Seed `assignRole('alice', 'viewer', 'acme')` next to the existing rows.
-2. Assert `can('alice', 'update', doc, undefined, 'globex.ops')` is `true` and `can('alice', 'update', doc, undefined, 'acme.design')` is `false`.
+2. Take a document of her own, `const hers = { type: 'document', id: 'doc-2', attributes: {} }`. Assert `can('alice', 'update', hers, undefined, 'acme.design')` is `false` and `can('alice', 'update', hers, undefined, 'globex.ops')` is `true`. The second answer is a hole: `doc-2` belongs to `acme.design`.
 3. Switch `scopeCombine` to `'override'` and give Alice both `admin` at `acme` and `viewer` at `acme.design`. Predict the result of `can('alice', 'delete', doc, undefined, 'acme.design')` before you run it, then check it.
-4. Add `tenantIsolation` to the `policies` array and confirm that a read of `doc-1` (team `acme.design`) scoped to `acme.eng` is denied even for Carol, who is admin over all of `acme`.
+4. Add `tenantIsolation` to the `policies` array and confirm that a read of `doc-1` (team `acme.design`) scoped to `acme.eng` is denied even for Carol, who is admin over all of `acme`. Alice's update from step 2 is denied now too.
 
 Step 3 is the interesting one: `override` stops at the most specific matching level, so the `acme.design` viewer row shadows the `acme` admin row and the delete is denied.
 

@@ -3,7 +3,7 @@ title: Roles overview
 description: What a role is in duck-iam, the IRole and IPermission shapes, how roles become a synthetic ABAC policy, and which roles page answers which question
 section: Core
 ---
-A role is a named bag of action/resource permissions with optional inheritance and an optional scope. duck-iam has no separate RBAC engine: `rolesToPolicy()` converts every role into ABAC rules that run through the same pipeline as hand-written policies, so roles and policies compose. This page is the map of the roles section and the reference for the two data shapes every other page builds on.
+A role is a named bag of action/resource permissions with optional inheritance and an optional scope. The roles together count as one policy that votes next to your hand-written ones, so roles and policies compose. The compiled table holds their grants and gives them that one vote; for `explain()` and development, `rolesToPolicy()` writes the same grants as ABAC rules. This page is the map of the roles section and the reference for the two data shapes every other page builds on.
 
 ## What a role is
 
@@ -28,7 +28,7 @@ Use a role when the answer to "may this subject do this?" is a property of **who
 - **Role with a condition** - "authors may update posts they own". The ownership check belongs to the role's meaning, so it goes on the role via [`grantWhen()`](/duck-iam/core/roles/conditional).
 - **Policy** - "nobody writes during maintenance mode", "deny requests from untrusted IPs", "block this specific subject". These span roles and have their own lifecycle.
 
-Roles are additive by construction: the generated policy uses `allow-overrides`, so adding a role can only grant more. Nothing in the role model can take a permission away. To subtract, write a deny rule in a separate policy - see [combining algorithms](/duck-iam/core/policies/combining-algorithms) and [cross-policy combining](/duck-iam/core/cross-policy).
+Roles are additive by construction: the generated policy uses `allow-overrides`, so giving a subject another role can only grant more. Defining a role can still narrow access: once some role grants an action and resource that only a policy allowed until then, a subject without that role is denied. To subtract on purpose, write a deny rule in a separate policy - see [combining algorithms](/duck-iam/core/policies/combining-algorithms) and [cross-policy combining](/duck-iam/core/cross-policy).
 
 ## The two shapes
 
@@ -81,23 +81,23 @@ interface AccessControl.IPermission<
 Roles never bypass the policy engine. The diagram traces one `engine.can()` call from stored role rows to a decision.
 
 <MermaidDiagram chart={`flowchart LR
-    A["adapter.listRoles()"] --> B["rolesToPolicy(roles)"]
-    B --> C["synthetic policy id __rbac__, algorithm allow-overrides"]
+    A["adapter.listRoles()"] --> B["compiled table: every grant with the roles that hold it, next to your policies"]
+    C["adapter.listPolicies()"] --> B
     D["adapter.getSubjectRoles(subjectId)"] --> E["resolveEffectiveRoles(assigned, allRoles)"]
     E --> F["subject.roles: assigned plus inherited"]
     G["adapter.getSubjectScopedRoles(subjectId)"] --> H["enrichSubjectWithScopedRoles(subject, request.scope)"]
     F --> H
-    H --> I["evaluate __rbac__ next to your own policies"]
-    C --> I
+    H --> I["look up the table: the roles vote next to your own policies"]
+    B --> I
     I --> J["cross-policy combine, default 'and'"]
-    J --> K["AccessControl.IDecision"]`} />
+    J --> K["decision"]`} />
 
-- `B` and `C` are the conversion documented on [the rolesToPolicy conversion](/duck-iam/core/roles/roles-to-policy). Every permission becomes one allow rule gated by `subject.roles contains "<roleId>"`.
+- `B` is [the compiled table](/duck-iam/advanced/engine/compiled), built once and looked up on every check. For `explain()` and development, [the rolesToPolicy conversion](/duck-iam/core/roles/roles-to-policy) writes the same grants as one policy named `__rbac__`, in which every permission is an allow rule gated by `subject.roles contains "<roleId>"`.
 - `E` closes the assigned roles over `inherits`, which is what [inheritance](/duck-iam/core/roles/inheritance) covers.
 - `H` merges scoped assignments whose scope matches the request; see [scoped roles](/duck-iam/core/roles/scoped).
-- `I` and `J` are the shared pipeline described in [evaluation](/duck-iam/core/evaluation) and [cross-policy combining](/duck-iam/core/cross-policy). A deny from any applicable policy still wins over every allow `__rbac__` produced.
+- `I` and `J` are the shared pipeline described in [evaluation](/duck-iam/core/evaluation) and [cross-policy combining](/duck-iam/core/cross-policy). A deny from any applicable policy still wins over every grant of a role.
 
-Both the role list and the converted `__rbac__` policy are cached in the engine and rebuilt when a role changes. See [engine caching](/duck-iam/advanced/engine/caching).
+The role list and the compiled table are cached in the engine, and in development the converted `__rbac__` policy too. They are rebuilt when a role changes or `cacheTTL` passes. See [engine caching](/duck-iam/advanced/engine/caching).
 
 ## Which page do I need
 
@@ -113,7 +113,7 @@ Both the role list and the converted `__rbac__` policy are cached in the engine 
 | Page | Covers |
 | --- | --- |
 | [Defining roles](/duck-iam/core/roles/definition) | Every `RoleBuilder` method with its signature, what `build()` validates and throws, metadata, empty roles |
-| [Role inheritance](/duck-iam/core/roles/inheritance) | `inherits()`, multi-parent and diamond graphs, cycle handling, the depth-32 traversal bound and where `getEffectiveRoles()` and `can()` diverge past it |
+| [Role inheritance](/duck-iam/core/roles/inheritance) | `inherits()`, multi-parent and diamond graphs, cycle handling, and the limit of 32 levels |
 | [Type-safe roles](/duck-iam/core/roles/type-safe) | `createIam()`, how `TAction` / `TResource` / `TRole` / `TScope` / `TContext` flow, per-resource attribute narrowing |
 | [Scoped roles](/duck-iam/core/roles/scoped) | Role-level scope, permission-level scope, scoped assignments, and how a scope is matched at request time |
 | [Conditional permissions](/duck-iam/core/roles/conditional) | `grantWhen()`, how its conditions merge into the generated rule, and when a standalone policy is the better tool |
@@ -125,8 +125,8 @@ Both the role list and the converted `__rbac__` policy are cached in the engine 
 `rolesToPolicy()` only emits `allow` rules and the generated policy uses `allow-overrides`. There is no "negative permission" and inherited permissions cannot be removed. Restriction is a job for a deny rule in a separate policy.
 </Callout>
 
-- `defineRole('x').build()` throws if the role fails `validateRole()`. Structural problems that only appear across a set of roles (duplicate IDs, dangling `inherits`, cycles, chains past the depth-32 traversal bound) are found by `validateRoles(roles)`, which you call yourself. See [validation](/duck-iam/advanced/validation).
-- `role.metadata` is inert. Nothing in the evaluator reads it; only `permissions`, `inherits`, and `scope` affect decisions.
+- `defineRole('x').build()` throws if the role fails `validateRole()`. Structural problems that only appear across a set of roles (duplicate IDs, dangling `inherits`, cycles, chains of more than 32 levels) are found by `validateRoles(roles)`, which you call yourself. See [validation](/duck-iam/advanced/validation).
+- `role.metadata` is inert. Nothing in the evaluator reads it; only `id`, `permissions`, `inherits`, and `scope` affect decisions.
 - Role IDs appear verbatim inside generated rule conditions. Renaming a role means re-saving every role that inherits it and re-issuing every assignment that names it.
 
 ## See also

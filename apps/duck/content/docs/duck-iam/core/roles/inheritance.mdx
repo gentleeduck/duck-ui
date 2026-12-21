@@ -3,9 +3,9 @@ title: Role inheritance
 description: How inherits() resolves - parent-first flattening, diamond de-duplication, cycle cutting, the 32-level depth cap, and the validator codes that catch bad graphs
 section: Core
 ---
-`inherits()` makes a role's permissions include every parent's permissions, resolved recursively. Two independent walks implement it: `collectPermissions()` flattens permissions when roles are converted to a policy, and `resolveEffectiveRoles()` closes a subject's assigned role IDs over the same graph. Both live in `src/core/rbac/rbac.ts`, both stop at `MAX_INHERITANCE_DEPTH`, and both carry the same memo.
+`inherits()` makes a role's permissions include every parent's permissions, resolved recursively. Three walks implement it. The [compiled table](/duck-iam/advanced/engine/compiled), which gives the verdict, walks the graph once when it is built and lists every role that holds a grant. `resolveEffectiveRoles()` closes a subject's assigned role IDs over the same graph. `collectPermissions()` flattens permissions when roles are converted to a policy for `explain()` and development. All three go up to `MAX_INHERITANCE_DEPTH` levels, and `resolveEffectiveRoles()` refuses a chain that goes further. The last two live in `src/core/rbac`.
 
-That memo is a **shallowest-depth map, not a visited set**. Each role records the shallowest depth it was reached at, and a re-reach at the same or greater depth short-circuits. A plain visited set pins a role to whatever depth it happened to be reached at first, so a role reached near the depth cut down a long chain blocks a later, shallower path from expanding its ancestors - and then two set-equal `inherits` arrays written in different orders resolve to different permissions. The same memo cuts cycles: `a inherits b inherits a` terminates with `['a', 'b']`.
+`resolveEffectiveRoles()` first asks how far up each role is, level by level, and then lists them, each once. `collectPermissions()` does both in one walk, with a memo that is a **shallowest-depth map, not a visited set**. Each role records the shallowest depth it was reached at, and a re-reach at the same or greater depth short-circuits. A plain visited set pins a role to whatever depth it happened to be reached at first, so a role reached near the depth cut down a long chain blocks a later, shallower path from expanding its ancestors - and then two set-equal `inherits` arrays written in different orders resolve to different permissions. None of the three hangs on a cycle: `a inherits b inherits a` terminates with `['a', 'b']`.
 
 ## A chain
 
@@ -30,26 +30,25 @@ const admin = defineRole('admin').name('Admin').inherits('editor').grantAll('*')
 
 An admin holds everything an editor holds, which is everything a viewer holds, plus its own wildcard grant. Note that `inherits()` takes every parent in **one** call - a second call replaces the first (see [defining roles](/duck-iam/core/roles/definition#inherits)).
 
-## The two walks
+## The two walks over a subject's roles
 
 `resolveEffectiveRoles(assignedRoles, allRoles)` answers "which role IDs does this subject effectively hold?" and is what fills `subject.roles`. `collectPermissions(roleId, rolesMap)` answers "which permissions does this role end up with?" and runs once per role during conversion.
 
 <MermaidDiagram chart={`flowchart TD
-    START["resolveEffectiveRoles(['editor'], allRoles)"] --> W1{"depth greater than 32?"}
-    W1 -- "yes" --> STOP["return, role dropped"]
-    W1 -- "no" --> LOOK{"role found in the map?"}
-    LOOK -- "no, and depth greater than 0" --> DROP["dangling inherit: dropped entirely"]
-    LOOK -- "no, and depth is 0" --> KEEP["the subject's own assignment: kept, no parents"]
-    LOOK -- "yes" --> W2{"reached before at this depth or shallower?"}
-    W2 -- "yes" --> SKIP["return, no duplicate"]
-    W2 -- "no" --> ADD["record the depth, add the role id to the set"]
-    ADD --> REC["recurse into each entry of inherits at depth plus 1"]
-    REC --> W1
+    START["resolveEffectiveRoles(['editor'], allRoles)"] --> FAR{"is an inherited role more than 32 levels up, by the shortest way?"}
+    FAR -- "yes" --> STOP["throws IAM_INHERITANCE_TOO_DEEP"]
+    FAR -- "no" --> NEXT["next role, depth first, the assigned ones at the start"]
+    NEXT --> SEEN{"already in the list?"}
+    SEEN -- "yes" --> SKIP["skip it, no duplicate"]
+    SEEN -- "no" --> ADD["add the role id to the list"]
+    ADD --> PARENT{"each entry of inherits: does a role define it?"}
+    PARENT -- "no" --> DROP["dangling inherit: dropped entirely"]
+    PARENT -- "yes" --> NEXT
     ADD --> OUT["result: ['editor', 'viewer']"]`} />
 
-- `W2` is what makes the walk safe: a role re-reached at the same or greater depth stops there, so a cycle terminates and a diamond contributes once. A role re-reached *shallower* expands its ancestors again from the new depth, but emits its own permissions only once.
-- `DROP` and `KEEP` are the asymmetry. An `inherits` entry that no role defines never reaches `subject.roles`, because a role id there is not only a permission carrier - a hand-written ABAC rule `subject.roles contains 'ghost'` fires on it, and `deleteRole` cascades only the role's *assignments*, so a surviving `inherits: ['ghost']` used to keep feeding the id back. `validateRoles` already calls that catalog state `DANGLING_INHERIT` with `type: 'error'`. Depth 0 - the subject's own assignment - is exempt: that is a row an operator wrote, and dropping it would narrow `getEffectiveRoles` wherever the catalog is not the sole authority on which ids exist. It matches no rule either way, because `rolesToPolicy()` emits nothing for a role it cannot find.
-- `collectPermissions()` follows the identical shape and returns `[...inherited, ...ownPermissions]` - **parent-first order**. It also returns `{ owner, perm }` pairs: the role that *declared* each permission travels with it, which is what makes a declared scope belong to the declarer rather than the inheritor. See [scoped roles](/duck-iam/core/roles/scoped).
+- `SEEN` is what makes the walk safe: a role is listed once, so a cycle terminates and a diamond contributes once.
+- `DROP` is the asymmetry. An `inherits` entry that no role defines never reaches `subject.roles`, because a role id there is not only a permission carrier - a hand-written ABAC rule `subject.roles contains 'ghost'` fires on it, and a hand edit can leave `inherits: ['ghost']` behind after the role is gone, which used to keep feeding the id back. `deleteRole` itself removes those edges, except over http, where that is the server's job. `validateRoles` already calls that catalog state `DANGLING_INHERIT` with `type: 'error'`. The subject's own assignment is exempt, and is kept even when nothing defines it: that is a row an operator wrote, and dropping it would narrow `getEffectiveRoles` wherever the catalog is not the sole authority on which ids exist. It matches no rule either way, because `rolesToPolicy()` emits nothing for a role it cannot find.
+- `collectPermissions()` walks the same graph and returns `[...inherited, ...ownPermissions]` - **parent-first order**. A role it reaches again *shallower* expands its ancestors again from the new depth, but emits its own permissions only once. It also returns `{ owner, perm }` pairs: the role that *declared* each permission travels with it, which is what makes a declared scope belong to the declarer rather than the inheritor. See [scoped roles](/duck-iam/core/roles/scoped).
 
 `engine.getEffectiveRoles(subjectId, scope?)` exposes the resolved set for debugging; it uses the same subject cache as `can()`.
 
@@ -70,9 +69,9 @@ Two parents that share a grandparent do not double the grandparent's permissions
 Converting these four roles produces nine rules, not ten. Walking `top` visits `left` first, which pulls in `base`'s `read`; when the walk reaches `right`, `base` was already recorded at depth 2 and this reach is also depth 2, so it short-circuits and `right` contributes only its own `delete`. The rules attributed to `top` are exactly:
 
 ```txt
-__rbac__#5  Top: read on post
-__rbac__#6  Top: update on post
-__rbac__#7  Top: delete on post
+__rbac__#5  Top: read on post (via Base)
+__rbac__#6  Top: update on post (via Left)
+__rbac__#7  Top: delete on post (via Right)
 __rbac__#8  Top: publish on post
 ```
 
@@ -84,14 +83,14 @@ Which branch contributes a shared permission depends on the order of the `inheri
 
 ## Cycles are cut, not rejected
 
-If `a` inherits `b` and `b` inherits `a`, neither walk hangs or throws. The second time round the loop the role is re-reached at a greater depth than it was recorded at, and the memo short-circuits.
+If `a` inherits `b` and `b` inherits `a`, neither walk hangs or throws. The second time round the loop the role was already met, and the walk stops there.
 
 ```ts
 const a = defineRole('a').name('A').inherits('b').grant('read', 'post').build()
 const b = defineRole('b').name('B').inherits('a').grant('write', 'post').build()
 
 rolesToPolicy([a, b]).rules.map((r) => r.description)
-// ['A: write on post', 'A: read on post', 'B: read on post', 'B: write on post']
+// ['A: write on post (via B)', 'A: read on post', 'B: read on post (via A)', 'B: write on post']
 ```
 
 Four rules, no duplicates, no runaway - pinned by the test "rolesToPolicy terminates on a cyclic inherits graph without duplicating permissions". Both roles converge on the same permission set, which is exactly what a cycle means. `validateRoles()` reports it as the **warning** `CIRCULAR_INHERIT` rather than an error, because the runtime is safe; it is still almost always a modelling mistake.
@@ -103,17 +102,21 @@ import { MAX_INHERITANCE_DEPTH } from '@gentleduck/iam'
 // 32
 ```
 
-Both walks bail once `depth` exceeds 32. Cycles are already handled by the memo; the cap exists for a long linear chain (or a malformed import) that would otherwise grow the call stack unboundedly and make traversal cost unpredictable. It is a single hard constant with no per-engine override, so every adapter and the validator agree on the same bound. A 1000-deep linear chain resolves to roughly 33 roles and does not blow the stack.
+`inherits` is followed 32 levels up, counted along the shortest way. A role further up than that is not quietly left out: `resolveEffectiveRoles()` throws `IAM_INHERITANCE_TOO_DEEP` (`meta: { roleId, inherited, limit }`), which names the assigned role and the role out of reach. For the engine that means:
 
-This is the same 32 as `IAM_MAX_COMPILED_ROLES` only by coincidence. That one bounds how many roles the compiled table's grant mask can address; this one bounds how deep an `inherits` chain is walked. They are unrelated numbers that happen to share a value.
+- `can()`, `check()` and `permissions()` deny every check of whoever holds such a role, and `onError` gets the error.
+- `getEffectiveRoles()` and `explain()` reject with it.
+- Everybody else gets their usual answers.
 
-<Callout tone="warning" title="The cap bounds traversal, not the grant">
-It is not a cap on how many roles the catalog may hold, and `getEffectiveRoles()` and `can()` can disagree past it. The two walks are rooted differently: `resolveEffectiveRoles` starts from the roles a *subject* holds, so past depth 32 from an assigned role an id stops entering `subject.roles`. `rolesToPolicy` runs `collectPermissions` from **every role in the catalog**, so a role sitting past the cut from `r0` is still within 32 of some shallower role the subject also holds - and that shallower role's rule carries the permission. In a 34-role linear chain assigned at `r0`, `getEffectiveRoles` omits `r33` while `can()` grants `r33`'s permission through the depth-32 path from `r1`.
-
-Keep role graphs well inside 32 levels, and do not read `getEffectiveRoles()` as an enumeration of what `can()` will allow on a graph that deep. `can()` is the authority on a verdict. Scope still confines the grant either way: a past-cap role that declares its own scope grants only there.
+<Callout tone="warning" title="Why it refuses instead of stopping at 32">
+A list of roles that was cut short looks like a complete one. The roles below the cut would still grant what they grant, while a deny on the role above it - through `targets.roles` or a condition on `subject.roles` - would not apply. So the engine never decides from an incomplete list.
 </Callout>
 
-`validateRoles()` reports a chain past the cap as the error `INHERITANCE_TOO_DEEP`. Run it in CI so a graph that grew past 32 fails before deploy rather than surfacing as a role list that no longer matches the verdicts.
+Cycles end by themselves. The cap is there for a long linear chain, or a malformed import, that would otherwise grow the call stack and make the cost of a walk unpredictable. It is a single hard constant with no per-engine override, so every adapter and the validator agree on it. It bounds how deep a chain goes, not how many roles you may have: the catalog can hold any number, see [the compiled table](/duck-iam/advanced/engine/compiled).
+
+`validateRoles()` judges each role by the same rule and reports `INHERITANCE_TOO_DEEP` as an error. Run it in CI, so a graph that grew past 32 levels fails before deploy.
+
+`admin.saveRole()` checks the one role it saves, not the chains it takes part in. Saving a role whose `inherits` makes a chain longer than 32 levels succeeds, and from then on whoever holds a role that is now more than 32 levels below another is denied every check. Run `validateRoles()` over the whole catalog with the new role in it before you save one that adds a parent.
 
 ## What the validator catches
 
@@ -134,9 +137,10 @@ for (const issue of result.issues) {
 | `DANGLING_INHERIT` | error | A role inherits from an ID that is not in the set. |
 | `CIRCULAR_INHERIT` | warning | A cycle was reached while walking this role's ancestors. |
 | `EMPTY_ROLE` | warning | The role has no permissions **and** no `inherits`. |
-| `INHERITANCE_TOO_DEEP` | error | The longest chain from this role exceeds `MAX_INHERITANCE_DEPTH`. |
+| `INHERITANCE_TOO_DEEP` | error | The role inherits another from more than `MAX_INHERITANCE_DEPTH` levels up. |
+| `INVALID_TYPE` | error | An entry is not an object, or its `id`, `permissions` or `inherits` is malformed. |
 
-`result.valid` is `true` when no issue has `type: 'error'`; warnings do not flip it. `access.validateRoles(roles)` from [`createIam()`](/duck-iam/core/roles/type-safe) is the same function with the role array typed to your declared unions.
+`result.valid` is `true` when no issue has `type: 'error'`; warnings do not flip it. `access.validateRoles(roles)` from [`createIam()`](/duck-iam/core/roles/type-safe) runs the same checks and also reports a grant that names an action, resource or scope you did not declare, as the error `UNREACHABLE_TARGET`.
 
 <Callout tone="info" title="Dangling parents fail closed">
 `collectPermissions()` returns an empty list for a role ID it cannot find and `resolveEffectiveRoles()` drops the id rather than adding it, so a dangling `inherits` grants nothing and cannot satisfy a `subject.roles contains "<id>"` condition either. It is an error because the intent - "this role should also get those permissions" - is silently unmet.
@@ -163,9 +167,9 @@ Under the default `policyCombine: 'and'`, a deny from any applicable policy is f
 
 ## Gotchas
 
-- **Cost is paid at conversion, not per request.** Flattening runs when the role set is loaded and the result is cached with the `__rbac__` policy. Deep graphs make the policy bigger, not each check slower.
+- **Cost is paid at conversion, not per request.** The walk runs when the compiled table is built, and the result is cached with it. A deep graph makes building slower, not each check.
 - **Flattening multiplies rules.** A role at the bottom of a chain emits one rule for every permission it inherits, each gated on its own role ID. Ten roles of ten permissions in a chain of five is hundreds of rules in `__rbac__`; see [rule count](/duck-iam/core/roles/roles-to-policy#why-the-rule-count-inflates).
-- **Prefer shallow graphs.** Three or four levels stays legible. Deep chains hide where a permission originated, and the [explain trace](/duck-iam/advanced/explain) reports the role that emitted the rule, not the ancestor the permission came from.
+- **Prefer shallow graphs.** Three or four levels stays legible. Deep chains hide where a permission originated, and the [explain trace](/duck-iam/advanced/explain) reports the role that emitted the rule, and names the ancestor only in the rule's `description` (`(via Viewer)`).
 - **Scope travels with the permission, not up the chain.** A scoped role inheriting a global role keeps those inherited permissions global. See [scoped roles](/duck-iam/core/roles/scoped#scope-and-inheritance).
 
 ## See also

@@ -195,6 +195,8 @@ DENIED: "bob" attempting update on document
 Remove `allow-owner-write` and Bob can no longer update *his own* document either. With only the deny rule left, the policy is still applicable for `update` on `document` - the rule's action and resource shape matches - but no rule *matched*, so `deny-overrides` falls through to `defaultEffect: 'deny'`. Under `policyCombine: 'and'` that is a deny vote, and the decision reads `No matching rules. Defaulted to deny` with `policy: 'document-ownership'` and no `rule`.
 
 A policy that can deny must also be able to consent. Give every restriction policy a low-priority catch-all allow, or narrow its `target` so tightly that it is never applicable when its deny rules cannot fire.
+
+That allow is a real grant. The roles vote only on a pair that at least one role grants, so on any other pair the catch-all is the only vote and allows everyone. `document-lifecycle` is safe because some role grants every action on `document` that the app uses. See [a catch-all allow is a real grant](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched).
 </Callout>
 
 A policy is skipped entirely - `applicable: false` - in exactly two cases: its `targets` do not match the request, or none of its rules covers this action and resource at all. Anything else counts as a vote.
@@ -231,38 +233,38 @@ interface ICondition {
 | `scope` | Whole-path shorthand for the scope string, `null` when unscoped |
 
 <Callout tone="warning" title="Only three roots resolve">
-A path must start with `subject`, `resource`, or `environment` - or be exactly `action` or `scope`. Anything else resolves to `null`. The segments `__proto__`, `constructor`, and `prototype` are refused at parse time, so a condition cannot walk into the prototype chain. `validatePolicy` reports either shape as an `UNRESOLVABLE_FIELD` warning, which is worth failing your build on: a path that always resolves to `null` is a rule that can never fire, and on a deny rule that is a hole. Parsed paths are memoised, per engine when you thread a cache through, otherwise in a process-wide map.
+A path must start with `subject`, `resource`, or `environment` - or be exactly `action` or `scope`. Anything else resolves to `null`. The segments `__proto__`, `constructor`, and `prototype` are refused at parse time, so a condition cannot walk into the prototype chain. `validatePolicy` reports either shape as an `UNRESOLVABLE_FIELD` warning, which is worth failing your build on: a condition on such a path gives every request the same answer. It is never true with `eq` or `in`, and always true with `neq`, `nin`, `not_contains` or `not_exists`. Parsed paths are memoised, per engine when you thread a cache through, otherwise in a process-wide map.
 </Callout>
 
 A missing field resolves to `null`, and `null` flows into the operator like any other value. That is why `neq` against an absent `ownerId` is `true` and the deny fires: omitting data cannot buy you access.
 
 ## Every operator
 
-Nineteen of them. Read the two right-hand columns together: the *field* is whatever the request happened to carry, so a wrong-typed field is an ordinary miss, while the *value* you wrote in the policy is screened before the operator runs and a wrong-typed one throws.
+Nineteen of them. Read the two right-hand columns together. A field the request does not carry is an ordinary miss. A field that is there but of a type the operator cannot compare throws, as a wrong-typed *value* in the policy does.
 
 | Operator | Holds when | Field absent | Field wrong type |
 | --- | --- | --- | --- |
-| `eq` | strict `===` | `false` | `false` |
-| `neq` | strict `!==` | **`true`** | **`true`** |
-| `gt`, `gte`, `lt`, `lte` | both operands are numbers and compare | `false` | `false` |
-| `in` | array field shares an element with the value, or the value array includes a scalar field | `false` | `false` |
-| `nin` | the negation of `in` | **`true`** | **`true`** |
-| `contains` | the field is an array that includes the value | `false` | `false` |
-| `not_contains` | the field is an array that does not include the value | **`true`** | `false` |
-| `starts_with`, `ends_with` | both are strings and the prefix or suffix matches | `false` | `false` |
-| `matches` | field string matches the regex in `value` | `false` | `false` |
+| `eq` | strict `===` | `false` | throws |
+| `neq` | strict `!==` | **`true`** | throws |
+| `gt`, `gte`, `lt`, `lte` | both operands are numbers and compare | `false` | throws |
+| `in` | array field shares an element with the value, or the value array includes a scalar field | `false` | throws |
+| `nin` | the negation of `in` | **`true`** | throws |
+| `contains` | the field is an array that includes the value | `false` | throws |
+| `not_contains` | the field is an array that does not include the value | **`true`** | throws |
+| `starts_with`, `ends_with` | both are strings and the prefix or suffix matches | `false` | throws |
+| `matches` | field string matches the regex in `value` | `false` | throws |
 | `exists` | field is neither `null` nor `undefined` | `false` | `true` |
 | `not_exists` | field is `null` or `undefined` | **`true`** | `false` |
-| `subset_of` | both are arrays and every field element is in the value | `false` | `false` |
-| `superset_of` | both are arrays and every value element is in the field | `false` | `false` |
-| `before`, `after` | both coerce to a finite epoch and compare | `false` | `false` |
+| `subset_of` | both are arrays and every field element is in the value | `false` | throws |
+| `superset_of` | both are arrays and every value element is in the field | `false` | throws |
+| `before`, `after` | both coerce to a finite epoch and compare | `false` | throws |
 
-The numeric, string, and array operators refuse to coerce. `gt` on a string field is `false`, not a lexicographic comparison, so a stringly-typed attribute can never accidentally satisfy a threshold. `contains` is array membership and nothing else: a CSV string arriving where a list was expected fails `contains` *and* `not_contains`, so the same type confusion cannot bypass one in each direction.
+The operators refuse to coerce. `gt` on a string field throws rather than comparing text, so a Postgres `numeric` that arrives as `'5000'` cannot slip past a deny on `amount gt 1000`: convert it with `Number()` first. A list must hold the type it is compared with, so `[1, 2] contains '1'` throws too. `contains` is array membership and nothing else: a CSV string arriving where a list was expected throws for `contains` *and* `not_contains`, so the same type confusion cannot bypass one in each direction. A `Date` exists, and comparing one throws: pass `getTime()` or `toISOString()`.
 
 The four bolded `true`s are the whole risk surface for a missing attribute. `allow when subject.attributes.tier neq 'banned'` grants to a subject with no `tier` at all. Pair a negated operator with an `exists` guard: `w.exists('subject.attributes.tier').attr('tier', 'neq', 'banned')`.
 
 <Callout tone="warning" title="A wrong-typed value throws, it does not miss">
-`in`, `nin`, `subset_of` and `superset_of` require an array of scalars as the `value`; the comparison operators require a number; `matches` requires a literal string. Anything else - including a `$`-reference that resolved to nothing - throws the coded `IamError` `IAM_CONDITION_OPERAND_TYPE` (`meta: { field, operator, detail }`) before the operator runs. That is deliberate: a `false` retires a deny rule, and inside a `none` group it turns into a grant, so anything the evaluator cannot answer throws and the caller decides the vote.
+`in`, `nin`, `subset_of` and `superset_of` require an array of scalars as the `value`; the comparison operators require a number; `matches` requires a literal string. Anything else - including a `$`-reference that resolved to nothing, or to `NaN` - throws the coded `IamError` `IAM_CONDITION_OPERAND_TYPE` (`meta: { field, operator, detail }`) before the operator runs. A field that is there and of a type the operator cannot compare throws the same error. That is deliberate: a `false` retires a deny rule, and inside a `none` group it turns into a grant, so anything the evaluator cannot answer throws and the caller decides the vote.
 </Callout>
 
 <Callout tone="warning" title="matches refuses rather than misses">
@@ -364,11 +366,11 @@ definePolicy('example').rule('my-rule', (r) =>
 | --- | --- | --- |
 | `.allow()` / `.deny()` | `allow` | The rule's effect. |
 | `.desc(d)` | - | Surfaced in explain traces. |
-| `.priority(n)` | `10` | Ranks matches under `first-match` and `highest-priority`. A non-finite priority ranks as `0`. |
+| `.priority(n)` | `10` | Ranks matches under `first-match` and `highest-priority`. `build()` refuses `NaN` and `Infinity`. |
 | `.on(...actions)` | `['*']` | Replaces the list, does not append. |
 | `.of(...resources)` | `['*']` | Also narrows the type of `.resourceAttr()` when the config is typed. |
-| `.forScope(...scopes)` | none | Prepends `scope eq s` or `scope in [...]`. Passing only `'*'` is a no-op. |
-| `.when(fn)` / `.whenAny(fn)` | empty `all` group | `all` versus `any` semantics. The later call wins. |
+| `.forScope(...scopes)` | none | Prepends `scope eq s` or `scope in [...]`. Passing only `'*'` is a no-op; passing nothing throws. |
+| `.when(fn)` / `.whenAny(fn)` | empty `all` group | `all` versus `any` semantics. Repeated calls must all hold. |
 | `.meta(m)` | - | Never evaluated. |
 | `.build()` | - | Merges any `forScope` condition into the group, so call order does not matter. |
 
@@ -388,10 +390,10 @@ definePolicy('example').rule('my-rule', (r) =>
 | `.build()` | - | Validates the whole policy and throws on error-level issues. |
 
 <Callout tone="info" title="build() is a validation gate">
-`PolicyBuilder.build()` runs the full policy validator and throws a message naming the policy ID and every failing code, for example `INVALID_OPERATOR` or `UNRESOLVABLE_FIELD`. Warnings do not throw: `BROAD_ALLOW` fires when a rule allows `'*'` on `'*'` with no conditions, and limits are 1000 rules per policy, 100 actions and 100 resources per rule.
+`PolicyBuilder.build()` runs the full policy validator and throws the coded `IamError` `IAM_VALIDATION_FAILED`. Its `meta.issues` lists every failing code with its path, for example `INVALID_OPERATOR`. A policy may hold 1000 rules, a rule 100 actions, 100 resources and 1000 pairs of them. Warnings do not throw, so run `validatePolicy` to see them: `BROAD_ALLOW` for a rule that allows `'*'` on `'*'` with no conditions, `UNRESOLVABLE_FIELD` for a path that never resolves.
 </Callout>
 
-`targets.resources` uses the plain matcher, not the dot-aware hierarchical one that rule resources use. A target of `['document']` will not cover `document.draft`.
+`targets` use the same matcher as rules. A target of `['document']` does not cover `document.draft`; `['document.*']` does.
 
 ## Combining algorithms
 
@@ -419,7 +421,7 @@ When no rule matched, every algorithm returns `defaultEffect` with the reason `N
 | --- | --- |
 | `'and'` | Every applicable policy must allow. The first deny wins and short-circuits. |
 | `'allow-overrides'` | The first applicable allow wins; a deny only stands if nothing allowed. |
-| `'first-applicable'` | The first policy that actually matched a rule decides. Development mode only - the production compiled table cannot represent it, and the constructor throws if you pair them. |
+| `'first-applicable'` | The first policy that covers the request decides. Development mode only - the production compiled table cannot represent it, and the constructor throws if you pair them. |
 
 Not-applicable policies are skipped under all three. When nothing was applicable at all, the reason reads `No policy applicable. Defaulted to deny`.
 

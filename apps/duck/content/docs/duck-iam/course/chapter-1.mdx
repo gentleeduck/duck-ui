@@ -150,7 +150,7 @@ console.log(decision.timestamp) // 1772668800000
 ```
 
 <Callout tone="warning" title="Both methods fail closed">
-`can` returns `false` and `check` returns a synthesized deny when `subjectId` is not a non-empty string of at most 1024 characters, and again when the adapter throws while resolving the subject. The `onError` hook fires (chapter 4); the caller never sees a rejected promise or an accidental allow.
+`can` returns `false` and `check` returns a synthesized deny when `subjectId` is not a non-empty string of at most 1024 characters, and again when the adapter throws while resolving the subject. The `onError` hook fires for the second (chapter 4); in neither case does the caller see a rejected promise or an accidental allow.
 </Callout>
 
 ## What just happened
@@ -283,6 +283,7 @@ interface IResource<TResource extends string = string> {
 | `maxPolicies` | `number` | `10000` | Ceiling on policies loaded from the adapter. |
 | `maxRoles` | `number` | `10000` | Ceiling on roles loaded from the adapter. |
 | `adapterTimeoutMs` | `number` | `5000` | Per-adapter-call timeout. `0` disables it. |
+| `hookTimeoutMs` | `number` | `5000` | How long a check waits for a promise a hook returns. `0` waits forever. |
 | `allowFailOpen` | `boolean` | `false` | Required opt-in for `defaultEffect: 'allow'`. |
 | `scopeMode` / `scopeCombine` | see chapter 5 | `'flat'` / `'union'` | Scoped-role matching. |
 | `invalidator` | `IamEngineTypes.IInvalidator` | none | Cross-instance cache invalidation. |

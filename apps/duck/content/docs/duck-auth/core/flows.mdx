@@ -131,7 +131,7 @@ acting.session.actingAs // { realIdentityId, reason, startedAt, expiresAt }
 const back = await auth.flows.releaseImpersonation(acting.sid)
 ```
 
-- `authorize` is mandatory and decides; with [duck-iam](/duck-auth/guides/iam-bridge) it wraps `engine.authorize()`. Never pass `async () => true`.
+- `authorize` is mandatory and decides; with [duck-iam](/duck-auth/guides/iam-bridge) it wraps `engine.can()`, which always answers a boolean. Never pass `async () => true`.
 - The session lives at most an hour, emits `identity.impersonated`, and cannot impersonate again or target the operator.
 - It is in the tenant of the operator's session, and so is the session `releaseImpersonation` hands back. Name that tenant with `tenantId`: naming another, or none for an operator session in one, throws `AUTH_UNAUTHENTICATED`.
 - `releaseImpersonation` ends it and mints the operator a session of their own, or answers `session: null` when the operator's account went away meanwhile.

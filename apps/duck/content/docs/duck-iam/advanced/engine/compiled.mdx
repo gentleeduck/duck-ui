@@ -1,24 +1,24 @@
 ---
 title: Compiled table
-description: How production mode compiles roles and policies into typed arrays - wildcard buckets, role bitmasks, the 32-role cap, residual policies and the lookup path
+description: How roles and policies compile into typed arrays - grants for any number of roles, wildcard grants, residual policies and the lookup path
 section: Advanced
 ---
-The engine does not interpret your policy set on every request. It compiles roles and policies once into a `CompiledTable` - a handful of typed arrays keyed by `(action, resource)` - and answers each request with array indexing, map lookups and one bitwise `AND`. This page explains what the table contains, how it is built, what refuses to compile and is evaluated per request instead, and how the pieces combine into a single verdict.
+The engine does not interpret your policy set on every request. It compiles roles and policies once into a `CompiledTable` - typed arrays and maps keyed by `(action, resource)` - and answers each request by looking things up in it. This page explains what the table contains, how it is built, what refuses to compile and is evaluated per request instead, and how the pieces combine into a single verdict.
 
 The table is authoritative in **both** modes. Development runs the interpreter alongside it for provenance and cross-checking; production runs the table alone. So this page describes the verdict path whichever mode you are in.
 
-You do not construct or configure the table. Read this page when you need to reason about a verdict, when you hit the 32-role limit, or when you want to know why a particular policy is slower than the rest.
+You do not construct or configure the table. Read this page when you need to reason about a verdict, when you want to know what a large role catalog costs, or when you want to know why a particular policy is slower than the rest.
 
 ## Compile time
 
 <MermaidDiagram chart={`flowchart TD
     R["role permissions"] --> RW{"wildcard action or resource?"}
-    RW -- "yes" --> RES1["rbacResidual - rolesToPolicy over the leftovers"]
+    RW -- "yes" --> RWILD["rbacWildcard - by pattern, then by holding role"]
     RW -- "no" --> RS{"conditions or a literal scope?"}
-    RS -- "no" --> BAKE["allow bitmask: OR in every holder role's bit"]
-    RS -- "yes" --> RDYN["rbacDynamic cell group: roleMask, scope, conditions"]
+    RS -- "no" --> BAKE["allow - one bit for every role that holds it"]
+    RS -- "yes" --> RDYN["rbacDynamic - by cell, then by holding role"]
     P["ABAC policies"] --> PC{"any wildcard rule, or a wildcarded target?"}
-    PC -- "yes" --> RES2["residualPolicies - evaluated per request"]
+    PC -- "yes" --> RES["residualPolicies - evaluated per request"]
     PC -- "no" --> FLAT["flat policies"]
     FLAT --> CELL{"per rule, per action-resource cell"}
     CELL -- "has conditions, or targets.roles" --> DYN["kind = DYNAMIC, dynamic[idx] gets a policy group"]
@@ -27,13 +27,13 @@ You do not construct or configure the table. Read this page when you need to rea
     CA -- "same cell also gets a deny" --> DYN
     BAKE --> T["CompiledTable"]
     RDYN --> T
-    RES1 --> T
+    RWILD --> T
     CA --> T
     CD --> T
     DYN --> T
-    RES2 --> T`} />
+    RES --> T`} />
 
-Two independent classifications run. The `R` branch splits every role permission three ways; the `P` branch splits every policy two ways and then classifies each surviving rule per cell. `RES1` and `RES2` are the two escape hatches - the shapes that cannot be reduced to fixed cells and stay on the interpreter.
+Two independent classifications run. The `R` branch splits every role permission three ways; the `P` branch splits every policy two ways and then classifies each surviving rule per cell. `RES` is the one escape hatch: a policy that cannot be reduced to fixed cells is evaluated per request. Roles need none, because every kind of role grant has a place in the table.
 
 ### The cell universe
 
@@ -48,7 +48,7 @@ Each dimension gets a `Map` from name to index (`actionId`, `resourceId`), and o
 const idx = actionId.get(action)! * nResources + resourceId.get(resource)!
 ```
 
-That single index addresses five parallel arrays: `kind`, `touched`, `allow`, `dynamic` and `rbacDynamic`. An action or resource that appears in neither list has no index at all, and every lookup for it abstains rather than deciding.
+That single index addresses four parallel arrays: `kind`, `allowRow`, `dynamic` and `rbacDynamic`. An action or resource that appears in neither list has no index at all. No cell answers for it, so only a wildcard role grant or a residual policy can.
 
 ### What counts as a wildcard
 
@@ -58,14 +58,15 @@ function isWildcard(v: string): boolean {
 }
 ```
 
-`'*'`, an action prefix like `'admin:*'`, and a resource prefix like `'org.*'`. Nothing else. A wildcard could match requests no cell was ever indexed for, which is exactly what a fixed grid cannot represent - so anything wildcarded stays residual.
+`'*'`, an action prefix like `'admin:*'`, and a resource prefix like `'org.*'`. Nothing else. A wildcard could match requests no cell was ever indexed for, which is exactly what a fixed grid cannot represent, so anything wildcarded is kept outside the grid.
 
 ### Policies: flat or residual
 
-A policy is **residual** when either is true:
+A policy is **residual** when any of these is true:
 
-- `targets.actions` or `targets.resources` contains a wildcard value, or
-- any rule has a wildcard in `actions` or `resources`.
+- `targets.actions` or `targets.resources` contains a wildcard value.
+- Any rule has a wildcard in `actions` or `resources`.
+- A stored row carries something the types do not allow: an unknown `algorithm`, a rule `effect` that is neither `'allow'` nor `'deny'`, or a non-finite `priority` under `'first-match'` or `'highest-priority'`. The evaluator refuses these, which the table could not do for one fixed cell.
 
 One wildcard rule makes the whole policy residual - the classification is per policy, not per rule.
 
@@ -73,144 +74,128 @@ A **literal** `targets.actions` / `targets.resources` restriction compiles in. I
 
 A `targets.roles` restriction also compiles in, but it cannot be resolved at compile time - it depends on who is asking. It rides along as `targetRoles` on the cell's policy group and gates that group's vote at request time. Missing the role means "not a voter here", never "deny". See [policy targets](/duck-iam/core/policies/targets).
 
-### Cells: CONST or DYNAMIC
+### Cells: NONE, CONST or DYNAMIC
 
 ```ts
 enum CellKind {
-  CONST_DENY = 0,
-  CONST_ALLOW = 1,
-  DYNAMIC = 2,
+  NONE = 0,
+  CONST_DENY = 1,
+  CONST_ALLOW = 2,
+  DYNAMIC = 3,
 }
 ```
 
-For each flat policy's rules, for each `(action, resource)` the rule names:
+Every cell starts as `NONE`: no flat policy has a rule there, so none of them votes. Then, for each flat policy's rules, for each `(action, resource)` the rule names:
 
-| Rule shape at that cell | Result |
+| Rule shape at that cell | `kind` |
 | --- | --- |
-| Has conditions, or the policy has `targets.roles` | `kind = DYNAMIC` |
-| Unconditional `allow` | `kind = CONST_ALLOW` (unless already `DYNAMIC`) |
-| Unconditional `deny` | stays `CONST_DENY`, which is the array's zero default |
-| Both an unconditional allow and an unconditional deny land here | `kind = DYNAMIC` |
+| Has conditions, or the policy has `targets.roles` | `DYNAMIC` |
+| Unconditional `allow` | `CONST_ALLOW` |
+| Unconditional `deny` | `CONST_DENY` |
+| A rule of another kind already landed here | `DYNAMIC` |
 
 Every rule that touches a cell, conditional or not, is also grouped per policy into `dynamic[idx]` - but only kept when the cell ended up `DYNAMIC`, so a conflicted cell has real group data to resolve with rather than falling through.
 
-`touched[idx] = 1` marks that some flat ABAC policy has a rule shaped for this cell. It is **ABAC-only bookkeeping**: a cell that only RBAC grants stays `touched = 0`. This is why `kind` alone is never enough - `touched` is checked first, and only then is `kind` read.
+`kind` is about policies only. A cell that only a role grants stays `NONE`, and its answer comes from the role arrays below.
 
 ### Role permissions: three destinations
 
 | Permission shape | Destination |
 | --- | --- |
-| Literal action and resource, no conditions, no effective scope | a bit in `allow[idx]` |
-| Literal action and resource, but conditions and/or a literal scope | a group in `rbacDynamic[idx]` |
-| Wildcard action or resource | `rbacResidual`, a synthetic policy evaluated per request |
+| Literal action and resource, no conditions, no effective scope | a bit in `allow` for every role that holds it |
+| Literal action and resource, but conditions and/or a literal scope | `rbacDynamic[idx]`, listed under every role that holds it |
+| Wildcard action or resource | `rbacWildcard`, filed by its patterns and then listed the same way |
 
-"Effective scope" is `perm.scope ?? role.scope`, with `undefined` and `'*'` both meaning "no restriction" - the same rule `rolesToPolicy` applies.
+"Effective scope" is `perm.scope ?? role.scope`, where no scope and `'*'` both mean "no restriction". `rolesToPolicy` reads it with the same function, so the interpreter agrees.
 
-## Role bitmasks
+## Role grants
 
-The goal is to answer "does this subject's role set grant this permission?" in one `&`, with inheritance already resolved. No walking a role graph per request.
+The goal is to answer "does a role this subject holds grant this?" by looking only at the roles they hold, with inheritance already worked out. How many roles exist must not matter.
 
-Compile time does it in three steps.
+### Who holds a permission
 
-```ts
-// 1. Each role gets a bit position.
-const roleId = new Map(roles.map((r, i) => [r.id, i]))
+A role holds its own permissions and those of every role it inherits. Compile time numbers the roles (`roleId`) and walks `inherits` once from each, level by level, down to a depth of 32. A cycle ends the walk of that branch. The result is `holders[i]`: every role that ends up with role `i`'s permissions.
 
-// 2. effective[i] = role i's own index plus every ancestor's, closed over `inherits`.
-//    Cycle-safe via a `seen` set, depth-capped at 32.
+Each permission is then stored under **all** of its holders, so a check looks up only the roles in `subject.roles`. Nothing walks `inherits` per request.
 
-// 3. holders[i] = every role that ends up with role i's grants.
-const holders: number[][] = roles.map(() => [])
-for (let i = 0; i < effective.length; i++) {
-  for (const a of effective[i]!) holders[a]!.push(i)
-}
+### Plain grants, one bit per role
 
-// Bake: for each simple permission owned by role i, OR in every holder's bit.
-let mask = 0
-for (const holder of holders[i]!) mask |= 1 << holder
-allow[idx]! |= mask
-```
+JavaScript's bitwise operators work on 32 bits at a time, so a row of `allow` is as many 32-bit numbers ("words") as the roles need: `words = Math.ceil(roles.length / 32)`. Role `r` is bit `r & 31` of word `r >> 5`.
 
-At request time the engine turns the subject's role names into a mask and intersects:
+Only the pairs some role grants outright have a row. `allowRow[idx]` is the row, or `-1` when there is none.
 
 ```ts
-function maskFromRoles(table: CompiledTable, roles: readonly string[]): number {
-  let mask = 0
-  for (const roleName of roles) {
-    const idx = table.roleId.get(roleName)
-    if (idx !== undefined) mask |= 1 << idx
+// Compile time: set the bit of every role that holds the permission.
+for (const holder of grant.holders) allow[grant.row * words + (holder >> 5)]! |= 1 << (holder & 31)
+
+// Request time: test the bit of each role the subject holds.
+const row = table.allowRow[idx]!
+if (row !== -1) {
+  const base = row * table.words
+  for (let i = 0; i < roles.length; i++) {
+    const role = roleId.get(roles[i]!)
+    if (role !== undefined && (allow[base + (role >> 5)]! & (1 << (role & 31))) !== 0) return ALLOW
   }
-  return mask
 }
-// then: (mask & table.allow[idx]) !== 0
 ```
 
-Only **directly held** role names go into the request mask. Re-expanding inheritance here would be wrong and redundant: the compile step already folded it into `allow`.
+The loop goes over the subject's roles, never over the words, and builds no list. A role name the table does not know is skipped.
 
 ### Worked example
 
-Three roles: `viewer` at bit 0, `editor` at bit 1 inheriting `viewer`, `admin` at bit 2 inheriting `editor`.
+Three roles: `viewer` is role 0, `editor` is role 1 and inherits `viewer`, `admin` is role 2 and inherits `editor`.
 
-| Role | `effective[i]` - self plus ancestors |
-| --- | --- |
-| viewer (0) | `[0]` |
-| editor (1) | `[1, 0]` |
-| admin (2) | `[2, 1, 0]` |
-
-`holders` is the reverse - who ends up with role `i`'s grants:
-
-| Bit `i` | `holders[i]` | Meaning |
+| Role `i` | `holders[i]` | Meaning |
 | --- | --- | --- |
-| 0 (viewer) | `[0, 1, 2]` | all three end up with viewer's grants |
+| 0 (viewer) | `[0, 1, 2]` | all three end up with viewer's permissions |
 | 1 (editor) | `[1, 2]` | editor and admin |
 | 2 (admin) | `[2]` | admin only |
 
-`viewer` owns `read` on `post`. Baking that permission sets `allow[idx] = (1 << 0) | (1 << 1) | (1 << 2)`, which is `0b111`.
+`viewer` owns `read` on `post`, so that pair's row is `0b111`: the bits of roles 0, 1 and 2.
 
-A request from a subject holding only `editor` produces `mask = 1 << 1`, that is `0b010`. The check `0b010 & 0b111` is non-zero, so the request is allowed - in one `AND`, with zero graph walking, because the inheritance was folded in when the table was built.
+A subject holding only `editor` asks to read a post. Editor is role 1, so the check tests bit 1 of word 0. It is set, so the request is allowed, in one `AND` and with zero graph walking.
 
-### The 32-role cap
+Now take 40 roles where only role 33 grants `read` on `post`. `words` is 2 and the row is `[0, 0b10]`. Role 33 is bit 1 of word 1. Role 1 is also bit 1, but of word 0, which is empty, so role 1 is not granted anything.
 
-`allow` is a `Uint32Array`, and JavaScript's bitwise operators coerce to 32-bit integers and wrap shift amounts modulo 32: `1 << 32` is `1 << 0`. A 33rd role would silently alias role 0's bit and hand role 0's grants to anyone holding only role 33.
+### Grants with a scope or conditions
 
-`compileTable` throws the coded `IamError` `IAM_ROLE_LIMIT_EXCEEDED`
-(`meta: { roleCount, limit }`) rather than risk that.
+These depend on the request and not only on who is asking, so one bit cannot answer them. Their cell in `rbacDynamic` is a `Map` from role id to the grants that role holds, and a check reads only the lists of the subject's own roles.
 
-<Callout tone="info" title="Over 32 roles is a throughput cliff, not a denial">
-  The engine catches that error specifically, sets a latch, emits one
-  `console.warn`, and drops to the interpreter - which answers every question
-  correctly, more slowly. Requests are **not** denied and `onError` does not
-  fire. Because both modes read the table, both fall back; there is no mode that
-  escapes the cap by having no table.
-</Callout>
+Two roles that grant `update` on `org` in different orgs, and a third that inherits both:
 
-The fallback is not silent. `healthCheck()` reports it, with `ok` still `true` because the instance is healthy and what it lost is throughput:
+| Role | Grants listed under it |
+| --- | --- |
+| `org1-admin` | the one scoped to `'org-1'` |
+| `org2-admin` | the one scoped to `'org-2'` |
+| `lead`, inherits both | both of them |
 
-```ts
-{ compiledTable: { available: false, reason: 'role-limit-exceeded', roleCount: 33, limit: 32 } }
-```
+A subject holding `org1-admin` reads one list with one grant in it, however many other orgs there are. A subject who reaches the same grant through several roles has its conditions evaluated once per check, not once per role.
 
-The latch is cleared by anything that changes the role set - `cache.invalidateRoles()`, and the admin role writes that call it - so deleting roles back under 32 lets the table be built again, and a second excursion over the limit warns again rather than being swallowed by the first one's warn-once. A policy write does not clear it: policies cannot change the role count, and clearing there would buy a guaranteed re-throw on every policy write.
+### Wildcard grants
 
-The cap is on the **role catalog**, not on users, tenants, scopes or resources. Systems shaped like GitHub or Slack keep a handful of roles and push granularity into permissions and scope, which fits comfortably. Bit 31 is exercised deliberately in the boundary tests, because `1 << 31` is negative in JavaScript and a naive comparison would break there.
+A permission on `*`, `posts:*` or `org.*` belongs to no single cell. It is filed by its action pattern, then by its resource pattern, then by role as above.
 
-### Scope has two mechanisms, and only one of them costs anything
+A value can match a pattern in three ways: the pattern is `*`, it is the value itself, or it is a prefix of the value. So a check looks in one place for `*`, one for the exact value, and one for each prefix *length* in use. A thousand tenants with a pattern each, all the same length, are one place to look.
+
+### How many roles
+
+As many as you like. A check costs the same with 10,000 roles defined as with 14. What it does depend on is how many roles the **subject** holds: see [benchmarks](/duck-iam/benchmarks).
+
+Two limits remain, and neither has to do with the table:
+
+- `maxRoles`, 10,000 unless you set it. An adapter that returns more makes the role load fail with `IAM_ENGINE_ROW_CAP_EXCEEDED`, and **every** check is denied until you raise it. Raise it before your catalog gets there. The admin refuses the write that would pass it, as it refuses one past the table's size.
+- The [HTTP adapter](/duck-iam/integrations/adapters/http) refuses a response over 4 MiB, which a large role list can reach.
+
+The table also takes memory: 21 bytes for every action paired with every resource, used or not, plus one bit per role for each pair some role grants. That is 2 MB for 200 actions and 500 resources, and 65 MB for 10,000 roles with five permissions each on a resource of their own. One kind of catalog gets out of hand: many roles that each bring their own action **and** their own resource. 1,000 of them take 21 MB, and the table stops there. It holds at most `IAM_MAX_TABLE_PAIRS`, 1,000,000 pairs of an action and a resource. Past that it is not built, **every** check is denied with `IAM_TABLE_TOO_LARGE` (`meta: { actions, resources, indexed, limit }`), and the console says so once. `admin.savePolicy`, `admin.saveRole` and `admin.import` refuse the write that would get there, with `LIMIT_EXCEEDED`, so this only happens to rows written to the store some other way. Before 6.0.0 there was no limit, and 5,000 such roles took 525 MB in every process. A policy with a wildcard in a rule or in `targets` stays out of the table and is read through an index of its rules, which counts toward the same limit: each rule, each action or resource it files a rule under, and each pair of them counts as twelve pairs, since one takes up to about 265 bytes. That leaves room for about 83,000 of them, which `indexed` counts. Keep the list of actions short and shared, and you will not notice the table.
+
+### Scope has two mechanisms
 
 They are easy to conflate.
 
-1. **Subject-level scoped grants** (`subject.scopedRoles`, "this user holds `editor` within `org-1`") are resolved by `enrichSubjectWithScopedRoles` *before* the lookup runs. A matching grant becomes a plain role name in `subject.roles`, so the bitmask path sees an ordinary role. Scope is never a table dimension for this case - it has already collapsed into a bit.
-2. **Permission-level scope** (`IPermission.scope` or `IRole.scope`, "this permission only applies within scope X regardless of who holds the role") cannot be pre-resolved, because it depends on the request's scope. It disqualifies the permission from the bitmask and compiles into `rbacDynamic` instead - a per-cell group carrying the role mask, the required scope and any conditions. Matching is `scopeCovers(declared, req.scope, table.scopeMode)`: exact equality, plus `'*'` as a global that covers even an absent request scope, plus - under `scopeMode: 'hierarchical'` - a descendant (`org-1` covers `org-1.team-a`). Never a prefix-sharing sibling: `org-1` does not cover `org-10`, because the test is `requestScope.startsWith('org-1.')`. Never upward, and never on an absent request scope unless the declared scope is `'*'`.
+1. **Subject-level scoped grants** (`subject.scopedRoles`, "this user holds `editor` within `org-1`") are resolved by `enrichSubjectWithScopedRoles` *before* the lookup runs. A matching grant becomes a plain role name in `subject.roles`, so the table sees an ordinary role. Scope is never a table dimension for this case.
+2. **Permission-level scope** (`IPermission.scope` or `IRole.scope`, "this permission only applies within scope X regardless of who holds the role") cannot be pre-resolved, because it depends on the request's scope. It takes the permission out of `allow` and into `rbacDynamic`, where the grant carries its required scope and any conditions. Matching is `scopeCovers(declared, req.scope, table.scopeMode)`: exact equality, plus `'*'` as a global that covers even an absent request scope, plus - under `scopeMode: 'hierarchical'` - a descendant (`org-1` covers `org-1.team-a`). Never a prefix-sharing sibling: `org-1` does not cover `org-10`, because the test is `requestScope.startsWith('org-1.')`. Never upward, and never on an absent request scope unless the declared scope is `'*'`.
 
 The engine's `scopeMode` is baked onto the table at compile time for exactly this reason, and the same `scopeCovers` is exported from the package root as `iamScopeCovers` (with `iamScopeAncestors` alongside it) - the engine's own function, not a copy.
-
-Two org-scoped roles granting the same `update`/`org` cell become two small groups at one cell:
-
-| Group | `roleMask` | `scope` |
-| --- | --- | --- |
-| org1-admin's grant | bit 0 | `'org-1'` |
-| org2-admin's grant | bit 1 | `'org-2'` |
-
-A subject holding `org1-admin` asking with `scope: 'org-1'` matches the first group and returns without touching the second. That is linear in the number of groups at one cell, not in the number of scoped permissions in the system.
 
 ## The CompiledTable
 
@@ -223,13 +208,13 @@ interface CompiledTable {
   readonly policyCombine: AccessControl.PolicyCombine
   readonly scopeMode: 'flat' | 'hierarchical'
   readonly kind: Uint8Array
-  readonly touched: Uint8Array
+  readonly allowRow: Int32Array
   readonly allow: Uint32Array
+  readonly words: number
   readonly dynamic: (readonly DynamicPolicyGroup[] | undefined)[]
-  readonly rbacDynamic: (readonly RbacRuleGroup[] | undefined)[]
-  readonly hasFlatSource: boolean
-  readonly hasRbacSource: boolean
-  readonly rbacResidual: AccessControl.IPolicy | null
+  readonly rbacDynamic: (RbacGrantsByRole | undefined)[]
+  readonly rbacWildcard: PatternMap<ReadonlyMap<string, RbacGrantsByRole>>
+  readonly rbacWildcardResources: PatternMap<string>
   readonly residualPolicies: readonly AccessControl.IPolicy[]
 }
 ```
@@ -238,40 +223,38 @@ interface CompiledTable {
 | --- | --- |
 | `nResources` | Row stride for the index arithmetic. |
 | `actionId` / `resourceId` | Name to index for each dimension. A name absent here has no cell. |
-| `roleId` | Role name to bit position. Bounded at 32 entries. |
+| `roleId` | Role name to number, which picks its word and bit in `allow`. |
 | `policyCombine` | Copied from the engine config; drives the final cross-source fold. |
-| `scopeMode` | Copied from the engine config. A role permission's declared scope is stored literally on `RbacRuleGroup` and matched at lookup, so the table has to carry the mode that match runs under. |
-| `kind` | `CellKind` per cell. ABAC only. |
-| `touched` | `1` when some flat ABAC policy has a rule shaped for this cell. ABAC only. |
-| `allow` | RBAC grant bitmask per cell, inheritance already folded in. Read only by the RBAC vote. |
+| `scopeMode` | Copied from the engine config. A role permission's declared scope is stored literally on `RbacGrant` and matched at lookup, so the table has to carry the mode that match runs under. |
+| `kind` | `CellKind` per cell, for flat policies only. `NONE` where none of them has a rule. |
+| `allowRow` | The cell's row of `allow`, or `-1` when no role grants it outright. |
+| `allow` | Plain role grants, `words` numbers per row and one bit per role, inheritance already folded in. Read only by the RBAC vote. |
+| `words` | How many numbers one row of `allow` takes. |
 | `dynamic` | Per-cell `DynamicPolicyGroup[]`, valid when `kind === DYNAMIC`. |
-| `rbacDynamic` | Per-cell `RbacRuleGroup[]` for scoped or conditioned role permissions. |
-| `hasFlatSource` | Any flat ABAC policy exists at all. |
-| `hasRbacSource` | Any role contributes any permission - simple, dynamic or residual. |
-| `rbacResidual` | Synthetic policy holding only wildcarded role permissions, or `null`. |
-| `residualPolicies` | ABAC policies excluded from the flat model. Never includes `rbacResidual`. |
+| `rbacDynamic` | Per cell, the scoped or conditional role grants by the id of the role holding them. |
+| `rbacWildcard` | Wildcard role grants, by action pattern, then resource pattern, then role id. |
+| `rbacWildcardResources` | Every resource pattern in `rbacWildcard`, to find the ones a request matches. |
+| `residualPolicies` | ABAC policies excluded from the flat model. Never includes a role grant. |
 
-The two group shapes:
+The two entry shapes:
 
 ```ts
 interface DynamicPolicyGroup {
-  readonly policyId: string
-  readonly algorithm: AccessControl.CombiningAlgorithm
   readonly rules: readonly AccessControl.IRule[]
   readonly policy: AccessControl.IPolicy
   /** Subject must hold one of these for the group to vote. undefined applies to everyone. */
   readonly targetRoles?: readonly string[]
 }
 
-interface RbacRuleGroup {
-  readonly roleMask: number
+interface RbacGrant {
   readonly scope?: string
   readonly conditions?: AccessControl.IConditionGroup
-  readonly policy: AccessControl.IPolicy
+  /** The last pass over held grants that tried it, so a subject who reaches it twice tries it once. */
+  triedBy: number
 }
 ```
 
-`policy` on both exists purely so a rotten rule can be attributed through `onPolicyError`. The one on `RbacRuleGroup` is a synthetic source policy shared by every RBAC group and is never evaluated directly.
+`policy` on the first gives the combining algorithm, and names the policy when a rotten rule is reported through `onPolicyError`. A rotten role grant is reported under `__rbac__`.
 
 ### A real table
 
@@ -285,63 +268,77 @@ One role - `editor`, with permission `update` on `post` - and one ABAC policy, `
   roleId: Map(1) { 'editor' => 0 },
   policyCombine: 'and',
   scopeMode: 'flat',
-  kind: Uint8Array(2) [ 0, 2 ],
-  touched: Uint8Array(2) [ 0, 1 ],
-  allow: Uint32Array(2) [ 1, 0 ],
-  dynamic: [ <1 empty item>, [ { policyId: 'ownership', algorithm: 'deny-overrides', ... } ] ],
+  kind: Uint8Array(2) [ 0, 3 ],
+  allowRow: Int32Array(2) [ 0, -1 ],
+  allow: Uint32Array(1) [ 1 ],
+  words: 1,
+  dynamic: [ <1 empty item>, [ { rules: [Array], policy: [Object], targetRoles: undefined } ] ],
   rbacDynamic: [ <2 empty items> ],
-  hasFlatSource: true,
-  hasRbacSource: true,
-  rbacResidual: null,
+  rbacWildcard: (nothing filed),
+  rbacWildcardResources: (nothing filed),
   residualPolicies: []
 }
 ```
 
 `nResources` is 1, so `idx` equals the action index.
 
-| `idx` | Cell | `touched` | `kind` | `allow` | Reading |
-| --- | --- | --- | --- | --- | --- |
-| 0 | update / post | `0` | `0` | `1` | No ABAC policy touches this cell, so `touched` is `0` and the `kind` value is only the array's zero default - never read, because `touched` is checked first. The real answer comes from `allow = 1`: bit 0 is `editor`. |
-| 1 | read / post | `1` | `2` | `0` | `ownership` has a condition, so the cell cannot be constant. `dynamic[1]` holds the group evaluated per request. No role grants `read`/`post`, so `allow` is `0` and the verdict here is entirely ABAC. |
+| `idx` | Cell | `kind` | `allowRow` | Reading |
+| --- | --- | --- | --- | --- |
+| 0 | update / post | `0` | `0` | `NONE`: no policy has a rule here. The answer comes from row 0 of `allow`, which is `1`: bit 0 is `editor`. |
+| 1 | read / post | `3` | `-1` | `DYNAMIC`: `ownership` has a condition, so its group in `dynamic[1]` is evaluated per request. No role grants `read`/`post`, so there is no row and the verdict is entirely the policy's. |
 
 ## Request time
 
 <MermaidDiagram chart={`flowchart TD
-    L["lookup(table, mask, action, resource, req)"] --> A["abacFlatVote"]
+    L["lookup(table, action, resource, req)"] --> A["flatVotes"]
     L --> B["rbacVote"]
-    L --> C["residualPolicies loop - evaluatePolicyFast each"]
-    A --> A1{"hasFlatSource, known dims, touched?"}
-    A1 -- "no" --> AN["abstain"]
-    A1 -- "yes" --> A2{"kind"}
-    A2 -- "CONST_ALLOW" --> AT["true"]
-    A2 -- "CONST_DENY" --> AF["false"]
-    A2 -- "DYNAMIC" --> AD["evaluateDynamicCell over the policy groups"]
-    B --> B1{"mask AND allow[idx] nonzero?"}
-    B1 -- "yes" --> BT["true"]
-    B1 -- "no" --> B2["scan rbacDynamic groups"]
-    B2 --> B3["fall back to rbacResidual"]
-    B3 --> B4{"any role grants this cell at all?"}
-    B4 -- "yes" --> BD["defaultEffect"]
-    B4 -- "no" --> BN["abstain"]
-    AT --> Z["collect non-abstaining votes, then combine"]
+    L --> C["residualVotes - evaluatePolicyFast for each"]
+    A --> A1{"kind of the cell"}
+    A1 -- "NONE, or no such cell" --> AN["no vote"]
+    A1 -- "CONST_ALLOW" --> AT["allow"]
+    A1 -- "CONST_DENY" --> AF["deny"]
+    A1 -- "DYNAMIC" --> AD["one vote per policy group"]
+    B --> B1{"a held role's bit set in this cell's row of allow?"}
+    B1 -- "yes" --> BT["allow"]
+    B1 -- "no" --> B2["the held roles' grants in rbacDynamic"]
+    B2 -- "one applies" --> BT
+    B2 -- "none" --> B3["the held roles' grants in rbacWildcard"]
+    B3 -- "one applies" --> BT
+    B3 -- "none" --> B4{"does any role grant this pair at all?"}
+    B4 -- "yes" --> BD["undecided"]
+    B4 -- "no" --> BN["no vote"]
+    AT --> Z["combine the votes"]
     AF --> Z
     AD --> Z
     BT --> Z
     BD --> Z
     C --> Z`} />
 
-Three sources vote. Each can **abstain** - return no vote at all - and abstaining is different from voting deny. Only non-abstaining votes are collected, and the final fold is `some` when `policyCombine` is `'allow-overrides'` and `every` otherwise. If nothing voted, the verdict is `defaultEffect`, and when that produces an allow the engine raises the `failOpen` signal that surfaces in `onMetrics`.
+The flat policies, the roles and the residual policies vote. A vote is one of three:
 
-### The ABAC flat vote
+- **allow** or **deny**: a rule or a grant decided.
+- **undecided**: it applies to the request, but nothing in it decided. This counts as `defaultEffect`.
 
-Abstains when the table has no flat ABAC source, when the action or resource is outside the cell universe, when `touched[idx]` is `0`, or when every policy group at a `DYNAMIC` cell threw. Otherwise `CONST_ALLOW` is `true`, `CONST_DENY` is `false`, and a `DYNAMIC` cell runs its groups.
+Whoever has nothing to say about a request casts **no vote**, which is different from a deny.
 
-Inside a `DYNAMIC` cell, each group is one policy. A group whose `targetRoles` the subject does not hold is skipped entirely - not counted as a deny. Surviving groups filter their rules by condition, fold them with the **policy's own** combining algorithm, and contribute one boolean. Those per-policy booleans are then folded with `policyCombine`. A group that throws is reported through `onPolicyError` and dropped; if every group threw, the cell abstains rather than fail-closing the whole request.
+Only which kinds of vote were cast matters, not how many or in what order, so a check keeps them as bits of one number. Combining them is one test:
 
-### The RBAC vote
+```ts
+const allowed = policyCombine === 'allow-overrides' ? (votes & ALLOW) !== 0 : (votes & DENY) === 0
+```
+
+With `'allow-overrides'` one allow is enough. Otherwise one deny refuses. If nobody voted, the verdict is `defaultEffect`. When an allow rests on `defaultEffect`, through an undecided vote or because nobody voted, the engine raises the `failOpen` signal that surfaces in `onMetrics`.
+
+### The flat policies' votes
+
+There is no vote when the action or resource has no cell, or when the cell is `NONE`. `CONST_ALLOW` is an allow and `CONST_DENY` a deny, with nothing left to evaluate. A `DYNAMIC` cell asks its policy groups.
+
+Each group is one policy. A group whose `targetRoles` the subject does not hold is skipped entirely - not counted as a deny. Each of the others filters its rules by condition, folds them with the **policy's own** combining algorithm, and casts one vote: the effect of the rule that decided, or undecided when no rule matched.
+
+### The roles' vote
 
 <Callout tone="warning" title="RBAC's three sources are one vote, never three">
-  `allow`, `rbacDynamic` and `rbacResidual` are three ways of storing the same
+  `allow`, `rbacDynamic` and `rbacWildcard` are three ways of storing the same
   logical RBAC grant. They are OR'd inside a single `rbacVote()` call. Treating
   them as independent voters would let an `'and'`-combined table double-count
   RBAC, and would let a source with nothing to say veto every request the others
@@ -350,29 +347,32 @@ Inside a `DYNAMIC` cell, each group is one policy. A group whose `targetRoles` t
 
 Order of consultation:
 
-1. If there is no RBAC source at all, abstain.
-2. `mask & allow[idx]` non-zero - allowed. The common case, and it short-circuits before anything else runs.
-3. Otherwise scan `rbacDynamic[idx]`: skip a group whose `roleMask` the subject does not intersect, skip one whose declared `scope` does not cover `req.scope` under `table.scopeMode`, skip one whose conditions fail. The first surviving group allows - role permissions are allow-only, so first match wins.
-4. Otherwise evaluate `rbacResidual` if present. A non-null result is the vote.
-5. Otherwise: if any role anywhere grants this exact cell - a non-zero `allow` value, or a group with a non-zero `roleMask` - the miss is a real "not this subject's roles", so the vote is `defaultEffect`. If nothing grants this cell at all, abstain. A group whose `roleMask` is `0` is excluded on purpose: it can only come from a duplicate role id whose shadowed definition still produced groups, so nobody can ever hold it. Counting it made the table cast a `defaultEffect` vote at a cell RBAC is genuinely NotApplicable for - an availability bug under `'deny'`, a fail-open allow under `'allow'`.
+1. If no role grants any permission, there is no vote.
+2. If the cell has a row in `allow` and a held role's bit is set in it, allow. This is the common case, and nothing else runs.
+3. Otherwise go through the held roles' grants in `rbacDynamic[idx]`, skipping one whose declared `scope` does not cover `req.scope` under `table.scopeMode`. One without conditions allows at once. Conditions are the slow part, so they are asked only when no held grant allows without any, and the first that passes allows.
+4. Otherwise do the same with the held roles' grants in `rbacWildcard`, under every pair of patterns the request matches.
+5. Otherwise: if **any** role grants this pair, held by this subject or not, the miss is a real "not this subject's roles", so the vote is undecided. If no role grants it at all, there is no vote. A grant no role id can reach, because a later role with the same id replaced its role, does not count as one.
 
 Step 5 is the distinction between "no" and "nobody is talking about this", and it is the same distinction the interpreter draws with NotApplicable.
 
-Error handling differs by source, deliberately.
-
-In the `rbacDynamic` scan the catch is **per group**, not around the loop. Those groups are independent grants from separate roles that only look like one policy because the compiler folds them into a single allow-only `__rbac__`. Wrapping the whole loop let one unreadable permission delete every unrelated grant in the cell, so the table denied what the interpreter allowed. Abstaining per grant is safe here precisely because role permissions are allow-only - there is no deny to lose - and a scan where every grant abstained still falls through to step 5 rather than vanishing.
-
-A throw from `rbacResidual` follows the Indeterminate contract instead: the deny check is asked of the whole policy, so it denies if `rbacResidual` carries any deny rule and otherwise casts the `defaultEffect` vote. A throw in one ABAC policy group only drops that group.
-
 ### Residual policies
 
-Each residual policy is evaluated per request with `evaluatePolicyFast`, the same function development mode uses internally. A `null` result means the policy was not applicable and casts no vote. A throw is reported through `onPolicyError` and the policy is skipped - one rotten policy never fails the request closed on its own.
+Each residual policy is evaluated per request with `evaluatePolicyFast`. A `null` result means the policy was not applicable and casts no vote.
 
-The fail-skip contract is pinned by a four-path test matrix covering a throw in an ABAC dynamic cell, in the RBAC residual, in the residual-policy loop and in the `rbacDynamic` scan, each crossed with "another source voted" and "nothing else voted", under both `defaultEffect` settings. The invariant in every case: a throw abstains, it never vetoes.
+A residual policy with a condition that could throw, such as one that uses `matches` or compares with `$subject.id`, is handed to the interpreter's own `evaluatePolicy`. The fast path can reach a verdict before it gets to the throwing rule, and the two modes must agree. It is the only part of the interpreter that production runs.
+
+### When something throws
+
+An error is never read as "nothing to say". Whatever threw is reported through `onPolicyError`, and then:
+
+- **A policy**, in a `DYNAMIC` cell or residual, stays applicable. It votes deny if it carries any deny rule, and is undecided otherwise. Dropping its vote would let a request switch off a deny by making it fail.
+- **A role grant** skips only itself. Grants are independent of each other and allow-only, so there is no deny to lose. If no other grant applies, the roles' vote is undecided, as in step 5.
+
+Both match what the interpreter does. `compiled.boundary.test.ts` pins every combination: where the error happens, whether anything else voted, and both `defaultEffect` settings.
 
 ### Wildcard buckets
 
-Residual policies and `rbacResidual` are where real matching still happens, and `indexPolicy` keeps that cheap by bucketing rules on whichever side is still literal instead of scanning all wildcard rules on every request.
+Residual policies are where real matching still happens, and `indexPolicy` keeps that cheap by bucketing rules on whichever side is still literal instead of scanning all wildcard rules on every request.
 
 <MermaidDiagram chart={`flowchart TD
     R["rule with wildcards"] --> Q{"which side is literal?"}
@@ -387,37 +387,51 @@ Residual policies and `rbacResidual` are where real matching still happens, and 
 
 A request scans the buckets its own action and resource key into, plus `wildcardBoth`. Cost goes from "every wildcard rule in the policy, unconditionally" to "the matching buckets plus `wildcardBoth`". The worst case, where every rule wildcards both sides, degrades back to the old behaviour and is never worse.
 
-A literal hit never lets a request skip `wildcardBoth`: combining algorithms need every rule that could apply, and a wildcard rule's effect can outrank a literal match's. Only the two *targeted* buckets are skipped when their key misses.
+A literal hit lets a request skip the wildcard buckets only when it settles the algorithm: a deny under `deny-overrides`, an allow under `allow-overrides`. Otherwise every rule that could apply is needed, since a wildcard rule's effect can outrank a literal match's.
 
-Development's interpreter uses the same index, so this optimisation lifted both paths.
+Only `evaluatePolicyFast` uses these buckets. The interpreter walks a policy's rules in order, which is what lets it name the rule that decided.
 
 ## Lifecycle
 
 The table is built lazily on the first `authorize()` or `permissions()` call - in either mode - from the current roles and the **raw** adapter policies, deliberately not the RBAC-merged view. `compileTable` derives its own RBAC representation from the roles, so feeding it a pre-merged `__rbac__` policy would double-count every role grant. The compiler itself is pulled in with a dynamic `import()`, so the bake lands in its own chunk.
 
-It also expires on its own: `Date.now() - builtAt >= cacheTTL`, where `builtAt` is stamped at **the moment the table's oldest input was read**, not at `Date.now()`. Without an invalidator wired - the default - that TTL is the only convergence window for a write another process made against the same store. At `cacheTTL: 0` the table is rebuilt on every request, which re-reads `listRoles` and `listPolicies` and re-runs `compileTable` each time: correct, and very slow.
+It also expires on its own, together with the first of the two lists it was built from. A role list that was already 40 seconds old leaves the table 20 seconds, not a fresh `cacheTTL`. Without an invalidator wired - the default - that is the only convergence window for a write another process made against the same store, and it is one `cacheTTL` at most. At `cacheTTL: 0` the table is rebuilt on every request, which re-reads `listRoles` and `listPolicies` and re-runs `compileTable` each time: correct, and very slow.
 
-Every invalidation - `invalidate`, `invalidatePolicies`, `invalidateRoles`, or any of them arriving from a peer via the invalidator - drops the table and bumps a generation counter. `invalidateSubject` does not, because no subject data is compiled in.
+Every invalidation - `invalidate`, `invalidatePolicies`, `invalidateRoles`, or any of them arriving from a peer via the invalidator - drops the table, and the build in flight with it. `invalidateSubject` does not, because no subject data is compiled in.
 
-Rebuilds are single-flighted per generation. Concurrent cold callers share one build; a caller arriving after a later invalidation never receives the older generation's in-flight promise, and a build that finishes after its generation was superseded still returns its table to its own awaiters but does not commit it to the field - an invalidation that landed mid-build must win. `engine.preload()` warms the table alongside the merged policy cache, in both modes.
+Concurrent cold callers share one build. When an invalidation lands in the middle of one, that build still answers the checks already waiting for it, but its table is not kept, and the next check starts a build that reads the new rows. See [an invalidation during a table build](/duck-iam/advanced/engine/caching#an-invalidation-during-a-table-build). `engine.preload()` warms the table in both modes.
 
-A compile failure that is not the role limit denies every request until it is fixed. The
-coded `IamError` `IAM_POLICY_COMPILE_FAILED` (`meta: { policyId, detail }`) - raised by the
-pre-pass that checks `rules`, `actions` and `resources` really are arrays, which is exactly
-the claim that does not survive a policy arriving from a database row - is forwarded to
-`onPolicyError` with its `policyId` and rethrown. Anything else gets one `console.error`
-saying every request will be denied until this is fixed, and is rethrown. The role-limit
-path deliberately emits neither: that message would send an operator hunting an outage that
-is not happening.
+<Callout tone="warning" title="A table that cannot be built denies every request">
+  There is no fallback. A broken policy or role throws the coded `IamError`
+  `IAM_POLICY_COMPILE_FAILED` (`meta: { policyId, detail }`), which goes to
+  `onPolicyError` with its `policyId`. Without that hook, and for any other
+  failure, one `console.error` says that every request will be denied until this
+  is fixed, and why. The error is rethrown either way: `preload()` throws it at
+  boot, and `healthCheck()` answers `ok: false`.
+</Callout>
+
+`IAM_POLICY_COMPILE_FAILED` is raised by the pre-pass that checks the shape of every row:
+
+- a policy is an object with a list of `rules`, and each rule has `actions` and `resources` that are lists of text;
+- a policy's id is not `__rbac__`, which `explain()` and `first-applicable` read as the policy built from the roles;
+- `targets` is an object, or left out, and what it names is a list of text;
+- a role is an object with a text `id`, a list of `permissions`, and a list of text in `inherits` when it has one;
+- every permission has an `action` and a `resource`, both text.
+
+The types claim all of that, which is exactly the claim that does not survive a row arriving from a database. Refusing the row is the safe answer, because a broken row does not stay quiet in a safe way: a deny whose `actions` is `[null]` would never apply to anything, and nobody would hear about it. A role is reported under the id `__rbac__`. `meta.detail` says what is wrong and names the role, the rule, or the row's place in the list.
+
+The same pre-pass runs where no table is built: `explain()` throws the error, and `policyCombine: 'first-applicable'` denies every check.
+
+The pre-pass leaves two things alone. Broken `conditions` on a role's permission skip that permission, and in a policy they make the policy vote as described under [when something throws](#when-something-throws). A policy with an unknown `algorithm`, an unknown rule `effect` or a non-finite `priority` is [residual](#policies-flat-or-residual), and votes the same way on every request it covers. Neither stops `preload()`: use `preload({ validator: true })` to find them at boot.
 
 ## Gotchas
 
-- **`touched` is ABAC-only.** A cell granted only by a role has `touched = 0` and a `kind` byte of `0`, which looks like `CONST_DENY` in a debugger and is never read.
-- **One wildcard rule makes a whole policy residual.** Splitting a policy so the wildcard rules live in their own policy keeps the rest on the fast path.
+- **`kind` is about policies only.** A cell that only a role grants has `kind` `0`, which is `NONE` and not a deny. The grant is in `allow`, `rbacDynamic` or `rbacWildcard`.
+- **One wildcard rule makes a whole policy residual.** Splitting a policy so the wildcard rules live in their own policy keeps the rest on the fast path. A wildcard in a *role's* permission costs nothing like that.
 - **A literal `targets.actions` / `targets.resources` compiles in; a wildcarded one does not.** `targets.roles` always compiles in and gates the vote at request time.
-- **Abstaining is not denying.** Under `policyCombine: 'and'`, a source that abstains does not veto; a source that votes `false` does. This is the single most common source of surprise when comparing a production verdict to intuition.
-- **There are two scopes and `scopeMode` governs both.** Subject-level scoped grants collapse into role bits before the lookup; permission-level scope is matched inside the table by `scopeCovers`, which honours `'*'` and, under `'hierarchical'`, descendants.
-- **The 32-role limit is a JavaScript semantics wall, not a tuning knob.** There is no option to raise it and no mode that escapes it. Past 32 the engine keeps answering correctly on the interpreter and tells you so through `healthCheck()`.
+- **No vote is not a deny.** Under `policyCombine: 'and'`, a policy that does not apply does not veto; one that votes deny does. This is the single most common source of surprise when comparing a production verdict to intuition.
+- **There are two scopes and `scopeMode` governs both.** Subject-level scoped grants become plain roles before the lookup; permission-level scope is matched inside the table by `scopeCovers`, which honours `'*'` and, under `'hierarchical'`, descendants.
+- **`maxRoles` denies, it does not truncate.** Any number of roles compiles, but a catalog larger than `maxRoles` never gets that far.
 
 ## See also
 

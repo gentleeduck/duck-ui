@@ -18,11 +18,11 @@ A revoke is the dangerous direction. `engine.admin.revokeRole('u-1', 'admin')` o
 
 An invalidator closes that window. Every local invalidation is also broadcast; every process subscribed to the same channel applies the matching local invalidation. Propagation is one Redis round-trip instead of one TTL.
 
-The contract itself is transport-agnostic - `IamEngineTypes.IInvalidator` is two methods, `publish` and `subscribe`. The Redis implementation is the one shipped in the box; see [Custom transports](#custom-transports) for NATS, Kafka, or an in-process bus.
+The contract itself is transport-agnostic - `IamEngineTypes.IInvalidator` is two methods, `publish` and `subscribe`, and an optional `status`. The Redis implementation is the one shipped in the box; see [Custom transports](#custom-transports) for NATS, Kafka, or an in-process bus.
 
 ## Setup
 
-The invalidator has no runtime dependencies of its own. It talks to whatever client you already use, through a three-method structural interface - one of them optional - that both ioredis and node-redis v4+ satisfy.
+The invalidator has no runtime dependencies of its own. It talks to whatever client you already use, through a three-method structural interface - one of them optional - that both ioredis and node-redis v4+ fit with the few lines below.
 
 <PackageManagerTabs bun="bun add @gentleduck/iam" npm="npm i @gentleduck/iam" pnpm="pnpm add @gentleduck/iam" yarn="yarn add @gentleduck/iam" />
 
@@ -43,7 +43,7 @@ The engine subscribes once at construction and releases the subscription in `dis
 ```ts
 import { IamEngine } from '@gentleduck/iam'
 import { createIamRedisInvalidator } from '@gentleduck/iam/invalidators/redis'
-import Redis from 'ioredis'
+import { Redis } from 'ioredis'
 
 const pub = new Redis()
 const sub = new Redis() // subscriber must be a separate connection
@@ -57,7 +57,9 @@ const invalidator = createIamRedisInvalidator({
       })
       await sub.subscribe(ch)
     },
-    unsubscribe: (ch) => sub.unsubscribe(ch),
+    unsubscribe: async (ch) => {
+      await sub.unsubscribe(ch)
+    },
   },
   secret: process.env.IAM_INVALIDATE_SECRET, // required in production
   onSubscribeError: (err, channel) => alerts.page('iam-invalidation-deaf', { channel, err }),
@@ -192,7 +194,7 @@ type IInvalidateEvent<TRole extends string = string> =
   | { readonly kind: 'subject'; readonly subjectId: string }
 ```
 
-Each admin mutation maps to exactly one event kind:
+Each admin mutation maps to one event kind:
 
 | Admin call | Local invalidation | Broadcast event |
 | --- | --- | --- |
@@ -200,10 +202,12 @@ Each admin mutation maps to exactly one event kind:
 | `saveRole(role)` | `cache.invalidateRoles(role.id)` | `{ kind: 'roles', roleId }` |
 | `deleteRole(id)` | `cache.invalidateRoles(id)` | `{ kind: 'roles', roleId }` |
 | `assignRole`, `revokeRole`, `updateAssignmentScope`, `setAttributes` | `cache.invalidateSubject(subjectId)` | `{ kind: 'subject', subjectId }` |
+| `assignRoles`, `revokeRoles`, `invalidateSubjects` | `cache.invalidateSubject(subjectId)` per subject | one `{ kind: 'subject', subjectId }` per distinct subject |
+| `moveRoleScopes` | `cache.invalidateSubject(subjectId)` per row | at least one `{ kind: 'subject', subjectId }` per row |
 | `import(snapshot)` | `invalidatePolicies()` then `invalidateRoles()` | two events: `policies`, then `roles` with no `roleId` |
 | `engine.cache.invalidate()` | everything | `{ kind: 'all' }` |
 
-Note that `roleId` is optional on the `roles` event and its absence is meaningful, not a defect: a `roles` event without a `roleId` clears the whole subject cache, while one carrying a `roleId` only evicts subjects that actually hold that role (globally or as a scoped role). `redis-invalidator-event-shape.test.ts` pins that `{ kind: 'roles' }` is accepted as-is.
+Note that `roleId` is optional on the `roles` event and its absence is meaningful, not a defect: a `roles` event without a `roleId` clears the whole subject cache, while one carrying a `roleId` evicts the subjects that hold that role or one that inherits it (globally or as a scoped role), and every subject when this node has no role list cached. `redis-invalidator-event-shape.test.ts` pins that `{ kind: 'roles' }` is accepted as-is.
 
 Every other shape is rejected before it reaches a handler. `{ kind: 'subject' }` with a missing, non-string, or empty `subjectId`, `{ kind: 'roles', roleId: 42 }`, `{ kind: 'unknown' }`, and `{}` are all dropped. This is deliberate: an invalidate event with an `undefined` `subjectId` would be a no-op that looks like success, and a tampered payload must never be able to steer which cache entry gets cleared.
 
@@ -219,6 +223,7 @@ This is the full path of a revoke on node A becoming a cache eviction on node B.
     Op->>A: admin.revokeRole u-1, admin
     A->>A: adapter.revokeRole write
     A->>A: cache.invalidateSubject u-1
+    A->>A: hand the event to every engine on this invalidator
     A->>R: PUBLISH signed envelope
     R-->>A: echo back to the publisher
     A->>A: instanceId matches self, ignored
@@ -234,7 +239,9 @@ Three details in that sequence are load-bearing.
 
 **The local invalidation happens first.** `cache.invalidateSubject` clears node A's own caches and *then* calls `invalidator.publish`. Node A is already correct before the broadcast leaves the process, which is why a publish failure is survivable.
 
-**Node A ignores its own message.** Redis delivers a published message to every subscriber on the channel, including the publisher's own subscriber connection. Without the `instanceId` filter, every local mutation would echo back and clear caches the process had already rebuilt - under write load that becomes an invalidation storm. The subscriber compares `payload.instanceId` against its own per-process UUID and returns early on a match. `redis-invalidator.test.ts` loops a published message straight back to its own bus and asserts no handler fires.
+**Node A ignores its own message.** Redis delivers a published message to every subscriber on the channel, including the publisher's own subscriber connection. Without the `instanceId` filter, every local mutation would echo back and clear caches the process had already rebuilt - under write load that becomes an invalidation storm. The subscriber compares `payload.instanceId` against its own `instanceId` and returns early on a match. `redis-invalidator.test.ts` loops a published message straight back to its own bus and asserts it adds nothing.
+
+**Engines that share one invalidator hear each other from `publish`.** The echo carries their invalidator's own `instanceId`, so it cannot reach them. Instead `publish` hands the event to every engine subscribed to that invalidator before it goes on the bus, whether or not Redis takes it. The engine that published clears again what it has just cleared, which costs nothing and publishes nothing. Until 6.0.0 it did not, and a role revoked through one engine stayed granted in the others until their `cacheTTL` ran out.
 
 **Node B applies with `broadcast: false`.** `applyInvalidateEvent` dispatches to the same `invalidate*` functions the local path uses, but with broadcasting suppressed. Without that, B would re-publish what it just received, C would re-publish B's copy, and the channel would never quiesce.
 
@@ -248,7 +255,7 @@ Redis pub/sub is fire-and-forget. There is no acknowledgement, no persistence, a
 
 **A dropped message is silent and self-healing.** If the subscriber connection is down, if the message exceeds a guard limit, or if the signature does not verify, the event is simply gone. That node's caches stay stale until the affected entries expire on their own - at most `cacheTTL` seconds, default `60`, and the TTL covers all of it: the subject cache, the role cache, the policy cache and the compiled table. The next request after expiry re-reads from the adapter and is correct again. The failure mode is bounded staleness, not permanent divergence, which is exactly the pre-invalidator behaviour.
 
-Staleness runs in **both** directions, because a grant publishes `{kind:'subject'}` exactly as a revoke does. A deaf replica serves a stale **allow** for a revoked role and a stale **deny** for a freshly granted one, each until its TTL retires the entry. The stale allow is the one to alert on. A time-boxed grant can expire earlier than the TTL, because the cache caps an entry at the grant's own `notAfter` - but nothing shortens the window for an ordinary revoke.
+Staleness runs in **both** directions, because a grant publishes `{kind:'subject'}` exactly as a revoke does. A deaf replica serves a stale **allow** for a revoked role and a stale **deny** for a freshly granted one, each until its TTL retires the entry. The stale allow is the one to alert on. A time-boxed grant can expire earlier than the TTL, because the cache caps an entry at the grant's own `expiresAt` - but nothing shortens the window for an ordinary revoke.
 
 <Callout tone="info" title="cacheTTL is the backstop">
 Because a dropped message degrades to TTL expiry, `cacheTTL` is your worst-case staleness budget even with an invalidator wired. Treat the invalidator as the fast path and the TTL as the correctness floor; do not raise `cacheTTL` to hours on the assumption that pub/sub will always land.
@@ -265,25 +272,25 @@ The invalidator does not implement reconnection, and does not try to detect a br
     Subscribed --> Idle: last handler detached, client.unsubscribe issued
     Idle --> [*]: engine.dispose`} />
 
-`client.subscribe(channel, handler)` is issued exactly once, on the first `subscribe()` call, guarded by an internal latch. Registering more handlers reuses the same subscription. The teardown function returned by `subscribe()` removes one handler; only when the last handler detaches does the invalidator clear the latch and call `client.unsubscribe?.(channel)`. `engine.dispose()` invokes that teardown, which is why disposing an engine actually releases the Redis subscription instead of leaking it.
+`client.subscribe(channel, handler)` is issued on the first `subscribe()` call. Once it has succeeded an internal latch keeps it from being issued again, so registering more handlers reuses the same subscription. The teardown function returned by `subscribe()` removes one handler; only when the last handler detaches does the invalidator clear the latch and call `client.unsubscribe?.(channel)`. `engine.dispose()` invokes that teardown, which is why disposing an engine actually releases the Redis subscription instead of leaking it.
 
 What this means operationally:
 
-- **The invalidator never re-issues SUBSCRIBE.** Once `subscribe()` resolves the latch stays set. A `CLIENT KILL`, a failover, or a Redis restart leaves the node permanently deaf unless the client library resubscribes on reconnect.
+- **The invalidator never re-issues a SUBSCRIBE that succeeded.** Once `subscribe()` resolves the latch stays set. A `CLIENT KILL`, a failover, or a Redis restart leaves the node permanently deaf unless the client library resubscribes on reconnect.
 - **ioredis** re-subscribes automatically after a reconnect, so the handler keeps receiving messages with no involvement from the invalidator.
 - **node-redis v4+** likewise restores subscriptions on reconnect. A hand-rolled client may not.
-- **A *rejected* first subscribe is different from a killed connection.** It is reported through `onSubscribeError` and retried on the next `subscribe()` call, because the latch is only set after the promise resolves.
+- **A *rejected* first subscribe is different from a killed connection.** It is reported through `onSubscribeError` and retried by the next `publish()` (at most once every 5 seconds) or `subscribe()`, because the latch is only set after the promise resolves. The engine calls `subscribe()` once, so a node that never writes never retries.
 - **Messages published during the disconnect window are lost.** Redis buffers nothing for a disconnected subscriber. Those nodes are stale until TTL expiry, per the previous section.
 
-<Callout tone="warning" title="`healthCheck()` does not know about the subscription">
-`engine.healthCheck()` probes the adapter and the compiled table. It never
-consults the invalidator, so a replica whose subscribe failed - or whose
-connection was killed and never restored - reports `ok: true` while serving
-pre-revocation decisions for up to one `cacheTTL`. The health endpoint is not
-invalidation liveness. Monitor `PUBSUB NUMSUB <channel>` and alert when it
-sits below the replica count for longer than one `cacheTTL`; that is the only
-external signal of a node gone deaf. Page on `onSubscribeError` as well - a
-failed publish drops one event, a failed subscribe drops every future one.
+<Callout tone="warning" title="`healthCheck()` sees a failed subscribe, not a dropped connection">
+`engine.healthCheck()` adds `invalidator: { subscribed: false }` until the
+subscribe has succeeded. `ok` stays `true`, so alert on that field. It cannot
+see a connection that was killed later and never restored: that replica looks
+healthy while serving pre-revocation decisions for up to one `cacheTTL`.
+Monitor `PUBSUB NUMSUB <channel>` for it, and alert when it sits below the
+replica count for longer than one `cacheTTL`. Page on `onSubscribeError` as
+well - a failed publish drops one event, a failed subscribe drops every one
+until a retry succeeds.
 </Callout>
 
 If a minute of staleness after a Redis blip is too much for your risk profile, close the gap explicitly by clearing the local caches when the client reports it is back:
@@ -301,13 +308,13 @@ sub.on('ready', () => {
 
 ## Failure modes
 
-Every rejection path drops the message and reports it through `onMessageDropped`, or through a rate-limited `console.warn` when no hook is wired. Nothing throws into the subscriber.
+Every rejection path drops the message and reports it through `onMessageDropped`, or through a rate-limited `console.warn` when no hook is wired. There are two exceptions: JSON that is not an object is dropped silently, and text that is not JSON is reported only when `secret` is set. Nothing throws into the subscriber.
 
 | Failure | Behaviour | Drop reason string |
 | --- | --- | --- |
 | `client.publish` throws **or rejects** | Local invalidation already applied; `onPublishError(err, channel)` is called; nothing is thrown to the caller | `publish failed (<message>)` (reaches `onMessageDropped` when only that hook is wired) |
 | `onPublishError` itself throws | Swallowed - the fail-soft contract wins | none |
-| `client.subscribe` throws or rejects | Node receives nothing until a later `subscribe()` succeeds; `onSubscribeError(err, channel)` is called | none |
+| `client.subscribe` throws or rejects | Node receives nothing until a retry succeeds; `onSubscribeError(err, channel)` is called for every failed attempt | none |
 | Redis unreachable for the subscriber | Messages lost; caches stale until `cacheTTL` | none - the client owns connection errors |
 | Peer signs, receiver has no `secret` | Envelope dropped, never unwrapped | `v:1 envelope received without secret configured` / `v:2 envelope received without secret configured` |
 | Peer does not sign, receiver has `secret` | Legacy envelope dropped | `unsigned message with secret configured` |
@@ -316,6 +323,7 @@ Every rejection path drops the message and reports it through `onMessageDropped`
 | Secrets differ between peers | Dropped on both sides; invalidation is silently dead | `signature mismatch` |
 | Payload tampered in flight | Dropped | `signature mismatch` |
 | Clock skew above 30 s in either direction | Every message dropped | `replay window exceeded` |
+| The same signed envelope arrives again within 30 s | Dropped; the first one was applied | `replayed envelope (this signature was already applied)` |
 | Wire message above 16 KB of UTF-8 | Dropped before `JSON.parse` | `oversize wire message` |
 | Unparseable JSON | Dropped | `invalid JSON` (reported only when `secret` is set) |
 | Payload nesting above depth 8, or above 64 total keys | Dropped before canonicalisation | `payload exceeds depth/key limits` |
@@ -358,6 +366,7 @@ The hook replaces the console warning rather than doubling it. Read the reason, 
 | Either `without secret configured`, or `unsigned message with secret configured` | The fleet is split mid-rollout. Finish it now - every node is serving up to one `cacheTTL` of stale allow. |
 | `v:1 envelope is not channel-bound` | Old nodes remain. Finish the upgrade, or set `acceptLegacyUnboundEnvelopes: true` on the new nodes for the duration and remove it after. |
 | `replay window exceeded` | Check clock skew across replicas before suspecting the network. |
+| `replayed envelope (this signature was already applied)` | Somebody repeats captured messages, or something between the nodes delivers each one twice. Nothing is applied twice. |
 | `signature mismatch` in volume | A half-applied secret rotation, or somebody is publishing to your channel. |
 | `oversize` / `depth/key` / `malformed` / `invalid JSON` | Someone else has PUBLISH rights on the channel. Tighten the Redis ACL. |
 | `envelope was signed for a different channel` | A relay between tenants. Investigate who can PUBLISH across them. |
@@ -384,7 +393,9 @@ Every incoming message runs the same gauntlet, in this order. The size, depth, a
     B -- "no" --> D
     B -- "yes" --> T{"Timestamp within 30 s"}
     T -- "no" --> D
-    T -- "yes" --> E{"Event shape valid"}
+    T -- "yes" --> Y{"Signature seen before"}
+    Y -- "yes" --> D
+    Y -- "no" --> E{"Event shape valid"}
     V -- "no" --> L{"Secret configured"}
     L -- "yes" --> D
     L -- "no" --> E
@@ -398,9 +409,9 @@ The guards in the diagram carry specific reasoning:
 - **16 KB byte cap.** Measured with `Buffer.byteLength(s, 'utf8')`, not `s.length`. A payload of four-byte emoji would sail past a UTF-16 code-unit cap while carrying four times the bytes; a test builds exactly that blob and asserts it is dropped.
 - **Depth 8 and 64 keys.** The canonical-JSON serialiser used to compute the HMAC pre-image is recursive, so an adversary who could hand it an arbitrarily deep object could stack-overflow the verifier before authentication. The measuring walker is itself iterative - a 100k-deep payload must not `RangeError`, and a test asserts it does not. `canonicalJSON` additionally carries its own depth-16 cap as defence in depth for the publish path.
 - **Refusing a signed envelope in unsigned mode.** Unwrapping it without verifying would let an attacker choose `instanceId`. Set it to a value that collides with the receiver's own UUID and the self-echo filter silences *legitimate* invalidations from every other node - a stale-cache attack that leaves no trace. The envelope is dropped instead.
-- **The 30-second replay window.** Checked in both directions (`age > 30_000` or `age < -30_000`), so a message from a node whose clock runs fast is rejected too. Keep the fleet on NTP: this is the failure that looks like a network problem and is not one. A replay *within* the window, onto the channel the envelope was signed for, is accepted - and that is a cache wipe, not a grant.
+- **The 30-second replay window.** Checked in both directions (`age > 30_000` or `age < -30_000`), so a message from a node whose clock runs fast is rejected too. Keep the fleet on NTP: this is the failure that looks like a network problem and is not one. A replay *within* the window is dropped too: each node remembers the signatures it accepted in the last 30 seconds (at most 5,000) and applies each one once.
 - **The event vocabulary is drop-only.** `all`, `policies`, `roles`, `subject`; there is no verb that grants anything. The worst a forger with the secret achieves is a cache wipe, never an allow the store does not have.
-- **Handler dispatch is per handler, in its own `try/catch`.** Two engines sharing one invalidator is a documented pattern, and an unguarded loop meant engine A's broken handler left engine B on a stale allow.
+- **Handler dispatch is per handler, in its own `try/catch`.** Two engines sharing one invalidator is a documented pattern, and an unguarded loop meant engine A's broken handler left engine B on a stale allow. The same dispatch runs for an inbound message and for the engines on the invalidator that published.
 
 ### Warn coalescing
 
@@ -436,7 +447,7 @@ createIamRedisInvalidator({
 
 The hook catches a synchronous throw **and a rejected promise**. Only the first used to be caught, and a real client does not fail that way: ioredis publishes asynchronously and rejects against a dead broker, so the one failure the hook exists for was the one it never reported - and the rejection went unhandled, which under Node's default `--unhandled-rejections=throw` takes the process down over a lost cache message.
 
-`onSubscribeError` matters more than `onPublishError`: a failed publish drops one event, a failed subscribe drops every future one. Page on it.
+`onSubscribeError` matters more than `onPublishError`: a failed publish drops one event, a failed subscribe drops every one until a retry succeeds. Page on it.
 
 Behaviour pinned by `redis-invalidator-publish-failure.test.ts`:
 
@@ -456,7 +467,7 @@ function createIamRedisInvalidator<TRole extends string = string>(
 ): IamEngineTypes.IInvalidator<TRole>
 ```
 
-Returns an invalidator bound to the resolved channel. Throws a plain `Error` when `tenantId` is present and fails `/^[A-Za-z0-9_-]{1,64}$/`. Emits one `console.warn` per channel when `secret` is not set.
+Returns an invalidator bound to the resolved channel. For an engine whose roles are typed by `createIam()`, pass the role type when you build the invalidator in its own variable: `createIamRedisInvalidator<RoleId>({ ... })`. Written inside the engine config, it is inferred. Throws the coded `IamError` `IAM_REDIS_INVALIDATOR_TENANT_ID_INVALID` (`meta: { got }`) when `tenantId` is present and fails `/^[A-Za-z0-9_-]{1,64}$/`, and `IAM_REDIS_INVALIDATOR_SECRET_EMPTY` when `secret` is an empty string. Emits one `console.warn` per channel when `secret` is not set.
 
 #### Options
 
@@ -465,9 +476,9 @@ Returns an invalidator bound to the resolved channel. Throws a plain `Error` whe
 | `client` | `IamRedisInvalidator.IPubSubLike` | required | Pub/sub adapter: `publish`, `subscribe`, optional `unsubscribe` |
 | `channel` | `string` | `'duck-iam:invalidate'` | Base channel name; one channel is one broadcast group |
 | `tenantId` | `string` | none | Appends `:tenant:<id>` to the channel. Validated against `/^[A-Za-z0-9_-]{1,64}$/`; throws on a bad slug |
-| `secret` | `string \| null` | `null` | Shared HMAC-SHA256 secret. When set, publishes `v:2` channel-bound signed envelopes and drops anything that does not verify. Required in production |
+| `secret` | `string \| null` | `null` | Shared HMAC-SHA256 secret. When set, publishes `v:2` channel-bound signed envelopes and drops anything that does not verify. Required in production. An empty string is refused at construction with `IAM_REDIS_INVALIDATOR_SECRET_EMPTY`, so a variable that is set but empty does not pass for a secret |
 | `onPublishError` | `(err: Error, channel: string) => void` | rate-limited `console.warn` | Called when `client.publish` throws **or rejects**. Receives the effective channel |
-| `onSubscribeError` | `(err: Error, channel: string) => void` | rate-limited `console.warn` | Called when `client.subscribe` throws or rejects. Page on this |
+| `onSubscribeError` | `(err: Error, channel: string) => void` | `console.warn` on every failed attempt | Called when `client.subscribe` throws or rejects. Page on this |
 | `onMessageDropped` | `(reason: string, channel: string, suppressed: number) => void` | rate-limited `console.warn` | An inbound message was refused. Coalesced to one call per 60 s per channel per kind |
 | `acceptLegacyUnboundEnvelopes` | `boolean` | `false` | Accept pre-v2, channel-unbound envelopes during a rolling upgrade. Turn it off after |
 
@@ -489,10 +500,11 @@ Intentionally narrow so neither ioredis nor node-redis becomes a hard dependency
 interface IInvalidator<TRole extends string = string> {
   publish(event: IInvalidateEvent<TRole>): void | Promise<void>
   subscribe(handler: (event: IInvalidateEvent<TRole>) => void): () => void
+  status?(): { readonly subscribed: boolean }
 }
 ```
 
-`subscribe` returns a teardown function. It removes the one handler; when the handler set empties it also clears the subscribe latch and calls `client.unsubscribe?.(channel)`.
+`subscribe` returns a teardown function. It removes the one handler; when the handler set empties it also clears the subscribe latch and calls `client.unsubscribe?.(channel)`. `status` answers whether the subscribe has succeeded, and `engine.healthCheck()` reads it.
 
 ### Types
 
@@ -531,9 +543,9 @@ const invalidator: IamEngineTypes.IInvalidator = {
 }
 ```
 
-Works with NATS, Kafka, RabbitMQ, MQTT, or an in-process `EventEmitter`. Two things the Redis implementation does that a hand-rolled one must decide about deliberately:
+Works with NATS, Kafka, RabbitMQ, MQTT, or an in-process `EventEmitter`. Add `status()` if your bus can tell whether events arrive, so that `engine.healthCheck()` can report a node that receives none. Two things the Redis implementation does that a hand-rolled one must decide about deliberately:
 
-1. **Self-echo filtering.** If your bus delivers a publisher's own messages back to it, embed a per-process id and filter on it, or every mutation will clear caches twice.
+1. **Self-echo filtering.** If your bus delivers a publisher's own messages back to it, embed a per-invalidator id and filter on it, or every mutation will clear caches twice. Then hand each event to your own subscribers in `publish`, as the Redis one does: engines that share your invalidator hear each other only that way, and without it a revoke through one stays granted in the others.
 2. **Payload validation.** The snippet above trusts `msg.data` completely. On a bus reachable by anything other than your own fleet, validate the parsed event's `kind` and required fields before handing it to the engine.
 
 ## Gotchas
@@ -544,7 +556,7 @@ Works with NATS, Kafka, RabbitMQ, MQTT, or an in-process `EventEmitter`. Two thi
 - **`{ kind: 'roles' }` with no `roleId` is a much bigger hammer than one with a `roleId`.** It clears the whole subject cache on every node. `admin.import()` emits exactly this, so a bulk import is a fleet-wide subject-cache flush - schedule accordingly.
 - **The unsigned-mode warn fires once per channel**, latched at module scope on the full channel name. It is a configuration statement, not an event stream: grep for it at startup, do not alert on its rate, and do not read its absence after the first line as evidence that anything was fixed.
 - **Publishing is fire-and-forget even in the happy path.** A `publish` that Redis accepts but never delivers - because the subscriber was mid-reconnect - is indistinguishable from success on the publishing node.
-- **`healthCheck()` is not invalidation liveness.** It reports `ok: true` on a node that never subscribed. `PUBSUB NUMSUB <channel>` is the check.
+- **`healthCheck()` is not invalidation liveness.** Its `ok` stays `true` on a node that never subscribed, and only the `invalidator: { subscribed: false }` field shows it. A connection that dropped later shows nowhere in it. `PUBSUB NUMSUB <channel>` is the check.
 
 ## See also
 

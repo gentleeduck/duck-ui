@@ -37,7 +37,7 @@ The engine never runs in the browser in the recommended setup. The server resolv
     S-->>B: Fresh map
     B->>C: update(map) or new provider value`} />
 
-Steps 3 to 6 are the only place policy logic runs. Step 9 is a property read against the object produced in step 6, so a check costs one hash lookup. Step 12 is the only way a client learns that a decision changed - see [staleness and refresh](#staleness-and-refresh).
+Steps 3 to 6 are the only place policy logic runs. Step 10 is a property read against the object produced in step 6, so a check costs one hash lookup. Step 12 is the only way a client learns that a decision changed - see [staleness and refresh](#staleness-and-refresh).
 
 Every client exposes the same two primitives:
 
@@ -195,7 +195,7 @@ Framework specifics: [React SSR and hydration](/duck-iam/integrations/client/rea
 ## When not to use
 
 - Authorising a mutation. That belongs to a [server integration](/duck-iam/integrations/server).
-- Decisions that depend on live resource attributes the server did not see when it built the map. A flattened boolean cannot answer "can I edit *this* draft" unless you batched that `resourceId`.
+- Decisions that depend on live resource attributes the server did not see when it built the map. A flattened boolean cannot answer "can I edit *this* draft" unless you batched a check with that `resourceId` and the draft's `attributes`.
 - Decisions over an unbounded key space. Do not pre-generate every `(action, resource, id)` triple; batch only what the current view renders.
 
 ## Gotchas
@@ -234,7 +234,7 @@ Framework specifics: [React SSR and hydration](/duck-iam/integrations/client/rea
   <AccordionItem value="attribute-sensitive-client-limit">
     <AccordionTrigger>Can a client map answer live attribute-sensitive questions?</AccordionTrigger>
     <AccordionContent className="text-muted-foreground">
-      Only for the exact checks that were batched. A map is a flattened result, not a rule set. If the answer depends on fresh resource attributes or request environment, evaluate it on the server - or batch a `resourceId`-scoped key per visible record.
+      Only for the exact checks that were batched. A map is a flattened result, not a rule set. If the answer depends on fresh resource attributes or request environment, evaluate it on the server - or batch one check per visible record, with its `resourceId` and its `attributes`.
     </AccordionContent>
   </AccordionItem>
 

@@ -3,22 +3,20 @@ title: Types and namespaces
 description: Every exported namespace and member in @gentleduck/iam, with the exact flat and namespaced names and the import path each one comes from
 section: Overview
 ---
-duck-iam ships its types inside per-module namespaces and its runtime values as flat names. This page is the map for 5.10.0: every exported namespace, its members, and the flat runtime exports, one line each, with the import path each comes from. Use it as the type-import contract when you write adapters, wrappers, or your own tooling on top of the engine.
+duck-iam ships its types inside per-module namespaces and its runtime values as flat names. This page is the map for 6.0.0: every exported namespace, its members, and the flat runtime exports, one line each, with the import path each comes from. Use it as the type-import contract when you write adapters, wrappers, or your own tooling on top of the engine.
 
 ## Naming convention
 
-Three rules hold across the whole package.
+Three rules cover nearly every name.
 
 1. **Interfaces carry the `I` prefix** - `IPolicy`, `IRule`, `IDecision`, `IAccessRequest`, `IConfig`.
 2. **Type aliases stay bare** - `Effect`, `Operator`, `Mode`, `PolicyCombine`, `CombiningAlgorithm`, `ValidationCode`.
-3. **Runtime values are flat and `Iam`-prefixed** - `IamEngine`, `IamMemoryAdapter`, `IamLRUCache`, `iamBuildPermissionKey`. Free functions carry the prefix too (`iamEvaluateFast`, `iamIndexPolicy`, `iamResolveValue`), and constants use the screaming form (`IAM_MAX_CONDITION_DEPTH`). Namespaces are type-only; they add nothing to the bundle.
+3. **Runtime values are flat and mostly `Iam`-prefixed** - `IamEngine`, `IamMemoryAdapter`, `IamLRUCache`, `iamBuildPermissionKey`, `iamEvaluatePolicyFast`, and `IAM_MAX_CONDITION_DEPTH` for a constant. The names you write most often go without it: the builders (`defineRole`, `when`), the validators, and the resolve layer (`resolve`, `matchesAction`, `rolesToPolicy`). Namespaces are type-only; they add nothing to the bundle.
 
 ```ts
 import type { AccessControl, IamRequest } from '@gentleduck/iam'
 
-function decide(policy: AccessControl.IPolicy, req: IamRequest.IAccessRequest): AccessControl.IDecision {
-  // ...
-}
+declare function decide(policy: AccessControl.IPolicy, req: IamRequest.IAccessRequest): AccessControl.IDecision
 ```
 
 Namespaces exist so short member names can repeat without colliding. `IConfig` is a member of `IamEngineTypes`, `IamHttp`, `IamRedis`, `IamDrizzle`, `IamRedisInvalidator`, and `IamMetrics`; `IResult` is a member of both `Explain` and `IamValidate`. The namespace prefix is what disambiguates them at the call site.
@@ -39,7 +37,7 @@ Namespaces are grouped by the `exports` entry that publishes them.
     CLI["client/react"] --> T6["IamReactClient"]
     OBS["invalidators + observability"] --> T7["IamRedisInvalidator, IamMetrics"]`} />
 
-The root entry re-exports everything in `@gentleduck/iam/core`, so `AccessControl` through `Evaluate` are reachable from either specifier. `IamValidate` is a special case: `core/index.ts` re-exports the namespace as a type only and deliberately does **not** re-export the validator functions, so importing `validatePolicy` requires the `@gentleduck/iam/core/validate` subpath. Everything under `adapters/*`, `server/*`, `client/*`, `invalidators/*`, and `observability/*` is only reachable through its own subpath.
+The root entry re-exports everything in `@gentleduck/iam/core`, so `AccessControl` through `Evaluate` are reachable from either specifier. It adds the LRU cache and the permission-key helpers, which `core` does not have. `IamValidate` is a special case: `core/index.ts` re-exports the namespace as a type only and deliberately does **not** re-export the validator functions, so importing `validatePolicy` requires the `@gentleduck/iam/core/validate` subpath. Everything under `adapters/*`, `server/*`, `client/*`, `invalidators/*`, and `observability/*` is only reachable through its own subpath.
 
 ## Core namespaces
 
@@ -62,7 +60,7 @@ The root entry re-exports everything in `@gentleduck/iam/core`, so `AccessContro
 | `AccessControl.IPolicy` | interface | Named rule set plus `algorithm`, optional `version` and `targets` |
 | `AccessControl.IPermission` | interface | One RBAC grant: `action`, `resource`, optional `scope` and `conditions` |
 | `AccessControl.IRole` | interface | RBAC role: `id`, `name`, `permissions`, optional `inherits`, `scope`, `metadata` |
-| `AccessControl.IDecision` | interface | `allowed`, `effect`, `reason`, `duration`, `timestamp`, optional `rule`, `policy`, `applicable` |
+| `AccessControl.IDecision` | interface | `allowed`, `effect`, `reason`, `duration`, `timestamp`, optional `rule`, `policy`, `applicable`, and `failure` when nothing was evaluated |
 | `AccessControl.Mode` | type | `'development' \| 'production'` |
 | `AccessControl.ModeResult` | type | Mode-conditional return: `boolean` in production, `IDecision` in development |
 | `AccessControl.ModePermissionMap` | type | Mode-conditional map: `Record<string, boolean>` in production, `IamClient.PermissionMap` in development |
@@ -97,10 +95,10 @@ The root entry re-exports everything in `@gentleduck/iam/core`, so `AccessContro
 
 | Namespaced name | Kind | One line |
 |---|---|---|
-| `IamClient.PermissionKey` | type | The four key shapes: `action:resource`, `action:resource:id`, `scope:action:resource`, `scope:action:resource:id` |
+| `IamClient.PermissionKey` | type | The four key shapes: `action:resource`, `action:resource:id`, `@scope:action:resource`, `@scope:action:resource:id` |
 | `IamClient.PermissionMap` | type | `Record<PermissionKey, boolean>` - the full (theoretical) map |
 | `IamClient.PartialPermissionMap` | type | `Partial<PermissionMap>` - what `engine.permissions()` actually returns |
-| `IamClient.IPermissionCheck` | interface | One batch entry: `action`, `resource`, optional `resourceId`, optional `scope` |
+| `IamClient.IPermissionCheck` | interface | One batch entry: `action`, `resource`, optional `resourceId`, `scope`, and the resource `attributes` a condition reads |
 
 ### `IamAdapter`
 
@@ -109,12 +107,12 @@ The root entry re-exports everything in `@gentleduck/iam/core`, so `AccessContro
 | Namespaced name | Kind | One line |
 |---|---|---|
 | `IamAdapter.IReadOptions` | interface | `{ signal?: AbortSignal }` - read-time cancellation token from the engine |
-| `IamAdapter.IAssignOptions` | interface | `startsAt`, `expiresAt`, `attributes` extras for `assignRole` |
+| `IamAdapter.IAssignOptions` | interface | `startsAt`, `expiresAt`, `attributes` and `actor` extras for `assignRole` |
 | `IamAdapter.IPolicyStore` | interface | `listPolicies`, `getPolicy`, `savePolicy`, `deletePolicy` |
 | `IamAdapter.IRoleStore` | interface | `listRoles`, `getRole`, `saveRole`, `deleteRole` |
-| `IamAdapter.ISubjectStore` | interface | Role assignments and attributes; `getSubjectScopedRoles` and `updateAssignmentScope` are optional |
-| `IamAdapter.IAdapter` | interface | The three stores combined - what `IamEngineTypes.IConfig.adapter` expects |
-| `IamAdapter.RowErrorHandler` | type | Callback for a stored row that fails to parse, so one bad row does not sink a list read |
+| `IamAdapter.ISubjectStore` | interface | Role assignments and attributes. Optional: `getSubjectScopedRoles`, `updateAssignmentScope`, `assignRoleMany`, `revokeRoleMany`, `getSubjectGrantBoundary` |
+| `IamAdapter.IAdapter` | interface | The three stores combined, plus an optional `withClient` for transactions - what `IamEngineTypes.IConfig.adapter` expects |
+| `IamAdapter.RowErrorHandler` | type | Callback that hears about a stored row an adapter could not read |
 | `IamAdapter.ITripleRow` | interface | The `(subjectId, roleId, scope)` triple shared by the batch assignment shapes |
 | `IamAdapter.IAssignRow` / `IRevokeRow` | interface | One row of a batch `assignRoles` / `revokeRoles` call |
 | `IamAdapter.IRevokeOptions` | interface | Revoke-side counterpart of `IAssignOptions` |
@@ -162,23 +160,28 @@ The root entry re-exports everything in `@gentleduck/iam/core`, so `AccessContro
 
 | Namespaced name | Kind | One line |
 |---|---|---|
-| `IamEngineTypes.IConfig` | interface | Engine options: `adapter`, `defaultEffect`, `cacheTTL`, `maxCacheSize`, `hooks`, `mode`, `policyCombine`, `maxPolicies`, `maxRoles`, `allowFailOpen`, `adapterTimeoutMs`, `maxConcurrentSubjectLoads`, `invalidator`, `scopeMode`, `scopeCombine` |
+| `IamEngineTypes.IConfig` | interface | Engine options: `adapter`, `defaultEffect`, `cacheTTL`, `maxCacheSize`, `hooks`, `mode`, `policyCombine`, `maxPolicies`, `maxRoles`, `allowFailOpen`, `adapterTimeoutMs`, `hookTimeoutMs`, `maxConcurrentSubjectLoads`, `invalidator`, `scopeMode`, `scopeCombine` |
 | `IamEngineTypes.IHooks` | interface | `beforeEvaluate`, `afterEvaluate`, `onDeny`, `onError`, `onPolicyError`, `onMetrics`, `onMutation` |
 | `IamEngineTypes.IMetricsEvent` | interface | Primitive-only event: `subjectId`, `action`, `resource`, `allowed`, `durationMs`, `mode`, `failOpen` |
 | `IamEngineTypes.IAdmin` | interface | The `engine.admin` surface - policy, role, assignment, attribute, export and import methods |
 | `IamEngineTypes.ISnapshot` | interface | Schema-versioned config snapshot: `schemaVersion`, `exportedAt`, `policies`, `roles` |
 | `IamEngineTypes.IImportOptions` | interface | `{ mode?: 'merge' \| 'replace' }` |
 | `IamEngineTypes.IImportResult` | interface | `policiesAdded`, `policiesDeleted`, `rolesAdded`, `rolesDeleted` |
-| `IamEngineTypes.IInvalidator` | interface | Cross-instance invalidation contract - `publish` and `subscribe` |
+| `IamEngineTypes.IInvalidator` | interface | Cross-instance invalidation contract - `publish`, `subscribe`, and an optional `status` that `healthCheck()` reads |
 | `IamEngineTypes.IInvalidateAll` | interface | `{ kind: 'all' }` |
 | `IamEngineTypes.IInvalidatePolicies` | interface | `{ kind: 'policies' }` |
 | `IamEngineTypes.IInvalidateRoles` | interface | `{ kind: 'roles', roleId? }` |
 | `IamEngineTypes.IInvalidateSubject` | interface | `{ kind: 'subject', subjectId }` |
 | `IamEngineTypes.IInvalidateEvent` | type | Discriminated union of the four invalidate events, keyed on `kind` |
-| `IamEngineTypes.IHealth` | interface | `engine.healthCheck()` output: `ok`, `adapter`, `cacheHitRate`, `adapterLatencyMs`, optional `lastError` and `compiledTable` (present only when the 32-role limit has been tripped) |
+| `IamEngineTypes.IHealth` | interface | `engine.healthCheck()` output: `ok`, `adapter`, `cacheHitRate`, `adapterLatencyMs`, optional `lastError`, and `invalidator` when invalidations are known not to arrive |
 | `IamEngineTypes.IMutationEvent` | type | Union of the eight admin-write events, keyed on `type`: policy saved/deleted, role saved/deleted, role assigned/revoked, role scope changed, attributes set |
-| `IamEngineTypes.IMutationBase` | interface | The fields every `IMutationEvent` arm carries |
-| `IamEngineTypes.IAssignRow` / `IRevokeRow` / `IMoveRow` | type / interface | Batch rows for `admin.assignRoles`, `revokeRoles`, and scope moves |
+| `IamEngineTypes.IMutationBase` | interface | The fields every `IMutationEvent` arm carries: `at` and optional `actor` |
+| `IamEngineTypes.IPolicySavedEvent` / `IPolicyDeletedEvent` | interface | A policy write: `policyId` |
+| `IamEngineTypes.IRoleSavedEvent` / `IRoleDeletedEvent` | interface | A role write: `roleId` |
+| `IamEngineTypes.IRoleAssignedEvent` / `IRoleRevokedEvent` | interface | A grant or a revoke: `subjectId`, `roleId`, optional `scope` and `changed` |
+| `IamEngineTypes.IRoleScopeChangedEvent` | interface | A grant that moved: `subjectId`, `roleId`, `fromScope`, `toScope` |
+| `IamEngineTypes.IAttributesSetEvent` | interface | An attribute write: `subjectId` and the `keys`, never the values |
+| `IamEngineTypes.IAssignRow` / `IRevokeRow` / `IMoveRow` / `ITripleRow` | type / interface | Batch rows for `admin.assignRoles`, `revokeRoles` and `moveRoleScopes`, and the triple they share |
 | `IamEngineTypes.IAssignOptions` / `IRevokeOptions` / `IActorOptions` | type / interface | Per-write extras: validity window, attributes, and the acting principal |
 
 ### `Evaluate`
@@ -188,8 +191,8 @@ The root entry re-exports everything in `@gentleduck/iam/core`, so `AccessContro
 | Namespaced name | Kind | One line |
 |---|---|---|
 | `Evaluate.Combiner` | type | Signature of one combining-algorithm implementation |
-| `Evaluate.IIndexedRule` | interface | A rule plus its pre-split `actions` / `resources` sets and wildcard flags |
-| `Evaluate.IPolicyRuleIndex` | interface | Per-policy lookup index: literal buckets, two half-wildcard buckets, `wildcardBoth`, and `precomputed` |
+| `Evaluate.IIndexedRule` | interface | A rule with its `actions`, whether it has conditions, and its place in the policy |
+| `Evaluate.IPolicyRuleIndex` | interface | Per-policy lookup index: literal buckets, two half-wildcard buckets, `wildcardBoth`, `precomputed`, and `mayThrow` |
 
 ### `Explain`
 
@@ -200,10 +203,10 @@ The root entry re-exports everything in `@gentleduck/iam/core`, so `AccessContro
 | `Explain.ILeafTrace` | interface | One evaluated condition leaf with its resolved actual and expected values |
 | `Explain.IGroupTrace` | interface | One `all` / `any` / `none` node with its children |
 | `Explain.Trace` | type | `ILeafTrace \| IGroupTrace` |
-| `Explain.IRuleTrace` | interface | One rule: whether its target and conditions matched, plus the condition trace |
-| `Explain.IPolicyTrace` | interface | One policy: applicability, algorithm, and its rule traces |
+| `Explain.IRuleTrace` | interface | One rule: whether its action, resource and conditions matched, plus the condition trace |
+| `Explain.IPolicyTrace` | interface | One policy: whether its target matched, its algorithm, its rule traces, and the rule that decided |
 | `Explain.IResult` | interface | Whole-request trace: subject info, policy traces, final decision, human summary |
-| `Explain.ISubjectInfo` | interface | The resolved subject as the trace saw it |
+| `Explain.ISubjectInfo` | interface | `subjectId`, `originalRoles`, and the `scopedRolesApplied` by the request's scope |
 
 ### `IamValidate`
 
@@ -214,6 +217,7 @@ The root entry re-exports everything in `@gentleduck/iam/core`, so `AccessContro
 | `IamValidate.ValidationCode` | type | The closed set of 24 machine-readable issue codes |
 | `IamValidate.IIssue` | interface | `type` (`'error' \| 'warning'`), `code`, `message`, optional `roleId`, optional `path` |
 | `IamValidate.IResult` | interface | `valid` (false only when an error-level issue exists) and `issues` |
+| `IamValidate.IDeclaredSurface` | interface | The optional `actions`, `resources`, `scopes` and `roles` a catalog is checked against |
 
 ### `IamError`
 
@@ -263,19 +267,19 @@ Each integration subpath publishes its own option-bag namespace. All are type-on
 |---|---|---|
 | `IamMemory` | `@gentleduck/iam/adapters/memory` | `IInit` - seed `policies`, `roles`, `assignments`, `attributes` |
 | `IamFile` | `@gentleduck/iam/adapters/file` | `IFS` (minimal `node:fs/promises` surface), `IInit`, `IState` (on-disk document shape) |
-| `IamPrisma` | `@gentleduck/iam/adapters/prisma` | `IPolicyRow`, `IRoleRow`, `IAssignmentRow`, `IAttrRow`, `ILike` (structural Prisma client) |
+| `IamPrisma` | `@gentleduck/iam/adapters/prisma` | `IPolicyRow`, `IRoleRow`, `IAssignmentRow`, `IAttrRow`, `ILike` (structural Prisma client), `IModelOps` |
 | `IamDrizzle` | `@gentleduck/iam/adapters/drizzle` | `IConfig`, `PolicyRow`, `RoleRow`, `AssignmentRow`, `AttrRow`, `DrizzleTable`, `AnyDrizzleDb` |
 | `Pg` | `@gentleduck/iam/adapters/drizzle/pg` | `PolicyRow`, `RoleRow`, `AssignmentRow`, `AttrRow` |
 | `Mysql` | `@gentleduck/iam/adapters/drizzle/mysql` | `PolicyRow`, `RoleRow`, `AssignmentRow`, `AttrRow` |
 | `Sqlite` | `@gentleduck/iam/adapters/drizzle/sqlite` | `PolicyRow`, `RoleRow`, `AssignmentRow`, `AttrRow` |
-| `IamRedis` | `@gentleduck/iam/adapters/redis` | `ILike` (ioredis / node-redis common surface), `IConfig` |
-| `IamHttp` | `@gentleduck/iam/adapters/http` | `IConfig` - endpoint, fetch override, retry, circuit-breaker tuning |
+| `IamRedis` | `@gentleduck/iam/adapters/redis` | `ILike` (the ioredis method names; node-redis and Upstash need a small wrapper), `IConfig` |
+| `IamHttp` | `@gentleduck/iam/adapters/http` | `IConfig` - endpoint, allowed hosts, fetch override, retry, circuit-breaker tuning |
 | `IamRedisInvalidator` | `@gentleduck/iam/invalidators/redis` | `IPubSubLike`, `IConfig` |
 | `IamMetrics` | `@gentleduck/iam/observability/metrics` | `IAggregator`, `ISnapshot`, `IConfig` |
-| `IamExpress` | `@gentleduck/iam/server/express` | `IOptions`, `IAdminAuthorize`, `IAdminRouterOptions` |
-| `IamHono` | `@gentleduck/iam/server/hono` | `IOptions`, `IAdminAuthorize`, `IAdminOptions`, `IRouterLike` |
-| `IamNest` | `@gentleduck/iam/server/nest` | `IAuthorizeMeta`, `IGuardOptions`, `IAdminAuthorize`, `IAdminOptions` |
-| `IamNext` | `@gentleduck/iam/server/next` | `IWithAccessOptions`, `IMiddlewareOptions`, `IAdminAuthorize`, `IAdminOptions` |
+| `IamExpress` | `@gentleduck/iam/server/express` | `IOptions`, `IAdminAuthorize`, `IAdminRouterOptions`, `OnRequestHandler`, `OnErrorHandler` |
+| `IamHono` | `@gentleduck/iam/server/hono` | `IOptions`, `IAdminAuthorize`, `IAdminOptions`, `IRouterLike`, `OnRequestHandler`, `OnErrorHandler` |
+| `IamNest` | `@gentleduck/iam/server/nest` | `IAuthorizeMeta`, `IGuardOptions`, `IAdminAuthorize`, `IAdminOptions`, `RequestErrorBuilder` |
+| `IamNext` | `@gentleduck/iam/server/next` | `IWithAccessOptions`, `IMiddlewareOptions`, `IAdminAuthorize`, `IAdminOptions`, `OnRequestHandler`, `OnErrorHandler` |
 | `IamAdminAudit` | `@gentleduck/iam/server/generic` | `Action`, `Target`, `IEvent`, `Hook`, `IOptions` |
 | `IamReactClient` | `@gentleduck/iam/client/react` | `PermissionMap`, `PermissionKey`, `PermissionCheck`, `IChecker`, `IContextValue` |
 
@@ -289,6 +293,8 @@ Everything below is exported under its own name, not through a namespace.
 
 ### From `@gentleduck/iam` and `@gentleduck/iam/core`
 
+The cache and the permission-key helpers are the exception: they come from `@gentleduck/iam` only.
+
 | Flat name | Kind | One line |
 |---|---|---|
 | `createIam` | function | The typed-config factory - see [createIam()](/duck-iam/advanced/config/access-config) |
@@ -299,7 +305,7 @@ Everything below is exported under its own name, not through a namespace.
 | `RuleBuilder` / `defineRule` | class / function | Untyped standalone rule builder and its factory |
 | `When` / `when` | class / function | Untyped condition builder and its factory |
 | `iamChosenWhen` | function | Resolves which builder a condition callback meant - the one it was given or the one it returned - and throws when both carry conditions |
-| `iamEvaluate` / `iamEvaluateFast` | function | Full and fast-path evaluation over a policy set |
+| `iamEvaluate` | function | Evaluation of a policy set, with the deciding rule and the reason |
 | `iamEvaluatePolicy` / `iamEvaluatePolicyFast` | function | Full and fast-path evaluation of a single policy |
 | `iamIndexPolicy` | function | Builds the `Evaluate.IPolicyRuleIndex` for a policy |
 | `iamMatchesUnconditionally` | function | `true` when a rule matches without evaluating conditions - the precompute test |
@@ -307,27 +313,29 @@ Everything below is exported under its own name, not through a namespace.
 | `iamEvalCondition` | function | Evaluates one leaf condition |
 | `iamEvaluateOperator` | function | Applies one operator to a `(field, value)` pair |
 | `iamResolveConditionValue` / `iamResolveValue` | function | Resolve a `$`-prefixed condition value against a request |
+| `iamIsScalar` / `iamIsAttributeValue` | function | Type guards for the two attribute value types |
 | `iamIsCondition` | function | Type guard separating a leaf condition from a group |
 | `iamIsUserSourcedValue` | function | `true` when a value is a `$`-prefixed reference |
 | `iamGetCachedRegex` / `iamClearRegexCache` | function | Compile and memoise a `matches` pattern; drop the shared cache |
-| `iamDetectCatastrophicRegex` | function | ReDoS heuristic, also re-exported by `core/validate` as `detectCatastrophicRegex` |
+| `iamDetectCatastrophicRegex` | function | ReDoS screen, also re-exported by `core/validate` as `detectCatastrophicRegex` |
 | `VALID_POLICY_COMBINES` | const | `['and', 'allow-overrides', 'first-applicable']` |
 | `IAM_CRUD_ACTIONS` | const | `['create', 'read', 'update', 'delete']` - what `.grantCRUD()` expands to |
 | `IAM_MAX_CONDITION_DEPTH` | const | `10` - condition nesting cap |
 | `IAM_MAX_REGEX_LENGTH` | const | `128` - longest accepted `matches` pattern |
 | `IAM_MAX_REGEX_INPUT_LENGTH` | const | `2048` - longest string a `matches` pattern is run against |
 | `IAM_REGEX_CACHE_MAX` | const | `256` - regex cache capacity |
-| `IAM_MAX_BOUNDED_QUANTIFIER` / `IAM_MAX_UNBOUNDED_QUANTIFIERS` | const | `1000` and `4` - the ReDoS heuristic's two thresholds |
+| `IAM_MAX_BOUNDED_QUANTIFIER` / `IAM_MAX_UNBOUNDED_QUANTIFIERS` | const | `1000` and `4` - two limits of the ReDoS screen |
 | `IAM_RBAC_POLICY_ID` / `IAM_RBAC_CONDITION_DEPTH` | const | `'__rbac__'` and `1` - the id and condition depth of the policy `rolesToPolicy` generates |
 | `resolve` | function | Resolves a dot-path against a request |
 | `clearPathCache` | function | Drops the process-wide path-segment cache |
 | `PATH_CACHE_MAX` | const | `10_000` - path cache capacity |
 | `matchesAction` / `matchesResource` | function | Wildcard target matching |
-| `matchesResourceHierarchical` / `matchesScope` | function | Hierarchical resource and scope matching |
+| `matchesScope` | function | Whether a permission's scope covers the request's |
+| `matchesResourceHierarchical` | function | A stricter, dot-only resource match. The engine does not use it |
 | `iamScopeAncestors` / `iamScopeCovers` | function | Expand a dotted scope to its ancestors; test whether one scope covers another |
 | `rolesToPolicy` | function | Compiles roles into a single ABAC policy |
 | `resolveEffectiveRoles` | function | Expands a role assignment list through `inherits` |
-| `MAX_INHERITANCE_DEPTH` | const | `32` - inheritance expansion cap |
+| `MAX_INHERITANCE_DEPTH` | const | `32` - how many levels up `inherits` is followed; a longer chain is refused |
 | `POLICY_JSON_SCHEMA` | const | Draft 2020-12 schema for `AccessControl.IPolicy` |
 | `explainEvaluation` / `iamEscapeHtml` | function | Produces an `Explain.IResult`; escapes trace strings before rendering them |
 | `iamCreateEvalCaches` | function | Creates a fresh `IamEvalCaches` - the per-engine `regex` and `path` cache pair |
@@ -339,12 +347,14 @@ Everything below is exported under its own name, not through a namespace.
 | `asIamError` / `hasIamErrorCode` / `metaOf` | function | Narrow an unknown catch value to an `IamError.Error`; test its code; read its metadata |
 | `throwIamValidationFailed` | function | Throws the coded validation-failure error carrying an `IamValidate.IResult` |
 | `IAM_ERRORS` | const | The registry every `IamError.Code` is a key of - status, message template, and metadata shape per code |
+| `IamCrudAction` / `WhenGroupFn` | type | One of the four actions `.grantCRUD()` grants; the callback that `.when()`, `.grantWhen()` and the condition groups take |
+| `IEvalSignals` / `IVoteSource` | interface | Objects you pass in and read afterwards. They say whether the answer came from `defaultEffect`: the first for `iamEvaluate`, the second for `iamEvaluatePolicyFast` |
 
 <Callout tone="warning" title="The gated names are the public ones">
-`iamEvaluate`, `iamEvaluateFast`, `iamEvaluatePolicy`, and `iamEvaluatePolicyFast` are thin wrappers that refuse `defaultEffect: 'allow'` unless you also pass `allowFailOpen: true`, the same gate `IamEngine`'s constructor applies. The raw `evaluate` / `evaluateFast` / `evaluatePolicy` / `evaluatePolicyFast` are deliberately not re-exported from any entry point - exporting them put an ungated fail-open evaluation one import away from the package root.
+`iamEvaluate`, `iamEvaluatePolicy`, and `iamEvaluatePolicyFast` are thin wrappers that refuse `defaultEffect: 'allow'` unless you also pass `allowFailOpen: true`, the same gate `IamEngine`'s constructor applies. The raw `evaluate` / `evaluatePolicy` / `evaluatePolicyFast` are deliberately not re-exported from any entry point - exporting them put an ungated fail-open evaluation one import away from the package root.
 </Callout>
 
-The condition engine no longer throws its own error classes - a malformed condition group, a type-mismatched operand, a refused `matches` pattern, an oversized regex input, and a `$`-sourced pattern each throw the coded `IamError` with one of `IAM_CONDITION_GROUP_INVALID`, `IAM_CONDITION_OPERAND_TYPE`, `IAM_CONDITION_PATTERN_REFUSED`, `IAM_CONDITION_REGEX_INPUT_TOO_LARGE`, or `IAM_CONDITION_USER_SOURCED_PATTERN`. Catch with `hasIamErrorCode(err, '<code>')` and read the detail off `metaOf(err, '<code>')`, not off the message.
+The condition engine throws the coded `IamError` for a condition it cannot answer: `IAM_CONDITION_GROUP_INVALID` and `IAM_CONDITION_ITEMS_NOT_ARRAY` for a malformed group, `IAM_CONDITION_OPERATOR_UNKNOWN`, `IAM_CONDITION_OPERAND_TYPE` for a value of the wrong type, `IAM_CONDITION_PATTERN_REFUSED` and `IAM_CONDITION_USER_SOURCED_PATTERN` for a `matches` pattern, and `IAM_CONDITION_REGEX_INPUT_TOO_LARGE`. Catch with `hasIamErrorCode(err, '<code>')` and read the detail off `metaOf(err, '<code>')`, not off the message.
 
 ### From `@gentleduck/iam/core/validate`
 
@@ -352,11 +362,11 @@ The condition engine no longer throws its own error classes - a malformed condit
 |---|---|---|
 | `validatePolicy` / `validateRole` / `validateRoles` | function | Deep shape and semantic validation, returning `IamValidate.IResult` |
 | `parsePolicyRow` / `parseRoleRow` | function | Validate-then-narrow helpers for adapter rows |
-| `detectCatastrophicRegex` | function | ReDoS heuristic used by `matches` validation |
+| `detectCatastrophicRegex` | function | ReDoS screen used by `matches` validation |
 | `VALID_ALGORITHMS` / `VALID_EFFECTS` / `VALID_OPERATORS` | const | Accepted enum sets |
 | `POLICY_LIMITS` | const | Structural caps: `rulesPerPolicy` 1000, `actionsPerRule` 100, `resourcesPerRule` 100, `cartesianPerRule` 1000 |
 | `MAX_FIELD_LENGTH` / `MAX_CONDITION_VALUE_LENGTH` | const | `256` and `1024` - per-field and per-value length caps |
-| `MAX_UNBOUNDED_QUANTIFIERS` / `MAX_BOUNDED_QUANTIFIER` | const | `4` and `1000` - the ReDoS heuristic's thresholds |
+| `MAX_UNBOUNDED_QUANTIFIERS` / `MAX_BOUNDED_QUANTIFIER` | const | `4` and `1000` - two limits of the ReDoS screen |
 
 ### From the integration subpaths
 
@@ -375,21 +385,37 @@ The condition engine no longer throws its own error classes - a malformed condit
 | `iamCreateMetricsAggregator` | `observability/metrics` | function |
 | `iamAccessMiddleware` / `iamGuard` / `iamAdminRouter` | `server/express` | functions |
 | `iamAccessMiddleware` / `iamGuard` / `iamBindAdminRouter` | `server/hono` | functions |
+| `Req` / `Res` / `Next` / `Middleware` / `ExpressRouterLike` | `server/express` | types, the part of Express it uses |
+| `HonoContext` / `HonoNext` / `HonoMiddleware` / `HonoAdminContext` | `server/hono` | types, the part of Hono it uses |
 | `IamAuthorize` / `iamNestAccessGuard` / `createIamEngineProvider` / `createIamAdminOperations` | `server/nest` | decorator, guard, providers |
+| `NestRequest` / `NestExecutionContext` | `server/nest` | types, the part of Nest it uses |
 | `IAM_ACCESS_METADATA_KEY` / `IAM_ACCESS_ENGINE_TOKEN` | `server/nest` | consts |
 | `withIamAccess` / `checkIamAccess` / `getIamPermissions` | `server/next` | functions |
 | `createIamNextMiddleware` / `createIamAdminHandlers` | `server/next` | functions |
-| `createIamSubjectCan` / `iamExtractEnvironment` / `iamFireAdminMutation` | `server/generic` | functions |
-| `iamDefaultCsrfCheck` / `iamNoticeCsrfDefaultIfNeeded` / `iamErrorToAuditString` | `server/generic` | functions |
-| `IAM_METHOD_ACTION_MAP` | `server/generic` | const |
-| `IamAdminAudit.IamIAdminAuthzResult` and its four arms | `server/generic` | types in the `IamAdminAudit` namespace, not flat exports |
-| `iamRunAdminAuthz` / `iamWithAdminAudit` / `generateIamPermissionMap` | `server/generic` | functions |
+| `RouteHandler` / `RouteContext` | `server/next` | types of a route handler |
+| `iamRunAccessCheck` / `createIamSubjectCan` / `generateIamPermissionMap` | `server/generic` | functions that ask the engine |
+| `iamExtractEnvironment` / `iamIsSubjectId` | `server/generic` | functions |
+| `iamActionForMethod` / `iamDefaultResource` / `iamNormalizePathname` / `iamPathIsAmbiguous` | `server/generic` | functions that read a method or a path |
+| `IAM_METHOD_ACTION_MAP` / `IAM_UNKNOWN_ACTION` / `IAM_UNKNOWN_RESOURCE` / `IAM_MAX_ADMIN_FIELD_LENGTH` | `server/generic` | consts |
+| `iamReadJsonBody` / `iamRequireStringField` / `iamOptionalStringField` / `iamRequirePathParam` | `server/generic` | functions that check an admin request |
+| `iamRunAdminAuthz` / `iamWithAdminAudit` / `iamFireAdminMutation` / `iamErrorToAuditString` | `server/generic` | functions |
+| `iamIsNameableActor` / `iamAdminActorOptions` / `iamAuditIdOf` | `server/generic` | functions that name the actor and the target |
+| `iamDefaultCsrfCheck` / `iamResolveCsrfCheck` / `iamNoticeCsrfDefaultIfNeeded` | `server/generic` | functions |
+| `IamAccessCheckResult` / `IamResourceAttributesContext` | `server/generic` | types; the result has the arms `IamAccessCheckOk`, `IamAccessCheckDenied`, `IamAccessCheckUnauthorized` and `IamAccessCheckError` |
+| `IamIAdminAuthzResult` / `IamAdminAuthzAnswer` / `IamAdminActor` | `server/generic` | types; the result has the arms `IamIAdminAuthzOk`, `IamIAdminAuthzUnauthorized`, `IamIAdminAuthzForbidden` and `IamIAdminAuthzError` |
 | `createIamAccessControl` / `createIamPermissionChecker` | `client/react` | functions |
 | `iamAllowedActions` / `iamHasAnyOn` | `client/{react,vue,vanilla}` | functions, re-exported by all three clients |
 | `createIamVueAccess` / `IAM_ACCESS_INJECTION_KEY` | `client/vue` | function / symbol |
 | `IamAccessClient` / `iamAccessClient` | `client/vanilla` | class / factory |
-| `IamDevtools` / `IamDevtoolsInner` and the panel components | `dt` | React components |
-| `iamCreateFlowRecorder` | `dt` | function |
+| `IamDevtools` / `IamDevtoolsInner` | `dt` | React components |
+| `IamDecisionInspector` / `IamFlowPanel` / `IamMetricsPanel` / `IamPoliciesPanel` / `IamRolesPanel` / `IamSubjectsPanel` / `IamTraceTree` | `dt` | React components, one panel each |
+| The same nine with a `V2` ending, such as `IamDevtoolsV2` | `dt/v2` | React components |
+| `iamCreateFlowRecorder` | `dt`, `dt/v2` | function |
+| `iamEnsureDevtoolsStyles` | `dt` | function |
+| `IamIDevtoolsEngine` / `IamIDevtoolsMetrics` / `IamIDecisionInput` / `IamPanelKey` | `dt`, `dt/v2` | types: the engine and the metrics the panels take, the fields of the decision form, and the name of a tab |
+| `IamIFlowRecorder` / `IamIFlowRecorderOptions` / `IamIFlowEntry` | `dt`, `dt/v2` | types: the flow recorder, its options and one recorded check |
+| `IIamDevtoolsProps` / `IIamDevtoolsInnerProps` / `ButtonPosition` / `PanelPosition` / `IamDevtoolsTheme` | `dt` | types of the props |
+| `IIamDevtoolsV2Props` / `IIamDevtoolsInnerV2Props` / `IamV2ButtonPosition` / `IamV2PanelPosition` / `IamV2Tone` | `dt/v2` | types of the props, and the name of a colour |
 
 ## Gotchas
 

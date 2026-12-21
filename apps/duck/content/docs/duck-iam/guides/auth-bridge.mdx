@@ -4,14 +4,14 @@ description: duck-auth answers "who are they?", duck-iam answers "what may they 
 section: Guides
 ---
 
-`@gentleduck/auth` and `@gentleduck/iam` are separate packages with zero code-level coupling - duck-auth imports nothing from duck-iam, and lists it only as an optional peer dependency. The seam between them is one function you write in your app: a projection from an auth-side identity plus session into an iam-side subject. This page shows that function, the request sequence around it, and the two places the pairing usually goes wrong.
+`@gentleduck/auth` and `@gentleduck/iam` are separate packages, and neither imports the other. The seam between them is one function you write in your app: a projection from an identity and its session into a duck-iam subject. This page shows that function, the request around it, and how to ask for a second factor when one is missing.
 
 ## The split
 
-- **[duck-auth](/duck-auth)** owns identities, credentials, sessions, MFA, providers, orgs, and the runtime that proves who the caller is.
+- **[duck-auth](/duck-auth/introduction)** owns identities, credentials, sessions, MFA, providers, orgs, and the runtime that proves who the caller is.
 - **duck-iam** owns roles, policies, conditions, and the engine that decides what the caller may do.
 
-Keeping them separate means either can be swapped without touching the other. duck-auth states the contract explicitly in its orgs facet: each membership carries org-scoped roles, apps that pair iam project an `identity x org` pair into a subject whose roles come from `Membership.roles`, and the projection lives in app code.
+Keeping them separate means either can be swapped without touching the other. An org membership in duck-auth carries roles, but only as labels: duck-auth stores them and [never decides what they allow](/duck-auth/core/orgs). Turning a membership into grants is the projection's job.
 
 ## The request sequence
 
@@ -23,14 +23,14 @@ One guarded request, from cookie to decision.
     participant A as "auth (AuthEngine)"
     participant P as "projectToSubject"
     participant E as "engine (IamEngine)"
-    C->>H: "DELETE /posts/123 with session cookie"
-    H->>A: "auth.resolveSession({ headers })"
+    C->>H: "DELETE /api/orgs/org-1/posts/123 with session cookie"
+    H->>A: "auth.resolveSession({ headers }).orNull()"
     A-->>H: "{ session, identity } or null"
     alt "null"
-        H-->>C: "401 AUTH_UNAUTHENTICATED"
+        H-->>C: "401"
     else "resolved"
-        H->>A: "auth.orgs.resolveMembership(orgId, identity.id)"
-        A-->>H: "Org.Membership with roles"
+        H->>A: "auth.orgs.resolveMembership(orgId, identity.id, {}).orNull()"
+        A-->>H: "Org.Membership with roles, or null"
         H->>P: "projectToSubject(identity, session, membership)"
         P-->>H: "IamRequest.ISubject"
         H->>E: "engine.authorize({ subject, action, resource, scope })"
@@ -42,7 +42,7 @@ One guarded request, from cookie to decision.
         end
     end`} />
 
-Authentication runs first and is a hard gate - `resolveSession` returning `null` ends the request before the engine is consulted. Authorization runs second and never re-checks identity; it trusts the subject the projection handed it. That ordering is the whole contract: duck-iam has no concept of a credential, and duck-auth has no concept of a policy.
+Authentication runs first and is a hard gate: without a session the request ends before the engine is asked. Authorization runs second and never re-checks identity; it trusts the subject the projection handed it. That ordering is the whole contract: duck-iam has no concept of a credential, and duck-auth has no concept of a policy.
 
 ## Two ways to reach the engine
 
@@ -55,27 +55,26 @@ The projection is not always needed. Pick a lane based on where role assignments
     A1 --> N1["Engine resolves roles from its own adapter and caches them"]
     A2 --> N2["You supply subject.roles; the engine skips subject resolution"]`} />
 
-`can()` takes a subject **ID** and resolves roles through the iam adapter - the subject cache, the TTL, and `engine.cache.invalidateSubject()` all apply. `authorize()` takes a fully-built `IamRequest.IAccessRequest` including the subject, so nothing is resolved and nothing is cached; you own freshness. Use `can()` when duck-iam is the system of record for role assignments. Use `authorize()` with a projection when duck-auth org memberships are.
+`can()` takes a subject **ID** and loads that person's roles and attributes through the iam adapter - the subject cache, the TTL, and `engine.cache.invalidateSubject()` all apply. Session facts go in as the environment: `engine.can(identity.id, 'delete', resource, { aal: session.aal }, scope)`, read in a condition with `w.env('aal', 'gte', 2)`. The [bridge page on the duck-auth side](/duck-auth/guides/iam-bridge) is written that way.
+
+`authorize()` takes a fully-built `IamRequest.IAccessRequest` including the subject, so nothing about the person is loaded or cached; you own freshness. Use `can()` when duck-iam is the system of record for role assignments, and `authorize()` with a projection when duck-auth org memberships are. The rest of this page is about the second.
 
 ## `projectToSubject`
-
-The verified shapes:
 
 ```ts title="src/lib/project-to-subject.ts"
 import type { Identities, Org, Sessions } from '@gentleduck/auth/core'
 import type { IamRequest } from '@gentleduck/iam/core'
 
-type Profile = {
+export type Profile = {
   username: string
   email: string
   displayName?: string
-  signupSource?: 'web' | 'cli' | 'api'
 }
 
 export function projectToSubject(
   identity: Identities.Me<Profile>,
   session: Sessions.Me,
-  membership?: Org.Membership | null,
+  membership: Org.Membership | null,
 ): IamRequest.ISubject {
   return {
     id: identity.id,
@@ -83,15 +82,12 @@ export function projectToSubject(
     roles: [],
     // Org-scoped grants. `engine.authorize` merges the entries whose `scope`
     // matches `request.scope` into the effective role list.
-    scopedRoles: membership
-      ? membership.roles.map((role) => ({ role, scope: membership.orgId }))
-      : [],
+    scopedRoles: membership ? membership.roles.map((role) => ({ role, scope: membership.orgId })) : [],
     attributes: {
       email: identity.profile.email,
       emailVerified: identity.emailVerified,
       // AAL is 1 | 2 | 3 (NIST 800-63B). Policies gate on it.
       aal: session.aal,
-      // No `amr` field exists; the equivalent is the completed factor methods.
       factors: session.factors.map((f) => f.method),
       sessionKind: session.kind, // 'guest' | 'user' | 'apikey'
       fresh: session.fresh,
@@ -101,8 +97,6 @@ export function projectToSubject(
   }
 }
 ```
-
-The namespace is `Identities`, plural. It was exported as `Identity` for a while and renamed to match the name it carries in its own declaration and in every error message; `Identity` no longer resolves.
 
 ### Field by field
 
@@ -114,59 +108,57 @@ The namespace is `Identities`, plural. It was exported as `Identity` for a while
 | `attributes.email` | `identity.profile.email` | There is **no** top-level `identity.email`; email lives inside `profile` |
 | `attributes.emailVerified` | `identity.emailVerified` | This one **is** top-level |
 | `attributes.aal` | `session.aal` | `1` \| `2` \| `3`, not the string `'aal2'` |
-| `attributes.factors` | `session.factors[].method` | There is **no** `session.amr` |
-| `attributes.sessionKind` | `session.kind` | `'guest'` \| `'user'` \| `'apikey'`. There is no `'m2m'` |
+| `attributes.factors` | `session.factors[].method` | Method names only, such as `'password'` or `'totp'` |
+| `attributes.sessionKind` | `session.kind` | `'guest'` \| `'user'` \| `'apikey'` |
 | `attributes.tenantId` | `session.tenantId` | Tenant lives on the **session**, not the identity |
 
-`IamRequest.ISubject` has exactly four fields: `id`, `roles`, `scopedRoles?`, `attributes`. It has no `tenantId` of its own - thread the tenant through `attributes` and through the request's `scope`. Everything a policy condition needs to read must be inside `attributes`, reachable at the dot-path `subject.attributes.<key>`.
+`IamRequest.ISubject` has exactly four fields: `id`, `roles`, `scopedRoles?`, `attributes`. Everything a policy condition needs to read must be inside `attributes`, reachable at the dot-path `subject.attributes.<key>`. A value is a string, a number, a boolean, `null`, a list of those, or a flat record of them, so map objects and dates to one of these, as `factors` does above.
 
-<Callout tone="warning" title="Attribute bags are bounded">
-When you write attributes through `engine.admin.setAttributes()` the engine enforces a plain-object shape, at most 256 own keys, and nesting depth at most 16, throwing `IAM_ENGINE_ATTRIBUTES_PARAM_INVALID` (`meta.reason`: `'not-object'` / `'too-many-keys'` / `'too-deep'`). Keep the projection flat and small; `session.factors` mapped to method strings rather than the raw objects is the reason for the `.map` above.
+<Callout tone="warning" title="List the inherited roles too, if a policy asks for one">
+The roles you project bring every permission they inherit. But a policy that selects on a role, through its target or a condition on `subject.roles`, sees only the roles you listed. `can()` expands them for you; in a projection, do it with `resolveEffectiveRoles(membership.roles, allRoles)` from `@gentleduck/iam/core`, where `allRoles` is your role catalog.
 </Callout>
 
 ## Use it in a handler
 
 ```ts title="src/routes/delete-post.ts"
-import { AuthError } from '@gentleduck/auth/core'
+import { toHeaders } from '@gentleduck/auth/server/express'
 import { auth } from '~/lib/auth'
 import { engine } from '~/lib/engine'
 import { projectToSubject } from '~/lib/project-to-subject'
 
-app.delete('/api/orgs/:orgId/posts/:id', async (req, res, next) => {
-  try {
-    const ctx = await auth.resolveSession({ headers: req.headers })
-    if (!ctx || !ctx.identity) throw new AuthError('AUTH_UNAUTHENTICATED')
+app.delete('/api/orgs/:orgId/posts/:id', async (req, res) => {
+  const resolved = await auth.resolveSession({ headers: toHeaders(req.headers) }).orNull()
+  if (!resolved?.identity) return res.status(401).end()
+  const { identity, session } = resolved
 
-    const membership = await auth.orgs?.resolveMembership(req.params.orgId, ctx.identity.id)
-    const subject = projectToSubject(ctx.identity, ctx.session, membership)
-    const post = await getPost(req.params.id)
+  // Looked up inside the org from the URL, so a role in one org never reaches a post of another.
+  const { orgId, id } = req.params
+  const post = await findPost({ orgId, id })
+  if (!post) return res.status(404).end()
 
-    const decision = await engine.authorize({
-      subject,
-      action: 'delete',
-      resource: { type: 'post', id: post.id, attributes: { ownerId: post.ownerId, status: post.status } },
-      scope: req.params.orgId,
-    })
+  const membership = await auth.orgs.resolveMembership(orgId, identity.id, {}).orNull()
+  const decision = await engine.authorize({
+    subject: projectToSubject(identity, session, membership),
+    action: 'delete',
+    resource: { type: 'post', id: post.id, attributes: { ownerId: post.ownerId, status: post.status } },
+    scope: orgId,
+  })
+  const allowed = typeof decision === 'boolean' ? decision : decision.allowed
+  if (!allowed) return res.status(403).json({ error: 'Forbidden' })
 
-    const allowed = typeof decision === 'boolean' ? decision : decision.allowed
-    if (!allowed) return res.status(403).json({ error: 'Forbidden' })
-
-    await deletePost(req.params.id)
-    res.status(204).end()
-  } catch (err) {
-    next(err)
-  }
+  await deletePost(post.id)
+  res.status(204).end()
 })
 ```
 
-Three things this snippet gets right that are easy to get wrong:
+Three things that are easy to get wrong:
 
-- `resolveSession` takes a `{ headers: Headers }`-shaped object, not a framework request. It returns `{ session, identity, anomaly? } | null`, and `identity` can be `null` on a live guest session - check both.
-- `auth.orgs` is `OrgsImpl | null`. It is only constructed when `cfg.stores.orgs` was supplied, so the optional call is not defensive noise.
-- `authorize()` returns `AccessControl.IDecision` in development mode and a plain `boolean` in production mode. Narrow before reading `.allowed`, or use `engine.can()` which is always boolean.
+- **The session.** `resolveSession` wants a fetch `Headers` object, which is what `toHeaders` makes of Express's. It throws when the request carries no live session, and `.orNull()` reads that as `null`. `identity` is `null` on a guest session, so check both.
+- **The membership.** `resolveMembership` throws for someone who is not in the org. With `.orNull()` the projection has no roles and the engine denies. The last argument is duck-auth's tenant, `{}` for an app without tenants. `auth.orgs` itself throws until you pass an [`orgs` store](/duck-auth/core/orgs).
+- **The verdict.** `authorize()` returns an `AccessControl.IDecision` in development mode and a plain `boolean` in production mode. Narrow before reading `.allowed`.
 
-<Callout tone="warning" title="Never let the auth error code decide authorization">
-`AuthError` codes are underscored (`AUTH_UNAUTHENTICATED`, `AUTH_AAL_INSUFFICIENT`, `AUTH_SESSION_REVOKED`), not slashed, and each carries an HTTP `status`. Map an auth failure to 401 and an iam deny to 403; collapsing the two hides which layer refused, which is the first thing you need during an incident.
+<Callout tone="warning" title="Keep the two refusals apart">
+Answer 401 when nobody is signed in and 403 when the engine denies. Collapsing the two hides which layer refused, which is the first thing you need during an incident.
 </Callout>
 
 ## Conditions that read session state
@@ -178,105 +170,107 @@ import { access } from './access'
 
 export const highRiskPolicy = access
   .definePolicy('high-risk')
-  .name('Step-up required for destructive actions')
-  .algorithm('deny-overrides')
-  .rule('require-aal2', (r) =>
-    r
-      .deny()
-      .on('delete')
-      .of('post', 'user')
-      .when((w) => w.attr('aal', 'lt', 2))
-      .desc('Block destructive actions below AAL2'),
+  .name('Deletes need a second factor')
+  .rule('delete-post-at-aal2', (r) =>
+    r.allow().on('delete').of('post').when((w) => w.attr('aal', 'gte', 2)),
   )
-  .rule('require-fresh', (r) =>
-    r
-      .deny()
-      .on('delete')
-      .of('user')
-      .when((w) => w.attr('fresh', 'eq', false))
-      .desc('Block destructive actions on a stale session'),
+  .rule('delete-user-at-aal2', (r) =>
+    r.allow().on('delete').of('user').when((w) => w.attr('aal', 'gte', 2).attr('fresh', 'eq', true)),
   )
   .build()
 ```
 
-`w.attr('aal', 'lt', 2)` compiles to the condition `subject.attributes.aal lt 2`. `lt` returns `false` unless both operands are numbers, so projecting `session.aal` as the number it is - not as a string like `'aal2'` - is what makes this rule work at all. See [condition operators](/duck-iam/core/policies/conditions).
+Each rule names the sessions that may delete, and this policy refuses every other one: a session at AAL 1, and also a subject that carries no `aal` at all. Written the other way round, as a deny on `aal lt 2`, a missing `aal` would slip through. `gte` compares numbers only, so project `session.aal` as the number it is. See [condition operators](/duck-iam/core/policies/conditions).
 
-## Driving step-up from an iam deny
+Your roles still have to grant the delete. Every policy that covers a request must allow it, so a viewer at AAL 2 is refused by the roles. This policy says nothing about reads, so those are left to the roles alone.
 
-duck-iam tells you *that* a rule denied and *which* rule; duck-auth performs the step-up. Wire them through the explain trace.
+## Asking for the second factor
+
+When the second factor is all that is missing, the client should hear that instead of a plain 403. Ask the engine the same question once more for a stepped-up session:
 
 ```ts
-const trace = await engine.explain(subject.id, 'delete', {
-  type: 'user',
-  id: targetId,
-  attributes: {},
-})
+import type { IamRequest } from '@gentleduck/iam/core'
 
-// Find the deny rule that fired, by the rule ID you chose in the policy.
-const steppedUp = trace.policies.some((p) =>
-  p.rules.some((rule) => rule.matched && rule.effect === 'deny' && rule.ruleId === 'require-aal2'),
-)
+async function allows(subject: IamRequest.ISubject): Promise<boolean> {
+  const decision = await engine.authorize({ subject, action: 'delete', resource, scope: orgId })
+  return typeof decision === 'boolean' ? decision : decision.allowed
+}
 
-if (steppedUp) {
-  const outcome = await auth.flows.checkStepUp(session, { aal: 2, methods: ['totp'] })
-  if (!outcome.satisfied) {
-    // outcome.reason is 'mfa-required' | 'fresh-required'; outcome.methods lists what will satisfy it.
-    return res.status(401).json({ code: 'AUTH_STEP_UP_REQUIRED', methods: outcome.methods })
+if (!(await allows(subject))) {
+  const steppedUp = { ...subject, attributes: { ...subject.attributes, aal: 2, fresh: true } }
+  if (await allows(steppedUp)) {
+    return res.status(403).json({ code: 'AUTH_STEP_UP_REQUIRED', methods: ['totp', 'backup-code'] })
   }
+  return res.status(403).json({ error: 'Forbidden' })
 }
 ```
 
-`Explain.IRuleTrace` carries `ruleId`, `effect`, `matched`, `actionMatch`, `resourceMatch`, `conditionsMet`, and the full `conditions` group with actual versus expected per comparison. Naming your deny rules is what makes this pattern maintainable - the rule ID is the step-up signal. `explain()` throws in production mode, so run this path in development, or keep a development-mode engine alongside for diagnostics only.
+This works in both modes and costs a second check on a refusal only. That check reaches `onDeny` and `onMetrics` like any other. The stepped-up subject only picks the answer to send; never act on it.
 
-<Callout tone="warning" title="`explain()` output is not safe to return to a client">
-The trace contains full rule contents, condition operands, and the subject's attributes, and its `summary` string interpolates IDs verbatim. Log it, do not ship it. See [explain](/duck-iam/advanced/explain).
+The client then sends the code to your step-up route, where `auth.flows.completeStepUp()` verifies it and opens an AAL 2 session, and retries the delete. That route is in [adding MFA](/duck-auth/guides/mfa#asking-for-the-second-factor). The retry resolves the new session, so the projection carries the new `aal` by itself.
+
+<Callout tone="info" title="explain() does not see a projected subject">
+`engine.explain()` takes a subject ID and loads that person from the iam adapter, so it knows nothing about the roles and attributes you projected. To see why a projected request was refused, read `decision.reason`, `decision.policy` and `decision.rule` from `authorize()` in development mode.
 </Callout>
-
-After MFA completes, `auth.flows.completeStepUp({ currentSid, method: 'totp', code })` rotates the session; re-project and re-authorize with the new session.
 
 ## Multi-tenancy
 
-Thread one identifier through both libraries. On the duck-auth side, tenant scope arrives as a `TenantContext` (`{ tenantId?: string }`) that store methods receive on every call, and lands on `session.tenantId`. On the duck-iam side the same value is the request `scope`.
+duck-auth keeps tenants apart by itself: a session belongs to one tenant, and asking for another finds nothing. In duck-iam the boundary is the request `scope`. Here that is the org, and every membership becomes a grant in its own org:
 
 ```ts
-const ctx = await auth.resolveSession({ headers: req.headers }, { expectedTenantId: tenant.id })
-// A session belonging to another tenant resolves to `null` rather than throwing.
+const resolved = await auth
+  .resolveSession({ headers: toHeaders(req.headers) }, { expectedTenantId: tenant.id })
+  .orNull()
+if (!resolved?.identity) return res.status(401).end() // another tenant's session ends here too
+const { identity } = resolved
 
-const orgs = (await auth.orgs?.listForIdentity(ctx.identity.id, { tenantId: tenant.id })) ?? []
+const orgs = await auth.orgs.listForIdentity(identity.id, { tenantId: tenant.id })
 const memberships = await Promise.all(
-  orgs.map((org) => auth.orgs?.resolveMembership(org.id, ctx.identity.id, { tenantId: tenant.id })),
+  orgs.map((org) => auth.orgs.resolveMembership(org.id, identity.id, { tenantId: tenant.id }).orNull()),
 )
 
 const subject: IamRequest.ISubject = {
-  id: ctx.identity.id,
+  id: identity.id,
   roles: [],
-  scopedRoles: memberships
-    .filter((m): m is NonNullable<typeof m> => m != null)
-    .flatMap((m) => m.roles.map((role) => ({ role, scope: m.orgId }))),
+  scopedRoles: memberships.flatMap((m) => (m ? m.roles.map((role) => ({ role, scope: m.orgId })) : [])),
   attributes: { tenantId: tenant.id },
 }
 
-await engine.authorize({ subject, action: 'delete', resource, scope: 'org-123' })
+await engine.authorize({ subject, action: 'delete', resource, scope: post.orgId })
 ```
 
 One identity being `admin` in `org-1` and `viewer` in `org-2` is the native shape - the engine merges only the scoped entries whose scope matches the request. Under the engine's `scopeMode: 'hierarchical'`, a grant on `'org-1'` also applies to `'org-1.team-2'`. See [scoped roles](/duck-iam/core/roles/scoped).
 
-<Callout tone="warning" title="Org roles are silently truncated on the auth side">
-`auth.orgs.addMember()` and `setRoles()` sanitize the role list without throwing: non-strings dropped, empty and over-128-character entries dropped, capped at 64 roles. A typo'd role never surfaces as an error - it just does not grant anything. Validate against your iam role catalog before writing, and run [`access.validateRoles()`](/duck-iam/advanced/validation) at boot.
+The engine knows only the scope you pass. Take it from the row you are about to touch, or look the row up inside the org from the URL as the handler above does.
+
+<Callout tone="warning" title="A mistyped org role grants nothing, silently">
+`auth.orgs.addMember()` and `setRoles()` store any name. They also drop entries that are empty or over 128 characters, and keep at most 64. Nothing tells you when a role is dropped or is not in your iam catalog; the person just has no access. Check the names against `access.roles` before you write them.
 </Callout>
 
 ## Caching the projection
 
-Building the subject is a plain-object allocation, but `resolveMembership` is an adapter round-trip. For handlers that authorize several times, project once per request and reuse it.
+Building the subject is cheap, but resolving the session and the membership each read a store. A handler that authorizes several times should project once per request and reuse it.
 
 ```ts
-export async function subjectForRequest(req: Req): Promise<IamRequest.ISubject> {
-  if (req._iamSubject) return req._iamSubject
-  const ctx = await auth.resolveSession({ headers: req.headers })
-  if (!ctx?.identity) throw new AuthError('AUTH_UNAUTHENTICATED')
-  const membership = await auth.orgs?.resolveMembership(req.params.orgId, ctx.identity.id)
-  req._iamSubject = projectToSubject(ctx.identity, ctx.session, membership)
-  return req._iamSubject
+import type { Request } from 'express'
+
+type OrgRequest = Request<{ orgId: string }>
+const subjects = new WeakMap<OrgRequest, Promise<IamRequest.ISubject | null>>()
+
+export function subjectForRequest(req: OrgRequest): Promise<IamRequest.ISubject | null> {
+  let subject = subjects.get(req)
+  if (!subject) {
+    subject = loadSubject(req)
+    subjects.set(req, subject)
+  }
+  return subject
+}
+
+async function loadSubject(req: OrgRequest): Promise<IamRequest.ISubject | null> {
+  const resolved = await auth.resolveSession({ headers: toHeaders(req.headers) }).orNull()
+  if (!resolved?.identity) return null
+  const membership = await auth.orgs.resolveMembership(req.params.orgId, resolved.identity.id, {}).orNull()
+  return projectToSubject(resolved.identity, resolved.session, membership)
 }
 ```
 
@@ -284,24 +278,36 @@ Do not cache across requests. The session's `aal`, `fresh`, and `actingAs` field
 
 ## Impersonation
 
-`auth.flows.impersonate()` requires an `authorize` predicate that the caller supplies; duck-auth's own comment says iam consumers wire `engine.authorize()` there and warns never to pass `() => true`. The resulting session carries `actingAs: { realIdentityId, startedAt, reason, expiresAt }`, which the projection above surfaces as `subject.attributes.impersonating`. Gate destructive actions on it:
+`auth.flows.impersonate()` asks an `authorize` callback you supply whether the operator may act as someone else. That is a question for the engine:
 
 ```ts
-.rule('no-destructive-while-impersonating', (r) =>
-  r.deny().on('delete').of('billing', 'user').when((w) => w.attr('impersonating', 'eq', true)),
+const acting = await auth.flows.impersonate({
+  realSid: operatorSid,
+  targetIdentityId: user.id,
+  reason: 'ticket 4412',
+  authorize: (operator, targetId) =>
+    engine.can(operator.identityId ?? '', 'impersonate', { type: 'user', id: targetId, attributes: {} }),
+})
+```
+
+The new session carries `actingAs: { realIdentityId, startedAt, reason, expiresAt }`, which the projection above surfaces as `subject.attributes.impersonating`. It opens at AAL 1 with no factors, so the policy above already refuses it a delete. For anything else support staff must not do as someone else, say so in a rule:
+
+```ts
+.rule('billing-as-yourself', (r) =>
+  r.allow().on('update').of('billing').when((w) => w.attr('impersonating', 'eq', false)),
 )
 ```
 
-duck-auth's event envelope also carries an optional `iamDecisionId` field for correlating an authorization decision with an audit event - the one data-level hook between the two packages.
+`impersonate()` also takes an `iamDecisionId`: your own id for the decision, kept on the `identity.impersonated` event so an audit can find it.
 
 ## When you do not need duck-iam
 
 One role per user, no per-resource conditions, no multi-tenancy: drive permissions off the membership directly.
 
 ```ts
-const membership = await auth.orgs?.resolveMembership(orgId, identity.id)
+const membership = await auth.orgs.resolveMembership(orgId, identity.id, {}).orNull()
 if (!membership?.roles.includes('admin')) return res.status(403).end()
-if (session.aal < 2) throw new AuthError('AUTH_AAL_INSUFFICIENT', { required: 2, have: session.aal })
+if (session.aal < 2) return res.status(403).json({ code: 'AUTH_STEP_UP_REQUIRED' })
 ```
 
 Adopt duck-iam when you need conditions ("editors may delete only their own posts"), several combining policies, or an audit trace of why a request was refused.
@@ -311,5 +317,5 @@ Adopt duck-iam when you need conditions ("editors may delete only their own post
 - [Bridging guide on the duck-auth side](/duck-auth/guides/iam-bridge)
 - [Quick start](/duck-iam/guides) - where the engine and roles in these snippets come from
 - [Scoped roles](/duck-iam/core/roles/scoped) - how `scopedRoles` and `scope` are matched
-- [Explain](/duck-iam/advanced/explain) - the trace shape used for step-up detection
+- [Cookbook](/duck-iam/guides/cookbook) - more policies that restrict what your roles grant
 - [Production hardening](/duck-iam/guides/production) - identity sourcing rules for the guarded path

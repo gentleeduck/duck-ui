@@ -3,7 +3,7 @@ title: Introduction
 description: duck-iam is a type-safe RBAC + ABAC authorization engine for TypeScript, with one evaluation pipeline for roles and policies
 section: Getting Started
 ---
-duck-iam (`@gentleduck/iam`, version 5.10.0) decides what an authenticated subject may do. It runs role-based and attribute-based access control through one evaluation pipeline, loads its catalog from a pluggable adapter, and ships server middleware and client permission maps for the common frameworks.
+duck-iam (`@gentleduck/iam`, version 6.0.0) decides what an authenticated subject may do. It runs role-based and attribute-based access control through one evaluation pipeline, loads its catalog from a pluggable adapter, and ships server middleware and client permission maps for the common frameworks.
 
 ## What duck-iam is
 
@@ -21,12 +21,12 @@ duck-iam is not authentication. It answers "may this subject do this?", never "w
 
 RBAC is simple and rigid: it cannot express "editors may update only their own posts". ABAC is expressive and verbose: writing every ordinary role grant as a policy rule is tedious.
 
-duck-iam does both, and does not keep two code paths. Roles are compiled into a synthetic policy by `rolesToPolicy()`, so a role grant and an attribute policy hit the same evaluator, the same condition operators, and the same combining algorithms. There is no second set of semantics to reason about.
+duck-iam does both in one model. Your roles count as one more policy: its vote is combined with the votes of your own policies by the same rules, and a condition on a role grant uses the same operators. Every check reads both from one [compiled table](/duck-iam/advanced/engine/compiled), so there is no second set of semantics to reason about.
 
-- **Role inheritance**: `admin` inherits `editor` inherits `viewer`; permissions cascade. Depth is capped by `MAX_INHERITANCE_DEPTH` (32) and cycles are cut by a shallowest-depth memo, so a bad role graph cannot hang a check.
+- **Role inheritance**: `admin` inherits `editor` inherits `viewer`; permissions cascade. A chain of more than `MAX_INHERITANCE_DEPTH` (32) levels is refused and cycles are cut, so a bad role graph cannot hang a check.
 - **Policies with conditions**: allow `delete` on `post` when `resource.attributes.ownerId` equals `$subject.id`.
 - **Four in-policy combining algorithms**: `deny-overrides`, `allow-overrides`, `first-match`, `highest-priority`.
-- **Three cross-policy combine modes**: `and` (default), `allow-overrides`, `first-applicable`.
+- **Three cross-policy combine modes**: `and` (default), `allow-overrides`, and `first-applicable`, which only development mode accepts.
 - **19 condition operators**: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `nin`, `contains`, `not_contains`, `starts_with`, `ends_with`, `matches`, `exists`, `not_exists`, `subset_of`, `superset_of`, `before`, `after`.
 - **Scoped roles**: one subject can be `admin` in `org-1` and `viewer` in `org-2`.
 - **Explain traces**: `engine.explain()` returns which policies were considered, which rules matched, and which conditions passed or failed, with actual versus expected values.
@@ -35,7 +35,7 @@ duck-iam does both, and does not keep two code paths. Roles are compiled into a 
 
 | Feature | What it means |
 | --- | --- |
-| Unified RBAC + ABAC | Roles and policies share one pipeline. Roles are converted to a synthetic RBAC policy at load time and combined with your own policies. |
+| Unified RBAC + ABAC | Roles and policies share one pipeline. Both are compiled into one table, where the roles vote as a single policy next to yours. |
 | Type-safe config | `createIam()` constrains actions, resources, scopes, and role IDs at the type level and threads them through every builder. |
 | Combining algorithms | Four in-policy algorithms; three cross-policy modes via `IamEngineTypes.IConfig.policyCombine`. |
 | Multi-tenant scopes | Scoped role assignments: different roles per organization, workspace, or project. |
@@ -58,7 +58,7 @@ The engine sits between your request handlers and your policy storage. Everythin
 
     subgraph eng["IamEngine"]
         RES["Resolve subject: roles, scoped roles, attributes"]
-        LOAD["Load catalog: your policies + generated RBAC policy"]
+        LOAD["Load catalog: roles and policies, compiled into one table"]
         EV["Evaluate: per-policy algorithm, then policyCombine"]
         HOOK["Hooks: beforeEvaluate, afterEvaluate, onDeny, onError, onPolicyError, onMetrics, onMutation"]
     end
@@ -86,17 +86,17 @@ The engine sits between your request handlers and your policy storage. Everythin
 
 **Policies.** ABAC rules grouped into policy objects. Each policy carries a combining algorithm and a rule list; each rule carries an effect, target actions and resources, conditions, and a priority. Policies evaluate independently, then `EV` combines them with `policyCombine`.
 
-**Roles.** RBAC definitions with permissions and optional inheritance, converted into a synthetic policy so they meet your own policies inside `EV`. Role permissions may carry conditions of their own.
+**Roles.** RBAC definitions with permissions and optional inheritance. Together they count as one policy, which meets your own inside `EV`. Role permissions may carry conditions of their own.
 
 **Invalidator and metrics.** `INV` broadcasts cache invalidation across nodes so a policy write on one instance is visible on all of them. `MET` aggregates the `onMetrics` events that `HOOK` emits.
 
 ## How a check flows
 
-A call to `engine.can()` walks five layers: entry validation, catalog load, subject preparation, evaluation, and reporting. It fails closed at every one of them; an adapter timeout, a subject-resolution failure, or a throwing hook resolves to deny, never to allow.
+A call to `engine.can()` walks five layers: entry validation, catalog load, subject preparation, evaluation, and reporting. It fails closed at every one of them: an adapter timeout, a person who cannot be loaded, or a throwing `beforeEvaluate` is a deny, never an allow. The other hooks cannot change the answer.
 
 1. **Resolve subject.** Load assigned roles, scoped roles, and attributes; close roles over `inherits`.
 2. **Enrich scoped roles.** When the request carries a scope, merge the roles assigned in that scope.
-3. **Load the catalog.** Fetch policies, generate the RBAC policy from roles, and merge. Concurrent misses collapse into one adapter call.
+3. **Load the catalog.** Fetch the policies and roles that are not cached, and compile the table from them. Concurrent misses collapse into one adapter call.
 4. **Evaluate.** Skip policies whose targets do not match, match rules by action and resource, evaluate conditions, apply each policy's algorithm, then combine across policies. Under the default `and`, any deny is final; policies that do not apply are skipped rather than folded in as default-deny.
 5. **Report.** Return an `AccessControl.IDecision` in development mode or a plain boolean in production, and fire the reporting hooks.
 
@@ -196,7 +196,7 @@ Adapters, server middleware, and clients live behind subpath imports; the root b
 | Integrations | [Metrics aggregator](/duck-iam/integrations/observability/metrics) | p50, p95, p99 over `onMetrics` events. |
 | Integrations | [Redis invalidator](/duck-iam/integrations/invalidators/redis) | Cross-instance cache invalidation over pub/sub. |
 | Benchmarks | [Benchmarks](/duck-iam/benchmarks) | Measured numbers, the methodology behind them, and where the time goes. |
-| Changelog | [Changelog](/duck-iam/changelog) | Every release from 1.0.0 to 5.10.0. |
+| Changelog | [Changelog](/duck-iam/changelog) | Every release from 1.0.0 to 6.0.0. |
 
 ## Gotchas
 
@@ -204,10 +204,10 @@ Adapters, server middleware, and clients live behind subpath imports; the root b
 `IamEngineTypes.IConfig.mode` defaults to `'production'`. It used to default to `'development'`, so an engine that never set it ran the interpreter alongside the table and allocated an `AccessControl.IDecision` per policy per request. Rich decisions and `explain()` are now opt-in: pass `mode: 'development'` to get them. See [modes](/duck-iam/advanced/engine/modes).
 </Callout>
 
-- `engine.explain()` throws in production mode. That is deliberate: the tracer is a lazily imported chunk that production bundles never load.
-- The root barrel `@gentleduck/iam` exports the core surface only. Adapters, server middleware, clients, invalidators, metrics, and the devtools live behind subpaths, and importing the barrel pulls roughly 41 KB gzipped where subpath imports land at 15 to 25 KB.
+- `engine.explain()` throws in production mode. That is deliberate: a trace shows policy internals and costs far more than a check.
+- The root barrel `@gentleduck/iam` exports the core surface only. Adapters, server middleware, clients, invalidators, metrics, and the devtools live behind subpaths.
 - `defaultEffect: 'allow'` throws at construction unless you also pass `allowFailOpen: true`, and even then logs a startup warning. Failing open is opt-in and loud on purpose.
-- The compiled table addresses roles with a 32-bit grant mask, so a catalog over 32 roles cannot be compiled. Nothing denies and nothing throws to the caller: the engine warns once, drops to the interpreter for every subsequent request in both modes, and reports it on `healthCheck().compiledTable`. Verdicts are unchanged; the O(1) lookup is not. The flag is latched only until the next role invalidation - `admin.saveRole()`/`deleteRole()`, locally or broadcast from another instance - clears it along with the role cache, so deleting roles back under 32 and letting that invalidation land restores the table on the next request; no new engine is required. A bare `cacheTTL` expiry does not clear it, since it does not invalidate roles.
+- The catalog can hold any number of roles, up to `maxRoles`, which is 10,000 unless you set it. Past that the role load fails and **every** request is denied, so raise it before you get there. `admin.saveRole` and `admin.import` refuse the write that would pass it.
 
 ## See also
 
@@ -257,9 +257,8 @@ Adapters, server middleware, and clients live behind subpath imports; the root b
   <AccordionItem value="rbac-or-abac">
     <AccordionTrigger>Is it RBAC or ABAC?</AccordionTrigger>
     <AccordionContent className="text-muted-foreground">
-      Both, in one evaluation pass. `rolesToPolicy()` compiles roles into ABAC rules, so a role grant and an
-      attribute policy go through the same evaluator and combine with the same algorithms. There is no second
-      code path to reason about.
+      Both, in one evaluation pass. Your roles vote as one more policy next to the ones you write, and the same
+      combining rules apply to all of them.
     </AccordionContent>
   </AccordionItem>
 
@@ -267,8 +266,10 @@ Adapters, server middleware, and clients live behind subpath imports; the root b
     <AccordionTrigger>Can it accidentally allow something?</AccordionTrigger>
     <AccordionContent className="text-muted-foreground">
       It fails closed by default: `defaultEffect` is `deny`, and evaluation errors, adapter timeouts, and
-      subject-resolution failures all resolve to deny. A single broken policy is treated as not applicable and
-      routed to the `onPolicyError` hook rather than taking down every check.
+      subject-resolution failures all resolve to deny. A policy that throws votes deny when it holds any deny
+      rule and `defaultEffect` otherwise, and one that cannot be compiled denies every check until it is fixed.
+      The `onPolicyError` hook names it either way. The one thing to watch is your own catch-all: an allow on
+      `'*'` lets everyone through wherever no role has a grant.
     </AccordionContent>
   </AccordionItem>
 </Accordion>

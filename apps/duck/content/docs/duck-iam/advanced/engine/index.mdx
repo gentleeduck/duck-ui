@@ -7,12 +7,12 @@ section: Advanced
 
 ## The object graph
 
-The engine is one class with three facets hanging off it. Everything else is internal.
+The engine is one class with three facets hanging off it.
 
 <MermaidDiagram chart={`flowchart TD
     APP["Your code"] --> ENG["IamEngine instance"]
     ENG --> EVAL["Evaluation surface: authorize, can, check, permissions, explain, getEffectiveRoles"]
-    ENG --> LIFE["Lifecycle: preload, healthCheck, dispose"]
+    ENG --> LIFE["Lifecycle: preload, healthCheck, setInvalidator, withTransaction, dispose"]
     ENG --> CACHEF["engine.cache facet"]
     ENG --> STATSF["engine.stats facet"]
     ENG --> ADMINF["engine.admin facet"]
@@ -53,21 +53,21 @@ One `engine.can()` call goes through these stages.
     B -- "no" --> Z["return false"]
     B -- "yes" --> C["resolveSubject: subject cache, then adapter"]
     C --> D["authorize(request)"]
-    D --> E["normalise subject.roles to an array"]
-    E --> F["enrichSubjectWithScopedRoles(scope)"]
-    F --> G["beforeEvaluate hook"]
+    D --> E["enrichSubjectWithScopedRoles(scope)"]
+    E --> F["beforeEvaluate hook"]
+    F --> G["refuse a request that cannot be read"]
     G --> H["ensureEnvNow: default environment.now"]
-    H --> I["lookup(compiledTable, roleMask, ...) - the verdict, in both modes"]
+    H --> I["lookup(compiledTable, ...) - the verdict, in both modes"]
     I --> J{"mode?"}
-    J -- "development" --> K["evaluate(mergedPolicies, request) again, for provenance"]
+    J -- "development" --> K["evaluate(the same rows, request) again, for provenance"]
     K --> L{"verdicts agree?"}
     L -- "no" --> N["console.error + throw, caught as a fail-closed deny"]
     L -- "yes" --> M["afterEvaluate, onDeny, onMetrics"]
     J -- "production" --> M`} />
 
-The `subjectId` guard at `B` rejects anything that is not a string of 1 to 1024 characters. `C` is the subject cache plus single-flight coalescing. `E` exists because a string `subject.roles` would substring-match a `contains` condition. `F` merges scoped role grants for the request's scope. `G` runs your `beforeEvaluate` hook, and `H` deliberately runs *after* it so a hook-pinned `environment.now` survives.
+The `subjectId` guard at `B` rejects anything that is not a string of 1 to 1024 characters. `C` is the subject cache plus single-flight coalescing. `E` merges scoped role grants for the request's scope. `F` runs your `beforeEvaluate` hook. `G` denies a request whose ids, action, type or scope are not text, or whose roles are not a list of text. `G` and `H` deliberately run *after* the hook, so it may repair such a request, and an `environment.now` that it pins survives.
 
-`I` is the load-bearing step: the [compiled table](/duck-iam/advanced/engine/compiled) produces the verdict in **both** modes. [Development](/duck-iam/advanced/engine/modes) additionally runs the interpreter, because the table cannot explain itself: a `CONST_ALLOW` cell is one byte and policy identity is erased at compile time. That second run is what fills in `decision.policy` and `decision.rule`, and a disagreement between the two throws rather than answering. `M` fires in both modes; production synthesises a verdict-only decision for `afterEvaluate` and `onDeny`, and only when one of them is wired.
+`I` is the load-bearing step: the [compiled table](/duck-iam/advanced/engine/compiled) produces the verdict in **both** modes. [Development](/duck-iam/advanced/engine/modes) additionally runs the interpreter, because the table cannot explain itself: a `CONST_ALLOW` cell is one byte and policy identity is erased at compile time. That second run is what fills in `decision.policy` and `decision.rule`, and a disagreement between the two throws rather than answering. Under `policyCombine: 'first-applicable'`, which only development accepts, there is no table and the interpreter answers alone. `M` fires in both modes; production synthesises a verdict-only decision for `afterEvaluate` and `onDeny`, and only when one of them is wired.
 
 ## Reading order
 
@@ -77,7 +77,7 @@ The `subjectId` guard at `B` rejects anything that is not a string of 1 to 1024 
 | [Caching and invalidation](/duck-iam/advanced/engine/caching) | The five LRU caches, every key, single-flight, every invalidation trigger and its ordering |
 | [Hooks](/duck-iam/advanced/engine/hooks) | The seven hooks, their arguments, firing order, and error semantics |
 | [Development vs production mode](/duck-iam/advanced/engine/modes) | What each mode returns, which hooks fire, which options are refused |
-| [Compiled table](/duck-iam/advanced/engine/compiled) | Production's data structure: role bitmasks, the 32-role cap, residual policies |
+| [Compiled table](/duck-iam/advanced/engine/compiled) | The data structure both modes answer from: role grants, wildcard grants, residual policies |
 | [Admin API](/duck-iam/advanced/engine/admin) | `engine.admin.*` CRUD, input validation, snapshot export and import |
 
 ## API reference
@@ -92,7 +92,7 @@ new IamEngine<TAction, TResource, TRole, TScope, TMode>(
 
 The five type parameters narrow the API: `TAction` and `TResource` constrain what you may pass to `can`/`check`, `TRole` constrains `admin.assignRole`, `TScope` constrains every `scope` argument, and `TMode` decides statically whether the evaluation methods return `AccessControl.IDecision` or `boolean`. The four string parameters default to `string`; `TMode` defaults to `'production'`.
 
-`TMode` is a *type* argument. `IConfig.mode` is optional, so writing `new IamEngine<A, R, Ro, S, 'development'>({ adapter })` types `check()` as returning `IDecision` while the engine still runs in production and returns a boolean: reading `.allowed` off it yields `undefined`, which is falsy, so the mismatch shows up as assertions that quietly pass. Always pass `mode` explicitly.
+`TMode` is a *type* argument. Leave the type arguments out and it is inferred from `mode`. Name them and it is not checked against `mode`, which is optional: writing `new IamEngine<A, R, Ro, S, 'development'>({ adapter })` types `check()` as returning `IDecision` while the engine still runs in production and returns a boolean: reading `.allowed` off it yields `undefined`, which is falsy, so the mismatch shows up as assertions that quietly pass. When you name `TMode`, pass `mode` too.
 
 A factory is exported for callers who prefer functions to `new`:
 
@@ -102,25 +102,25 @@ import { iamEngine } from '@gentleduck/iam'
 const engine = iamEngine({ adapter })
 ```
 
-`iamEngine` forwards its arguments to the constructor unchanged and returns an untyped `IamEngine` (all type parameters at their defaults), so reach for `new IamEngine<...>()` when you want typed actions or a typed mode.
+`iamEngine` forwards its argument to the constructor unchanged and takes the same type parameters.
 
 ### IamEngineTypes.IConfig
 
 | Option | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `adapter` | `IamAdapter.IAdapter` | required | Storage backend for policies, roles, assignments and attributes |
-| `defaultEffect` | `'allow' \| 'deny'` | `'deny'` | The vote cast when a source is applicable but no rule fired |
+| `defaultEffect` | `'allow' \| 'deny'` | `'deny'` | The vote of a policy that covers the request but decides nothing, and the answer when no policy applies |
 | `cacheTTL` | `number` | `60` | Cache entry lifetime in **seconds**; multiplied by 1000 internally |
 | `maxCacheSize` | `number` | `1000` | Maximum entries in the subject cache only |
 | `mode` | `'development' \| 'production'` | `'production'` | Return shape, and whether the interpreter runs alongside the compiled table |
 | `hooks` | `IamEngineTypes.IHooks` | `{}` | Lifecycle hooks |
 | `policyCombine` | `'and' \| 'allow-overrides' \| 'first-applicable'` | `'and'` | How verdicts from separate policies merge |
-| `maxPolicies` | `number` | `10000` | Hard ceiling on policies read from the adapter |
-| `maxRoles` | `number` | `10000` | Hard ceiling on roles read from the adapter |
+| `maxPolicies` | `number` | `10000` | Hard ceiling on policies read from the adapter. `admin.savePolicy` and `admin.import` refuse a write past it. |
+| `maxRoles` | `number` | `10000` | Hard ceiling on roles read from the adapter. `admin.saveRole` and `admin.import` refuse a write past it. |
 | `allowFailOpen` | `boolean` | `false` | Required acknowledgement for `defaultEffect: 'allow'` |
-| `adapterTimeoutMs` | `number` | `5000` | Per-adapter-call timeout; `0` disables |
-| `hookTimeoutMs` | `number` | `5000` | Bounds `beforeEvaluate` and every `_safeHookCall`-wrapped hook (`afterEvaluate`, `onDeny`, `onError`, `onMutation`, ...); `0` disables and logs a `warnGuardDisabled` notice |
-| `maxConcurrentSubjectLoads` | `number` | `512` | Cap on concurrent distinct-subject loads; `0` restores unbounded |
+| `adapterTimeoutMs` | `number` | `5000` | Per-adapter-call timeout; `0` disables it and logs a warning |
+| `hookTimeoutMs` | `number` | `5000` | How long `beforeEvaluate`, `afterEvaluate`, `onDeny`, `onError` and `onMutation` are waited for; `0` waits forever and logs a warning |
+| `maxConcurrentSubjectLoads` | `number` | `512` | Cap on concurrent distinct-subject loads; `0` removes it and logs a warning |
 | `invalidator` | `IamEngineTypes.IInvalidator` | none | Cross-instance cache-invalidation broadcaster |
 | `scopeMode` | `'flat' \| 'hierarchical'` | `'flat'` | Whether a scoped grant matches only its exact scope or every descendant |
 | `scopeCombine` | `'union' \| 'override'` | `'union'` | How multiple matching ancestor levels combine under `'hierarchical'` |
@@ -134,7 +134,7 @@ Notes that are easy to get wrong:
 
 ### Scope options
 
-`scopeMode` and `scopeCombine` govern `enrichSubjectWithScopedRoles`, which merges `subject.scopedRoles` into `subject.roles` before evaluation.
+`scopeMode` and `scopeCombine` govern `enrichSubjectWithScopedRoles`, which merges `subject.scopedRoles` into `subject.roles` before evaluation. `scopeMode` also applies to the scope a role or a permission declares.
 
 | `scopeMode` | Match rule |
 | --- | --- |
@@ -147,7 +147,7 @@ Enrichment is additive and never revokes: a role already on `subject.roles` is d
 
 ### Construction guards
 
-Eleven checks run in the constructor body, plus two more inside `IamLRUCache`'s constructor when the caches are built. All are boot-time: a bad config is a failed start, not a surprise on the first request. Every one throws the coded `IamError` `IAM_ENGINE_INVALID_CONFIG` (`meta: { field, got, ... }`) unless the table below names a different code.
+Twelve checks run in the constructor body, plus two more inside `IamLRUCache`'s constructor when the caches are built. All are boot-time: a bad config is a failed start, not a surprise on the first request. Every one throws the coded `IamError` `IAM_ENGINE_INVALID_CONFIG` (`meta: { field, got, ... }`) unless the table below names a different code.
 
 <Callout tone="warning" title="defaultEffect 'allow' needs an explicit opt-in in every mode">
   `defaultEffect: 'allow'` throws unless `allowFailOpen: true` is also passed - in
@@ -168,11 +168,12 @@ Eleven checks run in the constructor body, plus two more inside `IamLRUCache`'s 
 | `maxRoles` non-finite or `< 1` | `IAM_ENGINE_INVALID_CONFIG` | `{ field: 'maxRoles', got, constraint: 'finite number >= 1' }` |
 | `adapterTimeoutMs` non-finite or `< 0` | `IAM_ENGINE_INVALID_CONFIG` | `{ field: 'adapterTimeoutMs', got, constraint: 'finite number >= 0' }` |
 | `hookTimeoutMs` non-finite or `< 0` | `IAM_ENGINE_INVALID_CONFIG` | `{ field: 'hookTimeoutMs', got, constraint: 'finite number >= 0' }` |
-| `maxConcurrentSubjectLoads` non-finite, or neither `0` nor `>= 1` | `IAM_ENGINE_INVALID_CONFIG` | `{ field: 'maxConcurrentSubjectLoads', got }` |
+| `maxConcurrentSubjectLoads` non-finite, or neither `0` nor `>= 1` | `IAM_ENGINE_INVALID_CONFIG` | `{ field: 'maxConcurrentSubjectLoads', got, constraint: '0 (unbounded) or a finite number >= 1' }` |
+| `invalidator` without callable `publish` and `subscribe` | `IAM_ENGINE_INVALIDATOR_SHAPE_INVALID` | none |
 | `cacheTTL` non-finite or negative (from `IamLRUCache`) | `IAM_CACHE_CONFIG_INVALID` | `{ field: 'ttlMs', got, constraint: '>= 0' }` |
 | `maxCacheSize` non-finite or `< 1` (from `IamLRUCache`) | `IAM_CACHE_CONFIG_INVALID` | `{ field: 'maxSize', got, constraint: '>= 1' }` |
 
-Every `IamError`'s `message` is just its bare code - read the detail off `meta`, not off the message. The finiteness checks exist because `NaN > x` is always `false`: a `NaN` limit would silently disable the bound it was supposed to enforce rather than failing loudly. The `policyCombine` guard exists because both evaluators branch on `'and'` and `'allow-overrides'` and fall through to first-applicable (the most permissive of the three) for anything else, so a typo silently lost deny-overrides semantics.
+Every `IamError`'s `message` is just its bare code - read the detail off `meta`, not off the message. The finiteness checks exist because `NaN > x` is always `false`: a `NaN` limit would silently disable the bound it was supposed to enforce rather than failing loudly. The `policyCombine` guard exists because the interpreter would read an unknown value as first-applicable, the most permissive of the three, and the table as `'and'`.
 
 ### AccessControl.IDecision
 
@@ -201,7 +202,7 @@ interface IDecision {
 | `reason` | Human-readable explanation, safe to log. |
 | `duration` | Evaluation time in milliseconds. |
 | `timestamp` | `Date.now()` at decision time. |
-| `applicable` | `false` when a policy's targets did not match the request, so it contributed nothing to the cross-policy combine. Omitted otherwise. |
+| `applicable` | `false` when a policy had no say: its targets did not match the request, or none of its rules is about the action and resource. Omitted otherwise. |
 | `failure` | Set only when the deny came from the engine failing rather than from a policy saying no: `'input'` for a rejected request, `'resolution'` for an unresolvable subject, `'evaluation'` for a throw during evaluation. Absent on every ordinary decision. It is what lets a caller answer 403 for one and 503 for the other. |
 
 Three real shapes:
@@ -213,7 +214,7 @@ Three real shapes:
   effect: 'allow',
   rule: { id: '__rbac__#3', effect: 'allow', priority: 10, /* ... */ },
   policy: '__rbac__',
-  reason: 'Allowed by rule "__rbac__#3" (allow-overrides)',
+  reason: 'Allowed by rule "__rbac__#3"',
   duration: 0.42,
   timestamp: 1708300000000,
 }
@@ -222,7 +223,7 @@ Three real shapes:
 {
   allowed: false,
   effect: 'deny',
-  reason: 'No matching rules -> deny',
+  reason: 'No policy applicable. Defaulted to deny',
   duration: 0.31,
   timestamp: 1708300000000,
 }
@@ -231,15 +232,16 @@ Three real shapes:
 {
   allowed: false,
   effect: 'deny',
+  failure: 'resolution',
   reason: 'Subject resolution error',
   duration: 0,
   timestamp: 1708300000000,
 }
 ```
 
-The synthesized shapes carry `duration: 0` because no evaluation ran. The engine builds three of them: `'Evaluation error'` from `authorize`'s catch, `'Subject resolution error'` from `check`'s catch, and `'invalid subjectId'` from `check`'s argument guard.
+The synthesized shapes carry `duration: 0` because no evaluation ran. The engine builds four of them: `'Evaluation error'` from `authorize`'s catch, `'Subject resolution error'` from `check`'s catch, `'invalid subjectId'` from `check`'s argument guard, and `'Denied: the request names the reserved refusal token, which no policy can grant'` for an action or resource type of `'unknown'`.
 
-Production mode returns a bare `boolean` from `authorize` and `check`, so there is nowhere to carry `failure`: use the `onError` hook. `afterEvaluate` and `onDeny` still fire in production, with a verdict-only decision synthesised for them; `policy`, `rule` and the interpreter's real `reason` are not in it, because the compiled table does not retain policy identity.
+Production mode returns a bare `boolean` from `authorize` and `check`, so `failure` is not in the answer. `afterEvaluate` and `onDeny` get it for a deny given without evaluating; when the evaluation itself throws, only `onError` and `onMetrics` fire. The two decision hooks otherwise fire in production with a verdict-only decision synthesised for them; `policy`, `rule` and the interpreter's real `reason` are not in it, because the compiled table does not retain policy identity.
 
 ### Module-level exports
 
@@ -256,8 +258,10 @@ import type { IamEngineTypes } from '@gentleduck/iam'
 | `IamLRUCache` / `iamLRUCache` | The TTL+LRU cache the engine uses internally, exported for adjacent application code. |
 | `iamBuildPermissionKey(action, resource, resourceId?, scope?)` | Builds the exact key format `engine.permissions()` returns: `[@scope:]action:resource[:resourceId]`. |
 | `iamSplitPermissionKey(key)` | Tokenises a key into unescaped segments, honouring the `\:`, `\\` and `\@` escapes. |
+| `iamScopeAncestors(scope)` | A scope and every scope above it, most specific first. |
+| `iamScopeCovers(declared, requestScope, scopeMode)` | Whether a declared scope reaches a request's scope. |
 | `iamParsePermissionKey(key)` | The inverse of the builder: `{ scope, action, resource, resourceId }`, or `null` for anything not in the builder's image. |
-| `IamEngineTypes` | Namespace holding `IConfig`, `IHooks`, `IAdmin`, `IHealth`, `IMetricsEvent`, `IInvalidator`, `IInvalidateEvent`, `IMutationEvent`, `ISnapshot`, `IImportOptions`, `IImportResult`. |
+| `IamEngineTypes` | Namespace holding `IConfig`, `IHooks`, `IAdmin`, `IHealth`, `IMetricsEvent`, `IInvalidator`, `IInvalidateEvent`, `IMutationEvent`, `ISnapshot`, `IImportOptions`, `IImportResult`, the batch row types `IAssignRow`, `IRevokeRow` and `IMoveRow`, the per-write options `IAssignOptions`, `IRevokeOptions` and `IActorOptions`, and one type per event. |
 
 ## Full example
 
@@ -268,7 +272,8 @@ import { IamMemoryAdapter } from '@gentleduck/iam/adapters/memory'
 const viewer = defineRole('viewer').grant('read', 'post').grant('read', 'comment').build()
 const editor = defineRole('editor').inherits('viewer').grant('create', 'post').grant('update', 'post').build()
 
-const adapter = new IamMemoryAdapter({
+// Naming the roles lets the adapter take 'admin' later on.
+const adapter = new IamMemoryAdapter<string, string, 'viewer' | 'editor' | 'admin'>({
   roles: [viewer, editor],
   assignments: { 'user-1': ['editor'] },
 })

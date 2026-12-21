@@ -34,15 +34,15 @@ authorize(
 ): Promise<AccessControl.ModeResult<TMode>>
 ```
 
-The full-request entry point. Every other check method funnels into it.
+The full-request entry point. `can` and `check` funnel into it.
 
 `AccessControl.ModeResult<TMode>` resolves to `AccessControl.IDecision` in development mode and `boolean` in production mode.
 
 What it does, in order:
 
-1. If `request.subject.roles` is not an array, replaces it with `[]`. A string would substring-match a `contains subject.roles` condition, which is how a subject named `"admin-tools"` could pass a check for the `admin` role.
-2. If `request.scope` is set and the subject has any `scopedRoles`, merges the matching grants into `subject.roles` per `scopeMode` / `scopeCombine`.
-3. Awaits `beforeEvaluate` if configured, and adopts whatever request it returns.
+1. If `request.scope` is set and the subject has any `scopedRoles`, merges the matching grants into `subject.roles` per `scopeMode` / `scopeCombine`.
+2. Awaits `beforeEvaluate` if configured, and adopts whatever request it returns.
+3. Denies a request it cannot read: `action`, `resource.type`, `resource.id`, `scope` or `subject.id` is not text, or `subject.roles` is not a list of text. `onError` gets `IAM_VALIDATION_FAILED`. The hook may have repaired the request by now, except for a scope or roles that step 1 could not read.
 4. Defaults `environment.now` to `Date.now()` **only if the caller (or the hook) did not set one**, so a pinned clock survives.
 5. Refuses outright if `action` or `resource.type` is the reserved refusal token `'unknown'`, with `failure: 'input'`. The framework adapters hand the engine that token for a request they could not map, and it has to lose to a wildcard grant rather than match one.
 6. Gets the verdict from the [compiled table](/duck-iam/advanced/engine/compiled), in **both** modes. Development additionally runs the interpreter for provenance and throws if the two disagree.
@@ -66,7 +66,7 @@ const decision = await engine.authorize({
   wrapped, so a buggy `onError` cannot escape and cannot flip the deny.
 </Callout>
 
-There is no public `engine.resolveSubject`. Subject resolution is internal; build the `subject` yourself from your session, or call [`getEffectiveRoles`](#geteffectiveroles) to get the same role list the engine would compute.
+There is no public `engine.resolveSubject`. Subject resolution is internal; build the `subject` yourself from your session, or call [`getEffectiveRoles`](#geteffectiveroles) to get the same role list the engine would compute. The roles you list bring every permission they inherit, but a policy that targets a role, or has a condition on `subject.roles`, sees only the ids you listed. `getEffectiveRoles` and `resolveEffectiveRoles` include the inherited ones, as `can()` does.
 
 ### can
 
@@ -88,7 +88,7 @@ if (!(await engine.can('user-1', 'update', { type: 'post', attributes: {} }))) {
 }
 ```
 
-Returns `false` without touching the adapter when `subjectId` is not a string, is empty, or exceeds 1024 characters, and fires **no hook at all** on that path, not even `onError`, so a dashboard built on `onError` will not see it. Subject-resolution failures *are* caught, routed to `onError` with a synthetic request carrying `roles: []`, and returned as `false`.
+Returns `false` without touching the adapter when `subjectId` is not a string, is empty, or exceeds 1024 characters. Nothing failed, so `onError` does not fire and a dashboard built on it will not see this. `afterEvaluate`, `onDeny` and `onMetrics` do fire, with `failure: 'input'`. A subject that cannot be loaded goes to `onError` with a synthetic request carrying `roles: []`, then to the same three hooks with `failure: 'resolution'`, and the answer is `false`.
 
 ### check
 
@@ -137,7 +137,7 @@ await engine.getEffectiveRoles('user-1')            // ['editor', 'viewer']
 await engine.getEffectiveRoles('user-1', 'org-1')   // ['editor', 'viewer', 'org-admin']
 ```
 
-Returns `[]` for an invalid `subjectId`. It goes through the same subject cache, so repeated calls cost a cache read rather than an adapter round trip. Unlike `can`/`check` it does **not** swallow adapter errors - a resolution failure rejects. Wrap it if you are wiring it into a UI.
+Returns `[]` for an invalid `subjectId`. It goes through the same subject cache, so repeated calls cost a cache read rather than an adapter round trip. Unlike `can`/`check` it does **not** swallow errors. It rejects when the adapter fails, when `scope` is not text, and when a role that the subject holds has an `inherits` that cannot be read, since the list would then have a hole. Wrap it if you are wiring it into a UI.
 
 It also calls `enrichSubjectWithScopedRoles` unconditionally, where `can`/`check` call it only when the request carries a scope; the function returns the subject unchanged when `scope` is absent or nothing matches, so the result is the same either way.
 
@@ -160,8 +160,11 @@ interface IPermissionCheck<TAction, TResource, TScope> {
   readonly resource: TResource
   readonly resourceId?: string
   readonly scope?: TScope
+  readonly attributes?: IamPrimitives.Attributes
 }
 ```
+
+`attributes` are the instance's own, as `can` would get them. Leave them out and the check runs against a resource that has none: a rule conditioned on `resource.attributes.*` cannot fire, so the map may say yes where `can` says no.
 
 ```ts
 const perms = await engine.permissions('user-1', [
@@ -188,7 +191,7 @@ Keys come from `iamBuildPermissionKey(action, resource, resourceId, scope)`, whi
 
 The `@` on the scope is what makes a three-segment key unambiguous. Without it `('read', 'doc', '42')` and `('doc', '42', undefined, 'read')` both produced `read:doc:42`, so two different checks in one batch shared a map entry and one answered for the other.
 
-Inside a segment, `:` and `\` are backslash-escaped, and a leading `@` is escaped too so a segment cannot pose as the scope marker. An **empty-string** `scope` or `resourceId` is still a real segment - the builder tests `!== undefined`, not truthiness - so `{ scope: '' }` produces `@:action:resource`, distinct from the unscoped key.
+Inside a segment, `:` and `\` are backslash-escaped, and a leading `@` is escaped too so a segment cannot pose as the scope marker. An **empty-string** `scope` or `resourceId` is still a real segment - only `undefined` and `null` are none - so `{ scope: '' }` produces `@:action:resource`, distinct from the unscoped key.
 
 `iamSplitPermissionKey(key)` tokenises a key into its unescaped segments but leaves the leading `@` alone. `iamParsePermissionKey(key)` is the actual inverse: it returns `{ scope, action, resource, resourceId }`, or `null` for anything not in the builder's image; it re-encodes what it parsed and compares, so a hand-built key is rejected rather than guessed at.
 
@@ -199,16 +202,18 @@ Inside a segment, `:` and `\` are backslash-escaped, and a leading `@` is escape
   under a plain `Record<string, boolean>`.
 </Callout>
 
-`opts.telemetry` defaults to `true`. Passing `{ telemetry: false }` skips the per-check `onMetrics` emission and its `performance.now()` calls, which roughly doubles throughput on hot UI gates where an outer `authorize()` already records the signal. Available since 2.2.0.
+`opts.telemetry` defaults to `true`. Passing `{ telemetry: false }` skips the per-check `onMetrics` emission and its `performance.now()` calls, for hot UI gates where an outer `authorize()` already records the signal. It saves about a tenth of the time with the package's own metrics aggregator wired, and nothing when the hook is not. Available since 2.2.0.
 
 Throws - unlike `can` and `check`, an invalid batch is a caller bug, not a fail-closed deny:
 
-| Condition | Message |
+| Condition | Throws |
 | --- | --- |
-| `subjectId` not a string, empty, or over 1024 chars | `permissions(): subjectId must be a non-empty string <=1024 chars` |
-| `checks.length > 1024` | `permissions() refuses batches >1024 checks` |
+| `subjectId` not a string or empty | `IAM_ENGINE_PARAM_INVALID`, `meta.reason: 'empty'` |
+| `subjectId` over 1024 chars | `IAM_ENGINE_PARAM_INVALID`, `meta.reason: 'too-long'` |
+| `checks.length > 1024` | `IAM_ENGINE_BATCH_TOO_LARGE`, `meta: { count, limit }` |
+| the `action`, `resource`, `resourceId` or `scope` of a check is not text | `IAM_VALIDATION_FAILED`, `meta: { kind: 'request', issues }`. The issue names the check, such as `` `checks[1].resourceId` is not a string `` |
 
-If subject resolution or the policy load fails, it does **not** throw: it returns an all-`false` map covering every requested key and fires `onError` once. If a single check throws mid-loop, only that key becomes `false` and the loop continues.
+If the subject or the policies cannot be loaded, or the table cannot be built, it does **not** throw: it returns an all-`false` map covering every requested key and fires `onError` once. If a single check throws mid-loop, only that key becomes `false` and the loop continues. Either way each denied check reaches `afterEvaluate`, `onDeny` and `onMetrics`: see [hooks](/duck-iam/advanced/engine/hooks#in-permissions).
 
 ### explain
 
@@ -237,12 +242,14 @@ console.log(trace.summary)
 
 The `this` parameter pins the method to a development-mode engine, so calling it on an engine declared `IamEngine<..., 'production'>` is a compile error. At runtime it throws regardless of the static type.
 
-| Condition | Message |
+| Condition | Throws |
 | --- | --- |
-| engine is in production mode | throws the coded `IAM_ENGINE_EXPLAIN_UNAVAILABLE` |
-| `subjectId` invalid | `explain(): subjectId must be a non-empty string <=1024 chars` |
+| engine is in production mode | `IAM_ENGINE_EXPLAIN_UNAVAILABLE` |
+| `subjectId` invalid | `IAM_ENGINE_PARAM_INVALID`, as in `permissions` |
+| the request cannot be read, as in step 3 of [`authorize`](#authorize) | `IAM_VALIDATION_FAILED`, `meta: { kind: 'request', issues }` |
+| a stored policy or role cannot be read | `IAM_POLICY_COMPILE_FAILED`, `meta: { policyId, detail }` |
 
-Hook behaviour is deliberately narrow: `beforeEvaluate` **runs** because it changes the evaluation, and nothing else fires - not `afterEvaluate`, `onDeny`, `onError`, or `onMetrics`. Explain is read-only diagnostics.
+Hook behaviour is deliberately narrow: `beforeEvaluate` **runs** because it changes the evaluation. `afterEvaluate`, `onDeny`, `onError` and `onMetrics` do not fire, and `onPolicyError` fires only for a broken row found while loading. Explain is read-only diagnostics.
 
 `explain` runs the **interpreter only**, never the compiled table: the table erases policy identity at compile time and so cannot name the rule that decided. It also has no fail-closed catch: an adapter read failure rejects rather than returning a denial trace.
 
@@ -254,16 +261,16 @@ The trace also reports scope work: it captures the subject's roles before enrich
 preload(opts?: { validator?: boolean }): Promise<void>
 ```
 
-Warms the merged-policy cache so the first request after boot does not pay the `listPolicies` + `listRoles` + `rolesToPolicy` + index-build cost. Call once at startup.
+Loads the policies and roles and builds the compiled table, so the first request after boot does not pay for any of it. Call once at startup.
 
 ```ts
 await engine.preload()
 server.listen(PORT)
 ```
 
-`{ validator: true }` additionally imports the lazy validator chunk (about 12 KB gzipped), which is otherwise loaded on the first `admin.savePolicy` / `admin.saveRole` / `admin.import`. Read-only services can leave it off. Available since 2.2.0.
+`{ validator: true }` also runs the [validators](/duck-iam/advanced/validation) over every stored policy and role, and throws `IAM_ENGINE_PRELOAD_VALIDATION_FAILED` when one is invalid. Its `meta` is `{ count, problems }`, with at most ten rows named, and a row without a text `id` named by its place. A row that the table cannot build from is among them, so you see every broken row at once and not only the first `IAM_POLICY_COMPILE_FAILED`. Use it when the rows come from a memory adapter's seed or an adapter of your own: nothing else checks those. The validators are a chunk of their own (about 7 KB gzipped), otherwise loaded on the first `admin.savePolicy` / `admin.saveRole` / `admin.import`.
 
-`preload` also builds the compiled table, concurrently with the policy load, in **both** modes; both evaluate through it. That is not only warm-up: a role set the table cannot represent surfaces here, at boot, where an orchestrator sees a failed start, rather than inside the first authorization request. An over-limit role count is the one compile failure `preload()` does *not* rethrow, because the interpreter can still serve; every other compile failure propagates.
+Both modes evaluate through the table, so both build it here. With `policyCombine: 'first-applicable'` there is no table, and `preload` loads what the interpreter reads instead. That is not only warm-up: a policy the table cannot compile makes `preload()` throw, at boot, where an orchestrator sees a failed start, rather than inside the first authorization request.
 
 ### healthCheck
 
@@ -271,7 +278,7 @@ server.listen(PORT)
 healthCheck(): Promise<IamEngineTypes.IHealth>
 ```
 
-One timed-out `listPolicies` round trip plus a compiled-table build, then a cache-hit-rate snapshot. Cheap enough for a 5-10 second probe interval; the table build reuses the cached table when there is one. The probe never throws: a health endpoint that throws tells a load balancer nothing it can act on.
+One `listPolicies` call, limited by `adapterTimeoutMs`, plus a compiled-table build, then a cache-hit-rate snapshot. Cheap enough for a 5-10 second probe interval; the table build reuses the cached table when there is one. The probe never throws: a health endpoint that throws tells a load balancer nothing it can act on.
 
 ```ts
 interface IHealth {
@@ -280,11 +287,8 @@ interface IHealth {
   readonly cacheHitRate: number
   readonly adapterLatencyMs: number
   readonly lastError?: string
-  readonly compiledTable?: {
-    readonly available: false
-    readonly reason: 'role-limit-exceeded'
-    readonly roleCount: number
-    readonly limit: number
+  readonly invalidator?: {
+    readonly subscribed: false
   }
 }
 ```
@@ -296,7 +300,7 @@ interface IHealth {
 | `cacheHitRate` | Hits divided by hits plus misses, summed across all five caches. `0` when there has been no traffic. |
 | `adapterLatencyMs` | Probe round trip, rounded to a whole millisecond. |
 | `lastError` | The probe's error message. Present only when `adapter === 'fail'`. |
-| `compiledTable` | Present only when the role count outran the table's 32-bit grant mask and the engine dropped to the interpreter. `ok` stays `true`: the interpreter answers every question correctly, and what was lost is throughput. Reported here rather than only warned once at startup, where a long-lived process would have scrolled the warning away. |
+| `invalidator` | Present only when the attached invalidator says it is not receiving, so a revocation made on another node stays cached here for up to `cacheTTL`. `ok` stays `true`, since failing every replica at once would be an outage. A subscription that drops later is not noticed. |
 
 ```ts
 app.get('/healthz', async (_req, res) => {
@@ -318,7 +322,7 @@ setInvalidator(invalidator: IamEngineTypes.IInvalidator<TRole> | null): void
 ```ts
 const engine = new IamEngine({ adapter, mode: 'production' })   // at import time
 // ...later, once the client exists
-engine.setInvalidator(createIamRedisInvalidator(redis, 'iam'))
+engine.setInvalidator(createIamRedisInvalidator({ client: redis, channel: 'iam' }))
 ```
 
 It throws the coded `IamError` `IAM_ENGINE_INVALIDATOR_SHAPE_INVALID` if the argument is neither `null` nor an object with callable `publish` and `subscribe`: a malformed invalidator would otherwise fail at the first mutation, as a lost broadcast rather than a bad argument. The previous subscription is torn down first and unconditionally, so at most one is ever attached. `null` detaches and returns the engine to local-only invalidation. The constructor routes `config.invalidator` through this same setter, so both paths validate identically.
@@ -332,17 +336,16 @@ withTransaction(client: unknown): Bound.IamEngine<TAction, TResource, TRole, TSc
 Returns a facade whose reads and writes run against a transaction-bound adapter. Throws the coded `IAM_ENGINE_ADAPTER_NOT_TRANSACTIONAL` when the adapter has no `withClient`, rather than silently leaving the writes outside your transaction.
 
 ```ts
-let pending
-await db.transaction(async (tx) => {
+const pending = await db.transaction(async (tx) => {
   const perms = iam.withTransaction(tx)
   await perms.admin.assignRole(userId, 'admin', orgId)
   await tx.insert(members).values({ userId, orgId })
-  pending = perms.pending
+  return perms.pending
 })
 await pending.flush()   // invalidate + broadcast only after the commit
 ```
 
-The bound engine is built from the same config with the adapter swapped and **fresh caches**. That is the whole trick: an empty cache always misses, so every bound read reaches the transaction and sees its own uncommitted writes, and uncommitted data never enters the shared caches. The invalidator is dropped from the bound config; a bound engine must never broadcast mid-transaction, and must not subscribe either, or a facade built per transaction leaks a subscription each time. Invalidations and `onMutation` events buffer until `pending.flush()`. A rollback needs no cleanup; call `pending.discard()` to say so explicitly.
+The bound engine is built from the same config with the adapter swapped and **caches of its own**, which start empty. So its first read reaches the transaction, and uncommitted data never enters the shared caches. Each `perms.admin` write clears what it touches, so the next check sees it. A row you write with `tx` itself after a read is not seen. The invalidator is dropped from the bound config; a bound engine must never broadcast mid-transaction, and must not subscribe either, or a facade built per transaction leaks a subscription each time. Invalidations and `onMutation` events buffer until `pending.flush()`. A rollback needs no cleanup; call `pending.discard()` to say so explicitly.
 
 ### dispose
 
@@ -350,7 +353,7 @@ The bound engine is built from the same config with the adapter swapped and **fr
 dispose(): void
 ```
 
-Calls the teardown function returned by `invalidator.subscribe(...)` and drops the reference. A no-op when no `invalidator` was configured, safe to call repeatedly, and it swallows a throwing teardown - the process is already shutting down.
+Calls the teardown function returned by `invalidator.subscribe(...)` and lets go of the invalidator, so a later write is not published either. A no-op when no `invalidator` was configured, and safe to call repeatedly. A teardown that throws is logged with `console.warn` and goes no further - the process is already shutting down.
 
 ```ts
 process.on('SIGTERM', () => engine.dispose())
@@ -395,7 +398,7 @@ setInterval(() => {
 }, 60_000)
 ```
 
-Note that `stats.get()` names the merged-policy cache `mergedPolicies` and the RBAC cache `rbacPolicy`, singular - the names do not match the internal field names exactly.
+`rbacPolicy` and `mergedPolicies` count the two caches that `explain()` and `policyCombine: 'first-applicable'` read. In production they stay at zero.
 
 ### engine.admin
 
@@ -410,7 +413,7 @@ A lazily-constructed CRUD facet over the adapter that invalidates the right cach
 - **`can()` returns `boolean` in both modes; `check()` does not.** `check()` follows the engine's mode.
 - **`permissions()` throws where `can()` denies.** An invalid `subjectId` is a fail-closed `false` from `can`, and an exception from `permissions`.
 - **`explain()` fires no telemetry.** If you count checks via `onMetrics`, explain traces are invisible to that counter.
-- **A role-limit fallback is reported, not thrown.** `healthCheck().compiledTable` is the only standing signal that an engine lost its fast path; `ok` stays `true`.
+- **An engine whose table cannot be built denies everything.** `preload()` throws it at boot and `healthCheck()` answers `ok: false`.
 - **There is no public subject resolver.** `getEffectiveRoles` is the supported way to see a subject's resolved roles.
 
 ## See also

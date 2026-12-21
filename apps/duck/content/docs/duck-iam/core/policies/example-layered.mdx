@@ -16,7 +16,7 @@ Four layers decide each request, and under the default `policyCombine: 'and'` ev
     HOURS --> TENANT["tenant-isolation (highest-priority): the resource's orgId must equal the request scope"]
     TENANT --> AND{"policyCombine 'and': did every applicable policy allow?"}
     AND -- "yes" --> ALLOW["allow"]
-    AND -- "no" --> DENY["deny - the first non-applicable-skipping deny short-circuits"]`} />
+    AND -- "no" --> DENY["deny - one applicable policy that denies is enough"]`} />
 
 Each box owns one concern and uses a different combining algorithm, chosen for what that concern needs:
 
@@ -108,7 +108,7 @@ Three things to read carefully:
 - `cross-department-edit` is `NOT (admin OR (same department AND not locked))`. The nested `and()` inside the `not()` group is the second alternative; see [nesting](/duck-iam/core/policies/nesting#composing-a-real-tree) for the exact object this builds.
 - `allow-otherwise` is the catch-all that keeps this deny-only policy from voting `defaultEffect` on every request it does not object to. Without it, a plain `read` matches the `block-suspended` rule's `*`/`*` shape, no rule's conditions hold, and the policy votes `deny` through the fallback - denying reads for everyone. See [combining algorithms](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched).
 
-Under `deny-overrides` the catch-all is safe: any matched deny still wins over it, regardless of order.
+Under `deny-overrides` the catch-all cannot hide a deny: any matched deny still wins over it, regardless of order. It gives nothing away here either, because `admin` grants everything and so the roles vote on every request. Without such a role, the catch-all would be the only vote on an action and resource that no role grants, and would allow everyone. See [when no rule matched](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched).
 
 ## Policy 2: business hours (`first-match`)
 
@@ -138,7 +138,7 @@ const businessHours = access
   .build()
 ```
 
-`target({ actions })` makes the whole policy NotApplicable for `read`, so reads never consult it - the explain trace below shows that as `targets don't match`. The three priorities are explicit and distinct, which is what makes `first-match` read top-to-bottom. See [targets](/duck-iam/core/policies/targets) and [combining algorithms](/duck-iam/core/policies/combining-algorithms#first-match).
+`target({ actions })` makes the whole policy NotApplicable for `read`, so reads never consult it - the explain trace below shows that as `not applicable to this request`. The three priorities are explicit and distinct, which is what makes `first-match` read top-to-bottom. See [targets](/duck-iam/core/policies/targets) and [combining algorithms](/duck-iam/core/policies/combining-algorithms#first-match).
 
 ## Policy 3: tenant isolation (`highest-priority`)
 
@@ -169,7 +169,7 @@ const tenant = access
 `$scope` resolves to `request.scope`, or `null` when the request has none. Exactly one of the two rules can match for a given request, so the priorities are documentation rather than a real tie-break here - but they make the intent explicit if a third rule is ever added.
 
 <Callout tone="warning" title="This policy refuses to answer on an unscoped request">
-  `$scope` is on the operand side, so on a request with no scope it resolves to `null` and both rules throw the coded `IamError` `IAM_CONDITION_OPERAND_TYPE`. The engine reports each through `hooks.onPolicyError` and `tenant-isolation` becomes Indeterminate - which, because it carries `cross-tenant-deny`, is a `deny` vote. Every request in the table below therefore carries a scope. That is the deliberate answer, and it is stricter than the alternative it replaced: comparing `null` to `null` made `same-tenant` match and allowed cross-tenant access outright. If you want unscoped requests to pass this layer rather than be denied by it, put `.exists('scope')` ahead of each comparison so the rules decline to match. See [`$`-variable references](/duck-iam/core/policies/dollar-variables).
+  `$scope` is on the operand side, so on a request with no scope it resolves to `null` and the first rule tested throws the coded `IamError` `IAM_CONDITION_OPERAND_TYPE`. The engine reports it once through `hooks.onPolicyError` and `tenant-isolation` becomes Indeterminate - which, because it carries `cross-tenant-deny`, is a `deny` vote. Every request in the table below therefore carries a scope. That is the deliberate answer, and it is stricter than the alternative it replaced: comparing `null` to `null` made `same-tenant` match and allowed cross-tenant access outright. If you want unscoped requests to pass this layer rather than be denied by it, put `.exists('scope')` ahead of each comparison so the rules decline to match, and add a rule that allows them: `.rule('unscoped', (r) => r.allow().on('*').of('*').priority(5).when((w) => w.check('scope', 'not_exists')))`. Without that third rule the policy would still vote `defaultEffect`, a deny. See [`$`-variable references](/duck-iam/core/policies/dollar-variables).
 </Callout>
 
 ## Wiring the engine
@@ -227,7 +227,7 @@ Row 4 is the payoff of `target({ actions })` on `business-hours`: reads are unto
 
 ## One request end to end
 
-Row 2 - an editor updating an in-department post at 22:00 - passes through every layer before a deny short-circuits the combine.
+Row 2 - an editor updating an in-department post at 22:00 - passes two layers and is denied by the third. The diagram shows how the interpreter walks it in development.
 
 <MermaidDiagram chart={`sequenceDiagram
     participant App as "app"
@@ -248,7 +248,7 @@ Row 2 - an editor updating an in-department post at 22:00 - passes through every
     Ev-->>Eng: "deny - short-circuits, tenant-isolation never runs"
     Eng-->>App: "false"`} />
 
-The last two steps are the `and` combine's short-circuit: `evaluate()` returns on the first applicable deny, so `tenant-isolation` is never evaluated for this request. That is a performance property, not a semantic one - the answer would be the same either way. `engine.explain()` does evaluate every policy, which is why its trace below shows all four.
+The last two steps are the `and` combine's short-circuit: `evaluate()` returns on the first applicable deny, so it never reaches `tenant-isolation` for this request. The compiled table, which gives the verdict in both modes, asks every policy and then combines the votes. The answer is the same either way. `engine.explain()` evaluates every policy too, which is why its trace below shows all four.
 
 ## The same requests under explain()
 
@@ -283,7 +283,7 @@ ALLOWED: "u-ed" attempting read on post [scope: org-alpha]
   Roles: [editor, viewer]
   __rbac__ [allow-overrides]: Allowed by rule "__rbac__#0" (3/17 rules matched)
   content-guardrails [deny-overrides]: Allowed by rule "allow-otherwise" (1/4 rules matched)
-  business-hours: targets don't match (deny)
+  business-hours: not applicable to this request
   tenant-isolation [highest-priority]: Highest priority: rule "same-tenant" (p=10) (1/2 rules matched)
   Result: Highest priority: rule "same-tenant" (p=10)
 ```
@@ -292,7 +292,7 @@ How to read a trace:
 
 - **`Roles:`** is the effective set after inheritance - `editor` plus the inherited `viewer`. Scoped roles, when any applied, are listed after a `+ scoped:` marker.
 - **`__rbac__#6`** is the synthetic rule id `rolesToPolicy()` generated; ids are a monotonic `__rbac__#N` counter, and `17` is the total number of permission rules across all three roles. The rule's `description` names the role and permission it came from.
-- **`business-hours: targets don't match (deny)`** is a NotApplicable policy. The `(deny)` in parentheses is the placeholder effect carried on the decision object, not a vote - the combine skips it.
+- **`business-hours: not applicable to this request`** is a NotApplicable policy: its targets leave out `read`, so the combine skips it. A policy with no rule about the request gets the same line.
 - **`Result:`** is the cross-policy verdict. On an allow it is the reason from the **last** applicable allowing policy, which is why row 1 and row 4 both name `tenant-isolation` rather than the RBAC policy.
 
 Field-by-field breakdown of `Explain.IResult` on [explain and debug](/duck-iam/advanced/explain).
@@ -315,11 +315,11 @@ Give every rule in a `first-match` or `highest-priority` policy a distinct `prio
 
 <Step>Add presence guards</Step>
 
-A `$`-reference that resolves to nothing takes its whole policy out of the decision. Audit each `$`-comparison against optional data and put an `exists` check ahead of it, so the rule declines to match instead of refusing to answer.
+A `$`-reference that resolves to nothing makes its whole policy Indeterminate: it votes `deny` if it has a deny rule, otherwise `defaultEffect`. Audit each `$`-comparison against optional data and put an `exists` check ahead of it, so the rule declines to match instead of refusing to answer.
 
 <Step>Watch the fallback</Step>
 
-Any deny-only policy needs a catch-all allow, a narrowing target, or an intentional `defaultEffect`. `PolicyBuilder.build()` catches the target-shaped version with `UNREACHABLE_TARGET`, not the rest.
+Any deny-only policy needs a catch-all allow, a narrowing target, or an intentional `defaultEffect`. `PolicyBuilder.build()` does not catch this: `UNREACHABLE_TARGET` is only checked on a policy that has an allow rule.
 
 </Steps>
 

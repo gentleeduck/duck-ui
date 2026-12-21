@@ -11,15 +11,16 @@ duck-iam exports the same builders twice: as bare factories (`defineRole`, `defi
 |---|---|---|
 | Action typo (`'raed'` for `'read'`) | Silent runtime deny | Compile error |
 | Unknown resource type | Silent runtime deny | Compile error |
-| Misspelled role ID in `defineRole` / `inherits` | `DANGLING_INHERIT` at validation time, if you validate | Compile error |
+| Misspelled role ID in `defineRole` | Nothing; the role exists under that name | Compile error |
+| Misspelled role ID in `inherits` | `DANGLING_INHERIT` at validation time, if you validate | The same; the declared ids are only suggested |
 | Wrong scope string | Silent runtime miss | Compile error when `scopes` is declared |
 | Wrong field path in a condition | Resolves to `null`; comparison quietly wrong | Compile error, but only with a closed `context` |
-| Wrong value type for a field | Operator returns `false` | Compile error, but only with a closed `context` |
+| Wrong value type for a field | The condition throws when its operator cannot use the value; an `eq` is otherwise just never true | Compile error with a closed `context`, except for a string, which may be a `$`-reference |
 | `engine.can()` argument checking | None | Constrained to the declared unions |
 | `engine.permissions()` batch checking | None | Constrained through `access.checks()` |
-| Wrong `$`-reference path | Resolves to `null` | Autocompleted, but not cross-validated against the field type |
-| Setup cost | One import | One config object plus `as const` on each array |
-| Runtime cost | None | None - all of it is erased |
+| Wrong `$`-reference path | The condition throws, so its policy denies if it holds a deny rule and votes `defaultEffect` otherwise | Autocompleted, but not checked |
+| Setup cost | One import | One config object, plus `as const` on an array you declare in its own variable |
+| Runtime cost | None | None per check; the types are erased |
 | Bundle cost | None | `createIam` retains the validator chunk (see below) |
 
 ## Where each error surfaces
@@ -28,10 +29,11 @@ duck-iam exports the same builders twice: as bare factories (`defineRole`, `defi
     W["A wrong string in a permission"] --> T{"Typed config in use?"}
     T -- "yes" --> C{"Is the string part of the declared vocabulary?"}
     C -- "action, resource, role, scope" --> CE["Compile error at the call site"]
-    C -- "field path or value" --> CTX{"Is the context closed?"}
+    C -- "field path" --> CTX{"Is the context closed?"}
+    C -- "a value compared with a field" --> RT["Compiles and ships"]
     CTX -- "yes" --> CE
     CTX -- "no" --> RT
-    T -- "no" --> RT["Compiles and ships"]
+    T -- "no" --> RT
     RT --> V{"Does validation run on this object?"}
     V -- "yes, role graph" --> VE["Reported by validateRoles"]
     V -- "yes, policy shape" --> VP["Reported by validatePolicy"]
@@ -43,18 +45,18 @@ The right-hand path is the reason the typed config exists. A misspelled action d
 
 ### Both
 
-- Corrupt stored rows. On the *read* path, an adapter that cannot parse a row runs `validatePolicy` / `validateRole` on it to name what is wrong: file, redis, http, drizzle and prisma all do this. A policy row that will not parse throws; a role row is skipped after a warning. Nothing validates on the way in - `savePolicy` and `saveRole` write what you give them.
+- Corrupt stored rows. On the *read* path, an adapter that cannot parse a row runs `validatePolicy` / `validateRole` on it to name what is wrong: file, redis, http, drizzle and prisma all do this, and the read then throws, for a policy and for a role. On the way in, `savePolicy` and `saveRole` refuse a malformed row with `IAM_VALIDATION_FAILED`, through `engine.admin` and on every built-in adapter.
 - Role-graph problems via `validateRoles()`: duplicate IDs, dangling `inherits`, over-deep chains.
 - Structural problems in externally sourced policies via `validatePolicy()`: bad algorithm, malformed condition group, unknown operator, unresolvable field root, catastrophic regex.
 - Every runtime guard rail in the engine - `MAX_CONDITION_DEPTH`, `MAX_INHERITANCE_DEPTH`, the regex caps, the adapter timeout.
 
 ### Only the typed config
 
-- Action, resource, role, and scope typos, at the call site, as you type them.
+- Action, resource, role, and scope typos, at the call site, as you type them. `inherits()` is the exception: it only suggests the declared ids.
 - Attribute keys in `attr()`, `resourceAttr()`, and `env()` - once a `context` is declared.
-- Value types compared against a field - `env('hour', 'lt', 'noon')` is an error when `hour` is `number`.
+- Value types compared against a field - `attr('status', 'eq', 5)` is an error when `status` is a string. A wrong string compiles on any field, because it may be a `$`-reference.
 - Per-resource attribute keys under `.of()` and `grantWhen()`.
-- Refactors: rename a role in the config and TypeScript flags every reference.
+- Refactors: rename a role in the config and TypeScript flags every reference outside `inherits()`.
 
 ### Neither
 
@@ -76,10 +78,10 @@ const viewer = defineRole('viewer')
   .grant('raed', 'post') // typo - no error
   .build()
 
-const restrictPolicy = definePolicy('restrict')
-  .rule('block', (r) =>
+const budgetPolicy = definePolicy('budget')
+  .rule('engineering-approves', (r) =>
     r
-      .deny()
+      .allow()
       .on('approval') // a typo, or a real custom action? nothing can tell
       .of('budget')
       .when((w) => w.attr('departmnt', 'eq', 'eng')), // typo - no error
@@ -110,7 +112,7 @@ const viewer = access
   .build()
 ```
 
-Good for: production applications. Costs: one config object, `as const` on each array, and TypeScript errors that get long when the generics nest - though they name the offending literal first.
+Good for: production applications. Costs: one config object, `as const` on an array you declare in its own variable, and TypeScript errors that get long when the generics nest - though they name the offending literal first.
 
 ## Choosing
 
@@ -196,9 +198,9 @@ The typed and untyped builders produce the same `AccessControl.IPolicy` object, 
 
 ## Gotchas
 
-- **`createIam` is not free in bundle terms.** The root entry point withholds the validator functions so the roughly 12 KB chunk stays opt-in, but `createIam` closes over `validatePolicy` and `validateRoles` to expose them as methods. A browser bundle that calls `createIam` carries the validator whether or not it validates anything.
-- **`as const` is easy to forget and silent when missed.** An array that widened to `string[]` produces a config where everything compiles - the same code you had before the migration, minus the checks. Grep for `createIam(` and confirm each array.
-- **Typed does not mean validated.** Nothing about `createIam` runs at runtime. Data crossing a trust boundary still needs `validatePolicy()`.
+- **`createIam` is not free in bundle terms.** The root entry point withholds the validator functions so that its 7 KB stay opt-in, but `createIam` closes over `validatePolicy` and `validateRoles` to expose them as methods. A browser bundle that calls `createIam` carries the validator whether or not it validates anything.
+- **`as const` is easy to forget and silent when missed.** Arrays written inside the `createIam()` call keep their literals on their own. One declared in its own variable widens to `string[]`, and then everything compiles - the same code you had before the migration, minus the checks. Grep for `createIam(` and confirm each array that comes from elsewhere.
+- **Typed does not mean validated.** The types are gone at runtime. Data crossing a trust boundary still needs `access.validatePolicy()`, which also checks it against the vocabulary you declared.
 
 ## See also
 

@@ -4,7 +4,7 @@ description: Copy-pasteable authorization recipes - ownership, visibility, hiera
 section: Guides
 ---
 
-Self-contained recipes, each checked against the current `@gentleduck/iam` signatures. Swap the actions and resources for yours and ship. Every snippet assumes the typed config and engine from the [quick start](/duck-iam/guides):
+Self-contained recipes, each run against the current `@gentleduck/iam`. Swap the actions and resources for yours and ship. Every snippet assumes this config, and an engine made from it as in the [quick start](/duck-iam/guides):
 
 ```ts title="src/lib/access.ts"
 import { createIam } from '@gentleduck/iam/core'
@@ -12,7 +12,7 @@ import { createIam } from '@gentleduck/iam/core'
 export const access = createIam({
   actions: ['create', 'read', 'update', 'delete', 'export', 'approve', 'manage'] as const,
   resources: ['post', 'comment', 'user', 'report', 'expense', 'billing'] as const,
-  roles: ['viewer', 'editor', 'admin', 'author', 'auditor'] as const,
+  roles: ['viewer', 'editor', 'admin', 'author', 'auditor', 'suspended'] as const,
   scopes: ['org-1', 'org-2'] as const,
 })
 ```
@@ -27,6 +27,14 @@ ownership recipe below work, and it is also the single most common surprise.
 See [cross-policy combination](/duck-iam/core/cross-policy).
 </Callout>
 
+<Callout tone="warning" title="These policies restrict what your roles grant">
+Each recipe expects one of your roles to grant the actions its policy names. On
+a pair that no role grants, the roles have no say, and an allow rule in a policy
+is a grant to everyone who meets its conditions. So name the pairs your roles
+grant, and avoid an allow on `'*'`. See
+[when no rule matched](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched).
+</Callout>
+
 ## Picking a combining algorithm
 
 Almost every recipe below starts by choosing how the rules inside one policy combine. This is the decision.
@@ -39,12 +47,12 @@ Almost every recipe below starts by choosing how the rules inside one policy com
   D -- "no" --> F{"Does an override outrank the rest?"}
   F -- "yes" --> G["highest-priority"]
   F -- "no" --> H["first-match"]
-  C --> C1["Suspension, MFA gate, embargo"]
+  C --> C1["Suspension, hidden drafts"]
   E --> E1["Public or owner reads"]
   G --> G1["Break-glass"]
-  H --> H1["Ordered list, first hit wins"]`} />
+  H --> H1["Ranked list, first hit wins"]`} />
 
-`deny-overrides` is the default and the right answer whenever a single condition must be able to veto everything else - the suspension, MFA, and embargo recipes all take that branch. `allow-overrides` is for the opposite shape, where any one of several rules qualifying is enough, which is what the public-or-owner read recipe needs. `highest-priority` reads the numeric `priority` on each rule and is what makes break-glass work without reordering the policy. `first-match` returns the first matching rule regardless of effect, so it depends on rule order and is the one to avoid unless that ordering is the point.
+`deny-overrides` is the default and the right answer whenever a single condition must be able to veto everything else in the policy. `allow-overrides` is for the opposite shape, where any one of several rules qualifying is enough, which is what the public-or-owner read recipe needs. `highest-priority` takes the matching rule with the largest `priority`, which is what makes break-glass work without reordering the policy. `first-match` picks the same rule: it reads `priority` too, and only rules with the same priority are taken in source order. A policy with a single rule, like most below, needs no algorithm at all.
 
 ## Owners can edit their own resources
 
@@ -83,7 +91,7 @@ await engine.can('user-bob', 'update', {
 // -> true
 ```
 
-The `.target(...)` on the policy form matters: without it the policy would be applicable to `create post` too, find no matching rule shape - and so stay NotApplicable - but adding the target documents the intent and lets `build()` catch a mismatch as `UNREACHABLE_TARGET`.
+The policy form would work without `.target(...)` too: no rule covers `create post`, so the policy stays out of it. The target documents the intent, and `build()` reports `UNREACHABLE_TARGET` when a later edit makes the rules miss part of it.
 
 ## Public and private resources
 
@@ -124,21 +132,23 @@ export const admin = access
   .build()
 ```
 
-`inherits` takes role **IDs**, not role objects, and the parents must exist in the adapter - a dangling parent is caught by `validateRoles()` as `DANGLING_INHERIT`. Inheritance is flattened once at load, not per request, and cycles are cut by a shallowest-depth memo rather than recursing forever. The runtime caps the chain at `MAX_INHERITANCE_DEPTH` (32) and the validator reports `INHERITANCE_TOO_DEEP` past it. See [inheritance](/duck-iam/core/roles/inheritance).
+`inherits` takes role **IDs**, not role objects, and the parents must exist in the adapter - a dangling parent is caught by `validateRoles()` as `DANGLING_INHERIT`. Inheritance is flattened once at load, not per request, and cycles are cut by a shallowest-depth memo rather than recursing forever. A chain of more than `MAX_INHERITANCE_DEPTH` (32) levels is refused at runtime, and the validator reports it as `INHERITANCE_TOO_DEEP`. See [inheritance](/duck-iam/core/roles/inheritance).
 
 Inherited grants cannot be subtracted. To take something back from a parent, add a deny policy.
 
 ## One role per organization
 
 ```ts
-await engine.admin.assignRole('user-alice', 'admin', 'org-1')
-await engine.admin.assignRole('user-alice', 'viewer', 'org-2')
+await engine.admin.assignRole('user-erin', 'admin', 'org-1')
+await engine.admin.assignRole('user-erin', 'viewer', 'org-2')
 
-await engine.can('user-alice', 'delete', { type: 'post', attributes: {} }, undefined, 'org-1')
+await engine.can('user-erin', 'delete', { type: 'post', attributes: {} }, undefined, 'org-1')
 // -> true
-await engine.can('user-alice', 'delete', { type: 'post', attributes: {} }, undefined, 'org-2')
+await engine.can('user-erin', 'delete', { type: 'post', attributes: {} }, undefined, 'org-2')
 // -> false
 ```
+
+This needs someone who holds no role without a scope. Such a role counts in every organization.
 
 When you build the subject yourself instead of letting the engine resolve it, the same thing looks like this:
 
@@ -146,7 +156,7 @@ When you build the subject yourself instead of letting the engine resolve it, th
 import type { IamRequest } from '@gentleduck/iam/core'
 
 const subject: IamRequest.ISubject = {
-  id: 'user-alice',
+  id: 'user-erin',
   roles: [],
   scopedRoles: [
     { role: 'admin', scope: 'org-1' },
@@ -171,13 +181,15 @@ const engine = access.createEngine({
   scopeCombine: 'union',
 })
 
-await engine.admin.assignRole('user-alice', 'admin', 'org-1')
+await engine.admin.assignRole('user-erin', 'admin', 'org-1')
 
-await engine.can('user-alice', 'delete', { type: 'post', attributes: {} }, undefined, 'org-1.team-2.repo-3')
+await engine.can('user-erin', 'delete', { type: 'post', attributes: {} }, undefined, 'org-1.team-2.repo-3')
 // -> true: the org-1 grant covers every descendant scope
 ```
 
 `scopeMode: 'hierarchical'` treats a dot-delimited scope as a path and matches a grant at any ancestor level. `scopeCombine: 'union'` (default) ORs in every matching level; `'override'` keeps only the most specific match, so a narrower grant shadows a broader one instead of adding to it. A scope with no dots degrades to exact match, so enabling it is safe for apps that never use dotted scopes.
+
+Nested scopes are rarely a fixed list. Leave `scopes` out of `createIam()` for this recipe and every string is accepted; with the config above, TypeScript refuses `'org-1.team-2.repo-3'`.
 
 ## Time-bound access
 
@@ -187,42 +199,41 @@ Two flavours. Numeric comparisons on an environment value:
 export const businessHours = access
   .definePolicy('business-hours')
   .name('Business hours only')
-  .algorithm('deny-overrides')
   .target({ actions: ['export'], resources: ['report'] })
-  .rule('deny-out-of-hours', (r) =>
-    r.deny().on('export').of('report').whenAny((w) => w.env('hour', 'lt', 9).env('hour', 'gte', 18)),
+  .rule('allow-in-hours', (r) =>
+    r.allow().on('export').of('report').when((w) => w.env('hour', 'gte', 9).env('hour', 'lt', 18)),
   )
-  .rule('allow-in-hours', (r) => r.allow().on('export').of('report'))
   .build()
 
 await engine.can('user-bob', 'export', { type: 'report', attributes: {} }, { hour: new Date().getUTCHours() })
 ```
+
+Write a gate as the condition that lets people in, not as the one that keeps them out. A check that forgets `hour` is refused here. With a deny rule for the night and an allow rule for the rest, it would get through.
 
 Temporal comparisons against the evaluation clock:
 
 ```ts
 export const embargo = access
   .definePolicy('embargo')
-  .algorithm('deny-overrides')
   .target({ actions: ['read'], resources: ['report'] })
-  .rule('deny-before-publish', (r) =>
+  .rule('allow-after-publish', (r) =>
     r
-      .deny()
+      .allow()
       .on('read')
       .of('report')
-      .when((w) => w.check('environment.now', 'before', '$resource.attributes.publishAt')),
+      .when((w) => w.check('environment.now', 'after', '$resource.attributes.publishAt')),
   )
-  .rule('allow-after-publish', (r) => r.allow().on('read').of('report'))
   .build()
 ```
 
-`environment.now` is stamped by the engine as `Date.now()` on every request unless a `beforeEvaluate` hook already pinned it - which is how you get a deterministic clock in tests. The `before` and `after` operators coerce both operands to epoch milliseconds (numbers pass through, ISO-8601 strings are parsed) and return `false` when either side is not temporal.
+A report without a `publishAt`, or with one that is not a date, stays closed.
+
+The engine sets `environment.now` to `Date.now()` on every request, unless the caller or a `beforeEvaluate` hook already set it - which is how you get a deterministic clock in tests. The `before` and `after` operators turn both sides into epoch milliseconds (numbers pass through, ISO-8601 strings are parsed) and return `false` when one of them is not a date. A `$` path that resolves to nothing throws `IAM_CONDITION_OPERAND_TYPE` instead, and the rule does not apply.
 
 <Callout tone="warning" title="Do not use `gt` / `lt` on dates">
-`gt`, `gte`, `lt`, and `lte` return `false` unless **both** operands are
-numbers. An ISO-8601 timestamp compared with `gte` is always false, which
-reads as a working deny rule and a broken allow rule. Use `before` / `after`
-for anything temporal. See [condition operators](/duck-iam/core/policies/conditions).
+`gt`, `gte`, `lt`, and `lte` compare numbers only. A field that holds an
+ISO-8601 timestamp always answers `false`, so an allow rule never allows and a
+deny rule never denies. Use `before` / `after` for anything temporal. See [condition operators](/duck-iam/core/policies/conditions).
 </Callout>
 
 ## Require MFA for high-risk actions
@@ -233,16 +244,18 @@ With the [duck-auth bridge](/duck-iam/guides/auth-bridge), the subject carries t
 export const mfaPolicy = access
   .definePolicy('mfa-required')
   .name('AAL2 for destructive actions')
-  .algorithm('deny-overrides')
   .target({ actions: ['delete', 'export'], resources: ['user', 'billing'] })
-  .rule('deny-below-aal2', (r) =>
-    r.deny().on('delete', 'export').of('user', 'billing').when((w) => w.attr('aal', 'lt', 2)),
+  .rule('allow-at-aal2', (r) =>
+    r.allow().on('delete', 'export').of('user', 'billing').when((w) => w.attr('aal', 'gte', 2)),
   )
-  .rule('allow-at-aal2', (r) => r.allow().on('delete', 'export').of('user', 'billing'))
   .build()
 ```
 
-`deny-overrides` makes the deny rule win whenever it matches, regardless of rule order. The allow rule is the catch-all for sessions that clear the bar. `w.attr('aal', ...)` prefixes `subject.attributes.` for you.
+Only a session whose `aal` is the number 2 or higher passes. One without an `aal`, or with the text `'2'`, is refused. `w.attr('aal', ...)` prefixes `subject.attributes.` for you.
+
+<Callout tone="warning" title="If you copied this recipe before 6.0.0, replace it">
+It denied `aal` below 2 and allowed everything else. A session without an `aal` was not below 2, so it got through.
+</Callout>
 
 ## Field-level permissions
 
@@ -250,64 +263,66 @@ Pass the changed field list on the request environment and test it with set oper
 
 ```ts
 export const fieldsPolicy = access
-  .definePolicy('billing-fields')
-  .name('Billing fields are admin-only')
-  .algorithm('deny-overrides')
+  .definePolicy('user-fields')
+  .name('Only admins change more than the public fields')
+  .algorithm('allow-overrides')
   .target({ actions: ['update'], resources: ['user'] })
-  .rule('deny-billing-fields', (r) =>
+  .rule('admin-any-field', (r) =>
+    r.allow().on('update').of('user').when((w) => w.contains('subject.roles', 'admin')),
+  )
+  .rule('others-public-fields', (r) =>
     r
-      .deny()
+      .allow()
       .on('update')
       .of('user')
-      .when((w) =>
-        w
-          .check('environment.fieldsChanged', 'contains', 'billing.cardNumber')
-          .not((n) => n.contains('subject.roles', 'admin')),
-      ),
+      .when((w) => w.check('environment.fieldsChanged', 'subset_of', ['name', 'avatar'])),
   )
-  .rule('allow-update', (r) => r.allow().on('update').of('user'))
   .build()
 ```
 
-That deny fires only when a non-admin touches a billing field. `contains` on an array is membership; stacking two conditions inside one `.when()` is AND; `.not()` negates the group inside it, which is what turns "is an admin" into "is not an admin". Drop the `.not()` and the rule denies admins and nobody else.
+`subset_of` holds when every changed field is in the list, and `contains` on an array is membership. `allow-overrides` makes either rule enough.
 
 ```ts
+// Bob is an editor, and editors may update users.
 await engine.can('user-bob', 'update', { type: 'user', id: 'user-9', attributes: {} }, {
-  fieldsChanged: ['billing.address'],
+  fieldsChanged: ['name', 'billing.address'],
 })
+// -> false
 ```
 
-`subset_of` and `superset_of` are the operators for whole-set comparisons: `w.check('environment.fieldsChanged', 'subset_of', ['title', 'body'])` allows a write only when every changed field is in the safe list.
+It is a list of what is safe, so a field you add next month is closed until you list it, and so is a check that forgets to pass `fieldsChanged`.
 
 ## Deny a suspended subject regardless of role
 
-A cross-cutting veto. Under the default `policyCombine: 'and'`, one deny is final.
+A cross-cutting veto. Give the person a role that grants nothing, and aim a deny policy at it. Under the default `policyCombine: 'and'`, one deny is final.
 
 ```ts
+// Grants nothing. The policy below looks for it.
+export const suspended = access.defineRole('suspended').build()
+
 export const suspensionPolicy = access
   .definePolicy('suspension')
   .name('Suspended subjects cannot write')
-  .algorithm('deny-overrides')
-  .target({ actions: ['create', 'update', 'delete'] })
-  .rule('deny-suspended', (r) =>
-    r
-      .deny()
-      .on('create', 'update', 'delete')
-      .of('*')
-      .when((w) => w.attr('status', 'eq', 'suspended')),
-  )
-  .rule('allow-otherwise', (r) => r.allow().on('create', 'update', 'delete').of('*'))
+  .target({ roles: ['suspended'] })
+  .rule('deny-writes', (r) => r.deny().on('create', 'update', 'delete').of('*'))
   .build()
 
-await engine.admin.setAttributes('user-bob', { status: 'suspended' })
-await engine.cache.invalidateSubject('user-bob')
+await engine.admin.assignRole('user-bob', 'suspended')
+// and to lift it
+await engine.admin.revokeRole('user-bob', 'suspended')
 ```
 
-`setAttributes` merges into the subject's attribute bag and invalidates that subject's cache entry itself, so the explicit `invalidateSubject` is only needed if you wrote through the adapter directly. Attributes are capped at 256 own keys and nesting depth 16.
+The target keeps the policy away from everybody else, so it needs no allow rule. That is the point of using a role here: a policy that reads a `status` attribute covers everyone, has to allow everyone who is not suspended, and that allow is a grant on every pair no role grants.
+
+`assignRole` and `revokeRole` drop the subject's cache entry themselves. The validator warns `EMPTY_ROLE` about `suspended`, which is right, and harmless here.
+
+<Callout tone="warning" title="If you copied this recipe before 6.0.0, replace it">
+It read `status` from the attributes and allowed every other write on `'*'`. Where no role granted the pair, that let anyone write, people without any role included.
+</Callout>
 
 ## Break-glass override
 
-`highest-priority` picks the matching rule with the largest `priority`, so an emergency allow can outrank standing denies without reordering anything.
+`highest-priority` picks the matching rule with the largest `priority`, so an emergency allow can outrank the standing deny of the same policy without reordering anything. A deny from another policy still wins.
 
 ```ts
 export const breakGlass = access
@@ -327,7 +342,22 @@ export const breakGlass = access
   .build()
 ```
 
-`priority` must be a finite number; the validator rejects `NaN` and `Infinity` with `INVALID_RULE` because they break the ranking. Pair this with `onDeny` or `onMetrics` so every break-glass use lands in the audit log.
+`priority` must be a finite number; the validator rejects `NaN` and `Infinity` with `INVALID_TYPE` because they break the ranking.
+
+Log every use from `afterEvaluate`. It is an allow, so `onDeny` never sees it, and in production the decision does not name the rule, so test the request:
+
+```ts
+const engine = access.createEngine({
+  adapter,
+  hooks: {
+    afterEvaluate: (request, decision) => {
+      if (decision.allowed && request.resource.type === 'billing' && request.environment?.incidentMode) {
+        auditLog.write({ event: 'break-glass', subjectId: request.subject.id, action: request.action })
+      }
+    },
+  },
+})
+```
 
 ## Composing rules across policies
 
@@ -376,7 +406,7 @@ const engine = access.createEngine({
 })
 ```
 
-`onDeny(request, decision)` takes two arguments - the request and the `AccessControl.IDecision`. In development mode `decision` carries `policy`, `rule`, `reason`, `duration`, and `timestamp`; in production mode `onDeny` still fires, but the engine synthesises a verdict-only decision instead (`allowed`, `effect`, `reason`, `duration`, `timestamp` - no `policy` or `rule`), so `onDeny` alone still gives you an audit trail, just without policy/rule attribution. Add `onMetrics` if you also want `durationMs`/`mode`/`failOpen` on the same event. See [hooks](/duck-iam/advanced/engine/hooks).
+`onDeny(request, decision)` takes two arguments - the request and the `AccessControl.IDecision`. In development mode `decision` carries `policy`, `rule`, `reason`, `duration`, and `timestamp`; in production mode `onDeny` still fires, but the engine synthesises a verdict-only decision instead (`allowed`, `effect`, `reason`, `duration`, `timestamp` - no `policy` or `rule`), so `onDeny` still gives you an audit trail, just without policy/rule attribution. A check that fails while it is being evaluated, because the policies could not be loaded or a `beforeEvaluate` hook threw, is denied without `onDeny`: that one only reaches `onError` and `onMetrics`, so log `onError` too. Add `onMetrics` if you also want `durationMs`/`mode`/`failOpen` on the same event. See [hooks](/duck-iam/advanced/engine/hooks).
 
 ## One permission map for a whole page
 
@@ -392,7 +422,7 @@ const permissions = await engine.permissions('user-alice', checks)
 // { 'create:post': true, 'update:post:post-1': true, ..., '@org-1:manage:billing': false }
 ```
 
-`permissions()` loads the adapter data once and evaluates every check against it. Keys are built by `iamBuildPermissionKey(action, resource, resourceId?, scope?)` as `action:resource[:resourceId]`, or `@scope:action:resource[:resourceId]` when a scope is passed - the leading `@` is what keeps a scoped key unambiguous, so it is never dropped - with `:` and `\` backslash-escaped per segment - do not build the key by hand. See [PermissionMap reference](/duck-iam/integrations/client/permission-map) for the full escaping rules. Batches over 1024 checks throw. Pass `{ telemetry: false }` as the fourth argument to skip per-check `onMetrics` on hot UI gates, worth roughly 2x throughput.
+`permissions()` loads the adapter data once and evaluates every check against it. Keys are built by `iamBuildPermissionKey(action, resource, resourceId?, scope?)` as `action:resource[:resourceId]`, or `@scope:action:resource[:resourceId]` when a scope is passed - the leading `@` is what keeps a scoped key unambiguous, so it is never dropped - with `:` and `\` backslash-escaped per segment - do not build the key by hand. See [PermissionMap reference](/duck-iam/integrations/client/permission-map) for the full escaping rules. Batches over 1024 checks throw. Pass `{ telemetry: false }` as the fourth argument to keep a hot UI gate out of your metrics. It skips the per-check `onMetrics`, which saves about a tenth of the time.
 
 `access.checks([...])` is a typed pass-through: it constrains the tuples to your declared actions, resources, and scopes without changing the value.
 
@@ -401,30 +431,31 @@ const permissions = await engine.permissions('user-alice', checks)
 Run a second engine over the same adapter data plus the candidate policy, compare, and log the disagreements.
 
 ```ts
-import { IamMemoryAdapter } from '@gentleduck/iam/adapters/memory'
-
-const shadowAdapter = new IamMemoryAdapter({
-  roles: allRoles,
-  policies: [...currentPolicies, candidatePolicy],
+// The real adapter, with the candidate added to what it lists.
+const shadowAdapter: typeof adapter = Object.assign(Object.create(adapter), {
+  listPolicies: async () => [...(await adapter.listPolicies()), candidatePolicy],
 })
 const shadowEngine = access.createEngine({ adapter: shadowAdapter })
 
 app.post('/api/posts/:id', async (req, res) => {
-  const args = ['user-bob', 'update', { type: 'post', id: req.params.id, attributes: {} }] as const
+  const post = { type: 'post', id: req.params.id, attributes: {} } as const
 
-  const real = await engine.can(...args)
-  const shadow = await shadowEngine.can(...args)
+  const real = await engine.can(req.user.id, 'update', post)
+  const shadow = await shadowEngine.can(req.user.id, 'update', post)
 
   if (real !== shadow) {
-    log.warn({ event: 'iam-shadow-mismatch', subject: args[0], action: args[1], real, shadow })
+    log.warn({ event: 'iam-shadow-mismatch', subject: req.user.id, action: 'update', real, shadow })
   }
 
-  if (!real) return res.status(403).end()
+  if (!real) {
+    res.status(403).end()
+    return
+  }
   // ...
 })
 ```
 
-Both engines must run the same `policyCombine` and `defaultEffect` or the comparison is meaningless. Promote the candidate with `engine.admin.savePolicy(candidatePolicy)` once the mismatch rate is zero for a full traffic cycle - or ship it through [`admin.export()` / `import()`](/duck-iam/guides/production#snapshot-policies-and-roles-environment-promotion) as part of the normal promotion path.
+People, roles and attributes come from your real data, so only the candidate can make a difference. Both engines must run the same `policyCombine` and `defaultEffect` or the comparison is meaningless. Promote the candidate with `engine.admin.savePolicy(candidatePolicy)` once the mismatch rate is zero for a full traffic cycle - or ship it through [`admin.export()` / `import()`](/duck-iam/guides/production#snapshot-policies-and-roles-environment-promotion) as part of the normal promotion path.
 
 ## Validate the whole catalog at boot
 

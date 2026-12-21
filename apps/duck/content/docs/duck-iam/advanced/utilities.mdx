@@ -65,7 +65,7 @@ reference is handing them the ability to retire a deny rule.
 | `pathCache` | Seat a bogus segment list under a path a deny rule resolves | `clearPathCache()` |
 | `ALLOWED_ROOTS` | Typed `ReadonlySet`, erases to a live `Set`; `.delete('subject')` makes every `subject.*` path unresolvable, and `pathCache` memoises that so it sticks | — |
 
-Neither is frozen at runtime, so withholding them from the barrel is the only thing keeping
+None of them is frozen at runtime, so withholding them from the barrel is the only thing keeping
 them internal. The raw `evaluatePolicy` / `evaluatePolicyFast` are withheld for a different
 reason: they carry no `allowFailOpen` gate. `iamEvaluatePolicy` and `iamEvaluatePolicyFast`
 are the gated public names.
@@ -77,9 +77,7 @@ primitives sit under them.
 
 <MermaidDiagram chart={`flowchart TD
     R["A rule and a request"] --> A["matchesAction on every rule.actions entry"]
-    R --> B{"Does the pattern or the resource type contain a dot?"}
-    B -- "yes" --> C["matchesResourceHierarchical"]
-    B -- "no" --> D["matchesResource"]
+    R --> B["matchesResource on every rule.resources entry"]
     R --> E["iamEvalConditionGroup on rule.conditions"]
     E --> F["iamEvalCondition per leaf"]
     F --> G["resolve(request, cond.field) -> actual"]
@@ -87,15 +85,13 @@ primitives sit under them.
     G --> I["iamEvaluateOperator(op, actual, expected)"]
     H --> I
     A --> J["matched = action AND resource AND conditions"]
-    C --> J
-    D --> J
+    B --> J
     I --> J
     K["matchesScope"] --> L["RBAC permission scoping, separate from rule matching"]`} />
 
 `matchesScope` is the one that is not part of rule matching: it gates whether an RBAC
-permission applies in a given tenant scope. The dot test in the middle is exactly what
-`traceRule` and the evaluator do: the pattern *or* the request resource type having a dot
-is enough to switch to the hierarchical matcher.
+permission applies in a given tenant scope. `matchesResourceHierarchical` is not in the
+diagram: it is exported for your own code, and nothing in the engine calls it.
 
 ## Pattern matchers
 
@@ -151,9 +147,9 @@ bare parent and expecting children to match is a silent under-grant.
 function matchesResourceHierarchical(pattern: string, resourceType: string): boolean
 ```
 
-The dot-only variant, used when either side contains a `.`. `'*'` is global, an exact match
-wins, and only an explicit `'.*'` suffix enables the recursive prefix match. Unlike
-`matchesResource`, a `':*'` suffix means nothing here.
+The dot-only variant, for your own code; the engine uses `matchesResource` everywhere. `'*'`
+is global, an exact match wins, and only an explicit `'.*'` suffix enables the recursive
+prefix match. Unlike `matchesResource`, a `':*'` suffix means nothing here.
 
 ```ts
 matchesResourceHierarchical('*', 'anything')                    // true
@@ -208,14 +204,15 @@ function resolve(
 ```
 
 Resolves a dot-path against an access request. `IamPrimitives.AttributeValue` is
-`string | number | boolean | null` and the array forms.
+`string | number | boolean | null`, an array of those, or a flat record of them.
 
 | Behaviour | Detail |
 |---|---|
 | Roots | `ALLOWED_ROOTS` = `subject`, `resource`, `environment`. Anything else resolves to `null`. |
 | Shorthands | `'action'` returns `request.action`; `'scope'` returns `request.scope ?? null`. Both are whole-path matches, checked before segment splitting. |
 | Blocked segments | `__proto__`, `constructor`, `prototype` at any position make the whole path resolve to `null`. |
-| Missing | A missing property resolves to `null`, never `undefined`. |
+| Missing | A missing property resolves to `null`, never `undefined`. What every object inherits, such as `toString`, and a method are missing too. |
+| Inherited | A field the object holds itself counts, and so does a getter of its class, as the models of an ORM have them. Any other inherited value throws `IAM_VALIDATION_FAILED`, since a request body with a `__proto__` key can plant one. |
 | `caches` | Optional per-engine segment cache. Omit it and the process-wide `pathCache` is used. |
 
 ```ts
@@ -287,7 +284,7 @@ op('gt', 10, 5)                             // true
 op('gt', '10', 5)                           // false - both must be numbers
 op('in', 'editor', ['admin', 'editor'])     // true
 op('contains', ['a', 'b', 'c'], 'b')        // true - array holds the value
-op('contains', 'hello world', 'world')      // true - substring
+op('contains', 'hello world', 'world')      // false - arrays only, and not_contains is false here too
 op('starts_with', 'hello', 'he')            // true
 op('matches', 'user-123', '^user-\\d+$')    // true
 op('exists', 'anything', null)              // true - field is not null
@@ -426,10 +423,11 @@ the operand-type table, then dispatches. `iamEvalConditionGroup` walks `all` / `
 | `{ none: [...] }` | no item true |
 | `{}` (literally no keys) | `true`: no conditions means unconditional |
 | `depth >= IAM_MAX_CONDITION_DEPTH` | **throws** `IAM_CONDITION_GROUP_INVALID` (`meta: { reason: 'depth', detail }`) |
-| any other key set (a typo'd `all`, a hand-edited row) | **throws** `IAM_CONDITION_GROUP_INVALID` (`meta: { reason: 'unknown-keys', detail }`) |
+| none of the three keys but others (a typo'd `all`, a hand-edited row), or not an object | **throws** `IAM_CONDITION_GROUP_INVALID` (`meta: { reason: 'unknown-keys', detail }`) |
+| `all`, `any` or `none` holding something other than an array | **throws** `IAM_CONDITION_ITEMS_NOT_ARRAY` (`meta: { key }`) |
 
 <Callout tone="warning" title="These refuse rather than answering false">
-Both failure paths throw. Reading an uninterpretable group as "no conditions" turns a
+All three failure paths throw. Reading an uninterpretable group as "no conditions" turns a
 conditional allow into an unconditional one; answering `false` retires a deny just as
 silently, and that one was measured through `engine.can`. Neither verdict is honest about a
 group nobody can interpret, so the group refuses and the engine fails closed on
@@ -437,8 +435,11 @@ Indeterminate.
 
 The same applies one level down: `iamEvalCondition` throws the coded `IamError`
 `IAM_CONDITION_USER_SOURCED_PATTERN` for a `$`-sourced `matches` pattern,
-`IAM_CONDITION_OPERAND_TYPE` for an operand of the wrong type or a `$`-reference that
-resolved to nothing, and `IAM_CONDITION_PATTERN_REFUSED` for a pattern that will not compile.
+`IAM_CONDITION_OPERATOR_UNKNOWN` for an operator that is not one of the nineteen,
+`IAM_CONDITION_OPERAND_TYPE` for an operand that is missing or of the wrong type, or a
+`$`-reference that resolved to nothing, `IAM_CONDITION_REGEX_INPUT_TOO_LARGE` for a value too long
+to match, and `IAM_CONDITION_PATTERN_REFUSED` for a pattern that is too long, unsafe or not a valid
+regex.
 None of these are exported error classes - they are `IamError.Code` registry entries. Catch
 with `hasIamErrorCode(err, '<code>')` and route through `onPolicyError`, reading the detail
 off `metaOf(err, '<code>')` rather than comparing `err.name` or `err.message` strings (the
@@ -446,14 +447,27 @@ message is just the bare code).
 
 The one exception is a rule inside the synthetic `'__rbac__'` policy, where a throw abstains
 instead of failing the policy closed. That is safe only there, because `rolesToPolicy`
-emits `allow` and nothing else.
+emits `allow` and nothing else. The evaluator knows that policy by its id, so the engine
+refuses a stored policy under it, and `validatePolicy` answers `RESERVED_ID`.
 
-Only `{}` with literally no keys is unconditional. `{ all: [] }` is the canonical spelling.
+`{}` with literally no keys, an empty `all` and an empty `none` are unconditional, and
+`{ all: [] }` is the canonical spelling. An empty `any` is never true.
 </Callout>
 
-### `iamGetCachedRegex`, `iamClearRegexCache`, and the regex constants
+### `iamMatchesUnconditionally`
 
 ```ts
+function iamMatchesUnconditionally(group: AccessControl.IConditionGroup | undefined): boolean
+```
+
+`true` when `iamEvalConditionGroup` returns `true` for this group whatever the request holds: `{}`,
+an empty `all` or an empty `none`. A rule without a `conditions` key is not one of them, so
+`undefined` is `false`.
+
+### `iamDetectCatastrophicRegex`, `iamGetCachedRegex`, `iamClearRegexCache`, and the regex constants
+
+```ts
+function iamDetectCatastrophicRegex(pattern: string): { safe: boolean; reason?: string }
 function iamGetCachedRegex(pattern: string, cache?: Map<string, RegExp>): RegExp | null
 function iamClearRegexCache(): void
 const IAM_REGEX_CACHE_MAX: number         // 256
@@ -462,11 +476,14 @@ const IAM_MAX_REGEX_INPUT_LENGTH: number  // 2048 - longest input matched agains
 const IAM_MAX_CONDITION_DEPTH: number     // 10
 ```
 
+`iamDetectCatastrophicRegex` is the screen the validator and the evaluator run on a `matches`
+pattern. A refused pattern comes back as `safe: false` with a `reason`.
+
 `iamGetCachedRegex` compiles a `matches` pattern once and stores it in an LRU keyed by the
 pattern string; a hit re-inserts the entry to refresh recency. It returns `null` (rather
 than a compiled regex) for any pattern `iamDetectCatastrophicRegex` rejects and for any
-pattern that does not compile, so a hostile pattern that reached the runtime past the
-validator never becomes a `RegExp`. Eviction is least-recently-used, bounded at
+pattern that does not compile, so a pattern the validator refuses is refused here as well,
+however it reached the store. Eviction is least-recently-used, bounded at
 `IAM_REGEX_CACHE_MAX`, so pattern churn from one tenant cannot grow memory without bound.
 Pass a per-engine cache to keep tenants from evicting each other, or call
 `iamClearRegexCache()` to flush the process-wide one.
@@ -484,20 +501,20 @@ function iamEscapeHtml(s: string): string
 
 Replaces `&`, `<`, `>`, `"`, `'` with HTML entities, ampersand first so nothing
 double-escapes. It exists for exactly one job: the explain trace's `summary` and its
-condition `actual` / `expected` strings carry operator-supplied policy names and
+condition `actual` / `expected` strings carry operator-supplied policy ids and
 request-derived attribute values verbatim, and the explain pipeline never escapes for any
 rendering target.
 
 ```ts
 import { iamEscapeHtml } from '@gentleduck/iam/core/explain'
 
-const trace = await engine.explain('u-1', 'read', { type: 'post' })
+const trace = await engine.explain('u-1', 'read', { type: 'post', attributes: {} })
 panel.innerHTML = `<pre>${iamEscapeHtml(trace.summary)}</pre>`
 ```
 
 ## Cache and key helpers
 
-These four are exported from the package root only.
+These five are exported from the package root only.
 
 ### `IamLRUCache` and `iamLRUCache`
 
@@ -505,7 +522,9 @@ These four are exported from the package root only.
 class IamLRUCache<V> {
   constructor(maxSize: number, ttlMs: number)
   get(key: string): V | undefined
-  set(key: string, value: V): void
+  peek(key: string): V | undefined
+  expiresAt(key: string): number | undefined
+  set(key: string, value: V, notAfter?: number): void
   delete(key: string): boolean
   clear(): void
   resetStats(): void
@@ -523,11 +542,13 @@ subject caches. `iamLRUCache` is the factory form for callers who prefer functio
 | Member | Behaviour |
 |---|---|
 | `constructor` | Throws the coded `IamError` `IAM_CACHE_CONFIG_INVALID` (`meta: { field, got, constraint }`) when `maxSize` is not finite or below 1, or when `ttlMs` is not finite or negative. |
-| `get` | Refreshes recency on a hit. A miss or an expired entry returns `undefined` and increments `misses`; an expired entry is also deleted. |
-| `set` | Deletes then re-inserts, so it refreshes both recency and TTL. Evicts the oldest entry at capacity. |
+| `get` | Makes the entry the most recently used. A miss or an expired entry returns `undefined` and increments `misses`; an expired entry is also deleted. Costs the same however many entries are held. |
+| `peek` | The value without touching recency or the counters. |
+| `expiresAt` | When the entry lapses, in epoch milliseconds, or `undefined`. Touches neither recency nor the counters. |
+| `set` | Stores the value as the most recently used, with a fresh TTL. Evicts the least recently used entry at capacity. `notAfter` can only shorten the TTL, and a moment already past stores nothing. |
 | `clear` | Drops entries but keeps the hit/miss counters. |
 | `resetStats` | Zeroes the counters but keeps the entries. |
-| `entries` | Yields non-expired entries and does **not** refresh recency. |
+| `entries` | Yields non-expired entries in the order they were stored, and does **not** refresh recency. |
 
 ```ts
 import { iamLRUCache } from '@gentleduck/iam'
@@ -561,7 +582,7 @@ function iamSplitPermissionKey(key: string): string[]
 The permission-map key format is `[@scope:]action:resource[:resourceId]`. The `@` on the
 scope is load-bearing: without it, `('read', 'doc', '42')` and
 `('doc', '42', undefined, 'read')` both produced `read:doc:42`, so two different checks in
-one `checkMany` shared a map entry and one could answer for the other. A scoped key is the
+one batch shared a map entry and one could answer for the other. A scoped key is the
 only one that may start with an unescaped `@`, which is what makes the arity unambiguous.
 
 Within each segment a literal `\` becomes `\\`, a literal `:` becomes `\:`, and a leading
@@ -626,28 +647,28 @@ class MyAdapter implements IamAdapter.IAdapter {
 `parsePolicyRow` returns `null` on any error-level validation failure; warnings still return
 the row, and on success it returns the identical object rather than a copy.
 
-<Callout tone="warning" title="Refuse a policy row, drop a role row">
-The shipped file, HTTP, Redis, Drizzle and Prisma adapters treat the two asymmetrically, and
-a custom adapter should too.
+<Callout tone="warning" title="Refuse a bad row, policy or role">
+The shipped file, HTTP, Redis, Drizzle and Prisma adapters report a malformed row and then
+**throw**: `IAM_UNREADABLE_POLICY` for a policy, `IAM_UNREADABLE_ROLE` for a role. One bad
+row denies every request until it is repaired. A custom adapter should do the same.
 
-A malformed **policy** row is reported and then **throws** `iamUnreadablePolicy`, so one bad
-row denies every request until it is repaired. A malformed **role** row is reported and
-dropped. The reason is which direction each can fail in: `rolesToPolicy` emits `allow` and
-nothing else, so a lost role can only cost a subject a grant, while a lost policy may have
-been the rule saying no, and under `policyCombine: 'and'` even an allow-only policy votes
-deny when none of its rules match. There is no subset of policies an adapter can safely drop
-without knowing the combine mode, which it does not.
+A skipped policy may have been the rule saying no, and under `policyCombine: 'and'` even an
+allow-only policy votes deny when none of its rules match. A skipped role looks harmless,
+because a role only grants. It is not: a deny can select on a role's **id**, through
+`targets.roles` or a `subject.roles contains` condition, and skipping the row can take that
+id, or the ids it inherits, out of what the subject holds.
 
 Reporting goes through `onPolicyError` on drizzle, redis, file and http. Prisma's
 constructor takes no options object, so it reports through `console.warn`.
 
-The memory adapter does neither: it validates on neither read nor constructor seed.
+The memory adapter hands back what it holds. It checks what `savePolicy` and `saveRole` are
+given, but not the rows you pass to its constructor.
 </Callout>
 
 Typical reasons to need this:
 
 - A JSON-column SQL adapter whose rows can be edited by hand.
-- A migration tool copying rows between stores, where dropping is better than crashing.
+- A migration tool copying rows between stores, which can list the rows it could not read.
 - A staging endpoint that previews operator-proposed policies before commit.
 
 See [custom adapters](/duck-iam/integrations/adapters/custom) for the full interface and
@@ -655,10 +676,9 @@ See [custom adapters](/duck-iam/integrations/adapters/custom) for the full inter
 
 ## Gotchas
 
-- **The matchers are not symmetric.** `matchesResource` accepts both `':*'` and `'.*'`;
-  `matchesResourceHierarchical` accepts only `'.*'`. The evaluator picks between them on
-  whether either side contains a dot, so a colon-style resource type never reaches the
-  hierarchical matcher.
+- **The matchers are not symmetric.** `matchesResource` accepts both `':*'` and `'.*'`, and
+  the engine uses it for every rule and target. `matchesResourceHierarchical` accepts only
+  `'.*'`, so it can say no where the engine says yes.
 - **`resolve` returns `null`, not `undefined`,** for both "path invalid" and "value
   missing". Downstream operators like `exists` treat the two identically.
 - **`iamEvaluateOperator` skips every guard.** Only `iamEvalCondition` refuses a
@@ -673,13 +693,12 @@ See [custom adapters](/duck-iam/integrations/adapters/custom) for the full inter
   independent.
 - **Engine-supplied policies are deep-frozen.** The synthetic RBAC policy the engine caches
   is recursively `Object.freeze`d: the policy, its `rules` array, each rule, each rule's
-  `actions` and `resources` arrays, and the whole condition tree. `evaluate`, `evaluateFast`,
-  and `explain` all read the same reference, so mutating one would corrupt every later
-  request. In strict mode the write throws; build your own copy instead.
+  `actions` and `resources` arrays, and the whole condition tree. Every development-mode check
+  and `explain` read the same reference, so mutating it would corrupt every later request. In strict mode the write throws; build your own copy instead.
 
 ## See also
 
-- [Explain traces](/duck-iam/advanced/explain): the tracer that calls every function on this page.
+- [Explain traces](/duck-iam/advanced/explain): the tracer built on these matchers and conditions.
 - [Validation](/duck-iam/advanced/validation): `parsePolicyRow`, the limits, and the ReDoS screen.
 - [Rule matching](/duck-iam/core/rule-matching): the matchers in the context of a full rule.
 - [Condition operators](/duck-iam/core/policies/conditions): per-operator semantics and edge cases.

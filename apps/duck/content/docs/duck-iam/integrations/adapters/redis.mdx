@@ -4,13 +4,13 @@ description: Distributed policy, role, and assignment storage in Redis hashes an
 section: Integrations
 ---
 
-`IamRedisAdapter` keeps the whole store in four kinds of Redis key: two hashes for policies and roles, one set per subject for assignments, one string per subject for attributes. It needs twelve commands from your client, all of which ioredis, node-redis v4+, and Upstash implement directly, so there is no hard dependency on any Redis library.
+`IamRedisAdapter` keeps the whole store in four kinds of Redis key: two hashes for policies and roles, one set per subject for assignments, one string per subject for attributes. It needs twelve commands from your client. ioredis has all of them as they are; node-redis v4+ and Upstash spell some of them differently and need a small wrapper, shown below. There is no hard dependency on any Redis library.
 
 ## Install
 
 <PackageManagerTabs bun="bun add @gentleduck/iam ioredis" npm="npm i @gentleduck/iam ioredis" pnpm="pnpm add @gentleduck/iam ioredis" yarn="yarn add @gentleduck/iam ioredis" />
 
-`ioredis` and `redis` are both optional peer dependencies; install whichever you use.
+Neither `ioredis` nor `redis` is a dependency of this package; install whichever you use.
 
 ```ts
 import { IamRedisAdapter, iamRedisAdapter } from '@gentleduck/iam/adapters/redis'
@@ -20,14 +20,14 @@ import type { IamRedis } from '@gentleduck/iam/adapters/redis'
 ## Setup
 
 ```ts title="ioredis"
-import Redis from 'ioredis'
+import { Redis } from 'ioredis'
 import { IamEngine } from '@gentleduck/iam'
 import { IamRedisAdapter } from '@gentleduck/iam/adapters/redis'
 
 const adapter = new IamRedisAdapter({
   client: new Redis(process.env.REDIS_URL!),
   keyPrefix: 'iam:',
-  onPolicyError: (err, ctx) => logger.error({ err, ...ctx }, 'iam row dropped'),
+  onPolicyError: (err, ctx) => logger.error({ err, ...ctx }, 'unreadable iam row'),
 })
 
 const engine = new IamEngine({ adapter })
@@ -36,9 +36,26 @@ const engine = new IamEngine({ adapter })
 ```ts title="node-redis v4+"
 import { createClient } from 'redis'
 import { IamRedisAdapter } from '@gentleduck/iam/adapters/redis'
+import type { IamRedis } from '@gentleduck/iam/adapters/redis'
 
-const client = createClient({ url: process.env.REDIS_URL })
-await client.connect()
+const redis = createClient({ url: process.env.REDIS_URL })
+await redis.connect()
+
+const client: IamRedis.ILike = {
+  get: (key) => redis.get(key),
+  set: (key, value) => redis.set(key, value),
+  del: (...keys) => redis.del(keys),
+  hset: (key, field, value) => redis.hSet(key, field, value),
+  hget: (key, field) => redis.hGet(key, field),
+  hdel: (key, ...fields) => redis.hDel(key, fields),
+  hkeys: (key) => redis.hKeys(key),
+  hvals: (key) => redis.hVals(key),
+  hgetall: (key) => redis.hGetAll(key),
+  sadd: (key, ...members) => redis.sAdd(key, members),
+  srem: (key, ...members) => redis.sRem(key, members),
+  smembers: (key) => redis.sMembers(key),
+  keys: (pattern) => redis.keys(pattern),
+}
 
 const adapter = new IamRedisAdapter({ client, keyPrefix: 'iam:' })
 ```
@@ -46,8 +63,31 @@ const adapter = new IamRedisAdapter({ client, keyPrefix: 'iam:' })
 ```ts title="Upstash (REST)"
 import { Redis } from '@upstash/redis'
 import { IamRedisAdapter } from '@gentleduck/iam/adapters/redis'
+import type { IamRedis } from '@gentleduck/iam/adapters/redis'
 
-const adapter = new IamRedisAdapter({ client: Redis.fromEnv(), keyPrefix: 'iam:' })
+// The adapter parses the stored JSON itself, so the client must hand back plain strings.
+const redis = Redis.fromEnv({ automaticDeserialization: false })
+
+const client: IamRedis.ILike = {
+  get: (key) => redis.get<string>(key),
+  set: (key, value) => redis.set(key, value),
+  del: (...keys) => redis.del(...keys),
+  hset: (key, field, value) => redis.hset(key, { [field]: value }),
+  hget: (key, field) => redis.hget<string>(key, field),
+  hdel: (key, ...fields) => redis.hdel(key, ...fields),
+  hkeys: (key) => redis.hkeys(key),
+  hvals: (key) => redis.hvals(key),
+  hgetall: async (key) => {
+    const [fields, values] = await redis.multi().hkeys(key).hvals(key).exec<[string[], string[]]>()
+    return Object.fromEntries(fields.map((field, i) => [field, values[i] ?? '']))
+  },
+  sadd: (key, member, ...members) => redis.sadd(key, member, ...members),
+  srem: (key, ...members) => redis.srem(key, ...members),
+  smembers: (key) => redis.smembers(key),
+  keys: (pattern) => redis.keys(pattern),
+}
+
+const adapter = new IamRedisAdapter({ client, keyPrefix: 'iam:' })
 ```
 
 `iamRedisAdapter(config)` is the same constructor behind a factory function.
@@ -60,7 +100,7 @@ const adapter = new IamRedisAdapter({ client: Redis.fromEnv(), keyPrefix: 'iam:'
 | --- | --- | --- | --- |
 | `client` | `TClient extends IamRedis.ILike` | required | Any client exposing the twelve commands below. Not typed against ioredis or node-redis specifically, so a shim or a test double works. |
 | `keyPrefix` | `string` | `''` | Prepended verbatim to every key. Include your own separator: `'iam:'` gives `iam:policies`, `'iam'` gives `iampolicies`. Glob metacharacters are escaped where the prefix meets a pattern; see [`deleteRole` and the sweep](#deleterole-and-the-sweep). |
-| `onPolicyError` | `(err, ctx: { adapter: 'redis'; rowId: string }) => void` | `console.warn` | Called for every row dropped on a parse or shape failure, for a corrupt attribute blob, for a `deleteRole` that could not sweep, and for a failed legacy migration. |
+| `onPolicyError` | `(err, ctx: { adapter: 'redis'; rowId: string }) => void` | `console.warn` | Called for a row that does not parse or has the wrong shape (a read stops at the first one), for a corrupt attribute blob, for a `deleteRole` that could not sweep, and for a failed legacy migration. |
 | `migrateLegacyAssignments` | `boolean` | `false` | Rewrite space-separated assignment members into the NUL encoding on read. Off by default and should usually stay off - see [Legacy assignment encoding](#legacy-assignment-encoding). |
 
 ### The client interface
@@ -88,7 +128,7 @@ export namespace IamRedis {
 }
 ```
 
-Twelve required methods and two optional. `eval` buys cross-process atomicity for the [legacy migration](#legacy-assignment-encoding); `keys` is what makes `deleteRole` cascade. Both ioredis and node-redis v4+ expose both. `SCAN` is not used in place of `keys` because its cursor and options differ between the two clients, while `keys(pattern)` is spelled identically on both.
+Twelve required methods and two optional. `eval` buys cross-process atomicity for the [legacy migration](#legacy-assignment-encoding); `keys` is what makes `deleteRole` cascade. ioredis has both in this shape. `SCAN` is not used in place of `keys` because its cursor and options differ between clients, while `keys(pattern)` is spelled the same on all of them.
 
 ## Key layout
 
@@ -135,9 +175,9 @@ Set semantics do the deduplication, which is what makes `assignRole` idempotent:
 
 ### `deleteRole` and the sweep
 
-`deleteRole` removes the role from the hash and then removes every grant naming it, because a role that outlives its own grants is a role that comes back: recreate it under the reused id and everyone who once held it holds it again, with nobody granting anything.
+`deleteRole` removes the role from the hash, drops its id from every other role's `inherits`, and then removes every grant naming it. A grant that outlives its role comes back with it: recreate the role under the same id and everyone who once held it holds it again, with nobody granting anything.
 
-There is no foreign key to do this, so the adapter runs `KEYS ${prefix}assignments:*`, reads each set's members, and `SREM`s the ones whose decoded role matches; each key's rewrite serialised so a concurrent `assignRole` on that subject cannot land between the read and the removal. A whole-keyspace sweep is acceptable because deleting a role is an admin-rate operation and never on a request path. A reverse index was rejected as the alternative: it would cascade only for grants written after the index existed and silently miss every older one.
+There is no foreign key to remove the grants, so the adapter runs `KEYS ${prefix}assignments:*`, reads each set's members, and `SREM`s the ones whose decoded role matches; each key's rewrite serialised so a concurrent `assignRole` on that subject cannot land between the read and the removal. An `assignRole` that found the role just before it went looks for it again after its `SADD`. When it is gone, it takes the grant back and throws `IAM_ROLE_NOT_FOUND`, so a grant added after the sweep does not stay. Before 6.0.0 it stayed. A whole-keyspace sweep is acceptable because deleting a role is an admin-rate operation and never on a request path. A reverse index was rejected as the alternative: it would cascade only for grants written after the index existed and silently miss every older one.
 
 The prefix is escaped before it reaches that pattern: `globLiteral` backslash-escapes `\ * ? [ ]`, the metacharacters `KEYS` understands. A prefix of `app[1]:` interpolated raw turns `[1]` into a character class, so the sweep misses every key it owns *and* matches `app1:assignments:*`, a different tenant's namespace, where it removes that tenant's grants of the same role id. Two failures at once, neither of which raises anything.
 
@@ -149,13 +189,13 @@ Escaping cannot help with a literal overlap, though. With `keyPrefix: 'iam:'` th
 
 ### Legacy assignment encoding
 
-Earlier versions used a literal space as the separator, which silently broke any role or scope containing a space: `'admin user'` round-tripped as `('admin', 'user ')`. Members are now NUL-separated. Both reads decode a legacy member correctly whatever you configure; rewriting it is opt-in through `migrateLegacyAssignments`, which defaults to **off**.
+Earlier versions used a literal space as the separator, which silently broke any role or scope containing a space: `'admin user'` round-tripped as `('admin', 'user ')`. Members are now NUL-separated. A legacy member is understood, and rewritten, only with `migrateLegacyAssignments: true`, which defaults to **off**. Without it, `admin org-1` reads as a global grant of a role named `admin org-1`.
 
 <Callout tone="warning" title="`migrateLegacyAssignments` should usually stay off">
   The legacy shape (exactly one space, no NUL) is a heuristic, not a format. A global grant of a role whose id contains a space is indistinguishable from a scoped grant of the prefix before that space. With migration on, `admin org1` is rewritten to `admin\0org1`: the original destroyed, a role the subject never held now granted in a scope that never existed. Turn it on only when every member of every assignments set was written by an older version of this adapter.
 </Callout>
 
-With it on, the migration touches only members that look legacy, re-checks under the lock so a concurrent writer that already migrated the set means no write at all, and never issues a zero-member `SADD` / `SREM`, which real Redis answers with an error rather than a no-op.
+With it on, the migration touches only members that look legacy, checks each one again right before it writes, so a member that another writer has migrated or removed is left alone, and never issues a zero-member `SADD` / `SREM`, which real Redis answers with an error rather than a no-op.
 
 <MermaidDiagram chart={`sequenceDiagram
     participant E as "Engine"
@@ -164,18 +204,18 @@ With it on, the migration touches only members that look legacy, re-checks under
     E->>A: "getSubjectRoles(alice)"
     A->>R: "SMEMBERS prefix+assignments:alice"
     R-->>A: "[admin org-1, editor NUL]"
-    A->>A: "decode both, return roles to caller"
     A->>R: "EVAL migrate script (or serialised SADD then SREM)"
     R-->>A: "OK"
+    A->>A: "decode the members it read"
     A-->>E: "roles"`} />
 
-Both `getSubjectRoles` and `getSubjectScopedRoles` decode legacy members before returning, then kick off the migration if it is enabled, so a read never blocks on it and never returns stale data. When the client exposes `eval`, the migration is one Lua script that `SADD`s the new form and `SREM`s the old one per member, atomic and safe across processes. Without `eval`, the adapter falls back to an in-process promise chain keyed on the assignments key, which serialises the migration against `assignRole` and `revokeRole` in *this* process only.
+With migration on, `getSubjectRoles` and `getSubjectScopedRoles` wait for it, then decode the members they had read. When the client exposes `eval`, the migration is one Lua script. For each member it removes the old form and adds the new one only if the old one was still there, so a grant that another process revoked in between stays revoked. Without `eval`, the adapter falls back to an in-process promise chain keyed on the assignments key, which serialises the migration against `assignRole` and `revokeRole` in *this* process only.
 
 <Callout tone="warning" title="Cross-process race without `eval`">
-  On a client with no `eval`, a migration running in process A can `SADD` the re-encoded member after process B's `revokeRole` has already `SREM`ed it, resurrecting a just-revoked grant. The in-process lock cannot see process B. Use a client that supports `EVAL` (ioredis and node-redis both do) if you run more than one writer. A migration failure is never fatal: it reports through `onPolicyError` with `rowId: "assignments:<subjectId>"` and leaves the original member in place to be retried on the next read.
+  On a client with no `eval`, a migration running in process A can `SADD` the re-encoded member after process B's `revokeRole` has already `SREM`ed it, resurrecting a just-revoked grant. The in-process lock cannot see process B. If more than one process writes, use a client with `eval` in the shape above, as ioredis has it, or run the migration while nothing else writes. A migration failure is never fatal: it reports through `onPolicyError` with `rowId: "assignments:<subjectId>"` and leaves the original member in place to be retried on the next read.
 </Callout>
 
-The in-process lock is what keeps every read-modify-write against one subject from interleaving, migration or not. It is deleted only when the stored promise is still the one that settled; inverting that identity check drops a *concurrent* writer's lock and lets a later write run straight into an in-flight one, which 33 tests did not notice.
+The in-process lock is what keeps every read-modify-write of one subject's assignments from interleaving, migration or not. It is deleted only when the stored promise is still the one that settled, so it never drops the lock of a writer that came later.
 
 `revokeRole` with a scope defends against a partially migrated set by `SREM`ing both encodings in one call: the NUL form and the legacy `"<role> <scope>"` form.
 
@@ -189,10 +229,10 @@ Redis commands are individually atomic; the adapter groups nothing into `MULTI`.
 | `deletePolicy` | one `HDEL` | yes |
 | `getPolicy` / `getRole` | one `HGET` | yes |
 | `listPolicies` / `listRoles` | one `HGETALL` | yes, a point-in-time snapshot |
-| `assignRole` | one `SADD` | yes, and idempotent |
+| `assignRole` | `HGET` on the role, one `SADD`, then `HGET` again, and `SREM` when the role went meanwhile | no, but idempotent, and a grant does not outlive a role deleted meanwhile |
 | `revokeRole` with a scope | one `SREM` covering both encodings | yes |
 | `revokeRole` without a scope | `SMEMBERS`, filter, then `SREM`, serialised per key | in this process only: a writer in another process can land between the two |
-| `deleteRole` | `HDEL`, then `KEYS` + per-key `SMEMBERS`/`SREM` | no: the role goes first, then the sweep |
+| `deleteRole` | `HDEL`, then `HGETALL` + one `HSET` per role that inherited it, then `KEYS` + per-key `SMEMBERS`/`SREM` | no: the role goes first, then the rest |
 | `getSubjectAttributes` | one `GET` | yes |
 | `setSubjectAttributes` | `GET`, merge in JavaScript, `SET` | **no**: read-modify-write |
 
@@ -200,7 +240,7 @@ Redis commands are individually atomic; the adapter groups nothing into `MULTI`.
   The merge is `{ ...existing, ...attrs }` computed between a `GET` and a `SET`, so two concurrent patches to the same subject can leave only one of them. Use a Lua script or `WATCH`/`MULTI`/`EXEC` against `${p}attrs:${subjectId}` if you patch attributes under contention.
 </Callout>
 
-Connection failures surface on every read and on every write except `setSubjectAttributes`: they reject with the driver's error rather than degrading to `[]`, `null` or a reported success.
+Connection failures surface on every read and on every write: they reject with the driver's error rather than degrading to `[]`, `null` or a reported success.
 
 ## Scope
 
@@ -222,11 +262,11 @@ await adapter.getSubjectScopedRoles('alice')  // [{ role: 'admin', scope: 'org-1
 
 `revokeRole` without a scope removes every member whose decoded role matches, at any scope. With a scope it removes only that pair.
 
-**`updateAssignmentScope` is not implemented here.** Scope is encoded into the member itself, so there is no cheaper "in place" path than remove plus add: exactly what the engine's fallback already does. `engine.admin.updateAssignmentScope` therefore issues `revokeRole` + `assignRole` against this adapter and succeeds normally. Since 5.5.0.
+**`updateAssignmentScope` is not implemented here.** Scope is encoded into the member itself, so there is no cheaper "in place" path than remove plus add: exactly what the engine's fallback already does. `engine.admin.updateAssignmentScope` therefore checks that the subject holds the grant, then issues `revokeRole` + `assignRole` against this adapter. Moving an unscoped grant also removes the subject's scoped grants of that role, because a revoke without a scope removes them all. Since 5.5.0.
 
 `IamAdapter.IAssignOptions` (`startsAt` / `expiresAt` / per-grant `attributes`) is likewise not implemented, and `assignRole` **throws** on those options rather than accepting the grant and dropping them: a break-glass grant issued with a one-hour expiry against an adapter that discards it is permanent. Grants in Redis never expire on their own and scoped roles from this adapter carry no `attributes`. Use the [Drizzle adapter](/duck-iam/integrations/adapters/drizzle#temporal-grants-and-per-grant-attributes) if you need either.
 
-`assignRole` also refuses a role the hash does not hold, and refuses `scope: ''` and `scope: '*'` on a grant. The empty string is exactly how this encoding spells "no scope", so an empty scope would decode as a global grant; `'*'` is matched literally, so a grant stored there would answer only a request whose own scope is the string `"*"`. Both are accepted on a lookup, so an operator can still delete rows written before the guards existed.
+`assignRole` also refuses a role the hash does not hold, and refuses `scope: ''` and `scope: '*'` on a grant. The empty string is exactly how this encoding spells "no scope", so an empty scope would decode as a global grant; `'*'` is matched literally, so a grant stored there would answer only a request whose own scope is the string `"*"`. A lookup such as `revokeRole` still accepts `'*'`, so an operator can delete rows written before the guard existed; `''` is refused there too.
 
 ## Multi-tenancy
 
@@ -250,19 +290,17 @@ await tenant2.getPolicy('p1') // null
 
 ## Row validation
 
-`listPolicies`, `getPolicy`, `listRoles`, and `getRole` parse each stored blob and then run it through `parsePolicyRow` / `parseRoleRow` from `@gentleduck/iam/core/validate`. Every failure is reported through `onPolicyError` with `{ adapter: 'redis', rowId }` and the joined validator issues, but what happens next depends on which table it came from.
+`listPolicies`, `getPolicy`, `listRoles`, and `getRole` parse each stored blob and then run it through `parsePolicyRow` / `parseRoleRow` from `@gentleduck/iam/core/validate`. Every failure is reported through `onPolicyError` with `{ adapter: 'redis', rowId }` and the joined validator issues, and then the read throws.
 
-A bad **role** row is dropped and the rest of the hash is returned, because role permissions are allow-only: losing one can only cost a subject a grant. A bad **policy** row makes the read **throw** `IAM_UNREADABLE_POLICY` (`meta: { adapter: 'redis', policyId, detail }`), and the engine denies until it is repaired, because a dropped policy may be the one that says NO. `getPolicy` on a corrupt row throws rather than returning `null`: `null` is the answer for a row that is not there, and a corrupt row must not be able to impersonate a deleted one.
+A bad **policy** row throws `IAM_UNREADABLE_POLICY` (`meta: { adapter: 'redis', policyId, detail }`) and a bad **role** row throws `IAM_UNREADABLE_ROLE` (`meta: { adapter: 'redis', roleId, detail }`), and the engine denies until it is repaired. A dropped policy may be the one that says NO. A dropped role can take its id, or the ids it inherits, out of what a subject holds, and a deny can select on those ids. `getPolicy` and `getRole` on a corrupt row throw rather than returning `null`: `null` is the answer for a row that is not there, and a corrupt row must not be able to impersonate a deleted one.
 
 A `__proto__` key inside a stored bag is refused rather than read past, and a row stored under the id `__proto__` is returned rather than dropped, verified against a real server, because that is where a client's own `out[field] = value` materialisation would invoke the inherited setter.
-
-Subject attributes are the deliberate exception.
 
 <Callout tone="warning" title="SEC-058: a corrupt attribute blob throws, it does not return `{}`">
   `getSubjectAttributes` throws `IAM_ATTRIBUTES_CORRUPT` (`meta: { adapter: 'redis', subjectId, reason: 'parse-failed' | 'not-object' }`) when the stored string will not parse or parses to a non-object - including a stored `__proto__`-keyed object, which `iamNarrowAttributes` also refuses. Returning `{}` would silently strip every ABAC condition and flip decisions with no operator signal. The engine routes the throw through `onError`, fails closed with a deny, and records it on `onMetrics`. A missing key is still an ordinary `{}`. Since 2.1.0.
 </Callout>
 
-`setSubjectAttributes` is the one path that tolerates a failing read: it catches, reports through `onPolicyError`, and merges onto `{}` so an operator can always overwrite a broken key. The catch is **not** narrowed to the corrupt-blob case, though. When the `GET` fails transiently and the `SET` then succeeds, the stored bag is replaced by the patch alone and every key the patch does not name is gone. Pass an `onPolicyError` and treat a report from here as a write that may have truncated the bag, not as a logged curiosity.
+`setSubjectAttributes` is the one path that tolerates a corrupt blob: it reports it through `onPolicyError` and merges onto `{}`, so an operator can always overwrite a broken key. It tolerates nothing else. When the `GET` fails for another reason, such as a dropped connection, the call rejects with the driver's error and nothing is written, because merging onto `{}` would delete every key the patch does not name.
 
 It also guards its own argument: a non-object `attrs`, or one carrying a `__proto__` own key, throws `IAM_ATTRIBUTES_INVALID` (`meta: { adapter: 'redis', subjectId, reason: 'not-object' | 'forbidden-key', got? }`) rather than spreading a string into per-character keys.
 
@@ -278,12 +316,12 @@ const engine = new IamEngine({
 })
 ```
 
-Hot reads never leave the process. After the TTL expires, or after an explicit invalidation, the next read hits Redis. In a multi-node deploy the piece you still need is a way to tell the *other* nodes that a policy changed: that is the [Redis invalidator](/duck-iam/integrations/invalidators/redis), which is a separate export from this adapter and can run on the same connection.
+Hot reads never leave the process. After the TTL expires, or after an explicit invalidation, the next read hits Redis. In a multi-node deploy the piece you still need is a way to tell the *other* nodes that a policy changed: that is the [Redis invalidator](/duck-iam/integrations/invalidators/redis), which is a separate export from this adapter. Its `publish` can share this connection; its `subscribe` needs one of its own.
 
 ## When to use
 
 - **Multi-instance deploys** where every node must see the same policy set without a database round trip per check.
-- **Edge and serverless** runtimes: Upstash over REST, or any HTTP-shaped client wrapped to match `IamRedis.ILike`.
+- **Edge and serverless** runtimes: Upstash over REST through the wrapper above, or any HTTP-shaped client wrapped to match `IamRedis.ILike`.
 - **You already run Redis.** If you do not, a SQL adapter is fewer moving parts than a new stateful dependency.
 
 Reach for something else when the store is large: everything here is resident in RAM, and a six-figure policy set with deep rule trees is a real memory cost that a relational adapter with indexes handles better, or when a single instance is enough, where `IamMemoryAdapter` is faster and free.

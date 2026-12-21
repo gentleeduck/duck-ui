@@ -18,7 +18,7 @@ This module contains no evaluator. `can()` reads a snapshot of decisions a serve
 import { IamAccessClient, iamAccessClient } from '@gentleduck/iam/client/vanilla'
 ```
 
-The module also re-exports `iamAllowedActions` and `iamHasAnyOn`. It does **not** re-export `iamBuildPermissionKey` - the React and Vue entry points do; from here, import it from `@gentleduck/iam/core`.
+The module also re-exports `iamAllowedActions`, `iamBuildPermissionKey` and `iamHasAnyOn`, as the React and Vue entry points do.
 
 No dependencies. The class itself needs nothing beyond the language; only the static `fromServer` helper touches `fetch`, so it runs in browsers, Node, Bun, Deno, and edge runtimes alike.
 
@@ -73,7 +73,7 @@ const access = await IamAccessClient.fromServer('/api/me/permissions', {
 
 `fromServer` issues one `fetch`, parses the JSON body as a permission map, and returns a populated client. Its behaviour is precise:
 
-- `Content-Type: application/json` is set **before** your `init.headers` are spread in, so you can override it. The rest of `init` (method, signal, credentials) is spread in ahead of the header merge and passes through untouched.
+- `Content-Type: application/json` is set only when your `init.headers` do not carry one. A `Headers` instance or a list of pairs works too. The rest of `init` (method, signal, credentials) passes through untouched.
 - A non-2xx response throws the coded `IamError` `IAM_CLIENT_PERMISSIONS_FETCH_FAILED` (`meta: { status }`). The body is *not* read on failure, so a 500 returning HTML does not produce a JSON parse error on top of the real one.
 - There is no retry, no timeout, and no caching. Pass an `AbortSignal` through `init` if you need either.
 
@@ -102,10 +102,10 @@ Listeners are held in a `Set` and invoked in insertion order. A listener that th
 
 ## Map ownership
 
-This client is the only one of the three that defends its own map. The constructor and `update` both do `{ ...permissions }`, and the `permissions` getter returns `{ ...this._permissions }` - a fresh object on every read.
+The client keeps its own copy of the map. The constructor and `update` both do `{ ...permissions }`, and the `permissions` getter returns `{ ...this._permissions }` - a fresh object on every read.
 
 ```ts
-const map = { 'read:post': true }
+const map: Record<string, boolean> = { 'read:post': true }
 const access = new IamAccessClient(map)
 map['delete:post'] = true
 access.can('delete', 'post') // false - the client copied at construction
@@ -115,7 +115,7 @@ access.can('delete', 'post') // false - the client copied at construction
 
 Listeners are a separate matter. `update` notifies with the argument it was given, not with the client's copy, so what a listener does to that object can no longer reach what the client decides from. For `merge`, the notified object is the freshly built merged literal, which does include the previously stored keys.
 
-React and Vue do not copy: `AccessProvider` stores the prop, `createIamPermissionChecker` stores its argument, and Vue's `ref` holds the caller's object. Treat every map you hand to those two as frozen from that moment.
+React's `AccessProvider` and `usePermissions` and Vue's state copy the map too, and freeze the copy. Only React's `createIamPermissionChecker` keeps reading the object you passed.
 
 ## Map-walking helpers
 
@@ -127,7 +127,7 @@ access.hasAnyOn('billing') // false
 
 `allowedActions(resource)` scans every entry, keeps only entries whose value is the boolean `true`, extracts the action for matching keys, and returns a deduplicated `string[]`. `hasAnyOn(resource)` short-circuits on the first granted key that targets the resource. Both agree with `can()` on requiring a literal `true`: a truthiness test would list an action whose value is the string `"false"`.
 
-Neither splits keys on `:`. Both route through `iamParsePermissionKey`, which is the reverse of the builder and rejects anything not in the builder's image - a lone backslash, an unescaped `@` inside a segment, an unrecognised `\x` sequence - by re-encoding the parsed tuple and comparing it to the original key. Without that round-trip the parser and `can()` disagreed on the same map: `can()` builds a canonical key and misses while `allowedActions()` parses the raw key and hits, so a menu offers an action the same client's `can()` denies.
+Neither splits keys on `:`. Both route through `iamParsePermissionKey`, which is the reverse of the builder and rejects anything not in the builder's image - a lone backslash, an unescaped `@` at the start of a segment, an unrecognised `\x` sequence - by re-encoding the parsed tuple and comparing it to the original key. Without that round-trip the parser and `can()` disagreed on the same map: `can()` builds a canonical key and misses while `allowedActions()` parses the raw key and hits, so a menu offers an action the same client's `can()` denies.
 
 There is no positional guesswork. Arity is unambiguous because a scoped key carries a leading `@`:
 
@@ -301,7 +301,6 @@ access.can('read', 'post') // true
 - **`iamAccessClient` erases your generics.** Use the constructor when you want typed unions.
 - **`allowedActions` reports the batch, not the world.** An action the server never checked cannot appear, however permitted the subject is. It returns `string[]`, not your action union - the keys come from unvalidated server JSON, and re-asserting the union there would hide a malformed map.
 - **There is no `loading`, no `error`, and no `refetch`.** This is a store; the fetching is yours. `fromServer` is a one-shot static.
-- **`iamBuildPermissionKey` is not re-exported here.** React and Vue re-export it; from this entry point, import it from `@gentleduck/iam/core`.
 
 ## When to use
 

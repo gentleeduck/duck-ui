@@ -10,17 +10,17 @@ All six built-in adapters pass the same compliance suite, so they agree on every
 
 | | [Memory](/duck-iam/integrations/adapters/memory) | [File](/duck-iam/integrations/adapters/file) | [Prisma](/duck-iam/integrations/adapters/prisma) | [Drizzle](/duck-iam/integrations/adapters/drizzle) | [Redis](/duck-iam/integrations/adapters/redis) | [HTTP](/duck-iam/integrations/adapters/http) |
 |---|---|---|---|---|---|---|
-| Persistence | none | one JSON file | any Prisma database | PG / MySQL / SQLite | Redis, no TTL | remote service |
-| Peer dependency | none | none, you pass `fs` | `@prisma/client` | `drizzle-orm` | `ioredis` or `redis` | none, uses `fetch` |
+| Persistence | none | one JSON file | PG / MySQL / SQLite | PG / MySQL / SQLite | Redis, no TTL | remote service |
+| Peer dependency | none | none, you pass `fs` | none, you pass the client | `drizzle-orm` | none, you pass the client | none, uses `fetch` |
 | Survives restart | no | yes | yes | yes | with AOF/RDB | yes |
 | Safe with many writers | n/a | **no** | yes | yes | yes | depends on the service |
-| Idempotent `assignRole` | yes, in-memory check | yes, in-memory check | yes, read-then-write, `P2002` is success | yes, `onConflictDoNothing` | yes, `SADD` set semantics | depends on the service |
+| Idempotent `assignRole` | yes, in-memory check | yes, in-memory check | yes, read-then-write, `P2002` is success | yes, `onConflictDoNothing`, or `INSERT IGNORE` on MySQL | yes, `SADD` set semantics | depends on the service |
 | `onPolicyError` hook | no | yes | no, `console.warn` | yes | yes | yes |
-| Row validation on read | yes | yes | yes | yes | yes | yes |
+| Row validation on read | no | yes | yes | yes | yes | yes |
 | Temporal grants (`IAssignOptions`) | refused | refused | refused | **yes**, `starts_at` / `expires_at` | refused | refused |
 | Per-grant attributes on `IScopedRole` | no | no | no | **yes** | no | no |
 | Honours `opts.signal` | no | no | no | no | no | yes, via `fetch` |
-| Write cost per mutation | one `Map.set` | full-document rewrite | one row | one row | one command | one request |
+| Write cost per mutation | one `Map.set` | full-document rewrite | usually one row | usually one row | usually one command | one request |
 
 ### Optional methods
 
@@ -35,13 +35,14 @@ This table is `src/adapters/__compliance__/optional-support.ts`, which is declar
 | `revokeRoleMany` | no | no | no | yes | no | no |
 | `withClient` | no | no | yes | yes | no | no |
 
-Three of the six exist on Drizzle alone, because only its schema carries `starts_at` / `expires_at` and only it can batch through a transaction.
+Three of the six exist on Drizzle alone, because only its schema carries `starts_at` / `expires_at` and only it writes a batch as one statement.
 
 Notes on the sharp bits:
 
-- **A missing optional method costs correctness nowhere.** `updateAssignmentScope`, `assignRoleMany` and `revokeRoleMany` are optimisations the engine falls back for - revoke-then-assign, and a per-row loop - and `runEngineCapabilityCompliance` pins the behaviour behind them on all six adapters regardless of what the table says. The exception is `withClient`: without it `engine.withTransaction` throws the coded `IAM_ENGINE_ADAPTER_NOT_TRANSACTIONAL` rather than writing outside your transaction, so only Drizzle and Prisma can join one.
+- **One missing method changes a result.** Without `updateAssignmentScope` (Redis, HTTP) the engine moves a grant by revoking and assigning it, and moving an unscoped grant also removes the subject's scoped grants of that role. `assignRoleMany` and `revokeRoleMany` only cost speed: the engine loops per row.
+- **Without `withClient` there is no transaction to join.** `engine.withTransaction` throws the coded `IAM_ENGINE_ADAPTER_NOT_TRANSACTIONAL` rather than writing outside yours, so only Drizzle and Prisma can join one.
 - **`IAssignOptions` is refused, not dropped.** Only Drizzle stores `startsAt` / `expiresAt` / `attributes`. The other five throw and name the option rather than accepting the grant and discarding the expiry, which used to make a break-glass grant permanent while the batch API still reported `applied: 1`.
-- **Memory and Prisma have no `onPolicyError` hook.** Memory validates its seed through the same guards its write path uses; Prisma has no options object to wire a handler into, so its dropped-row reports go to `console.warn`.
+- **Memory and Prisma have no `onPolicyError` hook.** Memory checks only that every seeded assignment names a seeded role. Prisma has no options object to wire a handler into, so it reports an unreadable row with `console.warn`, and then the read throws.
 
 ## Decision tree
 
@@ -75,6 +76,9 @@ Engine, builder, server middleware, and client code are unchanged - only the con
     Read everything through the adapter interface itself: `listPolicies()`, `listRoles()`, and, per subject,
     `getSubjectRoles()`, `getSubjectScopedRoles()`, and `getSubjectAttributes()`. There is no `listSubjects` on the
     interface, so you need your own list of subject ids - usually a query against your users table.
+
+    No read returns a grant's `startsAt` or `expiresAt`. When you leave Drizzle, read the time-boxed grants from
+    `iam_assignments` yourself, or a grant that should end becomes permanent.
   </Step>
   <Step>
     **Import into the new adapter**
@@ -155,7 +159,7 @@ Engine, builder, server middleware, and client code are unchanged - only the con
       <code className="rounded bg-muted px-2 py-1">eq</code> / <code className="rounded bg-muted px-2 py-1">and</code>
       operators explicitly, and its <code className="rounded bg-muted px-2 py-1">json</code> option chooses between
       native JSON columns and stringified text. Drizzle ships pre-built schema modules for Postgres, MySQL, and SQLite;
-      Prisma ships a single reference <code>schema.prisma</code> snippet. Drizzle is also the only adapter that
+      for Prisma you copy the models from the adapter page. Drizzle is also the only adapter that
       implements temporal grants and per-grant attributes.
     </AccordionContent>
   </AccordionItem>
@@ -180,9 +184,10 @@ Engine, builder, server middleware, and client code are unchanged - only the con
   <AccordionItem value="attribute-merge-race">
     <AccordionTrigger>Is setSubjectAttributes safe under concurrent writes?</AccordionTrigger>
     <AccordionContent className="text-muted-foreground">
-      Not in the built-in adapters. Each one reads the current bag, spreads the patch over it, and writes the result,
-      without a transaction, so two concurrent merges to the same subject can lose one of them. If that matters, use a
-      backend-atomic merge in a custom adapter.
+      Not with Redis, Prisma or Drizzle. Each one reads the current bag, spreads the patch over it, and writes the
+      result, without a transaction, so two concurrent merges to the same subject can lose one of them. If that matters,
+      use a backend-atomic merge in a custom adapter. Memory and File cannot interleave two merges in one process, and
+      HTTP sends one <code>PATCH</code>, so your server does the merge.
     </AccordionContent>
   </AccordionItem>
 
@@ -202,7 +207,7 @@ Engine, builder, server middleware, and client code are unchanged - only the con
     <AccordionTrigger>How are duplicate role assignments handled?</AccordionTrigger>
     <AccordionContent className="text-muted-foreground">
       A repeat grant is a no-op on all six. Memory and file check in memory, Redis relies on set semantics, Drizzle uses
-      <code className="rounded bg-muted px-2 py-1">onConflictDoNothing</code>, and Prisma reads first and treats the
+      <code className="rounded bg-muted px-2 py-1">onConflictDoNothing</code> (or <code>INSERT IGNORE</code> on MySQL), and Prisma reads first and treats the
       <code className="rounded bg-muted px-2 py-1">P2002</code> a racing writer causes as success. Prisma needs its unique
       index replaced by hand for that to hold under concurrency - see the
       <a href="/duck-iam/integrations/adapters/prisma">Prisma adapter</a> page.
@@ -247,11 +252,14 @@ Engine, builder, server middleware, and client code are unchanged - only the con
   <AccordionItem value="httphandler-surface">
     <AccordionTrigger>Does the Express admin router fully satisfy IamHttpAdapter?</AccordionTrigger>
     <AccordionContent className="text-muted-foreground">
-      No. The admin router exposes <code>/policies</code>, <code>/roles</code>, and subject role-assignment endpoints, but
-      IamHttpAdapter also expects subject-attribute reads (<code>/subjects/:id/attributes</code>) and scoped-role reads
-      (<code>/subjects/:id/scoped-roles</code>). Treat the router as a starting point and add the remaining endpoints
-      yourself. The same applies to Hono's <code>bindAdminRouter</code>, Next.js's <code>createAdminHandlers</code>, and
-      NestJS's <code>createAdminOperations</code> factories.
+      No. The admin router lists and saves policies and roles, and assigns and revokes a subject's roles. IamHttpAdapter
+      also expects the single policy and role (<code>GET</code> and <code>DELETE</code>
+      on <code>/policies/:id</code> and <code>/roles/:id</code>), <code>GET /subjects/:id/roles</code>,
+      <code>GET /subjects/:id/scoped-roles</code>, and <code>GET</code> and <code>PATCH</code> on
+      <code>/subjects/:id/attributes</code>. The router's revoke also ignores <code>?scope=</code> and removes the role in
+      every scope. Treat the router as a starting point and add the remaining endpoints yourself. The same applies to
+      Hono's <code>iamBindAdminRouter</code>, Next.js's <code>createIamAdminHandlers</code>, and NestJS's
+      <code>createIamAdminOperations</code>.
     </AccordionContent>
   </AccordionItem>
 

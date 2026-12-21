@@ -3,11 +3,11 @@ title: Core overview
 description: How duck-iam folds RBAC roles and ABAC policies into a single evaluation pipeline, plus the vocabulary and the map of the core pages
 section: Core
 ---
-duck-iam is one access-control engine with two authoring models. Roles (RBAC) are concise for "who can do what"; policies (ABAC) express "under which conditions". They are written differently but evaluated identically: role permissions are compiled into a synthetic policy, that policy joins your hand-written ones, and every check walks the same evaluator. This page fixes the vocabulary and routes you to the page that documents each part.
+duck-iam is one access-control engine with two authoring models. Roles (RBAC) are concise for "who can do what"; policies (ABAC) express "under which conditions". They are written differently but decided together: the roles count as one policy, and that policy votes next to your hand-written ones. This page fixes the vocabulary and routes you to the page that documents each part.
 
 ## One evaluator, two authoring models
 
-The two models converge before anything is evaluated, so a role grant and a policy rule are the same kind of object by the time a decision is made.
+The two models converge before anything is decided: a role grant can be read as an allow rule, and all of them together as one policy.
 
 <MermaidDiagram chart={`flowchart LR
     ROLES["Roles (AccessControl.IRole)"] --> RTP["rolesToPolicy()"]
@@ -19,10 +19,12 @@ The two models converge before anything is evaluated, so a role grant and a poli
     EVAL --> COMBINE["Cross-policy combine (policyCombine)"]
     COMBINE --> DEC["Decision (AccessControl.IDecision) or boolean"]`} />
 
-`rolesToPolicy()` turns every permission of every role into one allow rule guarded by a `subject.roles contains <roleId>` condition, and, when the permission or the role that *declared* it sets a scope that is neither `undefined` nor `'*'`, a `scope` condition. The result is a policy with `id: '__rbac__'` and `algorithm: 'allow-overrides'`. That policy is prepended to the policies your adapter returns, and from there nothing in the evaluator knows or cares which grant came from a role.
+`rolesToPolicy()` turns every permission of every role into one allow rule guarded by a `subject.roles contains <roleId>` condition, and, when the permission or the role that *declared* it sets a scope that is neither `undefined` nor `'*'`, a `scope` condition. The result is a policy with `id: '__rbac__'` and `algorithm: 'allow-overrides'`, prepended to the policies your adapter returns.
+
+That is the path `explain()` and the development interpreter take. The [compiled table](/duck-iam/advanced/engine/compiled), which gives the verdict in both modes, is built from the roles directly and gives them one vote, with the same answer.
 
 <Callout tone="info" title="Seeing __rbac__ in a trace is normal">
-`explain()` output and `IDecision.policy` will name `__rbac__` for any decision that came from a role. You never author that policy; the engine materialises it from your role definitions and caches it until roles change.
+`explain()` output and `IDecision.policy` will name `__rbac__` for any decision that came from a role. You never author that policy; the engine materialises it from your role definitions and caches it until roles change or `cacheTTL` passes.
 </Callout>
 
 ## The vocabulary
@@ -105,7 +107,7 @@ Do not use `engine.explain()` on a hot path. It is `development`-mode only, allo
 
 ### Are roles just shorthand for policies?
 
-At evaluation time, yes: `rolesToPolicy()` materialises them into the `__rbac__` policy so roles and ABAC rules run through the same evaluator. You still model them separately, because roles are the better authoring surface for ordinary grants and policies are the better surface for contextual logic.
+In effect, yes: together they count as one `allow-overrides` policy named `__rbac__`, and it votes next to yours. You still model them separately, because roles are the better authoring surface for ordinary grants and policies are the better surface for contextual logic.
 
 ### The `__rbac__` policy is omitted when it has no rules
 

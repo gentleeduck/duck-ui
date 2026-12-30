@@ -52,7 +52,7 @@ v1 needs `react` and nothing else. It does not import `@gentleduck/registry-ui`,
 `@gentleduck/libs` or `lucide-react`, and a lint sweep over `src/dt` fails the build if a
 module ever does: that self-containment is the whole reason v1 exists.
 
-```tsx
+```tsx check=fragment
 import { IamDevtools } from '@gentleduck/iam/dt'
 
 export function App() {
@@ -68,6 +68,12 @@ export function App() {
 Build that engine with `mode: 'development'`. The default is `'production'`, and then nothing
 renders at all, even with `NODE_ENV=development`.
 
+Both the guard and the import gate below read `NODE_ENV` as your build writes it, so they hold
+only when the production build writes `NODE_ENV=production`. Bun writes it only with
+`--production`: `bun build --minify` alone writes `development`, and the panel then renders in
+the deployed build. On a build that writes no `production`, an engine in development mode passes
+the guard.
+
 That renders a floating launcher in the bottom-right. Opening it slides a resizable,
 dockable panel in from the bottom.
 
@@ -78,8 +84,11 @@ assign and revoke roles and overwrite attributes through `engine.admin`. Shippin
 deployed environment is CWE-200 (information exposure) and CWE-489 (leftover debug code).
 
 The guard below default-blocks, so a bundle that accidentally imports `/dt` still renders
-nothing. Do not rely on that alone: keep the import behind your own bundler condition too,
-so the code never ships at all.
+nothing. Do not rely on that alone. The guard does not keep the code out of the bundle, and
+the engine you pass ships with it: its adapter and what you seeded it with, policies, roles
+and subject ids included. Put the browser engine, its adapter and the panel in one module
+that loads only through an import gated on `NODE_ENV`, as below, and never give a browser
+engine data or a credential the browser may not hold.
 </Callout>
 
 ## The production guard
@@ -112,7 +121,7 @@ Read the diagram as three rules:
 `process` and no engine `mode` renders nothing, and `NODE_ENV=test` with no engine `mode`
 renders nothing.
 
-```ts
+```ts check=excerpt
 export function isDevtoolsAllowed(engine: IamIDevtoolsEngine): boolean
 ```
 
@@ -120,21 +129,50 @@ It is internal to the guard and not exported from `@gentleduck/iam/dt`.
 There is **no** escape hatch: no prop, no window flag, no environment variable. To use the
 panel in a deployed environment, run a development build behind an admin-only route.
 
-Belt and braces, with the import itself gated:
+Belt and braces, with the import itself gated. Keep the engine in the gated module too:
 
 ```tsx
-const IamDevtools =
-  process.env.NODE_ENV === 'development'
-    ? (await import('@gentleduck/iam/dt')).IamDevtools
-    : () => null
+// devtools-panel.tsx: the engine, its adapter and the panel, in one module
+import { IamEngine } from '@gentleduck/iam'
+import { IamMemoryAdapter } from '@gentleduck/iam/adapters/memory'
+import { IamDevtools } from '@gentleduck/iam/dt'
+
+const engine = new IamEngine({ adapter: new IamMemoryAdapter(), mode: 'development' })
+
+export default function DevtoolsPanel() {
+  return <IamDevtools engine={engine} />
+}
 ```
+
+```tsx check=fragment
+// app.tsx
+import { lazy, Suspense } from 'react'
+
+const DevtoolsPanel =
+  process.env.NODE_ENV === 'development' ? lazy(() => import('./devtools-panel')) : () => null
+
+export function App() {
+  return (
+    <>
+      <YourApp />
+      <Suspense fallback={null}>
+        <DevtoolsPanel />
+      </Suspense>
+    </>
+  )
+}
+```
+
+A build that writes `NODE_ENV=production` drops the gated branch, and with it the module, the
+engine and its seed. An engine imported from anywhere else ships in every bundle. In Next.js, use
+`next/dynamic` inside the same check, from a client file.
 
 ## Wiring an engine
 
 The panel does not take an `IamEngine` directly. It takes `IamIDevtoolsEngine`, a minimal
 structural surface so any concrete `Engine<...>` can be passed without variance problems:
 
-```ts
+```ts check=excerpt
 export interface IamIDevtoolsEngine {
   can(subjectId, action, resource, environment?, scope?): Promise<unknown>
   explain(subjectId, action, resource, environment?, scope?): Promise<Explain.IResult>
@@ -204,7 +242,7 @@ Pass the engine directly, built with `mode: 'development'`:
 | `storagePrefix` | `string` | `'__GENTLEDUCK_IAM_DEVTOOLS_V1'` | `localStorage` namespace for the persisted state. Set it when two panels share a page, or they fight over the same keys. v2 defaults to `'__GENTLEDUCK_IAM_DEVTOOLS_V2'`. |
 | `inset` | `number` | `0` | `0` sits flush against the edge and drops the outer border on that side. Any positive value floats the panel with rounded corners and a fixed 12px gutter; the number itself is not used. |
 
-```tsx
+```tsx check=fragment
 <IamDevtools
   engine={engine}
   metrics={metrics}
@@ -322,8 +360,11 @@ permission with conditions expands to show them.
 The panel that writes to the store. Enter a subject id and load to fetch
 `engine.admin.getAttributes(subjectId)`. From there you can edit the attribute JSON and save
 it through `setAttributes`, or assign and revoke a role with an optional scope through
-`assignRole` / `revokeRole`. Saving merges: a key you take out of the JSON stays stored, so set it
-to `null` to blank it. Afterwards the panel shows what is stored. Typing another subject id clears
+`assignRole` / `revokeRole`. A save sends only the keys whose value differs from what was
+loaded, a list compared by its items, so a key another writer changed since the load, such as a
+ban, keeps its stored value. A save with no change writes nothing. Saving merges: a key you take
+out of the JSON stays stored, so set it to `null` to blank it. Up to 6.0.0 a save wrote back every
+key the box held. Afterwards the panel shows what is stored. Typing another subject id clears
 what was loaded. Revoking with the scope left empty takes the role away in every scope. Every
 adapter error surfaces as an inline alert; successes show a status line such as
 `assigned editor @ org-acme`.
@@ -333,6 +374,8 @@ adapter error surfaces as an inline alert; successes show a status line such as
 The tab is labelled *Metrics*; the pane titles itself *Telemetry*. It polls
 `engine.stats.get()` every `pollMs` and, when a `metrics` aggregator is wired, its
 `snapshot()` too. The reset button calls `engine.stats.reset()` and `metrics?.reset()`.
+Without a development signal it renders nothing and calls neither, not even once to fill its
+first render.
 
 It polls rather than subscribes deliberately: `onMetrics` fires once per check, and rendering
 from it would put the devtools on the hot path.
@@ -357,7 +400,7 @@ objects.
 
 ## Wiring the flow recorder
 
-```ts
+```ts check=excerpt
 export interface IamIFlowRecorder {
   record(entry: Omit<IamIFlowEntry, 'id' | 'ts'> & { ts?: number }): IamIFlowEntry
   list(): readonly IamIFlowEntry[]
@@ -410,7 +453,11 @@ const engine = new IamEngine({
 
 `afterEvaluate` fires in both modes whenever it is wired - it is not gated to `development`
 the way `explain()` is. Wiring the flow recorder in a production engine works and records
-real traffic; the panel simply will not render there to read it. A listener that throws is
+real traffic. The devtools shell renders nothing in production, so its Flow tab shows none
+of it, but `IamFlowPanel` on its own has no production guard: it takes the recorder and no
+engine, so there is nothing for it to ask. Mounted on a production page, it shows whoever
+opens that page every recorded check, subject ids included. Keep it off production pages,
+or do not wire the recorder there. A listener that throws is
 caught and logged with
 `[@gentleduck/iam:dt:flow] listener threw - continuing`, so one broken subscriber cannot
 break the recorder.
@@ -421,6 +468,8 @@ break the recorder.
 shipped aggregator satisfies exactly:
 
 ```tsx
+import { IamEngine } from '@gentleduck/iam'
+import { IamDevtools } from '@gentleduck/iam/dt'
 import { iamCreateMetricsAggregator } from '@gentleduck/iam/observability/metrics'
 
 const metrics = iamCreateMetricsAggregator({ sampleSize: 2000 })
@@ -431,12 +480,14 @@ const engine = new IamEngine({
   hooks: { onMetrics: metrics.record },
 })
 
-<IamDevtools engine={engine} metrics={metrics} />
+export function Panel() {
+  return <IamDevtools engine={engine} metrics={metrics} />
+}
 ```
 
 `onMetrics` is cheap in both modes, so the same wiring works in production for a real
 telemetry sink even though the panel will not render there. See
-[metrics aggregator](/duck-iam/integrations/observability/metrics).
+[metrics aggregator](/duck-iam/advanced/metrics).
 
 ## Embedding in your own admin UI
 
@@ -453,7 +504,7 @@ import { IamDevtoolsInner } from '@gentleduck/iam/dt'
 
 Or drive the panels yourself:
 
-```tsx
+```tsx check=fragment
 import {
   IamDecisionInspector,
   IamFlowPanel,
@@ -495,7 +546,7 @@ trace you already hold.
 
 ## Full export list
 
-```ts
+```ts check=excerpt
 // components
 export { IamDevtools }            // floating, dockable, persisted panel
 export { IamDevtoolsInner }       // tab bar + panels, no chrome
@@ -537,7 +588,7 @@ stylesheet of its own.
   changes, so with a hard-coded `position` the dock button works until the next page load and
   is then forgotten. Omit the prop to keep the user's choice.
 - **The guard runs per render, not per import.** Importing `/dt` still pulls the code into
-  your bundle. Gate the import too.
+  your bundle. Gate the import too, with the engine inside the gated module.
 - **Individual panels are guarded too.** Every engine-taking panel calls `isDevtoolsAllowed`
   itself, so composing `IamPoliciesPanel` into your own admin UI does not bypass it. That
   is a floor, not a licence: gate the import as well.
@@ -545,12 +596,14 @@ stylesheet of its own.
   mounting it as granting admin.
 - **In the Next.js App Router, import it from a client file.** The published files carry no
   `'use client'` line, so wrap the panel in a component of your own that starts with one.
-  Create the engine in that file too: a server component cannot pass one down as a prop.
+  Create the engine in that file too, as a server component cannot pass one down as a prop, and
+  load the file only through `next/dynamic` inside the `NODE_ENV` check. A client file ships to
+  every visitor, so never give its engine a store, a token or data the browser may not hold.
 
 ## See also
 
 - [Explain traces](/duck-iam/advanced/explain): the trace format the Decision panel renders.
-- [Metrics aggregator](/duck-iam/integrations/observability/metrics): the source for the Metrics tiles.
+- [Metrics aggregator](/duck-iam/advanced/metrics): the source for the Metrics tiles.
 - [Engine hooks](/duck-iam/advanced/engine/hooks): `afterEvaluate` and `onMetrics`, the two the panel depends on.
 - [Engine admin API](/duck-iam/advanced/engine/admin): everything the Policies, Roles, and Subjects panels call.
 - [Engine modes](/duck-iam/advanced/engine/modes): why `development` mode is required.

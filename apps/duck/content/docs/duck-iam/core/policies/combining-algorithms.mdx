@@ -38,7 +38,7 @@ The combiner is the last step inside one policy. What each stage before it decid
 
 `algorithm()` defaults to `'deny-overrides'` when you never call it. The type is `AccessControl.CombiningAlgorithm`:
 
-```ts
+```ts check=excerpt
 type AccessControl.CombiningAlgorithm =
   | 'deny-overrides'
   | 'allow-overrides'
@@ -115,6 +115,8 @@ const premium = definePolicy('premium-content')
 | Free-tier subject reads premium content | `deny-by-default` | **deny**, `Denied by rule "deny-by-default"` |
 | Pro-tier subject reads premium content | `deny-by-default`, `vip-access` | **allow**, `Allowed by rule "vip-access"` |
 
+Under the default `'and'` combine, `vip-access` is a real grant wherever no role grants the pair: the roles vote only on an action and resource that some role grants, so on any other action on `premium-content` the policy's allow is the only vote, and a pro-tier subject with no role gets in. List the actions your roles grant in place of `'*'`, or keep a role that grants every pair.
+
 <Callout tone="warning" title="allow-overrides makes a policy unable to veto">
   Under `allow-overrides` a single matched allow beats every deny in the same policy. Put a guardrail that must win in its own `deny-overrides` policy, where the cross-policy `and` combine will carry its deny to the final decision. See [cross-policy combining](/duck-iam/core/cross-policy).
 </Callout>
@@ -167,6 +169,10 @@ const firewall = definePolicy('ip-firewall')
 | `10.0.0.7` | `allow-internal`, `deny-external` | `allow-internal` (p=50) | **allow** |
 | `203.0.113.4` | `deny-external` | `deny-external` (p=10) | **deny** |
 
+`allow-internal` is a real grant as well: on a pair no role grants, it is the only vote under `'and'`, so it lets every internal address in, a subject with no role included. List the actions and resources your roles grant in place of `'*'`, or keep a role that grants every pair.
+
+The `in` list and the `starts_with` prefix mean what the table says only for a bare address. The server integrations hand `environment.ip` in one spelling: no port, no `::ffff:` prefix, no brackets, IPv6 in lower case. A host that reaches you as `10.0.0.99:4711` would match `allow-internal` and not `block-known-bad`. An environment you build yourself must spell it the same way. `validatePolicy` warns, with `UNRESOLVABLE_VALUE`, for a condition on `environment.ip` written in another spelling, such as `'::ffff:10.0.0.5'`, and names the spelling to write. Under `trustProxy`, a request with an `ip` field is read from that field alone, even when it is `undefined`, so a client cannot supply its own address through `X-Forwarded-For` there. Up to 6.0.0 they read the header when the field was `undefined`.
+
 With `first-match` you must give the rules explicit descending priorities for the list to read top-to-bottom the way a firewall does. Rules left at the default `priority` of `10` are all tied, and only then does declaration order decide.
 
 <Callout tone="info" title="Source order holds in production mode too">
@@ -204,13 +210,15 @@ const tiered = definePolicy('classified-docs')
   .rule('break-glass', (r) =>
     r
       .allow()
-      .on('*')
-      .of('*')
+      .on('read')
+      .of('document')
       .priority(100)
       .when((w) => w.role('incident-commander').env('breakGlass', 'eq', true)),
   )
   .build()
 ```
+
+Every rule names `read` on `document`, so the policy covers that pair alone and abstains on the rest. A `break-glass` rule on `'*'` of `'*'` would make it cover every request: an editor creating a post would match no rule and be denied, and an incident commander with `breakGlass` would be allowed whatever no role grants.
 
 | Request | Matched rules | Winner | Result |
 | --- | --- | --- | --- |
@@ -224,7 +232,7 @@ const tiered = definePolicy('classified-docs')
 
 If the policy was applicable (targets matched, and at least one rule's action/resource shape covered the request) but no rule's conditions held, every algorithm returns `defaultEffect` with no deciding rule:
 
-```ts
+```ts check=excerpt
 {
   allowed: false,
   effect: 'deny',
@@ -246,7 +254,7 @@ This is why a deny-only policy can deny more than you intended: a policy whose r
 Under `deny-overrides`, `r.allow().on('*').of('*')` as the last rule turns the policy into "allow unless one of the deny rules fires". Denies still win, because deny-overrides ignores order.
 
 <Callout tone="warning" title="A catch-all allow is a real grant">
-  The roles vote only on an action and resource that at least one role grants. On any other pair the catch-all is the only vote, so it allows everyone, including a subject with no role. Two ways to avoid that: list the actions and resources your roles grant instead of `'*'`, or keep a role that grants everything, such as an `admin` with `grantAll('*')`, so that the roles vote on every pair.
+  The roles vote only on an action and resource that at least one role grants. On any other pair the catch-all is the only vote, so it allows everyone, including a subject with no role. Two ways to avoid that: list the actions and resources your roles grant instead of `'*'`, or keep a role that grants everything, such as an `admin` with `grantAll('*')`, so that the roles vote on every pair. Both hold under `policyCombine: 'and'` only. Under `'first-applicable'` the roles are asked only when none of your policies applies, so the catch-all decides alone on every pair, even for a subject with no role.
 </Callout>
 
 <Step>Narrow the policy with targets</Step>
@@ -265,7 +273,7 @@ Since 5.4.0, `PolicyBuilder.build()` catches a related mistake with `UNREACHABLE
 
 The algorithm is one field on the policy:
 
-```ts
+```ts check=excerpt
 interface AccessControl.IPolicy<TAction, TResource, TRole> {
   // ...
   readonly algorithm: AccessControl.CombiningAlgorithm
@@ -277,7 +285,7 @@ algorithm(a: AccessControl.CombiningAlgorithm): this   // default: 'deny-overrid
 
 The decision a combiner produces:
 
-```ts
+```ts check=excerpt
 interface AccessControl.IDecision {
   readonly allowed: boolean
   readonly effect: AccessControl.Effect         // 'allow' | 'deny'
@@ -307,6 +315,12 @@ To run one policy's algorithm yourself - in a test, a migration check, or toolin
 
 ```ts
 import { iamEvaluatePolicy, iamEvaluatePolicyFast } from '@gentleduck/iam'
+
+const request = {
+  subject: { id: 'user-1', roles: ['editor'], attributes: {} },
+  action: 'read',
+  resource: { type: 'post', attributes: {} },
+}
 
 const decision = iamEvaluatePolicy(strict, request, 'deny')
 // AccessControl.IDecision, the development-mode shape

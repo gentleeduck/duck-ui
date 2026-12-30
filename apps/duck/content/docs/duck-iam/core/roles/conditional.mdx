@@ -7,7 +7,7 @@ section: Core
 
 ## grantWhen()
 
-```ts
+```ts check=excerpt
 grantWhen<R extends TResource | '*'>(
   action: TAction | '*',
   resource: R,
@@ -23,6 +23,8 @@ grantWhen<R extends TResource | '*'>(
 | `fn` | callback | Receives a fresh [`When`](/duck-iam/core/policies/conditions) builder; everything added to it is combined with AND. |
 
 ```ts
+import { defineRole } from '@gentleduck/iam'
+
 const author = defineRole('author')
   .name('Author')
   .grant('create', 'post')
@@ -170,11 +172,11 @@ Worked examples:
 - "Block all writes during maintenance" - a policy targeting the write actions with a deny rule.
 - "Every profile read requires consent" - a policy targeting the `user-profile` resource.
 
-The two produce the same rule shape and run in the same pipeline; the difference is ownership and lifecycle, not capability. See [policies overview](/duck-iam/core/policies).
+The two produce the same rule shape and run in the same pipeline, but they do not decide the same. A `grantWhen()` is a grant of its own, and leaves the other roles' grants alone. Under `'and'` a policy's allow only lets through what a role already grants, and a policy that covers a pair denies every subject its allow does not match there, whatever their roles. So moving a condition from one to the other changes who is allowed. See [policies overview](/duck-iam/core/policies).
 
 ## Gotchas
 
-- **A conditional grant cannot veto.** `__rbac__` only contains allow rules. A failing condition means "this rule does not match", never "deny". If you need a hard block, write a deny rule.
+- **A failing conditional grant can still end in a deny.** `__rbac__` holds allow rules only, so a failing condition never denies inside it. But when no other grant of the subject matches the pair, the roles' policy then votes deny for that pair, and under `'and'` that vetoes another policy's allow. For a hard block, write a deny rule.
 - **An empty callback is a no-op.** `grantWhen('update', 'post', (w) => w)` stores `{ all: [] }`, which merges nothing and behaves exactly like `grant('update', 'post')`.
 - **Field paths must resolve.** Only `subject`, `resource`, and `environment` roots, plus the `action` and `scope` shorthands, resolve at evaluation time; anything else returns `null`. Most conditions then fail, but `neq`, `nin`, `not_contains` and `not_exists` hold, so a typo in one of those grants. `validateRole()` reports an unresolvable path as the warning `UNRESOLVABLE_FIELD`, which `build()` does not show. See [rule matching](/duck-iam/core/rule-matching).
 - **The resource attributes have to be there.** `isOwner()` compares `resource.attributes.ownerId`; if the caller passes `{ type: 'post', attributes: {} }` the path resolves to `null` and the grant never fires. An `ownerId` that is a number is refused, since `subject.id` is text: pass `String(row.ownerId)`. Load the row before checking, or use a [hook](/duck-iam/advanced/engine/hooks) to enrich `resource.attributes`.

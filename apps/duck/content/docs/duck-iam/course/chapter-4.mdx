@@ -36,7 +36,7 @@ DocDuck now has roles and policies. This chapter is about the thing that runs th
     Engine->>Engine: hook onMetrics
     Engine-->>App: true or false`} />
 
-`can` and `check` both take this path. `authorize` joins it at the `beforeEvaluate` step because you already handed it a resolved subject. The two hook calls at the end run *outside* the evaluation try block, so a hook that throws cannot turn an allow into a deny.
+`can` and `check` both take this path. `authorize` loads no subject, as you hand it one, but it first adds the roles that subject's roles inherit, from the role list the engine keeps, and then joins the path at the `beforeEvaluate` step. The two hook calls at the end run *outside* the evaluation try block, so a hook that throws cannot turn an allow into a deny.
 
 ## Every engine method
 
@@ -85,7 +85,7 @@ const request: IamRequest.IAccessRequest = {
 const decision = await engine.authorize(request)
 ```
 
-`authorize` skips subject resolution entirely - no adapter call, no subject cache. It still normalises a non-array `subject.roles` to `[]` (a bare string would be read as a list of its letters), enriches scoped roles when `scope` is set, and defaults `environment.now`.
+`authorize` loads no subject and keeps none in the subject cache. It does read the role list, from its cache, or from the adapter when the cache has none, together with the policies it then evaluates. With `beforeEvaluate` wired it reads the policies after the hook, and the role list again with them when it is not cached, so a write that lands while the hook runs applies to the check. It adds to `subject.roles` every role they inherit, as `can()` does for the subject it loads, and once more after the hook over the role list it evaluates, so a role the hook adds gets what it inherits too. With `scope` set it does the same for `subject.scopedRoles`, and a role inherited that declares a scope of its own is held at that scope, as in `can()`. It treats a missing `subject.roles` as `[]` and denies one that is not a list of text, enriches scoped roles when `scope` is set, and defaults `environment.now`.
 
 ## Development and production mode
 
@@ -108,11 +108,11 @@ The default is `'production'`, so rich `IDecision` objects are opt-in. An engine
 `mode: 'production'` with `policyCombine: 'first-applicable'` throws - the compiled fast path cannot represent first-applicable semantics. And `defaultEffect: 'allow'` throws unless you also pass `allowFailOpen: true`. Both fail at construction, not at the first request.
 </Callout>
 
-Running both engines side by side against the same adapter is a normal pattern: production on the request path, development behind an authenticated debug route so `explain` stays available.
+Running both engines side by side against the same adapter is a normal pattern: production on the request path, development behind an authenticated debug route so `explain` stays available. Each engine keeps caches of its own, and an admin write clears only the caches of the engine it went through. So give both engines one invalidator, as chapter 8 wires one, or make every admin write through the request-path engine: a revoke made through the debug engine would otherwise go on being allowed on the request path until `cacheTTL` runs out.
 
 ## Hooks
 
-```ts
+```ts check=excerpt
 interface IHooks {
   beforeEvaluate?(request): IAccessRequest | Promise<IAccessRequest>
   afterEvaluate?(request, decision): void | Promise<void>
@@ -184,7 +184,7 @@ export function documentAttributes(doc: Document): IamPrimitives.Attributes {
 
 Then the hook fills the attributes in, and callers pass only the ID:
 
-```ts
+```ts check=fragment
 async beforeEvaluate(request) {
   if (request.resource.type !== 'document' || !request.resource.id) return request
   const doc = await findDocument(request.resource.id)
@@ -193,13 +193,13 @@ async beforeEvaluate(request) {
     ...request,
     resource: {
       ...request.resource,
-      attributes: { ...documentAttributes(doc), ...request.resource.attributes },
+      attributes: { ...request.resource.attributes, ...documentAttributes(doc) },
     },
   }
 }
 ```
 
-The caller's own attributes spread last, so an explicit value still wins. Swap the `Map` for a database call in chapter 8 and nothing else changes - but memoise it when you do, because a batch of twelve UI checks runs this hook twelve times.
+The stored row spreads last, so the policies decide on what the store says, whatever the caller passed. A caller that needs to name the state it is about to write, such as a new status, passes it under its own name, such as `nextStatus`. Swap the `Map` for a database call in chapter 8 and nothing else changes. Read the row on every check. A batch of twelve UI checks runs this hook twelve times, so a memo is tempting, but keep one to a single request at most: a row kept longer still says `draft` after the document is archived, or names the old owner after it is handed over, and the policies decide on what it says.
 
 ## The five caches
 
@@ -286,7 +286,7 @@ interface IPermissionCheck {
 }
 ```
 
-Pass `attributes` when a rule reads `resource.attributes.*`. Without them that rule cannot fire, a deny included, and the map may allow what `can()` refuses.
+Pass `attributes` when a rule reads `resource.attributes.*`. Without them a condition that needs a value is false and a negated one (`neq`, `nin`, `not_contains`, `not_exists`) is true, so the map may differ from `can()` either way.
 
 | Key shape | Produced when |
 | --- | --- |
@@ -319,7 +319,7 @@ DENIED: "bob" attempting update on document
   Result: Denied by rule "deny-non-owner-write"
 ```
 
-```ts
+```ts check=excerpt
 interface IResult {
   readonly decision: AccessControl.IDecision
   readonly request: { action: string; resourceType: string; resourceId?: string; scope?: string }
@@ -348,22 +348,22 @@ Each `IPolicyTrace` carries `policyId`, `policyName`, `algorithm`, `targetMatch`
 
 ## The admin API
 
-```ts
+```ts check=fragment
 await engine.admin.savePolicy(policy)          // invalidates the policy cache
 await engine.admin.deletePolicy('old-policy')  // invalidates the policy cache
-await engine.admin.saveRole(role)              // invalidates roles + subjects holding role.id
-await engine.admin.deleteRole('reviewer')      // invalidates roles + subjects holding that ID
-await engine.admin.assignRole('alice', 'editor')          // invalidates alice
-await engine.admin.revokeRole('alice', 'editor')          // invalidates alice
+await engine.admin.saveRole(role)              // invalidates roles + every cached subject
+await engine.admin.deleteRole('reviewer')      // revokes every grant of it, invalidates roles + every cached subject
+await engine.admin.assignRole('alice', 'editor')          // invalidates every cached subject
+await engine.admin.revokeRole('alice', 'editor')          // invalidates every cached subject
 await engine.admin.assignRole('alice', 'admin', 'team-acme')  // scoped, chapter 5
 await engine.admin.updateAssignmentScope('alice', 'admin', 'team-acme', 'team-globex')
-await engine.admin.setAttributes('bob', { department: 'platform' })  // merges, invalidates bob
+await engine.admin.setAttributes('bob', { department: 'platform' })  // merges, invalidates every cached subject
 const attrs = await engine.admin.getAttributes('bob')
 ```
 
-Reads - `listPolicies`, `getPolicy`, `listRoles`, `getRole`, `getAttributes` - invalidate nothing. Every mutation invalidates for you; you never need a manual `cache.*` call after an admin write.
+Reads - `listPolicies`, `getPolicy`, `listRoles`, `getRole`, `getAttributes` - invalidate nothing. Every mutation invalidates this engine's caches for you, and its invalidator's peers when it has one; you never need a manual `cache.*` call after an admin write. Another engine over the same store, with no invalidator shared, keeps its cached copy until `cacheTTL`.
 
-`updateAssignmentScope` moves an assignment in one write when the adapter supports it and falls back to revoke plus assign when it does not.
+`updateAssignmentScope` moves an assignment in one write when the adapter supports it, as every shipped one does. Otherwise it writes the grant at the new scope, then revokes the old one. A grant or attribute write clears every cached subject, not only the one it names, since a store whose id column ignores case may have changed another spelling of the id; see [caching](/duck-iam/advanced/engine/caching).
 
 ### Snapshots
 
@@ -375,7 +375,7 @@ const result = await engine.admin.import(snapshot, { mode: 'merge' })
 // { policiesAdded, policiesDeleted, rolesAdded, rolesDeleted }
 ```
 
-`export()` is a *configuration* snapshot: policies and roles only. Subjects and assignments are user data, vary per environment, and most adapters cannot enumerate them cheaply. `mode: 'merge'` (the default) upserts; `mode: 'replace'` first deletes everything not in the snapshot. A `schemaVersion` mismatch throws before any write.
+`export()` is a *configuration* snapshot: policies and roles only. Subjects and assignments are user data, vary per environment, and most adapters cannot enumerate them cheaply. `mode: 'merge'` (the default) upserts: it overwrites every stored row whose ID the snapshot holds and leaves the rest alone. `mode: 'replace'` does the same and also deletes every stored policy and role the snapshot does not hold, in the [order the admin page gives](/duck-iam/advanced/engine/admin#import): what can only take access away first, what can only add it last. A role it deletes is taken from everyone who held it, for good: saving the role again, or importing a snapshot that holds it, gives it to nobody. `deleteRole` does the same. A `schemaVersion` mismatch throws before any write.
 
 <Callout tone="warning" title="Guard the admin surface">
 `engine.admin` performs no authorization of its own. Anything that reaches `savePolicy` or `assignRole` can rewrite your entire authorization model. Put your own check in front of every admin route.
@@ -390,7 +390,7 @@ const health = await engine.healthCheck() // { ok, adapter, cacheHitRate, adapte
 engine.dispose()                          // release the invalidator subscription
 ```
 
-Call `preload()` at boot so the first real request does not pay the cold load. Wire `healthCheck()` to `/healthz`: it does one timed adapter round trip and builds the table if it has none, and reports `ok: false` when either fails, which is the signal an orchestrator needs to pull the instance. There is nothing to flush on a schedule: the regex and dot-path caches belong to the engine, so tenants that write their own policies get an engine each.
+Call `preload()` at boot so the first real request does not pay the cold load. Wire `healthCheck()` to `/healthz`: it does one timed adapter round trip and builds the table if it has none, and reports `ok: false` when either fails, which is the signal an orchestrator needs to pull the instance. There is nothing to flush on a schedule: the regex and dot-path caches belong to the engine, so tenants that write their own policies get an engine each. An engine of its own keeps a tenant's caches apart, not what it saves: a save replaces any row with that ID, a platform ban included. See [one engine per tenant](/duck-iam/guides/production#one-engine-per-tenant).
 
 ## What just happened
 
@@ -592,7 +592,7 @@ const hooks: IamEngineTypes.IHooks = {
       ...request,
       resource: {
         ...request.resource,
-        attributes: { ...documentAttributes(doc), ...request.resource.attributes },
+        attributes: { ...request.resource.attributes, ...documentAttributes(doc) },
       },
     }
   },

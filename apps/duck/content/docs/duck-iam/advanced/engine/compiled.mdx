@@ -44,7 +44,7 @@ The table indexes a dense grid of `(action, resource)` pairs. Both dimensions ar
 
 Each dimension gets a `Map` from name to index (`actionId`, `resourceId`), and one cell is addressed by:
 
-```ts
+```ts check=excerpt
 const idx = actionId.get(action)! * nResources + resourceId.get(resource)!
 ```
 
@@ -70,7 +70,7 @@ A policy is **residual** when any of these is true:
 
 One wildcard rule makes the whole policy residual - the classification is per policy, not per rule.
 
-A **literal** `targets.actions` / `targets.resources` restriction compiles in. It depends only on the `(action, resource)` pair, which is already the cell's key, so it is resolved once at compile time by `policyTargetsActionResource` rather than re-checked on every request. A rule that the literal target excludes never reaches a cell.
+A **literal** `targets.actions` / `targets.resources` restriction compiles in. It depends only on the `(action, resource)` pair, which is already the cell's key, so it is resolved once at compile time, from a set of each list, rather than re-checked on every request. A rule that the literal target excludes never reaches a cell, and a rule that names an action or a resource twice is filed in its cell once, so its conditions run once a check.
 
 A `targets.roles` restriction also compiles in, but it cannot be resolved at compile time - it depends on who is asking. It rides along as `targetRoles` on the cell's policy group and gates that group's vote at request time. Missing the role means "not a voter here", never "deny". See [policy targets](/duck-iam/core/policies/targets).
 
@@ -124,7 +124,7 @@ JavaScript's bitwise operators work on 32 bits at a time, so a row of `allow` is
 
 Only the pairs some role grants outright have a row. `allowRow[idx]` is the row, or `-1` when there is none.
 
-```ts
+```ts check=excerpt
 // Compile time: set the bit of every role that holds the permission.
 for (const holder of grant.holders) allow[grant.row * words + (holder >> 5)]! |= 1 << (holder & 31)
 
@@ -179,14 +179,14 @@ A value can match a pattern in three ways: the pattern is `*`, it is the value i
 
 ### How many roles
 
-As many as you like. A check costs the same with 10,000 roles defined as with 14. What it does depend on is how many roles the **subject** holds: see [benchmarks](/duck-iam/benchmarks).
+As many as you like. A check costs the same with 10,000 roles defined as with 14, once the table is built. What it does depend on is how many roles the **subject** holds: see [benchmarks](/duck-iam/benchmarks). The table is built again each `cacheTTL`, and the check that finds it lapsed waits for the build, which grows with the roles and the policies.
 
 Two limits remain, and neither has to do with the table:
 
 - `maxRoles`, 10,000 unless you set it. An adapter that returns more makes the role load fail with `IAM_ENGINE_ROW_CAP_EXCEEDED`, and **every** check is denied until you raise it. Raise it before your catalog gets there. The admin refuses the write that would pass it, as it refuses one past the table's size.
-- The [HTTP adapter](/duck-iam/integrations/adapters/http) refuses a response over 4 MiB, which a large role list can reach.
+- The [HTTP adapter](/duck-iam/adapters/http) refuses a response over 4 MiB, which a large role list can reach.
 
-The table also takes memory: 21 bytes for every action paired with every resource, used or not, plus one bit per role for each pair some role grants. That is 2 MB for 200 actions and 500 resources, and 65 MB for 10,000 roles with five permissions each on a resource of their own. One kind of catalog gets out of hand: many roles that each bring their own action **and** their own resource. 1,000 of them take 21 MB, and the table stops there. It holds at most `IAM_MAX_TABLE_PAIRS`, 1,000,000 pairs of an action and a resource. Past that it is not built, **every** check is denied with `IAM_TABLE_TOO_LARGE` (`meta: { actions, resources, indexed, limit }`), and the console says so once. `admin.savePolicy`, `admin.saveRole` and `admin.import` refuse the write that would get there, with `LIMIT_EXCEEDED`, so this only happens to rows written to the store some other way. Before 6.0.0 there was no limit, and 5,000 such roles took 525 MB in every process. A policy with a wildcard in a rule or in `targets` stays out of the table and is read through an index of its rules, which counts toward the same limit: each rule, each action or resource it files a rule under, and each pair of them counts as twelve pairs, since one takes up to about 265 bytes. That leaves room for about 83,000 of them, which `indexed` counts. Keep the list of actions short and shared, and you will not notice the table.
+The table also takes memory: 21 bytes for every action paired with every resource, used or not, plus one bit per role for each pair some role grants. A pair that a policy's conditional or contested rule covers also holds a group of that policy's rules, about 110 to 180 bytes for each such policy, which the limit below does not count: one policy whose rules are conditional over a million pairs takes about 170 MB in every process. That is 2 MB for 200 actions and 500 resources, and 65 MB for 10,000 roles with five permissions each on a resource of their own. One kind of catalog gets out of hand: many roles that each bring their own action **and** their own resource. 1,000 of them take 21 MB, and the table stops there. It holds at most `IAM_MAX_TABLE_PAIRS`, 1,000,000 pairs of an action and a resource. Past that it is not built, **every** check is denied with `IAM_TABLE_TOO_LARGE` (`meta: { actions, resources, indexed, limit }`), and the console says so once. That goes for the paths that read the rows without the table too: `explain()` throws the same error, and every check of a `first-applicable` engine is denied, with that error to `onError`. `admin.savePolicy`, `admin.saveRole` and `admin.import` refuse the write that would get there, with `LIMIT_EXCEEDED`, so this only happens to rows written to the store some other way. Before 6.0.0 there was no limit, and 5,000 such roles took 525 MB in every process. A policy with a wildcard in a rule or in `targets` stays out of the table and is read through an index of its rules, which counts toward the same limit: each rule, each action or resource it files a rule under, and each pair of them counts as twelve pairs, since one takes up to about 265 bytes. That leaves room for about 83,000 of them, which `indexed` counts. Keep the list of actions short and shared, and you will not notice the table.
 
 ### Scope has two mechanisms
 
@@ -199,7 +199,7 @@ The engine's `scopeMode` is baked onto the table at compile time for exactly thi
 
 ## The CompiledTable
 
-```ts
+```ts check=excerpt
 interface CompiledTable {
   readonly nResources: number
   readonly actionId: ReadonlyMap<string, number>
@@ -238,7 +238,7 @@ interface CompiledTable {
 
 The two entry shapes:
 
-```ts
+```ts check=excerpt
 interface DynamicPolicyGroup {
   readonly rules: readonly AccessControl.IRule[]
   readonly policy: AccessControl.IPolicy
@@ -254,7 +254,7 @@ interface RbacGrant {
 }
 ```
 
-`policy` on the first gives the combining algorithm, and names the policy when a rotten rule is reported through `onPolicyError`. A rotten role grant is reported under `__rbac__`.
+`policy` on the first gives the combining algorithm, and names the policy when a rotten rule is reported through `onPolicyError`. A rotten role grant is reported under `__rbac__`, and the error names the role in `meta.roleId`.
 
 ### A real table
 
@@ -323,11 +323,11 @@ Whoever has nothing to say about a request casts **no vote**, which is different
 
 Only which kinds of vote were cast matters, not how many or in what order, so a check keeps them as bits of one number. Combining them is one test:
 
-```ts
+```ts check=excerpt
 const allowed = policyCombine === 'allow-overrides' ? (votes & ALLOW) !== 0 : (votes & DENY) === 0
 ```
 
-With `'allow-overrides'` one allow is enough. Otherwise one deny refuses. If nobody voted, the verdict is `defaultEffect`. When an allow rests on `defaultEffect`, through an undecided vote or because nobody voted, the engine raises the `failOpen` signal that surfaces in `onMetrics`.
+With `'allow-overrides'` one allow is enough. Otherwise one deny refuses. If nobody voted, the verdict is `defaultEffect`. When an allow rests on `defaultEffect`, through an undecided vote or because nobody voted, the engine raises the `failOpen` signal that surfaces in `onMetrics`. Under `'allow-overrides'` an allow vote from a rule decides on its own, so the signal stays down when there is one.
 
 ### The flat policies' votes
 
@@ -351,7 +351,7 @@ Order of consultation:
 2. If the cell has a row in `allow` and a held role's bit is set in it, allow. This is the common case, and nothing else runs.
 3. Otherwise go through the held roles' grants in `rbacDynamic[idx]`, skipping one whose declared `scope` does not cover `req.scope` under `table.scopeMode`. One without conditions allows at once. Conditions are the slow part, so they are asked only when no held grant allows without any, and the first that passes allows.
 4. Otherwise do the same with the held roles' grants in `rbacWildcard`, under every pair of patterns the request matches.
-5. Otherwise: if **any** role grants this pair, held by this subject or not, the miss is a real "not this subject's roles", so the vote is undecided. If no role grants it at all, there is no vote. A grant no role id can reach, because a later role with the same id replaced its role, does not count as one.
+5. Otherwise: if **any** role grants this pair, held by this subject or not, the miss is a real "not this subject's roles", so the vote is undecided. If no role grants it at all, there is no vote. Two stored roles with one id never get this far: the table refuses them, as it refuses a row it cannot read.
 
 Step 5 is the distinction between "no" and "nobody is talking about this", and it is the same distinction the interpreter draws with NotApplicable.
 
@@ -416,6 +416,7 @@ Concurrent cold callers share one build. When an invalidation lands in the middl
 - a policy's id is not `__rbac__`, which `explain()` and `first-applicable` read as the policy built from the roles;
 - `targets` is an object, or left out, and what it names is a list of text;
 - a role is an object with a text `id`, a list of `permissions`, and a list of text in `inherits` when it has one;
+- no two policies share an id, and no two roles do, since the engine holds one of each per id: a copy that kept the id of a deleted policy would go on deciding, and a copied role would stand in for the one its holders hold;
 - every permission has an `action` and a `resource`, both text.
 
 The types claim all of that, which is exactly the claim that does not survive a row arriving from a database. Refusing the row is the safe answer, because a broken row does not stay quiet in a safe way: a deny whose `actions` is `[null]` would never apply to anything, and nobody would hear about it. A role is reported under the id `__rbac__`. `meta.detail` says what is wrong and names the role, the rule, or the row's place in the list.
@@ -427,7 +428,7 @@ The pre-pass leaves two things alone. Broken `conditions` on a role's permission
 ## Gotchas
 
 - **`kind` is about policies only.** A cell that only a role grants has `kind` `0`, which is `NONE` and not a deny. The grant is in `allow`, `rbacDynamic` or `rbacWildcard`.
-- **One wildcard rule makes a whole policy residual.** Splitting a policy so the wildcard rules live in their own policy keeps the rest on the fast path. A wildcard in a *role's* permission costs nothing like that.
+- **One wildcard rule makes a whole policy residual.** Splitting a policy so the wildcard rules live in their own policy keeps the rest on the fast path, but only a rule that decides alone, such as an unconditional `deny admin:* on secret`, may move. A deny that limits an allow of the same policy, a catch-all allow, or the rules of a deny-only policy must stay together: split, under `'and'` the new policy denies everyone, and under `'allow-overrides'` or `'first-applicable'` it allows what the old one denied. A wildcard in a *role's* permission costs nothing like that.
 - **A literal `targets.actions` / `targets.resources` compiles in; a wildcarded one does not.** `targets.roles` always compiles in and gates the vote at request time.
 - **No vote is not a deny.** Under `policyCombine: 'and'`, a policy that does not apply does not veto; one that votes deny does. This is the single most common source of surprise when comparing a production verdict to intuition.
 - **There are two scopes and `scopeMode` governs both.** Subject-level scoped grants become plain roles before the lookup; permission-level scope is matched inside the table by `scopeCovers`, which honours `'*'` and, under `'hierarchical'`, descendants.

@@ -42,6 +42,75 @@ The shape most deployments converge on: several stateless engine instances, one 
 
 Each pod holds its own LRU caches, so a write through pod A's admin API is invisible to pods B and C until their TTL expires - unless the Redis bus is wired, which is what makes the topology correct rather than merely working. The store is the single source of truth; the pods are disposable. `/healthz` reflects one pod's view of the adapter, so an orchestrator can pull a pod whose adapter connection has gone bad without touching the others.
 
+## Wiring it all together
+
+One deployment that uses one of each integration: a Drizzle store, the Express guard and admin router, the Redis invalidator and the metrics aggregator. Every symbol below is a real export, and each one's page has its full option table.
+
+```ts check=fragment
+import { and, eq, isNull, or } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/node-postgres'
+import express, { Router } from 'express'
+import { IamEngine } from '@gentleduck/iam/core'
+import { IamDrizzleAdapter } from '@gentleduck/iam/adapters/drizzle'
+import { iamAssignments, iamPolicies, iamRoles, iamSubjectAttrs } from '@gentleduck/iam/adapters/drizzle/pg'
+import { iamAdminRouter, iamGuard } from '@gentleduck/iam/server/express'
+import { createIamRedisInvalidator } from '@gentleduck/iam/invalidators/redis'
+import { iamCreateMetricsAggregator } from '@gentleduck/iam/observability/metrics'
+
+const db = drizzle(pool)
+
+// 1. inbound: where the authorization data lives
+const adapter = new IamDrizzleAdapter({
+  db,
+  tables: { policies: iamPolicies, roles: iamRoles, assignments: iamAssignments, attrs: iamSubjectAttrs },
+  ops: { and, eq, isNull, or }, // or is optional (slower without it); without isNull scope moves do nothing
+})
+
+// 2. sideways: every node drops its caches when any node writes
+const invalidator = createIamRedisInvalidator({
+  client: redisPubSub,
+  secret: process.env.IAM_INVALIDATE_SECRET,
+})
+
+// 3. outbound: rolling latency + allow/deny counters
+const metrics = iamCreateMetricsAggregator({ sampleSize: 2000 })
+
+const engine = new IamEngine({
+  adapter,
+  invalidator,
+  defaultEffect: 'deny',
+  mode: 'production',
+  hooks: { onMetrics: metrics.record },
+})
+
+await engine.preload() // warm the policy and role caches before first request
+
+// 4. request edge
+// The engine says who is an admin, asked with no scope, so a suspension or a ban applies and an org admin is refused.
+// An impersonated session belongs to the target, so refuse it: support acting as an admin is not an admin.
+const adminIdOf = async (req) =>
+  req.user && !req.user.actingAs && (await engine.can(req.user.id, 'manage', { type: 'access-admin', attributes: {} }))
+    ? req.user.id
+    : undefined
+const requireAdmin = async (req, res, next) => ((await adminIdOf(req)) ? next() : res.status(403).json({ error: 'Forbidden' }))
+
+app.delete('/posts/:id', iamGuard(engine, 'delete', 'post'), handler)
+// The router reads the body express.json() parsed, and `{ id }` names the caller in the audit event.
+const authorize = async (req) => {
+  const id = await adminIdOf(req)
+  return id ? { id } : false
+}
+app.use('/admin/iam', express.json(), iamAdminRouter(engine, { authorize })(Router))
+
+app.get('/healthz', async (_, res) => res.json(await engine.healthCheck()))
+// The snapshot shows the deny ratio and the failOpen count, which tells an attacker when policies are broken.
+app.get('/metrics', requireAdmin, (_, res) => res.json(metrics.snapshot()))
+```
+
+<Callout tone="warning" title="The invalidator needs a secret">
+  `createIamRedisInvalidator` accepts unsigned envelopes when `secret` is omitted, and warns once per channel. In that mode anyone with `PUBLISH` rights on the channel can wipe every node's cache. Set `secret` in production - see [Redis invalidator](/duck-iam/advanced/redis-invalidator).
+</Callout>
+
 ## Engine configuration reference
 
 Every option that matters in production, with its real default.
@@ -65,13 +134,13 @@ Every option that matters in production, with its real default.
 | `scopeCombine` | `'union'` \| `'override'` | `'union'` | How multiple matching ancestor levels combine. Ignored under `'flat'` |
 | `hooks` | `IHooks` | `{}` | `beforeEvaluate`, `afterEvaluate`, `onDeny`, `onError`, `onPolicyError`, `onMetrics`, `onMutation` |
 
-`maxPolicies`, `maxRoles`, `adapterTimeoutMs`, `hookTimeoutMs`, and `maxConcurrentSubjectLoads` are all range-checked at construction and throw the coded `IamError` `IAM_ENGINE_INVALID_CONFIG` on a non-finite or out-of-range value - a `NaN` limit would otherwise silently disable the bound, because `NaN > x` is always false. Full option reference: [engine configuration](/duck-iam/advanced/config).
+`maxPolicies`, `maxRoles`, `adapterTimeoutMs`, `hookTimeoutMs`, and `maxConcurrentSubjectLoads` are all range-checked at construction and throw the coded `IamError` `IAM_ENGINE_INVALID_CONFIG` on a non-finite or out-of-range value - a `NaN` limit would otherwise silently disable the bound, because `NaN > x` is always false. `hookTimeoutMs` is at most `2_147_483_647`, the longest delay `setTimeout` waits for, and `adapterTimeoutMs` at most half of it, as the engine waits twice that before a last cache clear after a failed write. A longer timer runs after 1 ms. Full option reference: [engine configuration](/duck-iam/advanced/config).
 
 ## Set `mode: 'production'`
 
 `mode` defaults to `'production'` since 5.8.1, so this only makes the choice visible. Both modes answer from the same compiled table. Production returns a bare boolean; development also runs the interpreter, and returns a full `AccessControl.IDecision` with a reason string, a duration, and a timestamp.
 
-```ts
+```ts check=fragment
 const engine = access.createEngine({ adapter, mode: 'production' })
 ```
 
@@ -94,15 +163,15 @@ Any number of roles compiles, and a check costs the same with 10,000 of them as 
 
 - **Lower TTL** (`5` to `30` s) - quicker convergence after a revoke, more adapter load: every node re-fetches once per window.
 - **Higher TTL** (`60` to `300` s) - fewer round-trips. A revoked permission can be honored for up to `cacheTTL` on a node that has the subject cached.
-- **Zero TTL** - every check hits the adapter. Only sensible with `IamMemoryAdapter` or strong adapter-side caching.
+- **Zero TTL** - every check reads the adapter. Fit for tests, or for the memory adapter in one process. Do not put a cache in or in front of the adapter to make up for it: no admin write, invalidator event or `engine.cache.invalidate()` clears that cache, so a revoke or a ban waits out its TTL.
 
-For most deployments `cacheTTL: 30` plus a cross-instance invalidator is the right balance. There are five caches - policies, roles, the generated RBAC policy, the merged policy set, and subjects - and they all share the TTL. What is built from a cached list lapses with that list, so a node is never more than one `cacheTTL` behind. Only the subject cache is sized by `maxCacheSize`; the other four hold a single entry each. See [caching](/duck-iam/advanced/engine/caching).
+For most deployments `cacheTTL: 30` plus a cross-instance invalidator is the right balance. There are five caches - policies, roles, the generated RBAC policy, the merged policy set, and subjects - and they all share the TTL. What is built from a cached list lapses with that list, so a node is never more than one `cacheTTL` behind. On the file adapter that needs a driver whose `stat` reports `size` and `mtimeMs`, as `node:fs/promises` does; up to 6.0.0 the file adapter read the file once, and a node never caught up. Only the subject cache is sized by `maxCacheSize`; the other four hold a single entry each. See [caching](/duck-iam/advanced/engine/caching).
 
 ## Multi-instance cache invalidation
 
 Without a broadcaster, `engine.admin.savePolicy()` on pod A leaves pods B and C serving stale grants for up to `cacheTTL`. Wire `IConfig.invalidator` so every node drops its local caches the moment any node mutates state.
 
-```ts
+```ts check=fragment
 import { IamEngine } from '@gentleduck/iam'
 import { createIamRedisInvalidator } from '@gentleduck/iam/invalidators/redis'
 
@@ -119,16 +188,24 @@ const engine = new IamEngine({
   }),
 })
 
-process.on('SIGTERM', () => engine.dispose())
+// On shutdown, stop taking requests first, then let the subscription go. `server` is your app's HTTP server.
+process.once('SIGTERM', () =>
+  server.close(() => {
+    engine.dispose()
+    process.exit(0)
+  }),
+)
 ```
+
+Dispose the engine only once the server has stopped taking requests, or the process goes on serving checks that hear no revoke; see [the Redis invalidator](/duck-iam/advanced/redis-invalidator) for why. Since 6.1.0 `healthCheck()` of a disposed engine reports `invalidator: { subscribed: false }`.
 
 The Redis helper:
 
 - Embeds an instance UUID in every published event so a node never re-applies its own invalidate (no echo storm).
-- Delivers at-least-once; `engine.cache.invalidate*()` is idempotent.
+- Delivers at-least-once while the subscriber is connected; `engine.cache.invalidate*()` is idempotent. Redis keeps no message for a subscriber that is away, so a revoke published while it reconnects never arrives. Clear the local caches once it is back, as [reconnection behaviour](/duck-iam/advanced/redis-invalidator#reconnection-behaviour) shows.
 - Defaults to the channel `'duck-iam:invalidate'`.
 - Signs each envelope with HMAC-SHA256 when `secret` is set - the signature covers the channel, so an envelope signed for one tenant is refused on another's - and drops anything unverified, outside a 30-second replay window, or over the 16 KiB pre-auth wire cap.
-- Surfaces publish failures through `onPublishError` (a throw **or** a rejection), subscribe failures through `onSubscribeError`, and refused inbound messages through `onMessageDropped`. Without a hook, each falls back to `console.warn`. Publish failures and refused messages are limited to one line per channel and kind a minute, which counts the ones it held back. A failed subscribe warns every time.
+- Surfaces publish failures through `onPublishError` (a throw **or** a rejection), subscribe failures through `onSubscribeError`, and refused inbound messages through `onMessageDropped`. Without a hook, each falls back to `console.warn`. Publish failures and refused messages are limited to one line per invalidator and reason a minute, and the line that closes the minute counts the ones it held back. So `1 + suppressed` in the sample counts every drop. A failed subscribe warns every time.
 
 Every inbound `reason` is a fixed string from the module, safe as a metric label. The outbound `publish failed (<message>)` reason interpolates the driver's error text and is not; collapse it to a constant before labelling with it.
 
@@ -138,15 +215,17 @@ subscribe has succeeded. `ok` stays `true`, so alert on that field. Only the nex
 `publish()` tries a failed subscribe again, at most every five seconds, so a node
 that never writes stays deaf until you restart it.
 
-It cannot see a connection that drops later. The invalidator does not subscribe
-twice, so after a `CLIENT KILL`, a failover or a Redis restart the node is deaf
-unless the client library resubscribes - ioredis and node-redis do, a
-hand-rolled client may not - and it serves revoked grants for up to one
-`cacheTTL`. Monitor `PUBSUB NUMSUB <channel>` and alert when it sits below the
+It sees a connection that drops later only through the client's `isSubscribed`,
+which the [invalidator page's wrappers](/duck-iam/advanced/redis-invalidator#setup)
+have. The invalidator does not subscribe twice, so after a `CLIENT KILL`, a
+failover or a Redis restart the node is deaf unless the client library
+resubscribes. node-redis and ioredis do, but ioredis drops a refused resubscribe
+without a word, so use the ioredis wrapper, which subscribes again itself. A
+deaf node serves revoked grants for up to one `cacheTTL`. Monitor `PUBSUB NUMSUB <channel>` and alert when it sits below the
 replica count for longer than one `cacheTTL`.
 </Callout>
 
-`createIamRedisInvalidator` needs only `publish`, `subscribe`, and an optional `unsubscribe`. node-redis v4+ has that shape; ioredis needs a few lines around it, because its `subscribe` hands messages to an event instead of a callback. Redis wants a second connection for the subscriber either way. Detail: [Redis invalidator](/duck-iam/integrations/invalidators/redis).
+`createIamRedisInvalidator` needs only `publish`, `subscribe`, and an optional `unsubscribe`. node-redis v4+ has that shape. ioredis needs the page's wrapper, made with `autoResubscribe: false`, because its `subscribe` hands messages to an event instead of a callback, and its own resubscribe drops a refusal. Redis wants a second connection for the subscriber either way. Detail: [Redis invalidator](/duck-iam/advanced/redis-invalidator).
 
 <Callout tone="warning" title="SECURITY - multi-tenant Redis">
 On a shared Redis instance, pass `tenantId` so the channel is auto-prefixed
@@ -156,6 +235,11 @@ wipe tenant B's cache. The slug is validated against
 attacker-controlled tenant identifier. Always pair with `secret` -
 unsigned mode lets any party with PUBLISH rights wipe caches across the
 fleet, and it warns once at construction rather than refusing.
+
+A channel per tenant fits engines that each read a store of their own. Engines
+over one store hear only their own channel, the writing node included, so see
+[one engine per tenant](#one-engine-per-tenant) for the writes the other
+tenants miss.
 </Callout>
 
 Rotating `IAM_INVALIDATE_SECRET` is HMAC-key rotation: engines with mismatched secrets drop each other's messages in both directions, reported as `signature mismatch`. A half-finished *first* rollout is worse - the signing nodes report `unsigned message with secret configured` and the rest report `v:2 envelope received without secret configured`, and no cache converges for the length of the window. The consequence in both cases is a revoked grant that keeps working on every node until its own TTL retires it, with nothing thrown and no request errored. Coordinate the window, watch `onMessageDropped` while it is open, and finish rather than pause.
@@ -174,7 +258,9 @@ one `curl`. Since 2.1.0:
 - **Custom integrations** must extract identity from a trusted source before invoking the engine.
 </Callout>
 
-Where the subject ID comes from when you pair with duck-auth: [auth bridge](/duck-iam/guides/auth-bridge). Per-framework extractor options: [express](/duck-iam/integrations/server/express), [hono](/duck-iam/integrations/server/hono), [nest](/duck-iam/integrations/server/nest), [next](/duck-iam/integrations/server/next).
+Where the subject ID comes from when you pair with duck-auth: [auth bridge](/duck-iam/guides/auth-bridge). Per-framework extractor options: [express](/duck-iam/server/express), [hono](/duck-iam/server/hono), [nest](/duck-iam/server/nest), [next](/duck-iam/server/next).
+
+The scope is input of the same kind. A scope the request names, in a header such as `x-org-id`, the path, the query or the body, is only a claim, and the record must belong to the scope it is checked in. Take the scope from the session or from the record. A row looked up inside a scope the request names must then have that org exactly, since a column can find it for another spelling of the org: see [Where the scope comes from](/duck-iam/server#where-the-scope-comes-from).
 
 ## Admin router hardening
 
@@ -216,7 +302,7 @@ not by a rule.
 
 `maxConcurrentSubjectLoads` (default `512`; `0` restores unbounded) caps how many distinct subjects can be loading from the adapter at once. A burst of never-before-cached subjects arriving faster than the adapter resolves them grows the in-flight map and the promise closures it holds without limit. Setting a cap makes a *new* subject load reject immediately once the cap is reached, before touching the adapter:
 
-```ts
+```ts check=fragment
 const engine = access.createEngine({ adapter, mode: 'production', maxConcurrentSubjectLoads: 256 })
 ```
 
@@ -226,14 +312,31 @@ The rejection is `IAM_ENGINE_SUBJECT_LOAD_SHED` and surfaces through the same fa
 
 Wire the hooks you need once at startup; an unwired hook costs nothing, and the mutation sink is not even allocated when `onMutation` is unset.
 
-```ts
+```ts check=fragment
 const engine = new IamEngine({
   adapter,
   mode: 'production',
   hooks: {
-    onError: (err, req) => sentry.captureException(err, { extra: { req } }),
+    // Ids only. `req` also holds the subject's stored attributes and the environment, such as the IP address.
+    onError: (err, req) =>
+      sentry.captureException(err, {
+        user: { id: req.subject.id },
+        tags: { action: req.action, resource: req.resource?.type },
+      }),
     onPolicyError: (err, policyId) => sentry.captureException(err, { extra: { policyId } }),
-    onDeny: (req, decision) => auditLog.write({ kind: 'deny', req, decision }),
+    onDeny: (req, decision) =>
+      auditLog.write({
+        kind: 'deny',
+        subjectId: req.subject.id,
+        // The operator behind an impersonation, as the auth bridge projects it.
+        operatorId: req.subject.attributes.operatorId ?? null,
+        action: req.action,
+        resource: { type: req.resource?.type, id: req.resource?.id },
+        scope: req.scope,
+        reason: decision.reason,
+        // Set when nothing was evaluated, such as an adapter outage.
+        failure: decision.failure,
+      }),
     onMetrics: (event) => metrics.record(event),
     afterEvaluate: (req, decision) => {
       if (process.env.NODE_ENV !== 'production') console.debug('iam', req.action, decision.allowed)
@@ -258,34 +361,43 @@ Only `beforeEvaluate` can change a decision: it may rewrite the request, and whe
 `onDeny` and `afterEvaluate` both fire in production mode - the engine synthesises a verdict-only
 `IDecision` (`allowed`, `effect`, `reason`, `duration`, `timestamp`; no `policy` or `rule`) rather
 than skipping the hook. `failure` says when nothing was evaluated at all: `'input'` for a bad
-subject id, `'resolution'` for a person who could not be loaded. The request itself (`subjectId`, `action`, `resource`,
-`scope`) is still the real one passed to the hook alongside it, so `onDeny` and `onError` together
-are enough for an audit trail - they just cannot name which policy or rule denied. `onError` is
-needed for the checks denied because the policies could not be loaded or a `beforeEvaluate` hook
-threw: those never reach `onDeny`. Add `onMetrics` if you also want
+subject id, `'resolution'` for a person who could not be loaded. The request itself is still the real one passed to the hook alongside it, so `onDeny` and
+`onError` together are enough for an audit trail - they just cannot name which policy or rule denied.
+It holds the subject with its stored attributes, the resource with its attributes, and the
+environment, which carries the IP address and the user agent. Copy out the ids you need, as the
+hook set above does, rather than writing the whole request to a log or an error tracker. `onError` is
+needed for the checks of `can()`, `check()` and `authorize()` denied because the policies could not
+be loaded or a `beforeEvaluate` hook threw: those never reach `onDeny`. A `permissions()` batch
+reports each such check to `afterEvaluate` and `onDeny` as well, with `failure` set, and so do
+`can()` and `check()` when the subject could not be loaded. The hook set above writes `failure` into the
+row, so an outage does not read as a run of refusals. A request with no resource reaches the hooks
+too, which is why it reads `req.resource?.type`. `operatorId` is the operator behind an
+impersonation, which the [auth bridge](/duck-iam/guides/auth-bridge#impersonation) projects. Add `onMetrics` if you also want
 `durationMs`/`mode`/`failOpen` on the same event, or run the audited surface in development mode
 deliberately if policy/rule attribution is required.
 </Callout>
 
 ## Adapter timeout and HTTP adapter tuning
 
-`adapterTimeoutMs` (default `5_000`) caps every adapter call. On timeout the engine aborts through an `AbortController` and rejects with `[@gentleduck/iam:engine] <label> timed out after <n>ms`. For a check that goes to `onError` and denies; an admin write rejects with it. Set it conservatively - a long timeout under load multiplies into queue depth. Adapters that honour `IReadOptions.signal` hard-cancel; the rest just stop being waited on.
+`adapterTimeoutMs` (default `5_000`) caps every adapter call. On timeout the engine aborts through an `AbortController` and rejects with `[@gentleduck/iam:engine] <label> timed out after <n>ms`. A check that joins a read another check started waits no longer than what is left of that budget, twice it for a subject's load, so a read that never settles cannot hang the checks after it. For a check that goes to `onError` and denies; an admin write rejects with it, and as the write may still land, the engine drops every cache at the timeout and again once the call settles. The engine aborts a single admin write's `opts.signal` at the timeout too, so `IamHttpAdapter` sends nothing more for it, a request still waiting on its `headers` function included. A request already sent runs on under the adapter's `timeoutMs`, and the other adapters let the write run on. A write that fails with no coded refusal is followed by one more drop, twice `adapterTimeoutMs` later, for the write an adapter gave up on itself. Keep an adapter's own timeout for a write above `adapterTimeoutMs`. `IamHttpAdapter` sends a write again only when it cannot have reached the server, after a refused connection or a name that does not resolve, and never after a timeout or an answer, so for it that is `timeoutMs`, whatever `retries` says. Then the engine's timeout fires first, and its drop follows the write's own answer. With the default `timeoutMs`, the adapter ties the default `adapterTimeoutMs` on a write and gives up first, unless `headers` is a function. After an admin write times out, read the row again once the call has settled, retry a revoke, and call `engine.cache.invalidate()` after a timeout of the adapter's own: see [after a write times out](/duck-iam/advanced/engine/admin#after-a-write-times-out). A grant that timed out can land after a newer revoke and win in the store, and the caches follow the store. Set it conservatively - a long timeout under load multiplies into queue depth. Adapters that honour `IReadOptions.signal` hard-cancel; the rest just stop being waited on.
 
 For `IamHttpAdapter`:
 
-```ts
+```ts check=needs-service:network
 import { IamHttpAdapter } from '@gentleduck/iam/adapters/http'
 
 new IamHttpAdapter({
   baseUrl: process.env.IAM_API!,
   allowedHosts: ['iam.internal.example.com'], // SEC - see below
-  timeoutMs: 2_000,           // per request, layered with the engine timeout
-  retries: 2,                 // 3 total attempts; 4xx is never retried
+  timeoutMs: 2_000,           // per request, body included, layered with the engine timeout
+  retries: 2,                 // 3 attempts for a read; 4xx is never retried
   backoffMs: 100,             // waits 100, then 200, doubling, plus jitter
   circuitBreakerThreshold: 5, // open after 5 consecutive transient failures
   circuitBreakerCooldownMs: 30_000,
 })
 ```
+
+These numbers favour checks: a read that times out at 2 seconds is tried again inside the engine's default 5. A write then gives up at 2 seconds, before the engine does, so the engine's last cache drop for it comes twice `adapterTimeoutMs` later. To have the engine give up first on a write, set `timeoutMs` above `adapterTimeoutMs`. A read then gets no second try after a timeout, only after a 5xx or a network error.
 
 The circuit breaker is **closed** while traffic flows, **open** for `circuitBreakerCooldownMs` after the threshold is hit (rejecting immediately with `IAM_HTTP_CIRCUIT_OPEN`, `meta.state: 'open'`), then **half-open**, where one serialized probe is allowed - success closes it, failure re-opens it. A request during the probe is refused with the same code and `meta.state: 'half-open-busy'`.
 
@@ -295,7 +407,7 @@ host in `baseUrl`. The defaults already reject private and loopback IP
 literals and refuse to follow redirects (a 302 to a link-local metadata
 endpoint was a real finding), but an explicit allowlist is the control that
 survives a config change. Bare hostnames match any port; `host:port` entries
-match that port only. See [HTTP adapter](/duck-iam/integrations/adapters/http).
+match that port only. See [HTTP adapter](/duck-iam/adapters/http).
 </Callout>
 
 For Prisma, Drizzle, and Redis adapters, configure retries in the driver (Prisma pool settings, ioredis `retryStrategy`). The engine timeout still applies on top. If you use the file adapter with any request-derived path, set `rootDir` - containment and symlink checks only run when it is set.
@@ -311,7 +423,7 @@ app.get('/healthz', async (_, res) => {
 
 Returns `IamEngineTypes.IHealth`:
 
-```ts
+```ts check=excerpt
 {
   ok: boolean,            // false -> the orchestrator should pull this instance
   adapter: 'ok' | 'fail',
@@ -338,13 +450,16 @@ import { iamCreateMetricsAggregator } from '@gentleduck/iam/observability/metric
 const metrics = iamCreateMetricsAggregator({ sampleSize: 1000 })
 const engine = new IamEngine({ adapter, mode: 'production', hooks: { onMetrics: metrics.record } })
 
-app.get('/metrics', (_, res) => res.json(metrics.snapshot()))
+// `requireAdmin`: the gate in front of the rest of your admin surface.
+app.get('/metrics', requireAdmin, (_, res) => res.json(metrics.snapshot()))
 // -> { total, allow, deny, failOpen, p50, p95, p99, max, samples }
 ```
 
+Keep the route behind the gate: the snapshot shows your request volume, your deny ratio and how many checks failed open, which tells an attacker whether your policy set is broken right now.
+
 `sampleSize` must be a positive integer and defaults to `1000`; anything else throws `IAM_METRICS_SAMPLE_SIZE_INVALID` (`meta: { got }`). The buffer is a fixed-size `Float64Array` ring - memory does not grow with traffic, and percentiles are computed over the most recent `sampleSize` durations. Push the snapshot into your Prometheus or OTel pipeline at your scrape interval.
 
-`failOpen` counts the allows that rest on `defaultEffect: 'allow'` instead of a rule. Chart it to notice policies that are gone - a mass deletion, an empty store, an allow rule whose pattern is refused - which the boolean verdict alone hides. A broken adapter does not show here: those checks are denied, and reach `onError`. Under `defaultEffect: 'deny'` it stays at zero. Detail: [metrics aggregator](/duck-iam/integrations/observability/metrics).
+`failOpen` counts the allows that rest on `defaultEffect: 'allow'` instead of a rule. Chart it to notice policies that are gone - a mass deletion, an empty store, an allow rule whose pattern is refused - which the boolean verdict alone hides. A broken adapter does not show here: those checks are denied, and reach `onError`. Under `defaultEffect: 'deny'` it stays at zero. Each node aggregates its own checks, so scrape every node. Detail: [metrics aggregator](/duck-iam/advanced/metrics).
 
 For per-cache detail, `engine.stats.get()` returns `{ hits, misses, size }` for each of `policies`, `roles`, `rbacPolicy`, `mergedPolicies`, and `subjects`; `engine.stats.reset()` zeroes them.
 
@@ -352,24 +467,30 @@ For per-cache detail, `engine.stats.get()` returns `{ hits, misses, size }` for 
 
 Boot-time `engine.preload()` loads the policies and roles and builds the permission table, so the first request after a deploy does not wait for any of it.
 
-```ts
+```ts check=fragment
 await engine.preload()
 server.listen(PORT)
 ```
 
-Pass `{ validator: true }` to also validate every stored policy and role. It throws `IAM_ENGINE_PRELOAD_VALIDATION_FAILED` and names every row that has an error, also one the table could not be built from, so a bad row stops the boot instead of surfacing as refusals. Leave it off if the instance should start anyway. The validator is about 7 KB, loaded here instead of on the first admin write.
+Pass `{ validator: true }` to also validate every stored policy and role. It throws `IAM_ENGINE_PRELOAD_VALIDATION_FAILED` and names every row that has an error, also one the table could not be built from, so a bad row stops the boot instead of surfacing as refusals. It checks the roles against each other too: a parent in `inherits` that no role defines, an id stored twice, a chain too deep. Up to 6.0.0 it checked each role alone, so a misspelt parent passed, and a deny aimed at that parent stopped reaching the child's holders. Leave it off if the instance should start anyway. The validator is about 7 KB, loaded here instead of on the first admin write.
 
 ## One engine per tenant
 
 Every engine keeps its own cache of compiled `matches` patterns (256) and of split dot-paths (10,000). Tenants that share one engine share those, so one that floods it with patterns slows the others down. Give tenants that write their own policies an engine each.
 
+An engine of its own does not keep a tenant's rows to that tenant. Engines over one store read the same rows, so a policy one tenant saves applies in every tenant's engine: a deny on everything denies the other tenants too, and a save under the id of a platform policy, such as a ban, lifts it for all of them. Give such tenants a store each as well, such as a database or a Redis key prefix of their own.
+
+A store of its own does not stop a tenant from replacing the platform's rows in it. A save replaces whatever row has that id, and neither the schema nor the validators look at ids or tenants. So the endpoint a tenant writes through must put the tenant's rows under an id prefix it sets itself and refuse every other id, and the platform's rows need ids no tenant can write.
+
+Tenant engines that do share one store hear only their own channel, in one process too, so a write that changes what another tenant's engine answers, such as an unscoped ban, must be invalidated on every other tenant's engine as well; see [per-tenant channels](/duck-iam/advanced/redis-invalidator#per-tenant-channels).
+
 There is nothing to flush on a schedule. `iamFlushSharedCaches()` clears two process-wide caches that no check uses, only direct `iamEvaluate()` and `iamEvaluateOperator()` calls and `explain()`. See [utilities](/duck-iam/advanced/utilities).
 
 ## Snapshot policies and roles (environment promotion)
 
-`engine.admin.export()` and `import()` round-trip schema-versioned configuration snapshots. Use them for staging-to-production promotion, GitOps-style policy review, disaster recovery, or git-tracked policy bundles.
+`engine.admin.export()` and `import()` round-trip schema-versioned configuration snapshots. Use them for staging-to-production promotion, GitOps-style policy review, disaster recovery, or git-tracked policy bundles. An import writes the snapshot's copy of every row it holds, so importing an older snapshot undoes every change made since to those rows: a permission revoked since comes back, and so does a policy as it was before a ban was added to it.
 
-```ts
+```ts check=fragment
 // Export from staging
 const snapshot = await stagingEngine.admin.export()
 writeFileSync('iam-snapshot.json', JSON.stringify(snapshot, null, 2))
@@ -381,8 +502,10 @@ const result = await prodEngine.admin.import(JSON.parse(readFileSync('iam-snapsh
 // -> { policiesAdded, policiesDeleted, rolesAdded, rolesDeleted }
 ```
 
-- `mode: 'merge'` (default) - upserts every snapshot entry and leaves existing rows alone.
-- `mode: 'replace'` - first deletes every existing policy and role *not* in the snapshot, then upserts. Use for a full sync from a source of truth.
+- `mode: 'merge'` (default) - overwrites every stored row whose id the snapshot holds with the snapshot's copy, adds the rows it does not hold yet, and leaves the other stored rows alone.
+- `mode: 'replace'` - does the same, and also deletes every stored policy and role the snapshot does not hold. The writes go in the [order the admin page gives](/duck-iam/advanced/engine/admin#import): what can only take access away first, what can only add it last. Use for a full sync from a source of truth.
+
+Deleting a role takes it from everyone who held it, for good. Saving the role again, or importing a snapshot that holds it, gives it to nobody, because a snapshot holds no assignments. So a `'replace'` import of a snapshot without a ban role lifts that ban for good, and so does `admin.deleteRole()`.
 
 The snapshot carries `schemaVersion: 1` and `exportedAt`. `import()` validates the version before any write and throws `IAM_ENGINE_SNAPSHOT_VERSION_UNSUPPORTED` on a mismatch - it never partially applies an unknown shape.
 
@@ -405,7 +528,7 @@ Target a `engine.can()` p95 under 1 ms at sustained QPS. If you breach it:
 
 1. Check `engine.stats.get()` for a cache hit rate below 95% - `cacheTTL` too low, or `maxCacheSize` too small for your subject cardinality.
 2. Check `metrics.snapshot()` - is `max` far above `p99`? That is timeouts firing, not steady-state cost.
-3. Check `healthCheck().adapterLatencyMs` - the adapter is the bottleneck. Tune the driver pool, or put a Redis cache in front.
+3. Check `healthCheck().adapterLatencyMs` - the adapter is the bottleneck. Tune the driver pool, or raise `cacheTTL` with the invalidator wired. Do not put a cache in front of the adapter: the engine's invalidation never reaches it, so a revoke waits out its TTL plus `cacheTTL`.
 4. Confirm `mode: 'production'` actually took effect. Development mode is roughly 5x slower on the same catalog.
 
 Methodology and per-profile numbers: [benchmarks](/duck-iam/benchmarks).
@@ -417,23 +540,23 @@ Each item links to the section or page that explains it.
 - [ ] [`mode: 'production'` set](/duck-iam/advanced/engine/modes), and `maxRoles` / `maxPolicies` comfortably above your catalog
 - [ ] [`defaultEffect` left at `'deny'`](#fail-closed-defaults), or `allowFailOpen: true` justified in the PR
 - [ ] [`cacheTTL` tuned to the revocation SLA](#cache-ttl-trade-off)
-- [ ] [`IConfig.invalidator` wired](/duck-iam/integrations/invalidators/redis) if more than one instance
-- [ ] [Redis invalidator `secret` set, `tenantId` if multi-tenant, `onSubscribeError` and `onMessageDropped` wired](/duck-iam/integrations/invalidators/redis)
+- [ ] [`IConfig.invalidator` wired](/duck-iam/advanced/redis-invalidator) if more than one instance
+- [ ] [Redis invalidator `secret` set, `onSubscribeError` and `onMessageDropped` wired](/duck-iam/advanced/redis-invalidator), and `tenantId` set as [one engine per tenant](#one-engine-per-tenant) says
 - [ ] [Identity derived from a verified source](#identity-sourcing-never-trust-client-headers) - never an `x-user-id` header
 - [ ] [Admin routers mounted with a real `authorize` callback](/duck-iam/advanced/engine/admin), not a stub
 - [ ] [Admin CSRF default kept on](#admin-router-hardening); `csrfCheck: false` only for bearer or mTLS APIs
 - [ ] [`onError` and `onPolicyError` wired and paged on](/duck-iam/advanced/engine/hooks)
 - [ ] [`onMetrics` and `onDeny` wired](#recommended-hook-set), knowing that production does not name the policy or rule that decided
 - [ ] [`onMutation` wired](#recommended-hook-set) if admin writes need an audit trail - a revocation hard-deletes the grant row
-- [ ] [`failOpen` charted](/duck-iam/integrations/observability/metrics), especially under `defaultEffect: 'allow'`
+- [ ] [`failOpen` charted](/duck-iam/advanced/metrics), especially under `defaultEffect: 'allow'`
 - [ ] [`adapterTimeoutMs` at or below the upstream SLO](#adapter-timeout-and-http-adapter-tuning)
-- [ ] [HTTP adapter `allowedHosts` set and circuit breaker sized](/duck-iam/integrations/adapters/http)
-- [ ] [File adapter `rootDir` set](/duck-iam/integrations/adapters/file) if any path is request-derived
+- [ ] [HTTP adapter `allowedHosts` set and circuit breaker sized](/duck-iam/adapters/http)
+- [ ] [File adapter `rootDir` set](/duck-iam/adapters/file) if any path is request-derived
 - [ ] [`maxConcurrentSubjectLoads` set](#bounding-the-cold-start-herd) if cold-start bursts are possible
 - [ ] [`/healthz` returns `engine.healthCheck()`](#health-check-probe), and `PUBSUB NUMSUB <channel>` is monitored separately - the probe stays green on a node that receives no invalidations
-- [ ] [`/metrics` returns the aggregator snapshot](#metrics-aggregation)
+- [ ] [`/metrics` returns the aggregator snapshot](#metrics-aggregation), behind the admin gate
 - [ ] [`engine.preload()` at startup](#cold-start-warmup) and `engine.dispose()` on shutdown
-- [ ] [One engine per tenant](#one-engine-per-tenant) if tenants write their own policies
+- [ ] [One engine and one store per tenant](#one-engine-per-tenant) if tenants write their own policies, and a write endpoint that holds each tenant to its own id prefix
 - [ ] [Policies and roles bounded under `maxPolicies` / `maxRoles`](#engine-configuration-reference)
 - [ ] [The stored catalog validated at boot](#cold-start-warmup), with `preload({ validator: true })`
 - [ ] [Promotion path uses `admin.export()` / `import()`](#snapshot-policies-and-roles-environment-promotion), not hand-edited rows

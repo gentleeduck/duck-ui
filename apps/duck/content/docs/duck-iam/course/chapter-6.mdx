@@ -8,7 +8,7 @@ Everything so far ran in `src/main.ts`. This chapter puts DocDuck behind an HTTP
 
 ## What you should already have
 
-After chapter 5, `src/access.ts` exports `adapter`, `engine` (with `scopeMode: 'hierarchical'`) and the `seeded` promise; `src/policies.ts` exports `policies`, now including `tenantIsolation`; `src/documents.ts` exports `findDocument` and `documentAttributes`; and `src/access.ts` already carries the `beforeEvaluate` hook from chapter 4. This chapter adds one new file, `src/server.ts`.
+After chapter 5, `src/access.ts` exports `adapter`, `engine` (with `scopeMode: 'hierarchical'`) and the `seeded` promise; `src/policies.ts` exports `policies`, now including `tenantIsolation`; `src/documents.ts` exports `findDocument` and `documentAttributes`; and `src/access.ts` already carries the `beforeEvaluate` hook from chapter 4. This chapter adds one new file, `src/server.ts`, and three helpers to `src/documents.ts`.
 
 ## Learning goals
 
@@ -42,7 +42,7 @@ After chapter 5, `src/access.ts` exports `adapter`, `engine` (with `scopeMode: '
 The guard sits between authentication and the handler. It never decides *who* the caller is - that is your auth middleware's job, and it must run first. The guard's only inputs are the subject ID your auth layer put on the request, the action, the resource, the environment, and the scope.
 
 <Callout tone="warning" title="Identity comes from your auth layer, never from a header">
-Every default extractor reads identity from somewhere the client cannot set: Express uses `req.user?.id`, Hono uses `c.get('userId')` (set by an upstream middleware), and the Next.js `withIamAccess` wrapper refuses to construct at all unless you pass `getUserId`, precisely so nobody reaches for `req.headers['x-user-id']`.
+No default extractor reads a header: Express uses `req.user?.id`, Hono uses `c.get('userId')` (set by an upstream middleware), and the Next.js `withIamAccess` wrapper refuses to construct at all unless you pass `getUserId`, precisely so nobody reaches for `req.headers['x-user-id']`. Those defaults are only as good as what wrote them: `req.user` must hold the signed-in caller for the whole request. Express's own `router.param` idiom loads the user a path names into `req.user`, and then a guard acts as that user, signed-out requests included. Keep a loaded user under another name, or pass a `getUserId` that reads the session.
 </Callout>
 
 ## How a request becomes a check
@@ -72,7 +72,7 @@ An unlisted method becomes the action `unknown`, which the engine always refuses
 
 Opt in explicitly, one of two ways:
 
-```ts
+```ts check=fragment
 // The framework already knows about your proxies:
 getEnvironment: (req) => iamExtractEnvironment(req, { trustProxy: true })
 
@@ -98,14 +98,15 @@ Write `deny when environment.ip in BLOCKLIST` on a default wiring and it never f
 
     <PackageManagerTabs bun="bun add express" npm="npm i express" pnpm="pnpm add express" yarn="yarn add express" />
 
-    ```ts title="src/server.ts"
-    import express, { type RequestHandler, type Router } from 'express'
+    ```ts title="src/server.ts" check=fragment
+    import express from 'express'
     import { engine, seeded } from './access'
 
     // What your auth layer puts on the request.
     declare global {
       namespace Express {
-        interface Request { user?: { id: string; isPlatformAdmin?: boolean } }
+        // `actingAs` is set while support acts as this user.
+        interface Request { user?: { id: string; actingAs?: string } }
       }
     }
 
@@ -124,20 +125,20 @@ Write `deny when environment.ip in BLOCKLIST` on a default wiring and it never f
 
     `getScope` hands it the team. Since chapter 5 Bob is an editor only inside `acme.design`, so a guard without a scope would refuse every write he makes.
 
-    ```ts title="src/server.ts"
+    ```ts title="src/server.ts" check=fragment
     import { iamGuard } from '@gentleduck/iam/server/express'
 
     const documentGuard = (action: 'read' | 'update' | 'delete') =>
       iamGuard(engine, action, 'document', {
         getScope: (req) => req.params?.team,
-      }) as unknown as RequestHandler
+      })
 
     app.get('/teams/:team/documents/:id', documentGuard('read'), getDocument)
     app.patch('/teams/:team/documents/:id', documentGuard('update'), updateDocument)
     app.delete('/teams/:team/documents/:id', documentGuard('delete'), deleteDocument)
     ```
 
-    The cast is only for TypeScript: the package does not depend on Express, so it brings its own request type.
+    The team in the path is only a claim: Bob writes it himself, and he can name `acme.design` for a document of another team. The document must belong to the team it is checked in, and chapter 5's `tenantIsolation` holds it there. It denies when the document's own `teamId`, which chapter 4's `beforeEvaluate` hook loads, is not the scope.
 
     `opts` also accepts `getUserId`, `getEnvironment`, `getResourceId`, `getResourceAttributes`, `onDenied`, `onError`, and a **static** `scope`. A guard that throws answers a 500 with a fixed body unless you pass `onError`.
   </Step>
@@ -149,17 +150,28 @@ Write `deny when environment.ip in BLOCKLIST` on a default wiring and it never f
 
     ```ts title="src/server.ts"
     import { iamAccessMiddleware } from '@gentleduck/iam/server/express'
+    import { IAM_UNKNOWN_RESOURCE, iamNormalizePathname, iamPathIsAmbiguous } from '@gentleduck/iam/server/generic'
 
     app.use('/teams/:team', iamAccessMiddleware(engine, {
       getUserId: (req) => req.user?.id ?? null,
       getResource: (req) => {
-        const parts = (req.path ?? '/').split('/').filter(Boolean)
-        return { type: parts[0] === 'documents' ? 'document' : 'team', id: parts[1], attributes: {} }
+        const raw = req.path ?? '/'
+        // A path a router could read another way is checked as the token the engine refuses.
+        if (iamPathIsAmbiguous(raw)) return { type: IAM_UNKNOWN_RESOURCE, attributes: {} }
+        // Decoded once, as Express decodes `:id`, so `doc%2D3` is checked as `doc-3`, the document the route serves.
+        const parts = iamNormalizePathname(raw).split('/').filter(Boolean)
+        // Express matches routes in any case, so compare the segment in lower case. One no route here serves is
+        // checked as the token the engine refuses, never as the team.
+        const segment = parts[0]?.toLowerCase()
+        const type = segment === undefined ? 'team' : segment === 'documents' ? 'document' : IAM_UNKNOWN_RESOURCE
+        return { type, id: parts[1], attributes: {} }
       },
       getScope: (req) => req.params?.team,
       onDenied: (_req, res) => res.status(403).json({ error: 'Forbidden' }),
-    }) as unknown as RequestHandler)
+    }))
     ```
+
+    `req.path` is the path as the client wrote it, while Express hands the route `:id` decoded. Read raw, `/documents/doc%2D3` would be checked as the document `doc%2D3`, which no deny or revoke names, and served as `doc-3`. So the reader decodes the path once and refuses one a router could read another way, as the default reader does. Express serves `/teams/acme.eng/DOCUMENTS/doc-3` from the documents routes. A `getResource` that compared the segment as written would check that request as the team, and no document policy would run: Bob would read Alice's draft. A segment the app has no route for, such as `members`, is checked as `unknown`, which the engine always refuses, so a route you add later is closed until you name it here.
   </Step>
 
   <Step>
@@ -179,7 +191,7 @@ Write `deny when environment.ip in BLOCKLIST` on a default wiring and it never f
           ...request,
           resource: {
             ...request.resource,
-            attributes: { ...documentAttributes(doc), ...request.resource.attributes },
+            attributes: { ...request.resource.attributes, ...documentAttributes(doc) },
           },
         }
       },
@@ -187,7 +199,7 @@ Write `deny when environment.ip in BLOCKLIST` on a default wiring and it never f
     }
     ```
 
-    `beforeEvaluate` may return a modified request and the engine uses what it returns. It runs on `authorize`, `can`, `check`, every entry of `permissions()`, and `explain()`. Keep it fast and cache aggressively - it is on the hot path of every check. Without a hook like this, every guard that does not build its own resource attributes is checking against an empty bag.
+    `beforeEvaluate` may return a modified request and the engine uses what it returns. It runs on `authorize`, `can`, `check`, every entry of `permissions()`, and `explain()`. Keep it fast - it is on the hot path of every check - but read the row each time, or memoise it for one request at most: the policies decide on what it says, and a row kept across requests goes on saying it after the document is archived or handed over. Without a hook like this, every guard that does not build its own resource attributes is checking against an empty bag.
   </Step>
 
 </Steps>
@@ -204,32 +216,90 @@ Write `deny when environment.ip in BLOCKLIST` on a default wiring and it never f
     E --> I
     H --> J["you write the response"]`} />
 
-Every wrapper accepts `getScope(request)`, so a team in the path or the session is no reason to leave the guard. The guards also take a static `scope`, one value fixed at mount time. Drop into the handler when the check depends on the body, or on something the handler loads first:
+Every wrapper accepts `getScope(request)`, so a team in the path or the session is no reason to leave the guard. The guards also take a static `scope`, one value fixed at mount time. Drop into the handler when the check depends on the body, or on something the handler loads first.
+
+The body sets the status, and the status is what chapter 3's lifecycle policy reads. Setting it to `archived` archives the document, which chapter 2 grants to admins alone, and freezes it for everyone. So the handler reads the status first, and answers 400 for anything but a text value the app knows, before its own checks and before it stores anything. A number or a list stored as the status would make every later check of that document throw, and deny. Add the helper to `src/documents.ts`, with the two writes the routes make:
+
+```ts title="src/documents.ts"
+/** The status a request body sets, or null when the body is not a JSON object or its status is not one of `allowed`. */
+export function bodyStatus(body: unknown, allowed: readonly Document['status'][]): Document['status'] | null {
+  const status = typeof body === 'object' && body !== null ? (body as { status?: unknown }).status : undefined
+  return allowed.find((known) => known === status) ?? null
+}
+
+export async function createDocument(input: Omit<Document, 'id'>): Promise<Document> {
+  const doc: Document = { ...input, id: crypto.randomUUID() }
+  store.set(doc.id, doc)
+  return doc
+}
+
+export async function setDocumentStatus(id: string, status: Document['status']): Promise<Document> {
+  const doc = store.get(id)
+  if (!doc) throw new Error(`no document ${id}`)
+  const next: Document = { ...doc, status }
+  store.set(id, next)
+  return next
+}
+```
+
+The create route takes a draft or a published document, and the PATCH route's handler checks `archive` before it archives:
 
 ```ts title="src/server.ts"
+import type { Request, Response } from 'express'
 import { createIamSubjectCan } from '@gentleduck/iam/server/generic'
+import { bodyStatus, createDocument, setDocumentStatus } from './documents'
 
 app.post('/teams/:team/documents', async (req, res) => {
   if (!req.user) {
     res.status(401).json({ error: 'Unauthorized' })
     return
   }
+  // express.json() leaves req.body undefined when the body is not JSON. Archiving is a step of its own.
+  const status = bodyStatus(req.body, ['draft', 'published'])
+  if (!status) {
+    res.status(400).json({ error: 'Bad request' })
+    return
+  }
   const can = createIamSubjectCan(engine, req.user.id)
-  if (!(await can('create', 'document', undefined, req.params.team))) {
+  // `!== true` rather than `!`: with the await dropped, tsc refuses the comparison, and a promise would still deny.
+  if ((await can.with('create', 'document', { scope: req.params.team })) !== true) {
     res.status(403).json({ error: 'Forbidden' })
     return
   }
-  res.json(await createDocument(req.body))
+  // In the team the check ran in and owned by the caller, whatever the body says. The body gives the status alone.
+  res.json(await createDocument({ teamId: req.params.team, ownerId: req.user.id, status }))
 })
+
+// The PATCH route's handler. documentGuard('update') checked the update against the document as it is stored.
+async function updateDocument(req: Request<{ team: string; id: string }>, res: Response) {
+  if (!req.user) {
+    res.status(401).json({ error: 'Unauthorized' })
+    return
+  }
+  const status = bodyStatus(req.body, ['draft', 'published', 'archived'])
+  if (!status) {
+    res.status(400).json({ error: 'Bad request' })
+    return
+  }
+  const can = createIamSubjectCan(engine, req.user.id)
+  const target = { resourceId: req.params.id, scope: req.params.team }
+  if (status === 'archived' && (await can.with('archive', 'document', target)) !== true) {
+    res.status(403).json({ error: 'Forbidden' })
+    return
+  }
+  res.json(await setDocumentStatus(req.params.id, status))
+}
 ```
 
-`createIamSubjectCan(engine, subjectId, environment?)` returns `(action, resourceType, resourceId?, scope?, attributes?) => Promise<boolean>` - the terse form for handler-level checks. `generateIamPermissionMap(engine, subjectId, checks, environment?)` is the other generic helper; it is a thin pass-through to `engine.permissions()`.
+Bob may update his own `doc-1`, so the guard lets his PATCH through, and the handler refuses `{ "status": "archived" }` with 403. Carol's passes. There is no way back through the app: the update guard refuses every PATCH to an archived document, as `deny-archived-writes` says.
+
+`createIamSubjectCan(engine, subjectId, environment?)` returns `can(action, resourceType, resourceId?)`, and `can.with(action, resourceType, { resourceId, scope, attributes })` past the id - the terse form for handler-level checks. The positional tail, `can(action, resourceType, resourceId, scope)`, still works but is deprecated: a scope written in the id's place is taken as the id, the check runs unscoped, and it compiles. `generateIamPermissionMap(engine, subjectId, checks, environment?)` is the other generic helper; it is a thin pass-through to `engine.permissions()`. Both refuse an environment that holds a `scope` with `IAM_VALIDATION_FAILED`: pass the scope as its own argument, or a check made with it runs unscoped.
 
 ## The permissions endpoint
 
 The browser cannot run the engine, so the server hands it a **permission map**: one boolean per `(scope, action, resource, resourceId)` combination the UI needs. Chapter 7 consumes it.
 
-```ts title="src/server.ts"
+```ts title="src/server.ts" check=needs-service:server
 import type { IamClient } from '@gentleduck/iam'
 
 // What the page itself needs to know.
@@ -251,7 +321,14 @@ app.get('/api/permissions', async (req, res) => {
   }
   const scope = typeof req.query.team === 'string' ? req.query.team : undefined
   const docs = typeof req.query.docs === 'string' ? req.query.docs.split(',').slice(0, 100) : []
+  // permissions() throws for a scope or an id longer than 1,024 characters, so answer those with a 400.
+  if ([scope ?? '', ...docs].some((text) => text.length > 1024)) {
+    res.status(400).json({ error: 'Bad request' })
+    return
+  }
   const checks = [...UI_CHECKS, ...docs.flatMap(rowChecks)].map((check) => ({ ...check, scope }))
+  // One user's map at a URL every user fetches: no shared cache may keep it.
+  res.set('Cache-Control', 'private, no-store').set('Vary', 'Cookie, Authorization')
   res.json(await engine.permissions(req.user.id, checks))
 })
 
@@ -260,7 +337,7 @@ await seeded
 app.listen(3000)
 ```
 
-The response is a flat object keyed by `[@scope:]action:resource[:resourceId]`. Bob gets this from `/api/permissions?team=acme.design&docs=doc-1,doc-2`:
+The response is the map itself, a flat object keyed by `[@scope:]action:resource[:resourceId]`, which chapter 7's clients read as it is. It belongs to one user, so it goes out as `private, no-store`, with `Vary` on what names the user, or a shared cache could hand one user's map to the next. Bob gets this from `/api/permissions?team=acme.design&docs=doc-1,doc-2`:
 
 ```json
 {
@@ -278,7 +355,7 @@ He may edit `doc-1`, which is his, and not `doc-2`, which is Alice's. That answe
 Three things to know about the batch:
 
 - The subject and the policy set are loaded **once**, then each check is evaluated against them. Scoped role merging is memoised per scope inside the call.
-- The array is capped at 1024 entries; a bigger batch throws rather than truncating.
+- The array is capped at 1024 entries; a bigger batch throws rather than truncating. So does a check whose action, resource, resource id or scope is longer than 1,024 characters, with `IAM_VALIDATION_FAILED`.
 - `permissions(subjectId, checks, environment, { telemetry: false })` skips the per-check `onMetrics` hook. Use it on hot UI gates where you already have latency data.
 
 If the subject or the policies fail to load, the whole map comes back all-`false` and `onError` fires - fail closed, never a partial map.
@@ -287,18 +364,22 @@ If the subject or the policies fail to load, the whole map comes back all-`false
 
 `engine.admin` writes policies, roles and assignments straight to the adapter. Exposing it over HTTP is exactly as dangerous as it sounds, so the router refuses to be constructed without an `authorize` callback.
 
-```ts title="src/server.ts"
-import { type ExpressRouterLike, iamAdminRouter } from '@gentleduck/iam/server/express'
+```ts title="src/server.ts" check=fragment
+import { iamAdminRouter } from '@gentleduck/iam/server/express'
 
 const createAdmin = iamAdminRouter(engine, {
-  authorize: (req) => (req.user?.isPlatformAdmin === true ? req.user.id : false),
+  // The engine decides who is an admin, so a suspension or a ban applies here too. An acting session never gets in.
+  authorize: async (req) =>
+    req.user && !req.user.actingAs && (await engine.can(req.user.id, 'manage', { type: 'access-admin', attributes: {} }))
+      ? { id: req.user.id }
+      : false,
   onAdminMutation: (event) => auditLog.write(event),
   redactPath: (path) => path.replace(/(\/subjects\/)[^/]+/, '$1:id'),
 })
-app.use('/api/iam-admin', createAdmin(() => express.Router() as unknown as ExpressRouterLike) as unknown as Router)
+app.use('/api/iam-admin', createAdmin(express.Router))
 ```
 
-`iamAdminRouter(engine, opts)` returns a function that takes Express's `Router`, so the package never imports Express itself. In plain JavaScript you can leave the casts out. The routes it mounts:
+`iamAdminRouter(engine, opts)` returns a function that takes Express's `Router`, so the package never imports Express itself. It fills the router `Router` makes and hands it back for Express to mount. The routes it mounts:
 
 | Method and path | Calls | Body |
 | --- | --- | --- |
@@ -311,8 +392,8 @@ app.use('/api/iam-admin', createAdmin(() => express.Router() as unknown as Expre
 
 Behaviour worth knowing:
 
-- **`authorize` runs on every route**, reads included. Returning a falsy value replies 401; throwing replies 500. Return the caller's id rather than `true`: it names the actor in the audit event and on the write itself.
-- **CSRF is on by default, and it applies to reads as well as mutations.** The built-in check refuses a browser request from another origin with 403, before `authorize` runs and without emitting an audit event. It reads `Sec-Fetch-Site`, which must be `same-origin`, so a page on a sibling subdomain is refused too, and a browser that does not send it must send an `Origin` that names the host. Page script cannot forge either header. A write must also be sent as JSON, which an HTML form cannot do. Requests carrying neither header - curl, server-to-server, native apps - pass, so bearer-token callers are unaffected as long as they send JSON. Pass `csrfCheck: false` to disable, or a predicate to let an admin UI on another origin in; a predicate that throws is a 403, not a 500. The first construction without an explicit `csrfCheck` logs a one-time notice.
+- **`authorize` runs on every route**, reads included. No DocDuck role grants `manage` on `access-admin`, so the router refuses everyone until you give that pair to a platform role of your own, held with no scope. Asking the engine, rather than reading a flag off the session, lets a suspension or a ban apply here too, and a session in which support acts as someone else never reaches the admin routes. Returning anything but `true` or the caller replies 401, an engine decision included; throwing replies 500. Return the caller's id rather than `true`: it names the actor in the audit event and on the write itself.
+- **CSRF is on by default, and it applies to reads as well as mutations.** The built-in check refuses a browser request from another origin with 403, before `authorize` runs and without emitting an audit event. It reads `Sec-Fetch-Site`, which must be `same-origin`, or `none` for a request the user started from the address bar or a bookmark, which no page sent. So a page on a sibling subdomain is refused too, and a browser that does not send it must send an `Origin` that names the host. Page script cannot forge either header. A write must also be sent as JSON, which an HTML form cannot do. Requests carrying neither header - curl, server-to-server, native apps - pass, so bearer-token callers are unaffected as long as they send JSON. Pass `csrfCheck: false` to disable, or a predicate to let an admin UI on another origin in; a predicate that throws is a 403, not a 500. The first construction without an explicit `csrfCheck` logs a one-time notice.
 - **`onAdminMutation` fires after every mutation**, success or failure, and never on a `GET`. It is fire-and-forget: the router does not await it, and a throw inside it is caught. `event.path` carries expanded route parameters, such as the subject ID, so pass `redactPath` when your audit sink sits outside your trust boundary. `event.targetId` names the subject too. `event.error` is the error's **class name** by default, because driver messages can carry credentials; `includeErrorMessage: true` opts into the full message.
 - **Rate limiting is out of scope.** Compose your own limiter at the mount point.
 - **`savePolicy` and `saveRole` run the validator first.** A document with an error-level issue is not written, and the router answers 400 with the codes.
@@ -323,59 +404,96 @@ Every wrapper is built on the same generic helpers, so the concepts above transf
 
 ### Hono
 
-```ts title="src/server.ts"
+```ts title="src/server.ts" check=fragment
 import { Hono } from 'hono'
+import { createIamSubjectCan } from '@gentleduck/iam/server/generic'
 import { iamBindAdminRouter, iamGuard } from '@gentleduck/iam/server/hono'
+import { bodyStatus, setDocumentStatus } from './documents'
 
-const app = new Hono<{ Variables: { userId: string } }>()
+const app = new Hono<{ Variables: { userId: string; actingAs?: string } }>()
 
-// Your auth middleware sets the id the guards read.
+// Your auth middleware sets the id the guards read, and who acts as that user, if anyone.
 app.use('*', async (c, next) => {
   const session = await verifySession(c.req.header('cookie'))
-  if (session) c.set('userId', session.userId)
+  if (session) {
+    c.set('userId', session.userId)
+    c.set('actingAs', session.actingAs)
+  }
   await next()
 })
 
 app.patch(
   '/teams/:team/documents/:id',
   iamGuard(engine, 'update', 'document', { getScope: (c) => c.req.param('team') }),
-  updateDocument,
+  // As on Express: a 400 for a body that is not JSON or a status the app does not take, and archive to archive.
+  async (c) => {
+    const status = bodyStatus(await c.req.json().catch(() => null), ['draft', 'published', 'archived'])
+    if (!status) return c.json({ error: 'Bad request' }, 400)
+    const { team, id } = c.req.param()
+    const can = createIamSubjectCan(engine, c.get('userId'))
+    if (status === 'archived' && (await can.with('archive', 'document', { resourceId: id, scope: team })) !== true) {
+      return c.json({ error: 'Forbidden' }, 403)
+    }
+    return c.json(await setDocumentStatus(id, status))
+  },
 )
 
-const admin = new Hono()
-iamBindAdminRouter(admin, engine, { authorize: (c) => platformAdminId(c) })
+const admin = new Hono<{ Variables: { userId: string; actingAs?: string } }>()
+iamBindAdminRouter(admin, engine, {
+  // As on Express: the engine decides, and an acting session never gets in.
+  authorize: async (c) => {
+    const id = c.get('userId')
+    if (!id || c.get('actingAs')) return false
+    return (await engine.can(id, 'manage', { type: 'access-admin', attributes: {} })) ? { id } : false
+  },
+})
 app.route('/api/iam-admin', admin)
 ```
 
-`iamAccessMiddleware` takes the same options as on Express. Name the parameter in the path you mount it on: `/teams/:team/*` gives `getScope` a team, `/teams/*` does not.
+`iamAccessMiddleware` takes the same options as on Express. Name the parameter in the path you mount it on: `/teams/:team/*` gives `getScope` a team, `/teams/*` does not. Its default `getResource` reads the path below that mount point, as Express's `req.path` is, so `/teams/t1/documents/doc-1` is checked as `documents`. On a route of its own, such as `app.get('/files/*', mw, handler)`, or `app.all('/files/*', mw, handler)` on a request no later route below `/files` matches, it reads below the base path of the app, so `/files/report.pdf` is checked as `files`. `app.use('/teams/:team/*', mw)` followed only by `app.all('/teams/:team/*', proxy)` looks the same to the middleware as `app.all('/teams/:team/*', mw, proxy)`, so it reads as a route of its own too, and is checked as `teams`. Mount it on a sub-app there, as `app.route('/teams/:team', new Hono().use('*', mw))`, which reads below `/teams/:team` whatever follows it, or pass a `getResource` of your own. In it, `c.req.path` is the whole path. The [Hono page](/duck-iam/server/hono#shapes-hono-registers-alike) lists the shapes Hono registers alike.
 
 `iamBindAdminRouter(router, engine, opts)` wires the same six routes onto a router you already own and returns it for chaining.
 
 ### Next.js App Router
 
-```ts title="app/api/teams/[team]/documents/[id]/route.ts"
-import { withIamAccess } from '@gentleduck/iam/server/next'
+```ts title="app/api/teams/[team]/documents/[id]/route.ts" check=fragment
+import { checkIamAccessWith, withIamAccess } from '@gentleduck/iam/server/next'
 import { engine } from '@/lib/access'
+import { bodyStatus } from '@/lib/documents'
+
+const userIdOf = async (req: Request) => (await getSession(req))?.user.id ?? null
 
 export const PATCH = withIamAccess(engine, 'update', 'document',
   async (req, ctx) => {
     const params = await ctx.params
-    return Response.json(await updateDocument(params?.id, await req.json()))
+    // The body changes the status alone: the team and the owner stay as the check saw them. A body that is not
+    // JSON, or a status the app does not take, is a 400.
+    const status = bodyStatus(await req.json().catch(() => null), ['draft', 'published', 'archived'])
+    if (!status || !params.id) return Response.json({ error: 'Bad request' }, { status: 400 })
+    if (status === 'archived') {
+      const userId = await userIdOf(req)
+      const scope = params.team
+      const allowed = userId && (await checkIamAccessWith(engine, userId, 'archive', 'document', { resourceId: params.id, scope }))
+      if (allowed !== true) {
+        return Response.json({ error: 'Forbidden' }, { status: 403 })
+      }
+    }
+    return Response.json(await setDocumentStatus(params.id, status))
   },
   {
-    getUserId: async (req) => (await getSession(req))?.user.id ?? null,
+    getUserId: userIdOf,
     getScope: (_req, params) => params?.team,
   },
 )
 ```
 
-`getUserId` is **required** - `withIamAccess` throws at construction without it. The wrapper awaits `ctx.params` (Next 15 makes it a promise) and uses `params.id` as the resource id.
+`getUserId` is **required** - `withIamAccess` throws at construction without it. The wrapper awaits `ctx.params` (Next 15 makes it a promise) and uses `params.id` as the resource id. It checks one action, so the handler checks `archive` itself before it archives.
 
 The other Next.js exports:
 
 | Export | Use |
 | --- | --- |
-| `checkIamAccess(engine, subjectId, action, resourceType, resourceId?, scope?, environment?, attributes?)` | one check inside a Server Component or server action |
+| `checkIamAccess(engine, subjectId, action, resourceType, resourceId?)`, or `checkIamAccessWith(engine, subjectId, action, resourceType, { resourceId?, scope?, environment?, attributes? }?)` past the id | one check inside a Server Component or server action |
 | `getIamPermissions(engine, subjectId, checks, environment?)` | build the permission map in a layout, pass it to the client provider |
 | `createIamNextMiddleware(engine, { rules, getUserId, getEnvironment?, getScope?, getResourceId?, getResourceAttributes?, onDenied?, onUnauthorized?, onError? })` | Edge middleware; returns `null` when the request passes or no rule matches, otherwise a 401/403/500 `Response` |
 | `createIamAdminHandlers(engine, { authorize, ... })` | `{ listPolicies, listRoles, savePolicy, saveRole, assignRole, revokeRole }` route handlers |
@@ -386,27 +504,41 @@ Each middleware rule is `{ pattern, resource, action?, scope? }`, where `pattern
 
 ```ts title="src/access.guard.ts"
 import { Injectable, type CanActivate } from '@nestjs/common'
-import { IamAuthorize, iamNestAccessGuard } from '@gentleduck/iam/server/nest'
+import type { IamPrimitives } from '@gentleduck/iam'
+import { iamNestAccessGuard } from '@gentleduck/iam/server/nest'
 import { engine } from './access'
+import { findDocument } from './documents'
 
 @Injectable()
 export class AccessGuard implements CanActivate {
   canActivate = iamNestAccessGuard(engine, {
     getScope: (req) => req.params?.team,
-    getResourceAttributes: async (req, ctx) =>
+    getResourceAttributes: async (req, ctx): Promise<IamPrimitives.Attributes> =>
       ctx.resource === 'document' && req.params?.id
         ? { ownerId: (await findDocument(req.params.id))?.ownerId ?? null }
         : {},
   })
 }
-
-// In a controller:
-@IamAuthorize({ action: 'delete', resource: 'document' })
-@Delete(':id')
-remove(@Param('id') id: string) { /* ... */ }
 ```
 
-A handler with **no** `@IamAuthorize` decorator is allowed through untouched - the guard only enforces what you annotate. `@IamAuthorize({ infer: true })` derives the action from the HTTP method and the resource from the first non-parameter route segment, so `/teams/:team/documents/:id` is checked as `teams`. Name the resource yourself on nested routes. `getResourceAttributes` receives the resolved `{ action, resource, resourceId, scope }` so you can load the right row; return `null` for an absent value, never `undefined`.
+```ts title="src/documents.controller.ts"
+import { Controller, Delete, Param, UseGuards } from '@nestjs/common'
+import { IamAuthorize } from '@gentleduck/iam/server/nest'
+import { AccessGuard } from './access.guard'
+
+// The guard bound to the controller. Without it no route here is checked.
+@UseGuards(AccessGuard)
+@Controller('teams/:team/documents')
+export class DocumentsController {
+  @IamAuthorize({ action: 'delete', resource: 'document' })
+  @Delete(':id')
+  remove(@Param('id') id: string) { /* ... */ }
+}
+```
+
+`@IamAuthorize` only records what to check: nothing checks it until the guard is bound, by `@UseGuards(AccessGuard)` on the controller or the route, or for the whole app by `{ provide: APP_GUARD, useClass: AccessGuard }` in a module's `providers`. Left unbound, the decorated delete runs for every caller, signed-out ones included, with no compile error and no warning from Nest.
+
+A handler with **no** `@IamAuthorize` decorator is allowed through untouched - the guard only enforces what you annotate. `@IamAuthorize({ infer: true })` derives the action from the HTTP method and the resource from the first non-parameter segment of the route's own path, the controller's and the handler's, so `/teams/:team/documents/:id` is checked as `teams`. A global prefix, a URI version or a `RouterModule` path in front of it does not count. Name the resource yourself on nested routes. `getResourceAttributes` receives the resolved `{ action, resource, resourceId, scope }` so you can load the right row; return `null` for an absent value, never `undefined`.
 
 `createIamEngineProvider(factory)` gives you a `{ provide, useFactory }` descriptor bound to the exported token `IAM_ACCESS_ENGINE_TOKEN`, and `createIamAdminOperations(engine, { authorize })` returns the admin methods for your own controller.
 
@@ -431,14 +563,15 @@ The deny path is uniform: no subject gives 401 and a `false` decision gives 403.
 3. Call `/api/permissions?team=acme.design&docs=doc-1` as Bob and check the returned keys carry the `@acme.design:` prefix.
 4. Mount the admin router with `authorize: () => false` and confirm every route replies 401, including `GET /policies`.
 5. Wire `onAdminMutation` to `console.log`, then `PUT /policies` and inspect the event: `action`, `target`, `targetId`, `success`, and a `path` you have redacted.
+6. As Bob, `PATCH /teams/acme.design/documents/doc-1` with `{ "status": "archived" }` and confirm 403, then send it as Carol and confirm 200. Send `{ "status": 7 }`, and a body that is not JSON, and confirm both get 400.
 
 ## See also
 
-- [Express integration](/duck-iam/integrations/server/express) - full options tables for middleware, guard, and admin router
-- [Generic server helpers](/duck-iam/integrations/server/generic) - `iamExtractEnvironment`, `IAM_METHOD_ACTION_MAP`, the audit event shape
-- [Hono](/duck-iam/integrations/server/hono), [Next.js](/duck-iam/integrations/server/next), [NestJS](/duck-iam/integrations/server/nest)
+- [Express integration](/duck-iam/server/express) - full options tables for middleware, guard, and admin router
+- [Generic server helpers](/duck-iam/server/generic) - `iamExtractEnvironment`, `IAM_METHOD_ACTION_MAP`, the audit event shape
+- [Hono](/duck-iam/server/hono), [Next.js](/duck-iam/server/next), [NestJS](/duck-iam/server/nest)
 - [Engine hooks](/duck-iam/advanced/engine/hooks) - `beforeEvaluate` ordering and error semantics
-- [Permission map](/duck-iam/integrations/client/permission-map) - the exact key format
+- [Permission map](/duck-iam/client/permission-map) - the exact key format
 - [Admin API](/duck-iam/advanced/engine/admin) - what each admin method invalidates
 
 ---

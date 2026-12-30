@@ -131,7 +131,7 @@ The engine owns no data. It asks the adapter for Alice's roles, turns those role
 
 Both take the same five arguments:
 
-```ts
+```ts check=excerpt
 engine.can(subjectId, action, resource, environment?, scope?): Promise<boolean>
 engine.check(subjectId, action, resource, environment?, scope?): Promise<AccessControl.ModeResult<TMode>>
 ```
@@ -175,7 +175,7 @@ console.log(decision.timestamp) // 1772668800000
 
 Roles do not run directly. This is what your `viewer` role becomes:
 
-```ts
+```ts check=excerpt
 {
   id: '__rbac__',
   name: 'RBAC Policies',
@@ -210,7 +210,7 @@ RBAC and ABAC are the same machine. A role is shorthand for a policy.
 
 ## The decision object
 
-```ts
+```ts check=excerpt
 interface IDecision {
   readonly allowed: boolean
   readonly effect: 'allow' | 'deny'
@@ -238,7 +238,7 @@ interface IDecision {
 
 ## The resource object
 
-```ts
+```ts check=excerpt
 interface IResource<TResource extends string = string> {
   readonly type: TResource
   readonly id?: string
@@ -246,7 +246,7 @@ interface IResource<TResource extends string = string> {
 }
 ```
 
-```ts
+```ts check=excerpt
 // Type only - enough for role checks
 { type: 'document', attributes: {} }
 
@@ -314,7 +314,7 @@ Chapter 2 turns that single role into a hierarchy.
 ## See also
 
 - [Role definition](/duck-iam/core/roles/definition) - the full `RoleBuilder` reference
-- [Memory adapter](/duck-iam/integrations/adapters/memory) - every seed option
+- [Memory adapter](/duck-iam/adapters/memory) - every seed option
 - [Engine methods](/duck-iam/advanced/engine/methods) - `can`, `check`, `authorize`, and the rest
 - [Primitives](/duck-iam/core/primitives) - `ISubject`, `IResource`, `IDecision`, `Attributes`
 - [Chapter 2: role hierarchies](/duck-iam/course/chapter-2)

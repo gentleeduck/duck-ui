@@ -22,21 +22,23 @@ section: Advanced
 
 Step `T` counts the policies and roles the store would hold once the row is saved, and the pairs of an action and a resource that the [compiled table](/duck-iam/advanced/engine/compiled) would hold, with each entry in the index of the policies that hold a wildcard counted as twelve. More policies than `maxPolicies` or roles than `maxRoles` and the engine would load none of them, so the write is refused with `IAM_VALIDATION_FAILED` and the issue `LIMIT_EXCEEDED`, which names the count and the cap. Past `IAM_MAX_TABLE_PAIRS`, 1,000,000, the table would not be built and every check would be denied, so the write is refused instead: `IAM_VALIDATION_FAILED` with the issue `LIMIT_EXCEEDED`, which names the counts. It costs one read of the stored policies and roles per write. A loop that saves thousands of rows one at a time pays it each time, so load many rows with `import`, which reads them once for the whole snapshot. A list the adapter cannot read, because a stored row is broken, counts as empty: that row already denies every check, and a write is how you fix it.
 
-The guards at `B`, `D` and `T` run **before** the adapter is touched, so a rejected write leaves storage untouched - the engine test `does not touch the adapter when validation fails` pins that. The validator at `C` is a dynamic import of about 7 KB gzipped, loaded on the first write and memoised; `engine.preload({ validator: true })` front-loads it at boot instead. Step `F` is described in full on [caching and invalidation](/duck-iam/advanced/engine/caching); `H` matters in both modes, since both evaluate through the table.
+The guards at `B`, `D` and `T` run **before** the adapter is touched, so a rejected write leaves storage untouched - the engine test `does not touch the adapter when validation fails` pins that. Step `D` checks the row as given, copies it, refuses it when the copy lost a key the row shows, and checks the copy again; the copy is what the adapter is handed. A copy holds only an object's own enumerable data, so a getter of a class, an inherited key or a key that is not enumerable would never reach the store, and the write is refused with `IAM_VALIDATION_FAILED` and the issue `INVALID_TYPE` at that key. A row no copy can be made of, such as a `Proxy` or one holding a function, is refused the same way, at that value, and so is a copy JSON cannot write, such as one with a `bigint` in `metadata`, so that `import` in `replace` mode refuses it before it deletes anything. A row nested too deep to copy or to write as JSON, such as a `metadata` about 2,200 levels deep on Node, a few kB of JSON, is refused with the issue `LIMIT_EXCEEDED` at the value where it starts. It used to throw a bare `RangeError`, which a server answers with a 500. The validator at `C` is a dynamic import of about 7 KB gzipped, loaded on the first write and memoised; `engine.preload({ validator: true })` front-loads it at boot instead. Step `F` is described in full on [caching and invalidation](/duck-iam/advanced/engine/caching); `H` matters in both modes, since both evaluate through the table.
 
-One more step follows `H` when `hooks.onMutation` is wired: the write emits its [mutation event](/duck-iam/advanced/engine/hooks). It fires **after** the adapter write resolves and after invalidation, in that order, so a write that threw emits nothing and a consumer reacting to an event never reads a cache still holding the old answer. With the hook unset the sink is left off entirely and no events are allocated.
+One more step follows `H` when `hooks.onMutation` is wired: the write emits its [mutation event](/duck-iam/advanced/engine/hooks). It fires **after** the adapter write resolves and after invalidation, in that order, so a write that threw emits nothing and a consumer reacting to an event never reads a cache of this engine, or of one in the same process that shares its invalidator, still holding the old answer. An engine on another node drops its cache when the bus delivers, a few milliseconds later, or at `cacheTTL` if the bus is down, so a consumer that needs the new answer should ask the engine that wrote. With the hook unset the sink is left off entirely and no events are allocated.
 
 Reads (`listPolicies`, `getPolicy`, `listRoles`, `getRole`, `getAttributes`, `export`) skip everything from `C` onward - they validate their arguments and delegate.
 
 ## API reference
 
+Every single write takes an optional `opts.signal`, an `AbortSignal`, beside `actor`: `savePolicy`, `deletePolicy`, `saveRole`, `deleteRole`, `assignRole`, `revokeRole` and `setAttributes`, and the `opts` of each row of a batch the engine writes one row at a time. The engine hands the adapter a signal that aborts when yours does or when it gives up at `adapterTimeoutMs`. A write whose signal has already aborted is not started and rejects with the signal's reason, and a `signal` that is no `AbortSignal` is refused with `IAM_VALIDATION_FAILED`. Moves, `import`, and an adapter's own `assignRoleMany` and `revokeRoleMany` take none. Only the HTTP adapter acts on it; see [after a write times out](#after-a-write-times-out). Since 6.1.0.
+
 ### Policies
 
-```ts
+```ts check=excerpt
 listPolicies(): Promise<AccessControl.IPolicy<TAction, TResource, TRole>[]>
 getPolicy(id: string): Promise<AccessControl.IPolicy<TAction, TResource, TRole> | null>
-savePolicy(policy: AccessControl.IPolicy<TAction, TResource, TRole>, opts?: { actor?: string }): Promise<void>
-deletePolicy(id: string, opts?: { actor?: string }): Promise<void>
+savePolicy(policy: AccessControl.IPolicy<TAction, TResource, TRole>, opts?: { actor?: string; signal?: AbortSignal }): Promise<void>
+deletePolicy(id: string, opts?: { actor?: string; signal?: AbortSignal }): Promise<void>
 ```
 
 ```ts
@@ -44,38 +46,42 @@ await engine.admin.savePolicy({
   id: 'office-hours',
   name: 'Office hours only',
   algorithm: 'deny-overrides',
+  targets: { actions: ['create', 'update', 'delete'], resources: ['post', 'comment'] },
   rules: [
     {
-      id: 'deny-outside-hours',
-      effect: 'deny',
-      priority: 100,
-      actions: ['*'],
-      resources: ['*'],
+      id: 'allow-in-hours',
+      effect: 'allow',
+      priority: 1,
+      actions: ['create', 'update', 'delete'],
+      resources: ['post', 'comment'],
       conditions: {
-        any: [
-          { field: 'environment.hour', operator: 'lt', value: 9 },
-          { field: 'environment.hour', operator: 'gt', value: 17 },
+        all: [
+          { field: 'environment.hour', operator: 'gte', value: 9 },
+          { field: 'environment.hour', operator: 'lt', value: 18 },
         ],
       },
     },
-    { id: 'allow-all', effect: 'allow', priority: 1, actions: ['*'], resources: ['*'], conditions: { all: [] } },
   ],
 })
 
 await engine.admin.deletePolicy('office-hours')
 ```
 
+The policy allows writes on posts and comments from 9:00 to 18:00. Outside those hours, and for a check with no `hour`, no rule matches and it votes `defaultEffect`, a deny. A deny for the night with an allow for the rest would let a check with no `hour` through, since `hour lt 9` is then false. Name only pairs your roles grant, and keep the target to them: on a pair no role grants, an allow is the only vote and lets everyone in, a subject with no role included. See [cross-policy evaluation](/duck-iam/core/cross-policy).
+
 `savePolicy` is upsert in every shipped adapter - saving an existing ID replaces it. Both writes call `invalidatePolicies()`.
+
+A save replaces the whole row, and the last save wins. No version, ETag or `If-Match` is checked, so an editor who saves a copy read before another admin's change puts back what that admin took out: a deny rule, a condition, a permission, or an `inherits` edge that `deleteRole` removed. Read the row again just before you save it, and save from what you read. `saveRole` works the same way.
 
 Prefer `definePolicy()` over hand-written objects: the builder validates as you go and produces exactly this shape. See [building policies](/duck-iam/core/policies/building).
 
 ### Roles
 
-```ts
+```ts check=excerpt
 listRoles(): Promise<AccessControl.IRole<TAction, TResource, TRole, TScope>[]>
 getRole(id: string): Promise<AccessControl.IRole<TAction, TResource, TRole, TScope> | null>
-saveRole(role: AccessControl.IRole<TAction, TResource, TRole, TScope>, opts?: { actor?: string }): Promise<void>
-deleteRole(id: string, opts?: { actor?: string }): Promise<void>
+saveRole(role: AccessControl.IRole<TAction, TResource, TRole, TScope>, opts?: { actor?: string; signal?: AbortSignal }): Promise<void>
+deleteRole(id: string, opts?: { actor?: string; signal?: AbortSignal }): Promise<void>
 ```
 
 ```ts
@@ -90,11 +96,17 @@ await engine.admin.saveRole(
 )
 ```
 
-`saveRole` invalidates with `role.id`, `deleteRole` with the ID you passed. Both therefore evict only the subject-cache entries that hold that role - directly or through inheritance - not the whole subject cache. With no role list cached, the engine cannot tell who they are, and every subject goes.
+`saveRole` and `deleteRole` drop every cached subject, and publish `{ kind: 'roles' }` with no role id to the other engines. A store whose id column ignores case may have rewritten another spelling of the role, so the subjects that hold the id as typed are not all that change.
+
+`deleteRole` also takes the role from every subject that holds it, at every scope, and out of the `inherits` of every other role. Every shipped adapter does that, and the HTTP adapter's server must too. It is for good: saving the role again gives it to nobody, and no import brings the grants back, since a snapshot holds none. So deleting a ban role lifts every ban it carried. To repair a role row that does not load, save over it with `saveRole` instead.
+
+<Callout tone="warning" title="A role edit can open a pair to a policy's allow">
+The roles vote only on a pair some role grants. Take away the last grant of a pair that a policy allows, by editing a role or deleting it, and that allow becomes the only vote there: it lets everyone in, a subject with no role included. To take access away in an incident, save a deny policy rather than edit a role. See [cross-policy evaluation](/duck-iam/core/cross-policy).
+</Callout>
 
 ### Assignments
 
-```ts
+```ts check=excerpt
 assignRole(subjectId: string, roleId: TRole, scope?: TScope, opts?: IamAdapter.IAssignOptions): Promise<void>
 revokeRole(subjectId: string, roleId: TRole, scope?: TScope, opts?: IamAdapter.IRevokeOptions): Promise<void>
 updateAssignmentScope(
@@ -113,15 +125,29 @@ await engine.admin.revokeRole('user-1', 'admin', 'org-1')     // that scope only
 await engine.admin.revokeRole('user-1', 'admin')              // every scope
 ```
 
-Omitting `scope` on `revokeRole` removes the assignment across **all** scopes, in every shipped adapter. That asymmetry with `assignRole` (where omitting `scope` creates one unscoped grant) is deliberate and contractual.
+Omitting `scope` on `revokeRole` removes the assignment across **all** scopes, in every shipped adapter. That asymmetry with `assignRole` (where omitting `scope` creates one unscoped grant) is deliberate and contractual. So no call takes away an unscoped grant alone: `revokeRole('user-bob', 'suspended')`, written to lift a suspension given everywhere, also lifts one bob holds at `org-2`. Give a ban that is lifted on its own a role of its own, as the [cookbook](/duck-iam/guides/cookbook#deny-a-suspended-subject-regardless-of-role) does with `banned` beside `suspended`.
 
-`updateAssignmentScope` moves a grant between scopes. When the adapter implements the optional `updateAssignmentScope`, the engine calls that. Otherwise it checks that the grant is held, then calls `revokeRole(fromScope)` and `assignRole(toScope)`. A grant that is not held at `fromScope` is left alone either way: nothing is written and no event is sent. The `actor` argument reaches the store's provenance column where one exists (`updated_by` on the Drizzle and Prisma schemas) and `onMutation`.
+A revoke must name the grant as it was given. One under another spelling of a grant the subject holds, such as `revokeRole('alice', 'editor', 'Org-1')` for a grant at `org-1`, a scope with a trailing space, or `Editor` for `editor`, throws `IAM_ENGINE_PARAM_INVALID` with `reason: 'collides'` and `meta.name` naming `scope`, `roleId` or `subjectId`, and removes nothing. Up to 6.0.0 it resolved and removed nothing, so the caller took the grant for gone while it kept granting. A revoke of a grant the subject holds under no spelling still resolves quietly, and one the subject holds exactly removes only that one. Memory and File also refuse another spelling of the subject; Redis, Drizzle and Prisma look at the subject's own grants only. On Drizzle or Prisma a column that takes the two spellings for one, as MySQL's default collation or a `citext` column does, removes the grant instead. Over HTTP the server's adapter decides.
 
-All three invalidate exactly one subject.
+`updateAssignmentScope` moves a grant between scopes. When the adapter implements the optional `updateAssignmentScope`, as every shipped one does, the engine calls that. Otherwise it checks that the grant is held, then writes it at `toScope` with `assignRole`, and only then takes it from `fromScope` with `revokeRole`. A grant that is not held at `fromScope` is left alone either way: nothing is written and no event is sent. The Redis adapter's own move needs `eval`, and is refused without it, with nothing written; see [Redis](/duck-iam/adapters/redis#scope). The HTTP adapter's is one `PATCH` your server must answer; see [HTTP](/duck-iam/adapters/http#wire-protocol).
+
+The two-write path keeps what it can of the grant. Between the two writes the subject holds the role at both scopes, so a ban is held at one scope or both all along. Up to 6.0.0 it revoked first, so for a moment a ban was held at neither scope and a check at either let the subject in. The role list it reads must be a list of ids, matched exactly; a list answered as text is refused with `IAM_VALIDATION_FAILED`, where before a role list `'editor-in-chief'` counted as holding `editor`, and the move granted it. The grant's attributes, as `getSubjectScopedRoles` answers them, go with it.
+
+No adapter read answers a grant's time window, and two writes would drop it, so a time-boxed grant came back permanent before 6.1.0. Now the engine reads `getSubjectGrantBoundary` first, and while it says the subject holds any grant with a start or an end ahead, the move is refused before anything is written: `IAM_ENGINE_SCOPE_MOVE_FAILED` with `reason: 'time-boxed'`. An adapter with no such method is refused with `reason: 'window-unknown'`, unless it declares `storesGrantWindows: false`. The memory and Redis adapters declare it, as they cannot store a window. An adapter that keeps windows should implement `updateAssignmentScope`.
+
+Before the first write, the engine asks the adapter's `assertWritableGrant`, where it has one, of both grants, the new one and the old one. Either refused, the move throws that refusal with nothing written. Before 6.1.0 a grant refused after the revoke, such as one whose revoke URL the HTTP adapter would not send, left the subject with neither grant, and a ban was lifted.
+
+A move between two spellings of one scope, such as `org-1` and `ORG-1`, is refused outside `withTransaction`, with `reason: 'not-atomic'` and nothing written. A store whose scope column ignores case, accents or trailing spaces takes the two for one row, so the grant would write nothing and the revoke would take the grant at both, a ban with it. Inside a transaction no check sees that, and the engine writes the grant again where it is missing.
+
+A revoke with no scope takes the role at every scope, so moving an unscoped grant took the subject's scoped grants of that role as well, and a ban held at a scope was gone. No read can rule that out, since one from a replica that is behind misses a ban granted a moment ago, so on this path a move of an unscoped grant is now refused before anything is written, with `reason: 'unscoped'`. Moving a scoped grant, to a scope or to none, revokes only that scope and still works. Every shipped adapter moves a grant itself, HTTP since 6.1.0, and so moves an unscoped grant alone.
+
+When a write fails, the call throws `IAM_ENGINE_SCOPE_MOVE_FAILED`, with the failure as its `cause`. When a new grant fails, the grants the batch added before it are taken back. If the store refused it before writing, and those were taken back, the subject holds what it held: `reason: 'restored'`. A refusal is one of the codes raised before any write, such as `IAM_SCOPE_INVALID`, `IAM_ROLE_NOT_FOUND` or `IAM_ASSIGN_OPTIONS_UNSUPPORTED`, or an HTTP status that says the server applied nothing, such as 400, 403, 404, 409 or 422. Any other failure may still land: a timeout, a lost connection, a 5xx, a 408 or 499, or a response too large to read after a 2xx. Then `reason` is `'unsettled'`. Once every new grant is written, the old ones are taken, and each moved grant is read again at its new scope and written again where it is missing. A failure there ends the writes, since writing a missing grant again could land it before the ban beside it: each grant is only read, and `meta.unsettled` lists each move not done, as `{ subjectId, roleId, fromScope, toScope }`, with `heldAtNeither: true` on one read as held at neither scope. Give that grant again by hand once the writes have settled. An unsettled move may leave the role at both scopes, or at neither. `onMutation` gets an event for each write that landed: `role.assigned` for the new grant, `role.revoked` for the old one, or one `role.scope-changed` for a move done. Up to 6.0.0 a failed grant lost the grant with no event; `reason: 'lost'` is no longer thrown. The `actor` argument reaches the store's provenance column where one exists (`updated_by` on the Drizzle and Prisma schemas) and `onMutation`.
+
+All three drop every cached subject and publish `{ kind: 'roles' }`; see the table on [caching and invalidation](/duck-iam/advanced/engine/caching).
 
 #### `'*'` is refused as an assignment scope
 
-`'*'` is a global wildcard on the *lookup* side, so granting it would write a row that covers every scope at once. The engine refuses it on the grant direction and accepts it on the lookup direction:
+`'*'` is no wildcard anywhere: a stored `'*'` is the literal tenant `"*"`, matched as that text. The engine refuses it on the grant direction, so that tenant cannot be made again, and accepts it on the lookup direction, so an old row can go. A revoke at `'*'` deletes only such a row; to take a role at every scope, call `revokeRole` with no scope:
 
 | Call | Direction | `'*'` |
 | --- | --- | --- |
@@ -134,7 +160,7 @@ A revoke addresses a row that already exists, and an operator holding `'*'` rows
 
 ### Batch assignments
 
-```ts
+```ts check=excerpt
 assignRoles(rows: readonly IAssignRow<TRole, TScope>[]): Promise<Batch.Result<IAssignRow, Batch.Change>>
 revokeRoles(rows: readonly IRevokeRow<TRole, TScope>[]): Promise<Batch.Result<IRevokeRow, Batch.Change>>
 moveRoleScopes(rows: readonly IMoveRow<TRole, TScope>[]): Promise<Batch.Result<IMoveRow>>
@@ -143,38 +169,46 @@ invalidateSubjects(subjectIds: readonly string[]): void
 
 A row is a plain triple plus its own per-call options:
 
-```ts
+```ts check=excerpt
 interface IAssignRow<TRole, TScope> { subjectId: string; roleId: TRole; scope?: TScope; opts?: IAssignOptions }
 interface IMoveRow<TRole, TScope>   { subjectId: string; roleId: TRole; fromScope?: TScope; toScope?: TScope; actor?: string }
 ```
 
 ```ts
+// Both roles must be saved first: a role no store defines stops the batch before any row is written.
+await engine.admin.saveRole({ id: 'editor', name: 'Editor', permissions: [{ action: 'update', resource: 'post' }] })
+await engine.admin.saveRole({ id: 'viewer', name: 'Viewer', permissions: [{ action: 'read', resource: 'post' }] })
+
 const result = await engine.admin.assignRoles([
   { subjectId: 'user-1', roleId: 'editor', scope: 'org-1' },
+  // `expiresAt` needs the Drizzle adapter. The others refuse it.
   { subjectId: 'user-2', roleId: 'viewer', scope: 'org-1', opts: { expiresAt: new Date('2030-01-01') } },
 ])
 // result.applied === 2
 // result.outcomes[0] === { row: {...}, ok: true, value: { changed: true } }
 ```
 
-`startsAt`, `expiresAt` and `attributes` need the Drizzle adapter. The others throw `IAM_ASSIGN_OPTIONS_UNSUPPORTED`, since dropping an `expiresAt` would make the grant permanent.
+`startsAt`, `expiresAt` and `attributes` need the Drizzle adapter. The others throw `IAM_ASSIGN_OPTIONS_UNSUPPORTED`, since dropping an `expiresAt` would make the grant permanent. Drizzle throws the same, with `fields: ['expiresAt']`, for an `expiresAt` that is not ahead of the clock: up to 6.0.0 it stored such a grant and reported it assigned, so a ban given with a past end did nothing. On Drizzle a row for a grant the subject already holds must ask for the same window and attributes, or the batch throws `IAM_ASSIGN_GRANT_HELD` before it writes a row. To change a window, revoke the grant and assign it again, in one `withTransaction` where the driver holds one; see [changing a grant's window](/duck-iam/adapters/drizzle#changing-a-grants-window-or-attributes). Pass the grant's scope to the revoke: one with no scope takes the role at every scope, scoped bans included, so a grant with no scope cannot be revoked alone. The grant comes back last in `scopedRoles`, so a condition that reads a grant by its place can then read another one. A `scope` needs an adapter with `getSubjectScopedRoles`, which every shipped one has. On one without it, a grant in a scope and a move into one throw `IAM_ASSIGN_OPTIONS_UNSUPPORTED` with `fields: ['scope']` before any row is written, since no check would ever read that grant.
 
 `Batch.Result` is `{ outcomes, applied }`, with one outcome per input row **in input order**, so matching by index stays exact. An outcome carries the row it describes rather than a key derived from it - a `(subject, role, scope)` triple of free-form strings has no unambiguous encoding into one key, and an earlier space-joined version collided whenever an id contained a space.
 
-Every row comes back `ok`: the grant is in place afterwards whether or not this call is what put it there. `outcome.value.changed` distinguishes the two where the driver could say - `true` when this row accounts for a write the statement made, `false` when the row was already in that state or an earlier row of the same batch already accounts for the write, so a write is credited to exactly one row. It is **absent**, not guessed, when the driver could not report it: MySQL has no `RETURNING`, and the per-row fallback's single-row methods return `void`. A `moveRoleScopes` row is `ok` even when the grant was not held and nothing moved, and it never has a `value`.
+Every row comes back `ok`: the grant is in place afterwards whether or not this call is what put it there. `outcome.value.changed` distinguishes the two where the driver could say - `true` when this row accounts for a write the statement made, `false` when the row was already in that state, the same window and attributes included, or an earlier row of the same batch already accounts for the write, so a write is credited to exactly one row. It is **absent**, not guessed, when the driver could not report it: MySQL has no `RETURNING`, and the per-row fallback's single-row methods return `void`. A `moveRoleScopes` row is `ok` even when the grant was not held and nothing moved, and it never has a `value`.
 
-Three behaviours worth knowing:
+Four behaviours worth knowing:
 
-- **Every row is validated before any is written.** A malformed row aborts the whole batch rather than half-applying it - a caller who fixes that row and retries would otherwise double-apply every row that had already landed.
-- **A batch that throws part-way still settles.** The engine invalidates *every requested* subject, not just the ones known to have landed: the set-based adapters cannot say how far they got, and dropping a cache entry that did not need it costs one reload where keeping a stale one costs a wrong answer. Events are emitted only for rows known to have landed. `moveRoleScopes` settles row by row instead, so after a throw only the rows it reached are invalidated.
-- **One statement where the adapter offers one.** `assignRoles` uses `adapter.assignRoleMany` when present, otherwise one call per row. `moveRoleScopes` delegates to `updateAssignmentScope` per row.
+- **Every row is validated before any is written.** A malformed row aborts the whole batch rather than half-applying it - a caller who fixes that row and retries would otherwise double-apply every row that had already landed. A row with a field the engine does not read is malformed: a grant row holds `subjectId`, `roleId`, `scope` and `opts`, a window, attributes and an actor go under `opts`, and a move row holds `subjectId`, `roleId`, `fromScope`, `toScope` and `actor`. So `expiresAt` beside the triple, as a row read from a grants table holds it, or a misspelt `expireAt` or `toScope`, throws `IAM_VALIDATION_FAILED` with `UNKNOWN_FIELD` at that field, and names the field it was likely meant as. Up to 6.0.0 such a field was dropped, so the grant never expired, or the move went to no scope. A row that is not an object, `null` included, throws `IAM_ENGINE_PARAM_INVALID`. A role no store defines stops the batch too, with `IAM_ROLE_NOT_FOUND`, on every adapter: where the engine writes row by row, it first asks `getRole` once for each role of the batch, and `moveRoleScopes` always does, before any move. On an adapter that declares `storesGrantWindows: false`, as memory and Redis do, a `startsAt` or `expiresAt` is refused before any row too. What an adapter refuses only at its own write still stops the batch at that row, with the rows before it written: a window on Prisma or the file adapter, another spelling of a subject on Prisma, or a role deleted between the check and the write. Until 6.1.0 a role no store defined did that on every adapter but Drizzle.
+- **A batch is whole to a check only in one statement or one transaction.** Written one row after another, a check between two rows sees the batch half done: a grant written before the ban beside it, or a ban revoked before the grant beside it, allows what neither end allows. So where the adapter has no batch form of the call, `assignRoleMany` for `assignRoles` and `revokeRoleMany` for `revokeRoles`, a batch that gives one subject more than one role is refused outside `withTransaction`, before any write, with `IAM_ENGINE_BATCH_NOT_ATOMIC` (`meta: { subjectId, constraint }`), `subjectId` as a row of the batch spells it. Subjects are compared as a store may compare them, without case, accents or trailing spaces, so `alice` and `ALICE` count as one. Rows for different subjects, and rows of one role at several scopes, are written as before. No adapter moves a batch in one statement, so a `moveRoleScopes` batch that moves more than one role of a subject is refused outside a transaction too, with `IAM_ENGINE_SCOPE_MOVE_FAILED` and `reason: 'not-atomic'`. Run such a batch in `withTransaction`, or make one call per role, in an order that holds: a ban before the grant beside it, and a grant's revoke before its ban's. The memory, file, Redis and HTTP adapters have no batch form and no transaction, so there make one call per role. Prisma has `assignRoleMany` and no `revokeRoleMany`. Drizzle has both, runs them in a transaction of its own, and refuses such a batch itself where it cannot open one; see [Drizzle](/duck-iam/adapters/drizzle#transactions-and-consistency). Prisma refuses one where `$transaction` runs no interactive transaction; see [Prisma](/duck-iam/adapters/prisma#transactions-and-consistency).
+- **A batch that throws part-way still settles.** The engine drops every cached subject, not just the ones known to have landed: the set-based adapters cannot say how far they got, and dropping a cache entry that did not need it costs one reload where keeping a stale one costs a wrong answer. Events are emitted only for rows known to have landed. `moveRoleScopes` drops every cached subject at each write, and sends an event for each write that landed, as above.
+- **One statement where the adapter offers one.** `assignRoles` uses `adapter.assignRoleMany` when present, otherwise one `getRole` per distinct role and then one call per row, and `revokeRoles` likewise uses `adapter.revokeRoleMany`. `moveRoleScopes` calls the adapter's `updateAssignmentScope` per row where it has one, as every shipped adapter does. Otherwise it reads and checks every move first, then writes every grant at its new scope, then takes every old one, as `updateAssignmentScope` does for one.
 
-`invalidateSubjects(ids)` drops several subject cache entries in one call, collapsing duplicate ids. Use it after writing to the store outside `engine.admin`.
+`invalidateSubjects(ids)` drops several subject cache entries in one call, collapsing duplicate ids, here and, through the invalidator, on the other engines. Use it after writing to the store outside `engine.admin`. It takes a list: a bare string such as `'alice'` throws `IAM_ENGINE_PARAM_INVALID`, where up to 6.0.0 it cleared the subjects `a`, `l`, `i`, `c` and `e`. It drops each id as you typed it. On a subject column that does not compare ids exactly, such as `citext`, `COLLATE NOCASE`, a `uuid` column, or a MySQL table not yet migrated to exact ids, your write may have reached another spelling of the id. There call `engine.cache.invalidateRoles()` instead, which drops every cached subject here and on the other engines.
 
 <Callout tone="info" title="assignRole is idempotent">
-  All six shipped adapters deduplicate a repeated `(subject, role, scope)`:
+  All six shipped adapters deduplicate a repeated `(subject, role, scope)`.
+  On Drizzle the repeat must ask for the same window and attributes, or it
+  throws `IAM_ASSIGN_GRANT_HELD` and writes nothing:
   memory and file skip an existing pair, Redis uses `SADD`, Drizzle uses
-  `onConflictDoNothing` (`INSERT IGNORE` on MySQL), and Prisma reads first and swallows a racing writer's
+  `onConflictDoNothing` (on MySQL an `ON DUPLICATE KEY UPDATE` that changes nothing), and Prisma reads first and swallows a racing writer's
   `P2002`. The HTTP adapter behaves however your backend does. On Prisma the
   read cannot make the write atomic, so the unique index is what actually
   decides a race - it has to be the `NULLS NOT DISTINCT` one `schema.prisma`
@@ -184,8 +218,8 @@ Three behaviours worth knowing:
 
 ### Subject attributes
 
-```ts
-setAttributes(subjectId: string, attrs: IamPrimitives.Attributes, opts?: { actor?: string }): Promise<void>
+```ts check=excerpt
+setAttributes(subjectId: string, attrs: IamPrimitives.Attributes, opts?: { actor?: string; signal?: AbortSignal }): Promise<void>
 getAttributes(subjectId: string): Promise<IamPrimitives.Attributes>
 ```
 
@@ -194,9 +228,9 @@ await engine.admin.setAttributes('user-1', { department: 'engineering', level: '
 const attrs = await engine.admin.getAttributes('user-1')
 ```
 
-Shipped adapters shallow-merge rather than replace, so a partial patch keeps untouched keys. Set a key to `null` to blank it. The merge is a read-then-write in the SQL and Redis adapters and is **not** transactional - concurrent writers to the same subject can lose an update. Wrap it yourself when that matters:
+Shipped adapters shallow-merge rather than replace, so a partial patch keeps untouched keys. Set a key to `null` to blank it. A key set to `undefined` is refused, as it is with every value a store cannot keep as it is: JSON drops it, so up to 6.0.0 the SQL, file and Redis adapters removed the key, the HTTP adapter kept the old value, and the memory adapter stored `undefined`. The merge is a read-then-write in Prisma, in Drizzle on MySQL and SQLite, and in Redis without `eval`, and is **not** transactional there - concurrent writers to the same subject can lose an update. Drizzle on Postgres with a `jsonb` column and `json: 'native'` merges in the upsert itself, and Redis with `eval` merges by compare-and-set, so neither loses one. Where it matters on Prisma, wrap the write yourself:
 
-```ts
+```ts check=fragment
 await prisma.$transaction(
   async (tx) => {
     const existing = await tx.accessSubjectAttr.findUnique({ where: { subjectId: 'user-1' } })
@@ -212,9 +246,9 @@ await prisma.$transaction(
 engine.cache.invalidateSubject('user-1')
 ```
 
-The isolation level is what makes it safe: under the database's default one, two transactions can still read the same row and one write is lost. The loser now fails with `P2034`, so retry it. The last line is needed because this write goes around `engine.admin`.
+The isolation level is what makes it safe: under the database's default one, two transactions can still read the same row and one write is lost. The loser now fails with `P2034`, so retry it. It holds only where the driver runs a real transaction: Prisma's D1 adapter takes `Serializable` and runs no transaction, so there the recipe locks nothing and a write can still be lost. The last line is needed because this write goes around `engine.admin`. On a subject column that does not compare ids exactly, call `engine.cache.invalidateRoles()` there instead, as [`invalidateSubjects`](#batch-assignments) explains.
 
-For Redis, use `WATCH`/`MULTI`/`EXEC` or a Lua script.
+On Redis, `WATCH`/`MULTI`/`EXEC` or a Lua script of your own does not close the race while the adapter merges by `GET` and `SET`. Give the client `eval`, and the adapter's own merge is a compare-and-set; see [Redis](/duck-iam/adapters/redis).
 
 ### Argument validation
 
@@ -223,17 +257,29 @@ Every admin method validates before doing anything. Every guard throws a coded `
 | Guard | Applies to | Code and meta |
 | --- | --- | --- |
 | Non-empty string | `id`, `subjectId`, `roleId` | `IAM_ENGINE_PARAM_INVALID` (`meta: { name, reason: 'empty', got }`) |
-| 1024-character cap | the same | `IAM_ENGINE_PARAM_INVALID` (`meta: { name, reason: 'too-long', length }`) |
+| 1024-character cap | the same, and the `id` of a row `savePolicy`, `saveRole` or `import` writes (`name: 'id'`), so every saved row can be deleted | `IAM_ENGINE_PARAM_INVALID` (`meta: { name, reason: 'too-long', length }`) |
 | Optional non-empty string | `scope`, `fromScope`, `toScope`, `actor` | as above, skipped when `undefined` |
 | Not `'*'` | a `scope` or `toScope` to grant | `IAM_SCOPE_INVALID` (`meta: { adapter: 'engine', reason: 'wildcard-on-grant' }`) |
-| Plain object | `attrs` | `IAM_ENGINE_ATTRIBUTES_PARAM_INVALID` (`meta: { reason: 'not-object', got }`) |
-| At most 256 own keys | `attrs` | `IAM_ENGINE_ATTRIBUTES_PARAM_INVALID` (`meta: { reason: 'too-many-keys', count }`) |
-| Nesting depth at most 16 | `attrs` | `IAM_ENGINE_ATTRIBUTES_PARAM_INVALID` (`meta: { reason: 'too-deep', depth }`) |
+| An object | `attrs`, and a grant's `attributes` | `IAM_ENGINE_ATTRIBUTES_PARAM_INVALID` (`meta: { reason: 'not-object', got }`) |
+| A plain object: its prototype is `Object.prototype` or none, and every key is enumerable text, so no field is a getter of a class, an entry of a `Map` or hidden | the same | `IAM_ENGINE_ATTRIBUTES_PARAM_INVALID` (`meta: { reason: 'not-plain' }`) |
+| No `__proto__` own key | the same | `IAM_ENGINE_ATTRIBUTES_PARAM_INVALID` (`meta: { reason: 'forbidden-key' }`) |
+| Each value a scalar, a list of scalars with no hole, or a flat record of scalars: not `undefined`, a `bigint`, a `Date`, a function or anything nested deeper. No text, in a key or a value, holds U+0000 or half of a surrogate pair on its own, which Postgres or MySQL refuse | the same | `IAM_ENGINE_ATTRIBUTES_PARAM_INVALID` (`meta: { reason: 'not-storable', key }`) |
+| No `NaN`, `Infinity` or `-Infinity`, alone, in a list or in a record, which JSON keeps as `null` | the same | `IAM_ENGINE_ATTRIBUTES_PARAM_INVALID` (`meta: { reason: 'not-finite', key }`) |
+| At most 256 own keys in one call. For `setAttributes`, also at most 256 keys in the subject's stored bag once the call is merged into it, a key cleared with `null` counted, as some stores keep it. A call that adds no key to a bag already past the cap still lands, so a `suspended: true` reaches it, and a bag the store reads as corrupt counts as empty, so a write can repair it. That costs one read of the bag per call, and two writers at once can still pass the cap together | the same | `IAM_ENGINE_ATTRIBUTES_PARAM_INVALID` (`meta: { reason: 'too-many-keys', count }`) |
 | Schema validity | `policy`, `role` | `IAM_VALIDATION_FAILED` (`meta: { kind, issues }`) |
+| No field the engine does not read: a grant takes `startsAt`, `expiresAt`, `attributes` and `actor`, a revoke `actor`, an import `mode` and `keepOrder`, and a batch row the fields under [batch assignments](#batch-assignments) | `opts` of `assignRole` and `revokeRole`, each batch row and its `opts`, and the options of `import` | `IAM_VALIDATION_FAILED` (`meta: { kind: 'request', issues }`), `UNKNOWN_FIELD` at the field, naming the nearest one it takes |
+| A list of objects | the `rows` of a batch, and each row | `IAM_ENGINE_PARAM_INVALID` (`meta: { name: 'rows' \| 'rows[i]', reason: 'empty', got }`) |
+| A list of non-empty ids | `invalidateSubjects` | `IAM_ENGINE_PARAM_INVALID` (`meta: { name: 'subjectIds' \| 'subjectIds[i]', reason, got }`) |
+| Well-formed text, with no half of a surrogate pair on its own | a `subjectId`, `roleId`, `scope` or `toScope` to grant, and the `subjectId` of `setAttributes` and `getAttributes` | `IAM_VALIDATION_FAILED` (`meta: { kind, issues }`), `INVALID_TYPE` at the path |
+| No U+0000, and no U+FEFF or U+FFFE at the start: Node's `node:sqlite` reads a text only up to U+0000, which Postgres refuses, and `bun:sqlite` drops a U+FEFF at its start, and a U+FFFE with the two bytes of each character after it swapped | the same. Drizzle's own `assignRole` and `assignRoleMany` check both rows | `IAM_VALIDATION_FAILED` (`meta: { kind, issues }`), `INVALID_TYPE` at the path, with a message of its own |
+| No U+FEFF or U+FFFE at the start of an `id` or a role's `scope` | a saved or imported `policy` or `role`. Every adapter's own save checks it too | `IAM_VALIDATION_FAILED` (`meta: { kind, issues }`) at the path |
+| What every store keeps as it is: no half of a surrogate pair on its own and no U+0000 in any text or key, a `version` from 1 to 2147483647, a `name` and a role's `scope` with a character other than white space, a `description` that is text, and no `NaN` or `Infinity` | a saved or imported `policy` or `role`. Every adapter's own save checks it too | `IAM_VALIDATION_FAILED` (`meta: { kind, issues }`) at the path |
 
-The adapter can refuse a write too: `IAM_ROLE_NOT_FOUND` for granting a role nothing defines, and `IAM_ASSIGN_OPTIONS_UNSUPPORTED` as above. A call that takes longer than `adapterTimeoutMs` throws a plain `Error`, `admin.savePolicy timed out after 5000ms`. The write may still have landed by then, so the caches are dropped either way.
+The adapter can refuse a write too: `IAM_ROLE_NOT_FOUND` for granting a role nothing defines, `IAM_ASSIGN_OPTIONS_UNSUPPORTED` as above, on Prisma inside your own transaction `IAM_ASSIGN_GRANT_RACED` when another connection committed the same grant meanwhile (run the transaction again), and on Drizzle `IAM_ENGINE_PARAM_INVALID` with `reason: 'too-long'` for an id or scope longer than its column, which is 191 characters on MySQL. Drizzle on MySQL and Prisma throw the same code with `reason: 'collides'` for a save or a delete while the table holds another spelling of the id, such as `admin` when `ADMIN` is asked for, on a MySQL table not yet migrated to exact ids. A scope move throws it while a grant of another spelling sits at either scope, and returns `false` when only another spelling holds the grant, so the engine writes nothing. Prisma does the same on any column of your own that does not compare exactly. That includes `setAttributes`. While attributes are stored under another spelling of a subject's id and none under the id itself, `setAttributes` for that subject is refused, and every check for it is denied, even one that only tests roles. Where people choose their ids, someone else can cause that. On MySQL the migration ends it, so run it before the upgrade or in the same deploy. On a Prisma column of your own that ignores case, such as `citext`, no migration of the library ends it: change the column to one that compares exactly. A call that takes longer than `adapterTimeoutMs` throws a plain `Error`, `admin.savePolicy timed out after 5000ms`. The write may still have landed by then, so the caches are dropped either way. It may also land later, after a check has cached the old answer again, so once the call settles, either way, the engine drops every cache again and tells the other engines through the invalidator. An adapter can also give up on a write itself before `adapterTimeoutMs` runs out, and then the engine has no answer to wait for. So a write that fails with no coded refusal, or that settles late with one, is followed by one more drop of every cache, published, twice `adapterTimeoutMs` later (10 seconds when it is `0`). On Cloudflare Workers, which drop a timer with its request, the next read of the caches past that moment does the drop. Pass the write to `ctx.waitUntil()` there, so the drop once it settles runs too. A coded refusal such as `IAM_ROLE_NOT_FOUND` applied nothing and gets none. A read gets neither, as it changes nothing in the store.
 
-The 1024-character cap exists because these values become URL segments on the HTTP adapter, key components on Redis, and column values on SQL. The 256-key and depth-16 attribute caps bound what a hostile caller can push into a JSON column and what the dot-path resolver has to walk.
+A store that is handed such a row refuses it, or keeps other values: a text column keeps half of a surrogate pair as U+FFFD, Postgres `jsonb` and MySQL `JSON` refuse it, Postgres refuses U+0000, the SQL schemas refuse a blank name and a `version` outside an `integer`, and JSON keeps `Infinity` as `null`, so a deny on `level lt Infinity` would never apply. A read still takes a row 6.0.0 stored with such text where no store compares it. This check does not know a schema's column sizes; the SQL adapters do. Drizzle refuses an id, a name, a description, a scope or an actor longer than its column with `reason: 'too-long'`, as above, and on Postgres an id or a role scope over 2,692 bytes of UTF-8, the largest key its index holds. On MySQL it refuses JSON nested deeper than the 100 levels a `JSON` column keeps, with `LIMIT_EXCEEDED` at the field, and a number with more than 15 significant digits or a power of ten past 10^22 either way, unless it is a whole number below 2^63, with `INVALID_TYPE` at the number. A whole number from 2^63 up to 10^21, such as `1e20`, is refused too, since no run has shown MySQL keep it. Prisma refuses such a number on every database, since its query engine rounds it the same way. Prisma refuses the same on MySQL, with 191 characters for an id, a name, a description, a role scope or an actor, and on Postgres the same long id or role scope. On Postgres both refuse a grant whose subject id, role id and scope pass 2,667 bytes of UTF-8 together, with `name: 'subjectId, roleId, scope'`, since one entry of the grant index holds all three.
+
+The 1024-character cap exists because these values become URL segments on the HTTP adapter, key components on Redis, and column values on SQL. Three of them together can still be too long for one URL, so the HTTP adapter also refuses a grant whose revoke URL would pass 8 KiB; see [its input guards](/duck-iam/adapters/http#input-and-response-guards). A database or Redis keeps such a value as UTF-8, where half of a surrogate pair becomes U+FFFD, so `x\uD800`, `x\uDBFF` and `x\uFFFD` would be one subject or one role, and each would get what was granted to the others. Revokes and deletes take such ids, and ids and scopes with U+0000 or a leading U+FEFF or U+FFFE, as does the scope a move starts from, so what 6.0.0 stored under them can be removed. The store looks the id up as U+FFFD, so such a revoke also reaches the grant of the U+FFFD form. On Prisma 6 a revoke, a delete or a move by the half throws before the database sees it and removes nothing; use the U+FFFD form there, as [the Prisma page](/duck-iam/adapters/prisma#text-that-is-not-well-formed) says. The engine then drops the cached checks of both forms, and tells its peers both, so none of them keeps allowing what the store took until `cacheTTL` ends. The 256-key cap and the refusal of anything nested deeper than a flat record bound what a hostile caller can push into a JSON column and what the dot-path resolver has to walk.
 
 <Callout tone="info" title="Error messages never echo the offending value">
   A rejected `subjectId` is reported by its `typeof` on `meta.got`, never by its content, so a
@@ -247,9 +293,18 @@ The 1024-character cap exists because these values become URL segments on the HT
   objects by shape only.
 </Callout>
 
+### After a write times out
+
+A write that rejects with a timeout, the engine's or the adapter's own, has an unknown outcome: the store may hold it already, may apply it later, or may never apply it. The engine clears its caches as above, but only the store knows what it holds.
+
+- **Read the row again once the adapter's call has settled.** The engine hands a single admin write, and each row of a batch it writes one at a time, `opts.signal`, which aborts when the engine gives up at `adapterTimeoutMs` or when your own `opts.signal` aborts. The HTTP adapter honours it: it sends nothing once the signal aborted, a `headers` function still pending included. A request already sent runs on under the adapter's `timeoutMs`, so the engine still hears when it lands and clears its caches then. Every other shipped adapter ignores it, so a write it reported as timed out runs on there. Moves, `import`, and an adapter's own `assignRoleMany` and `revokeRoleMany` take no signal. Up to 6.0.0 no admin write had one, so the HTTP adapter could send a grant the engine had reported as timed out after the caller's revoke of it. For the HTTP adapter called without a signal the call settles `timeoutMs` after it began: a write has one deadline for all its tries, and is sent again only when the try cannot have reached the server, such as on a refused connection, never after a timeout. With `timeoutMs: 0` nothing bounds it. On Redis a command already sent lands when the server takes it, and ioredis sends what its offline queue holds once the connection is back, so read once the store answers again; see [Redis](/duck-iam/adapters/redis). For a database adapter it is once the driver's statement timeout has passed. Read a policy or a role with `getPolicy` or `getRole`, and an assignment with the adapter's own `getSubjectRoles` or `getSubjectScopedRoles`.
+- **Retry a revoke until it resolves.** Every admin write is idempotent by id, so a retry of one that did land changes nothing.
+- **Call `engine.cache.invalidate()` once the store holds a write that the adapter gave up on itself.** The engine clears its caches once more twice `adapterTimeoutMs` after such a failure, and a store slower than that leaves the old answer cached until `cacheTTL` ends. The call clears every cache and publishes `{ kind: 'all' }` to the other engines.
+- **A grant that timed out can land after a newer revoke, and win.** The store applies each write when it gets it, so a slow `assignRole` can reach it after a `revokeRole` of the same role made later, on this node or another, and leave the grant in the store, with no `role.assigned` event. The caches follow the store, so every engine allows again once it reads the row. A read right after the revoke resolves can miss a grant the adapter has not sent yet. So once the timed-out grant's own call has settled, as in the first point, read the assignment again, from any node, and revoke it again if the grant is there.
+
 ### export
 
-```ts
+```ts check=excerpt
 export(): Promise<IamEngineTypes.ISnapshot<TAction, TResource, TRole, TScope>>
 
 interface ISnapshot {
@@ -264,10 +319,10 @@ A **configuration** snapshot: policies and roles, and deliberately nothing else.
 
 ### import
 
-```ts
+```ts check=excerpt
 import(
   snapshot: IamEngineTypes.ISnapshot<TAction, TResource, TRole, TScope>,
-  options?: { mode?: 'merge' | 'replace' },
+  options?: { mode?: 'merge' | 'replace'; keepOrder?: boolean },
   opts?: { actor?: string },
 ): Promise<IamEngineTypes.IImportResult>
 
@@ -279,7 +334,9 @@ interface IImportResult {
 }
 ```
 
-```ts
+```ts check=fragment
+import { readFileSync, writeFileSync } from 'node:fs'
+
 const snapshot = await stagingEngine.admin.export()
 writeFileSync('iam-snapshot.json', JSON.stringify(snapshot, null, 2))
 
@@ -291,14 +348,75 @@ const result = await prodEngine.admin.import(JSON.parse(readFileSync('iam-snapsh
 
 | `mode` | Behaviour |
 | --- | --- |
-| `'merge'` (default) | Upserts every entry. Existing IDs are overwritten; IDs absent from the snapshot are left alone. `policiesDeleted` and `rolesDeleted` are `0`. |
-| `'replace'` | First deletes every existing policy and role whose ID is not in the snapshot, then upserts. Use for a full sync from a source of truth. |
+| `'merge'` (default) | Upserts every entry. A stored row whose ID the snapshot holds is overwritten with the snapshot's copy; IDs absent from the snapshot are left alone. `policiesDeleted` and `rolesDeleted` are `0`. |
+| `'replace'` | Upserts every entry, and deletes every stored policy and role whose ID is not in the snapshot, in the order below. Use for a full sync from a source of truth. A stale role's delete takes it from every subject that holds it, as [`deleteRole`](#roles) does. |
 
-The **whole snapshot is validated before the adapter is touched**: `schemaVersion`, then that `policies` and `roles` are arrays, then every policy and every role through the validator, then the size of the compiled table the store would get. In `'merge'` mode that counts the stored rows the snapshot keeps; in `'replace'` mode, the snapshot alone. `'replace'` has to list every stored row it deletes, so a stored row the adapter cannot read stops it before any write; delete that row first, or use `'merge'`. Interleaving meant an invalid row halfway through left the store half-applied - and in `'replace'` mode the deletions had already landed, so deny policies could be gone with nothing written back in their place.
+An import of an older snapshot undoes every change made since to the rows it holds, in either mode: a deny rule added, a permission taken away, a role edited. And since a snapshot holds no grants, nothing brings back those of a role a replace import deleted. Restoring a backup that lacks a role, then today's snapshot, leaves that role held by nobody, a ban role included. Export again before you restore an older snapshot, and look at what it would undo.
 
-`schemaVersion` must be exactly `1`. Anything else throws before a single write: the coded `IamError` `IAM_ENGINE_SNAPSHOT_VERSION_UNSUPPORTED` (`meta: { got }`, `got` formatted through the same 64-char-truncating, shape-only interpolation described above - e.g. `` got: "string 'v2'" ``). A `policies`/`roles` field that is not an array throws `IAM_ENGINE_SNAPSHOT_FIELD_INVALID` (`meta: { field }`) instead.
+`mode` must be `'merge'` or `'replace'` and `keepOrder` a boolean, and the import takes no other option. Anything else, such as `mode: 'Replace'`, is refused with `IAM_VALIDATION_FAILED` before anything is read or written; up to 6.0.0 a mistyped mode ran as a merge and kept every row the snapshot dropped. A `listPolicies` that answers anything but a list, such as `null`, stops either mode with `IAM_VALIDATION_FAILED` before any write, and so does such a `listRoles` in `'replace'` mode, where 6.0.0 read `null` as an empty store and deleted nothing.
 
-The counts are snapshot sizes and delete counts, not diffs: `policiesAdded` is `snapshot.policies.length` regardless of how many were already identical.
+The **whole snapshot is checked before the first write**: `schemaVersion`, then that `policies` and `roles` are arrays, then every policy and every role through the validator and the check of what every store keeps above, each copied and checked as `savePolicy` and `saveRole` do it, then every id and every row through the adapter's `assertWritableId` and `assertWritableRow`, where it has them, each awaited within `adapterTimeoutMs`, then the size of the compiled table the store would get. The HTTP adapter has the first: it refuses an id it cannot put in a URL, such as `team/a`, with `IAM_HTTP_ID_INVALID`. Drizzle and Prisma have both, and refuse a value longer than its column, as above, the import's actor included, which goes to every row it saves. A refusal names the row by its place in the snapshot, not by its id: an issue's path reads `policies[37].name`, and `IAM_ENGINE_PARAM_INVALID` names `roles[3].id`. Then the adapter's `idsKeptAsOne`, where it has one, says whether the store keeps two ids of the snapshot as one, as `p1` and `P1` on a column that ignores case, or one of them as one with a row stored under another spelling. A save refuses such an id, so in 6.0.0 such an import stopped at that save with the rows before it written, and in replace mode after its first deletes. Now it is refused before any write with `IAM_ENGINE_PARAM_INVALID`, `reason: 'collides'`, `name` the row and `with` the other: `{ name: 'policies[1].id', reason: 'collides', with: 'policies[0].id' }`, or `with: 'stored'`. Drizzle asks the database for both: on MySQL under the column's collation, and on Postgres and SQLite with the column's own `=`, so a `citext` or `COLLATE NOCASE` id column of your own is covered too. Prisma asks it for the stored row only, one `findUnique` an id: two ids of one snapshot that fold together are still refused at the second save, with the rows before it written, so run such an import in `withTransaction` on Prisma. The memory, file and Redis adapters compare ids exactly and do not ask. Nor does the HTTP adapter ask its server, whose store decides. In replace mode a row stored under another spelling is refused even when the import would delete it first: delete it, then import. In `'merge'` mode the size counts the stored rows the snapshot keeps; in `'replace'` mode, the snapshot alone. Both modes order their writes from the stored policies, so a stored policy the adapter cannot read stops either before any write, with the adapter's `IAM_UNREADABLE_POLICY`, whose `meta.policyId` names the row. Repair it with `admin.savePolicy` or delete it with `admin.deletePolicy`, which still work while it is stored, then import again. 6.0.0 merged on over such a row. `'replace'` also has to list every stored role it deletes, so a role the adapter cannot read stops it too; `'merge'` goes on over one, since it plans every role save as one that can both grant and take away, whatever was stored. Its stale ids go through `assertWritableId` too. So a snapshot refused by any of these checks leaves the store as it was. In 6.0.0, a row a store refused, such as one with half of a surrogate pair in a rule description, failed at its own write, after the rows before it had landed. So did, until 6.1.0, a role whose `description` was not text, which Prisma and Postgres refuse, and a MySQL name over 191 characters.
+
+A store can still fail partway, on a lost connection or a timeout, and the rows written before stay. **A failed import can leave part of it applied. When at most one of its writes falls in steps 2 to 4 below, what is left allows nothing that neither the old rows nor the snapshot allow.** Saving a role whose permissions, parents or scope the import changes is such a write. The writes go in this order:
+
+1. What can only take access away: saving a policy that only denies, deleting a stale policy that only allows, and saving a row as the store already holds it.
+2. Saving a policy that can both allow and deny: first those that keep all the stored policy denied, then the rest. An allow with a condition counts as both, since where it applies and its condition fails it denies: under the default combine, every applicable policy must allow.
+3. Saving the roles. A role counts as both too: it grants its holders, and it takes its permissions away from everyone else.
+4. Deleting the stale roles, then the stale policies that can both allow and deny.
+5. What can only add access: saving a policy that only allows, then deleting a stale policy that only denies.
+
+Under `policyCombine: 'first-applicable'` the order of the policy list decides, so there the import saves every policy at step 2, in the snapshot's order, and each policy save counts as a write of steps 2 to 4. A save over a stored policy keeps its place, so in `'replace'` mode a stored policy that stands out of the snapshot's order has to be deleted and saved again to take its place. Between the two it is missing, and the policies after it and the roles decide what it denied. No order of the writes avoids that: with `[deny-drafts, other]` stored and `[other, deny-drafts]` brought, one of the two is deleted first. So such an import runs only in `withTransaction`, as below, whose rollback puts a moved policy back in its place when a later write fails. The import passes the store's error on unchanged, so a retry on a serialization failure still sees its code. Outside a transaction it throws `IAM_ENGINE_IMPORT_ORDER_NEEDS_TRANSACTION` before any write, with `meta: { policyId, place }` naming the first policy it would move, such as `policies[1]`. An import that keeps the stored order and only changes, adds or deletes policies needs no move, and runs anywhere. Without `keepOrder`, `'merge'` leaves a stored policy where it is.
+
+Otherwise the importing engine's `policyCombine` decides the write order: under the default combine what can only take access away goes first. That does not keep a first-applicable reader safe. A save over a stored policy keeps its place and a new id goes last, so a new or renamed deny can land behind a stored allow, and an engine with `policyCombine: 'first-applicable'` that reads the store then lets through what the snapshot denies. So a store any first-applicable engine reads must be imported by that engine, or with `keepOrder: true`, in `withTransaction`. `keepOrder: true` keeps the snapshot's order, in either mode. Outside a transaction it still writes in the order above, and refuses with the same error, before any write, a snapshot that order cannot keep: one that would move a stored policy, or one that lists a new policy before a new one the order above saves first, such as an allow before a deny. In `withTransaction` it writes the policies in the snapshot's order, moves included.
+
+The order holds only on a store that lists policies in the order they were written, such as the memory adapter, Drizzle on SQLite, and since 6.1.0 the file and Redis adapters, where a policy saved again keeps its place. On Redis with more than one writer, the order holds only with `eval`, and on a Cluster with a hash tag in `keyPrefix`; see [policy order](/duck-iam/adapters/redis#policy-order). Postgres lists rows in no set order and MySQL lists them by id, so no import sets the order there. The memory, file, Redis and HTTP adapters have no transaction, so there an import cannot move a stored policy: import into an empty store and switch to it. Some drivers take a transaction and roll nothing back, as below. When a moved policy's delete or its save after it fails there, the import saves the policy back as it was stored before it throws, so the deny is not lost; where the store keeps the order it then comes last, and if that save fails too, the policy is missing until the import runs again. A rollback that holds drops that save with the rest.
+
+What can only take access away goes before every other write, and what can only add it goes after them. So when at most one write falls in steps 2 to 4, a failure up to it leaves at most what the old rows allowed, and a failure after it at most what the snapshot allows. With two or more, a failure between two of them can let through what both sides deny, as it could in 6.0.0. A role save or delete can carry the replacement of a deny that a policy rewrite drops. Take a merge that moves a policy's deny on reading `secret` into a permission of the role `reader`: it saves the policy at step 2 and the role at step 3, so a failure at the role save lets users without `reader` read the secret. Moving a permission from one role to another is the same: between the two role saves no role holds it, so a policy that allows it to everyone lets everyone do it. So do two policy rewrites that each drop a deny the other brings.
+
+In 6.0.0 `'replace'` also deleted first and both modes wrote the snapshot in its own order, so a failure between `deny-old`'s delete and `deny-new`'s write let through what both deny. That no longer happens.
+
+When an import fails, run it again until it succeeds, or run it in a transaction. On Drizzle with node-postgres, postgres-js or mysql2, `db.transaction` waits for its callback and rolls back when it throws, so any failure undoes the whole import:
+
+```ts check=fragment
+try {
+  const pending = await db.transaction(async (tx) => {
+    const perms = iam.withTransaction(tx)
+    await perms.admin.import(snapshot, { mode: 'replace' })
+    return perms.pending
+  })
+  await pending.flush()
+} catch (err) {
+  iam.cache.invalidate()   // the COMMIT may have landed: clear every cache, here and on the peers
+  throw err
+}
+```
+
+A `COMMIT` that fails, as when the database fails over, is an unknown outcome, not a rollback: the import may have landed, and the callback never hands back `pending`. The `catch` clears every cache, here and through the invalidator on every other engine, so the next checks read the store; after a real rollback that costs only a reload. No `onMutation` event is sent for those writes.
+
+On Prisma, an interactive `$transaction` does the same. It gives up after 5 seconds by default, so give a large import more time:
+
+```ts check=fragment
+try {
+  const pending = await prisma.$transaction(
+    async (tx) => {
+      const perms = iam.withTransaction(tx)
+      await perms.admin.import(snapshot, { mode: 'replace' })
+      return perms.pending
+    },
+    { timeout: 60_000 },
+  )
+  await pending.flush()
+} catch (err) {
+  iam.cache.invalidate()   // as above
+  throw err
+}
+```
+
+better-sqlite3 and `bun:sqlite` run a transaction synchronously, so they cannot hold an import, which is async. better-sqlite3 throws `Transaction function cannot return a promise` and rolls back at once, and `bun:sqlite` commits at once. Either way the import goes on outside the transaction, and a failure is not rolled back; on better-sqlite3 it also becomes an unhandled rejection. Prisma's D1 adapter takes a transaction and runs none: each write lands at once, and its rollback undoes nothing. So does a drizzle `sqlite-proxy` that keeps no connection per transaction. On all of these, run a failed import again until it succeeds.
+
+`schemaVersion` must be exactly `1`. Anything else throws before a single write: the coded `IamError` `IAM_ENGINE_SNAPSHOT_VERSION_UNSUPPORTED` (`meta: { got }`, `got` formatted through the same 64-char-truncating, shape-only interpolation described above - e.g. `` got: "string 'v2'" ``). A `policies`/`roles` field that is not an array throws `IAM_ENGINE_SNAPSHOT_FIELD_INVALID` (`meta: { field }`) instead. A snapshot whose policy order the import can set only in a transaction throws `IAM_ENGINE_IMPORT_ORDER_NEEDS_TRANSACTION` (`meta: { policyId, place }`) outside one, as above.
+
+The counts are snapshot sizes and delete counts, not diffs: `policiesAdded` is the number of policy IDs in the snapshot, regardless of how many were already identical. A snapshot that holds one ID twice is written as its last row, once, and counted and reported once; 6.0.0 wrote every row in order, so the last one stayed too, but it counted and reported each row.
 
 `import` invalidates once at the end - `invalidatePolicies()` followed by `invalidateRoles()` with no role ID, which clears the whole subject cache - rather than paying per-row invalidation across a bulk write.
 
@@ -310,19 +428,27 @@ Use it for environment promotion, GitOps-style policy review, disaster recovery,
 
 The shipped admin routers refuse to be constructed without an `authorize` callback:
 
-```ts
+```ts check=fragment
+import express from 'express'
 import { iamAdminRouter } from '@gentleduck/iam/server/express'
 
 app.use(
   '/api/access-admin',
   requireAuth(),
+  // The router reads req.body as parsed, so a JSON body parser goes in front of it.
+  express.json(),
   iamAdminRouter(engine, {
-    authorize: (req) => req.user?.role === 'platform-admin',
-  })(() => express.Router()),
+    // Ask the engine, with no scope, so a suspension or a ban on the admin applies.
+    // An impersonated session belongs to the target, so refuse it.
+    authorize: async (req) =>
+      req.user && !req.user.actingAs && (await engine.can(req.user.id, 'manage', { type: 'access-admin', attributes: {} }))
+        ? { id: req.user.id }
+        : false,
+  })(express.Router),
 )
 ```
 
-In TypeScript the two routers need a cast each: see [the Express page](/duck-iam/integrations/server/express).
+`authorize` asks the engine rather than reading a role off the session, so a suspended admin cannot lift her own suspension, and it refuses a session in which support acts as someone else. Without `express.json()` every write answers 400.
 
 Omitting it throws at boot: the coded `IamError` `IAM_SERVER_ADMIN_AUTHORIZE_REQUIRED` (`meta: { framework: 'express', fn: 'iamAdminRouter' }` - `framework`/`fn` vary by binding).
 
@@ -344,11 +470,13 @@ Admin is the right surface for admin UIs, internal scripts, and IdP or SCIM sync
 
 ## Gotchas
 
-- **`import` validates everything before it writes anything**, so a malformed snapshot cannot half-apply. It is still not transactional across the adapter: an *adapter* failure part-way through a `'replace'` leaves the deletions applied. Its mutation events are buffered and emitted only after every write lands, so an import that throws does not report a history of the rows that happened to go first.
+- **`import` checks everything before it writes anything**, so a malformed snapshot cannot half-apply. It is still not transactional across the adapter: a store that fails partway keeps the rows written before. When at most one write can both add access and take it away, such as a role save that changes what the role grants, what is left allows nothing that neither side allows; with more, it can, as in 6.0.0. Run a failed import again until it succeeds, or run it inside `withTransaction` on Drizzle with node-postgres, postgres-js or mysql2. better-sqlite3 and `bun:sqlite` cannot hold it, since their transactions are synchronous, and Prisma's D1 adapter rolls nothing back. The import's mutation events are buffered and emitted only after every write lands, in the order of the writes, each with the time its own write completed, so an import that throws does not report a history of the rows that happened to go first.
+- **A batch that gives one subject more than one role needs one statement or one transaction.** Outside `withTransaction`, on an adapter with no batch form of the call, it is refused before any write. Make one call per role, ban first, or run the batch in a transaction.
+- **Saves are last-writer-wins.** Read a role or a policy again just before you save it.
 - **`revokeRole` without a scope removes every scope.** That is not a bug; passing `undefined` is not the same as passing an unscoped grant.
-- **`assignRole` is idempotent on every shipped adapter.** A repeat grant is a no-op, not an error.
-- **`setAttributes` merges, and the merge is not transactional.** Concurrent writers to the same subject can lose data.
-- **There is no `listSubjectRoles` on the admin facet.** Use `engine.getEffectiveRoles(subjectId, scope?)` for the resolved role list, or the adapter's own `getSubjectRoles` (unscoped) and `getSubjectScopedRoles` for the raw assignments.
+- **`assignRole` is idempotent on every shipped adapter.** A repeat grant is a no-op, not an error. On Drizzle a repeat that asks for another window or other attributes throws `IAM_ASSIGN_GRANT_HELD`, since the grant would keep its own. Revoke it at its scope, then assign it again; a revoke with no scope takes every scope.
+- **`setAttributes` merges, and on most stores the merge is not transactional.** On Prisma, on Drizzle with MySQL or SQLite, and on Redis without `eval`, concurrent writers to the same subject can lose data.
+- **There is no `listSubjectRoles` on the admin facet.** Use `engine.getEffectiveRoles(subjectId, scope?)` for the resolved role list, or the adapter's own `getSubjectRoles` (unscoped) and `getSubjectScopedRoles` for the grants. All three list only grants active now, so on Drizzle a grant booked to start later is not listed, and revoking what they list leaves it to start after the member is gone. To take a subject out, revoke every role that may be granted to them at that scope, listed or not, or delete their `iam_assignments` rows there and call `engine.cache.invalidateSubject()`.
 - **`'*'` cannot be assigned as a scope, but can be revoked.** The two directions ask different questions.
 - **A batch row that comes back `ok` does not mean this call wrote it.** Read `value.changed`, and treat `undefined` as "the driver could not say".
 
@@ -357,5 +485,5 @@ Admin is the right surface for admin UIs, internal scripts, and IdP or SCIM sync
 - [Engine methods](/duck-iam/advanced/engine/methods)
 - [Caching and invalidation](/duck-iam/advanced/engine/caching)
 - [Validation](/duck-iam/advanced/validation)
-- [Adapters](/duck-iam/integrations/adapters)
-- [Express server integration](/duck-iam/integrations/server/express)
+- [Adapters](/duck-iam/adapters)
+- [Express server integration](/duck-iam/server/express)

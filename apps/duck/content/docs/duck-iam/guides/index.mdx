@@ -24,7 +24,7 @@ Steps 1 to 4 are the vertical slice: a subject with a role, a grant, and a decis
 
 <PackageManagerTabs bun="bun add @gentleduck/iam" npm="npm i @gentleduck/iam" pnpm="pnpm add @gentleduck/iam" yarn="yarn add @gentleduck/iam" />
 
-The package has two small runtime dependencies: `@gentleduck/error` behind every error it throws, and `uuid`, which only the Drizzle schema helpers load. Every adapter, server middleware, and client library lives behind a subpath export, so you only bundle what you import.
+The package has one small runtime dependency, `@gentleduck/error`, which `IamError` is built on. Every adapter, server middleware, and client library lives behind a subpath export, so you only bundle what you import.
 
 ## Step 2: declare your access config
 
@@ -88,15 +88,13 @@ export const admin = access
   .defineRole('admin')
   .desc('Full access')
   .inherits('moderator')
-  .grantCRUD('user')
-  .grant('manage', 'team')
-  .grant('manage', 'billing')
+  .grantAll('*')
   .build()
 
 export const allRoles = [viewer, editor, moderator, admin]
 ```
 
-`grantRead(...resources)` is shorthand for `grant('read', r)` per resource. `grantCRUD(resource)` expands to `create`, `read`, `update`, `delete`. `grantAll(resource)` grants `'*'` on that resource.
+`grantRead(...resources)` is shorthand for `grant('read', r)` per resource. `grantCRUD(resource)` expands to `create`, `read`, `update`, `delete`. `grantAll(resource)` grants `'*'` on that resource, and `grantAll('*')` every action on every resource, as `admin` has. That also keeps step 5's policy from granting anything by itself.
 
 `build()` runs the validator on the one role and throws `IAM_VALIDATION_FAILED` (`meta: { kind: 'role', issues: string[] }`) when it is malformed, the same coded error `PolicyBuilder.build()` throws. Mistakes that involve several roles need the whole list: `access.validateRoles(allRoles)` reports a parent that does not exist, an empty role, a cycle, and an inheritance chain deeper than 32. See [role definition](/duck-iam/core/roles/definition) and [inheritance](/duck-iam/core/roles/inheritance).
 
@@ -191,7 +189,7 @@ import { access } from './access'
 export const businessHoursPolicy = access
   .definePolicy('business-hours')
   .name('Business hours only')
-  .desc('Allow write operations from 09:00 to 18:00 UTC only')
+  .desc('Allow write operations from 09:00 to 18:00 on the business clock only')
   .rule('allow-in-hours', (r) =>
     r
       .allow()
@@ -214,14 +212,14 @@ await engine.can(
 // -> false, and true at { hour: 12 }
 ```
 
-`when` is AND: both comparisons must hold (`whenAny` is OR). `env('hour', ...)` is shorthand for the dot-path `environment.hour`, read from the `environment` object, the fourth argument to `can()`.
+`when` is AND: both comparisons must hold (`whenAny` is OR). `env('hour', ...)` is shorthand for the dot-path `environment.hour`, read from the `environment` object, the fourth argument to `can()`. The engine knows no time zone, so `hour` is the number you pass: read it on the business's clock, as the [`beforeEvaluate` hook](/duck-iam/advanced/engine/hooks#beforeevaluate) does.
 
-There is no deny rule, and none is needed. A policy that covers a request and allows nothing denies it, so the policy refuses writes at night, and also a check that forgets to pass `hour`. Bob still needs a role that grants the write: the policy can only take away from it. Keep the rule to pairs your roles grant, as here. On a pair no role grants, an allow rule is [a grant to everyone](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched).
+There is no deny rule, and none is needed. A policy that covers a request and allows nothing denies it, so the policy refuses writes at night, and also a check that forgets to pass `hour`. Bob still needs a role that grants the write. That holds only while some role grants the pair, because the roles vote only on such a pair: on a pair no role grants, an allow rule is [a grant to everyone](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched), a subject with no roles included. Keep the rule to pairs your roles grant, as here. The `admin` role's `grantAll('*')` grants every pair, so the roles vote on all of them. Without it, taking the moderator's `delete` grants away, or deleting the role, would let everyone delete every comment in business hours. To take access away in an incident, save a deny policy rather than edit a role.
 
-The four intra-policy combining algorithms are `deny-overrides` (default), `allow-overrides`, `first-match`, and `highest-priority`. Across policies the engine's `policyCombine` setting applies - `'and'` by default, meaning every applicable policy must allow. See [combining algorithms](/duck-iam/core/policies/combining-algorithms) and [cross-policy combination](/duck-iam/core/cross-policy).
+The four intra-policy combining algorithms are `deny-overrides` (default), `allow-overrides`, `first-match`, and `highest-priority`. Across policies the engine's `policyCombine` setting applies - `'and'` by default, meaning every applicable policy must allow. A policy with no rule for the pair does not vote, the roles' own policy included. See [combining algorithms](/duck-iam/core/policies/combining-algorithms) and [cross-policy combination](/duck-iam/core/cross-policy).
 
 <Callout tone="warning" title="A policy target that no allow rule covers is an error">
-`.target({ actions, resources })` skips the policy when the request does not match. If a policy has allow rules and its target admits a pair that none of them covers, `build()` throws with `UNREACHABLE_TARGET`, because the policy can never allow that pair. Add a rule that allows it, or narrow the target. See [targets](/duck-iam/core/policies/targets).
+`.target({ actions, resources })` skips the policy when the request does not match. If a policy has allow rules and its target admits a pair that none of them covers, `build()` throws with `UNREACHABLE_TARGET`, because the policy can never allow that pair. Add a rule that allows it only if a role grants that pair, since on any other pair the allow is the only vote. Otherwise narrow the target. See [targets](/duck-iam/core/policies/targets).
 </Callout>
 
 ## Step 6: owner-only permissions
@@ -239,7 +237,7 @@ export const author = access
   .build()
 ```
 
-Pass the resource's attributes on the check so the condition has something to read:
+Pass the resource's attributes on the check so the condition has something to read. Step 5's policy covers updates too, so the checks also pass an hour inside business hours:
 
 ```ts
 await engine.admin.saveRole(author)
@@ -249,21 +247,21 @@ await engine.can('user-dana', 'update', {
   type: 'post',
   id: 'post-123',
   attributes: { ownerId: 'user-dana' },
-})
+}, { hour: 12 })
 // -> true
 
 await engine.can('user-dana', 'update', {
   type: 'post',
   id: 'post-123',
   attributes: { ownerId: 'user-alice' },
-})
+}, { hour: 12 })
 // -> false
 ```
 
 The `$` prefix marks a value as a reference into the request rather than a literal. At evaluation time `$subject.id` resolves against the request that is being evaluated. Pass a different owner field with `w.isOwner('resource.attributes.createdBy')`. See [dollar variables](/duck-iam/core/policies/dollar-variables).
 
 <Callout tone="warning" title="Comparisons are strict - no coercion">
-`eq` is `===`. A subject ID of `'42'` never equals an `ownerId` of `42`. `gt` / `gte` / `lt` / `lte` compare numbers only: a field that holds a date string answers `false`, and a rule whose own value is not a number throws `IAM_CONDITION_OPERAND_TYPE`. Use `before` / `after` for dates.
+`eq` is `===`. A subject ID of `'42'` never equals an `ownerId` of `42`. `gt` / `gte` / `lt` / `lte` compare numbers only: a field that holds a date string answers `false`. A rule whose own value is not a number fails `build()` with `IAM_VALIDATION_FAILED`, issue `OPERAND_TYPE_MISMATCH`. A `$` reference that reads text when the check runs reaches `onPolicyError` as `IAM_CONDITION_OPERAND_TYPE`. Use `before` / `after` for dates.
 </Callout>
 
 ## Step 7: multi-tenant scoped roles
@@ -290,10 +288,12 @@ Alice would get `true` in both, because the `admin` role from step 4 has no scop
 
 Every framework wrapper is built on `engine.can()`. A guard for one route takes the engine, the action and the resource type, in that order.
 
+With step 5's policy saved, a write is refused unless the check carries `hour`. A guard passes only what it reads from the request, so set the hour in a [`beforeEvaluate` hook](/duck-iam/advanced/engine/hooks#beforeevaluate) on the engine, on the business's clock, for every check that passes none. Without it, the delete routes below and the edit and delete buttons of step 9 are refused for everyone.
+
 ### Express
 
-```ts title="src/server.ts"
-import express, { type RequestHandler } from 'express'
+```ts title="src/server.ts" check=fragment
+import express from 'express'
 import { iamGuard } from '@gentleduck/iam/server/express'
 import { engine } from './lib/engine'
 
@@ -302,7 +302,7 @@ const app = express()
 // Your own auth: sets req.user from a verified session or JWT.
 app.use(authenticate)
 
-const guard = (action: 'read' | 'delete') => iamGuard(engine, action, 'post') as unknown as RequestHandler
+const guard = (action: 'read' | 'delete') => iamGuard(engine, action, 'post')
 
 app.get('/posts', guard('read'), (_req, res) => { res.json({ posts: [] }) })
 app.delete('/posts/:id', guard('delete'), (_req, res) => { res.json({ deleted: true }) })
@@ -310,13 +310,13 @@ app.delete('/posts/:id', guard('delete'), (_req, res) => { res.json({ deleted: t
 app.listen(3000)
 ```
 
-`iamGuard` reads the user from `req.user.id` and the resource ID from `req.params.id`. It replies 401 when there is no user and 403 when the engine denies. The cast is only for TypeScript: the package does not depend on Express, so it brings its own request type.
+`iamGuard` reads the user from `req.user.id` and the resource ID from `req.params.id`. It replies 401 when there is no user and 403 when the engine denies.
 
 `iamAccessMiddleware(engine)` guards everything behind it in one line instead. It takes the action from the HTTP method and the resource type from the first path segment, so `/posts/1` is checked as `posts`. Name your resources like your URLs, or map them with its `getResource` option.
 
 ### Hono
 
-```ts title="src/worker.ts"
+```ts title="src/worker.ts" check=fragment
 import { Hono } from 'hono'
 import { iamGuard } from '@gentleduck/iam/server/hono'
 import { engine } from './lib/engine'
@@ -342,10 +342,10 @@ import { Controller, Delete, Get, Param, UseGuards } from '@nestjs/common'
 import { IamAuthorize, iamNestAccessGuard } from '@gentleduck/iam/server/nest'
 import { engine } from '../lib/engine'
 
-const canActivate = iamNestAccessGuard(engine, { getUserId: (req) => req.user?.sub ?? null })
+const accessGuard = iamNestAccessGuard(engine, { getUserId: (req) => req.user?.sub ?? null })
 
 @Controller('posts')
-@UseGuards({ canActivate } as never)
+@UseGuards(accessGuard)
 export class PostsController {
   @Get()
   @IamAuthorize({ action: 'read', resource: 'post' })
@@ -361,11 +361,11 @@ export class PostsController {
 }
 ```
 
-`iamNestAccessGuard` returns a `canActivate` body; handlers with no `IamAuthorize` metadata pass through.
+`iamNestAccessGuard` returns a `canActivate` body that is a guard itself, and that Nest can construct into one, so `@UseGuards` takes it with no cast, and so does `{ provide: APP_GUARD, useClass: accessGuard }`. Handlers with no `IamAuthorize` metadata pass through.
 
 ### Next.js
 
-```ts title="src/app/api/posts/[id]/route.ts"
+```ts title="src/app/api/posts/[id]/route.ts" check=needs-module:@/lib/auth
 import { withIamAccess } from '@gentleduck/iam/server/next'
 import { engine } from '@/lib/engine'
 import { getSession } from '@/lib/auth'
@@ -391,19 +391,21 @@ export const DELETE = withIamAccess(
 Since 2.1.0 `withIamAccess` throws at construction when `getUserId` is omitted, and the Hono helpers read only `c.get('userId')` - there is no `x-user-id` header fallback on any framework. A raw request header is spoofable with one `curl`. Derive identity from a cookie session, a JWT your middleware verified, or mTLS. See [production hardening](/duck-iam/guides/production).
 </Callout>
 
-Per-framework detail: [express](/duck-iam/integrations/server/express), [hono](/duck-iam/integrations/server/hono), [nest](/duck-iam/integrations/server/nest), [next](/duck-iam/integrations/server/next).
+Per-framework detail: [express](/duck-iam/server/express), [hono](/duck-iam/server/hono), [nest](/duck-iam/server/nest), [next](/duck-iam/server/next).
 
 ## Step 9: send a permission map to the client
 
-`engine.permissions()` evaluates a batch of checks in one pass and returns a map keyed by `iamBuildPermissionKey`: `action:resource[:resourceId]`, or `@scope:action:resource[:resourceId]` when a scope is passed - the leading `@` is what keeps a scoped key unambiguous, so it is never dropped. Serialize it into your page and the client checks become synchronous object lookups.
+`engine.permissions()` evaluates a batch of checks in one pass and returns a map keyed by `iamBuildPermissionKey`, whose formats the [PermissionMap reference](/duck-iam/client/permission-map#the-four-key-formats) gives. Serialize it into your page and the client checks become synchronous object lookups.
 
-```tsx title="src/app/layout.tsx"
+```tsx title="src/app/layout.tsx" check=needs-module:@/lib/auth
+import { Suspense } from 'react'
 import { getIamPermissions } from '@gentleduck/iam/server/next'
 import { engine } from '@/lib/engine'
 import { getSession } from '@/lib/auth'
 import { AccessProvider } from '@/lib/access-client'
 
-export default async function Layout({ children }: { children: React.ReactNode }) {
+// Reads the session and builds the map on each request, so under Cache Components it sits inside <Suspense>.
+async function WithPermissions({ children }: { children: React.ReactNode }) {
   const session = await getSession()
 
   const permissions = session
@@ -416,7 +418,17 @@ export default async function Layout({ children }: { children: React.ReactNode }
 
   return <AccessProvider permissions={permissions}>{children}</AccessProvider>
 }
+
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense fallback={null}>
+      <WithPermissions>{children}</WithPermissions>
+    </Suspense>
+  )
+}
 ```
+
+Under Cache Components (`cacheComponents: true`), a layout that reads the session outside `<Suspense>` fails to build. Next's error also offers `"use cache"`: do not take it for the map, which would then keep one user's map, a revoked grant included, for its cache life. See [getIamPermissions](/duck-iam/server/next#getiampermissions).
 
 ```ts title="src/lib/access-client.tsx"
 'use client'
@@ -451,14 +463,14 @@ export function PostActions() {
 }
 ```
 
-`createIamAccessControl(React)` takes the host React module as an argument so the package never bundles its own copy. `permissions()` refuses batches over 1024 checks - that is a caller bug, and it throws rather than failing closed. See [permission map](/duck-iam/integrations/client/permission-map) and [React client](/duck-iam/integrations/client/react).
+`createIamAccessControl(React)` takes the host React module as an argument so the package never bundles its own copy. `permissions()` refuses batches over 1024 checks - that is a caller bug, and it throws rather than failing closed. See [permission map](/duck-iam/client/permission-map) and [React client](/duck-iam/client/react).
 
 ## Debugging with explain
 
-When a decision surprises you, `engine.explain()` returns the whole trace. It works in development mode only and throws the coded `IAM_ENGINE_EXPLAIN_UNAVAILABLE` otherwise. The engine from step 4 runs in production mode, so make a second one over the same adapter:
+When a decision surprises you, `engine.explain()` returns the whole trace. It works in development mode only and throws the coded `IAM_ENGINE_EXPLAIN_UNAVAILABLE` otherwise. The engine from step 4 runs in production mode, so make a second one over the same adapter, with only `mode` changed. Pass every other option your real engine has, such as `policyCombine`, `defaultEffect` or the scope modes, or its trace can disagree with it. Give it `cacheTTL: 0` as well: it keeps a cache of its own, which no write through `engine` clears, so its trace would show what the store held when it last read it.
 
 ```ts
-const debugEngine = access.createEngine({ adapter, mode: 'development' })
+const debugEngine = access.createEngine({ adapter, mode: 'development', cacheTTL: 0 })
 
 const trace = await debugEngine.explain('user-dana', 'delete', {
   type: 'post',

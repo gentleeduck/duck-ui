@@ -20,6 +20,8 @@ A rule's condition tree is a group of leaves and nested groups. `When` gives you
 
 Each of `and()`, `or()`, and `not()` constructs a fresh `When`, runs your callback against it, and pushes the resulting group into the parent as a **single item**. The parent's own conjunction is unaffected: a group is just one more child.
 
+Chain onto the builder the callback is handed (`n`, `o`, `a` above). While the callback runs, the parent is in use, so a callback that returns the parent or calls a method on it, as in `w.not(() => w.isOwner())`, throws `IAM_BUILDER_WHEN_CALLBACK_INVALID`. Before 6.1.0 that form copied the parent's conditions into the group, and the deny never fired.
+
 <Callout tone="warning" title="not() is NOR, not a per-child negation">
   `w.not((n) => n.a().b())` builds `none: [a, b]`, which is true only when **both** `a` and `b` are false - that is, `NOT (a OR b)`, not `NOT a OR NOT b`. Two separate `not()` calls (`w.not(x).not(y)`) are `NOT x AND NOT y`, which for this shape happens to be the same thing. If you want `NOT a OR NOT b`, write `w.or((o) => o.not((n) => n.a()).not((n) => n.b()))`.
 </Callout>
@@ -42,7 +44,7 @@ when()
 
 ## Evaluation order and short-circuiting
 
-`evalConditionGroup()` walks children in the order the builder appended them and stops as soon as the answer is known: `all` uses `Array.prototype.every` (stops at the first `false`), `any` uses `some` (stops at the first `true`), and `none` is `!some` (also stops at the first `true`).
+`evalConditionGroup()` walks children in the order the builder appended them, by index, and stops as soon as the answer is known: `all` stops at the first `false`, `any` at the first `true`, and `none` also at the first `true`. Reading by index means a hole in a list is read as `undefined` and refused, where `every` and `some` would pass over it.
 
 <MermaidDiagram chart={`flowchart TD
     G["group at depth d"] --> D{"d >= 10?"}
@@ -65,10 +67,10 @@ when()
 
 Four consequences of the `D`, `A1`/`B1`/`C1`, `U`, and `X` nodes:
 
-- **Key precedence is `all` > `any` > `none`, and extra keys are ignored.** `{ all: [], any: [somethingFalse] }` evaluates the `all` and returns `true`. The validator reports a multi-key group; the evaluator does not.
+- **A group has exactly one key, and nothing else.** A group with two of `all`, `any` and `none`, such as `{ all: [], any: [somethingFalse] }`, throws `IAM_CONDITION_GROUP_INVALID` (`meta: { reason: 'several-keys', detail }`). So does a group with another key beside its one key (`reason: 'unknown-keys'`), and a leaf that also carries `all`, `any` or `none` (`reason: 'leaf-and-group'`), or any other key besides `field`, `operator` and `value`, such as a misspelled `nnone` (`reason: 'unknown-keys'`). These are the shapes the validator refuses, and the type refuses two keys in one group too. Before 6.1.0 the evaluator read the first key and passed over the rest, so a restriction written in the second key never ran. To say "owners, except drafts", nest the groups: `{ all: [isOwner, { none: [isDraft] }] }`.
 - **Order is yours to choose.** Put the cheapest and most selective check first. A leaf that resolves a subject attribute costs a cached path split plus a property walk; a `matches` leaf may compile a regex. In an `all` group, a leading `w.role('admin')` skips everything after it for non-admins.
 - **A short-circuited branch never throws.** The `matches` operator throws the coded `IamError` `IAM_CONDITION_REGEX_INPUT_TOO_LARGE` on an input over 2048 characters (see [conditions](/duck-iam/core/policies/conditions#regex-safety-matches)). If an earlier sibling in the same `all` group already returned `false`, the `matches` leaf is never reached and the policy is not dropped: `{ all: [falseLeaf, oversizeMatches] }` returns `false`, while `{ all: [oversizeMatches] }` throws.
-- **Only a literally empty object is unconditional.** `{}` returns `true`. A group carrying keys the evaluator does not recognise - a typo'd `all`, a hand-edited store row - throws `IAM_CONDITION_GROUP_INVALID` (`meta: { reason: 'unknown-keys', detail }`) naming the keys it saw. Reading it as "no conditions" would turn a conditional allow into an unconditional one; answering `false` would retire a deny just as silently. An array as a group is read structurally: `[]` has no keys and returns `true`, a non-empty array throws with its numeric indices named. `null`, `undefined` and primitives as a group throw the same code. Only a `null` or a primitive as an item inside a list raises a plain `TypeError`, which is still Indeterminate to every caller - so match on `hasIamErrorCode`/`instanceof TypeError`, never on `err.name`.
+- **A group with no keys is unconditional, and a group with keys it does not know throws.** `{}` returns `true`, as do `{ all: [] }` and `{ none: [] }`, and `[]` below. A group carrying keys the evaluator does not recognise - a typo'd `all`, a hand-edited store row - throws `IAM_CONDITION_GROUP_INVALID` (`meta: { reason: 'unknown-keys', detail }`) naming the keys it saw. Reading it as "no conditions" would turn a conditional allow into an unconditional one; answering `false` would retire a deny just as silently. An array as a group is read structurally: `[]` has no keys and returns `true`, a non-empty array throws with its numeric indices named. `null`, `undefined` and primitives throw the same code, as a group and as an item inside a list, and so does a hole in a list, such as `{ none: [ , ] }`. Up to 6.0.0 such an item raised a plain `TypeError` instead, and a hole was passed over, so `{ none: [ , ] }` and `{ all: [ , ] }` were `true` for every request. Match on `hasIamErrorCode`, never on `err.name`.
 
 Groups are pure functions of the request; nothing is memoised between children, so writing the same leaf twice costs twice.
 
@@ -134,14 +136,14 @@ defineRule('flexible-read')
   .build()
 // conditions: { any: [ ... ] }
 
-// Root is AND with one OR branch: in-hours AND (admin OR owner).
+// Root is AND with one OR branch: from 9:00 to 17:00 AND (admin OR owner).
 defineRule('scoped-update')
   .allow()
   .on('update')
   .of('post')
-  .when((w) => w.env('hour', 'gte', 9).or((o) => o.role('admin').isOwner()))
+  .when((w) => w.env('hour', 'gte', 9).env('hour', 'lt', 17).or((o) => o.role('admin').isOwner()))
   .build()
-// conditions: { all: [ envLeaf, { any: [ ... ] } ] }
+// conditions: { all: [ hourFrom, hourTo, { any: [ ... ] } ] }
 ```
 
 `when()` and `whenAny()` **accumulate**: a second call wraps the existing group and the new one in `{ all: [previous, next] }`, so the two are ANDed rather than replaced. That costs one level of depth per extra call. When a rule needs both a hard requirement and an alternation, prefer one `when()` with a nested `or()`, as in `scoped-update` - it reads better and stays one level shallower.
@@ -174,12 +176,12 @@ The practical budget with the builder: `when()` is the root group, so you get **
 
 | Group | Result | Why |
 | --- | --- | --- |
-| `{ all: [] }` | `true` | `[].every(...)` is vacuously true - zero requirements, all met |
-| `{ any: [] }` | `false` | `[].some(...)` is false - no alternative can succeed |
-| `{ none: [] }` | `true` | `![].some(...)` - nothing was violated |
+| `{ all: [] }` | `true` | vacuously true - zero requirements, all met |
+| `{ any: [] }` | `false` | no alternative can succeed |
+| `{ none: [] }` | `true` | nothing was violated |
 | `{}` | `true` | no conditions at all |
 
-These fall out of `every` / `some` directly; there is no special case in the evaluator. The asymmetry is the contract, and the builder relies on it in both directions.
+These fall out of the loops directly, as they would out of `every` and `some`; there is no special case in the evaluator. The asymmetry is the contract, and the builder relies on it in both directions.
 
 ```ts
 defineRule('x').allow().build().conditions                    // { all: [] }  - matches unconditionally
@@ -197,7 +199,7 @@ The builder treats the two spellings differently for the same reason. `when((w) 
 
 ## API reference
 
-```ts
+```ts check=excerpt
 class When<TAction, TResource, TRole, TScope, TContext extends object = DotPath.IDefaultContext, TActiveResource extends string = string> {
   and(fn: (w: When<TAction, TResource, TRole, TScope, TContext, TActiveResource>) => When<TAction, TResource, TRole, TScope, TContext, TActiveResource>): this
   or(fn: (w: When<...>) => When<...>): this
@@ -212,7 +214,7 @@ The nested builder is a fresh `When` with the same type parameters, so typed pat
 
 Group type:
 
-```ts
+```ts check=excerpt
 type AccessControl.IConditionGroup = IConditionAll | IConditionAny | IConditionNone
 // { all: ReadonlyArray<ICondition | IConditionGroup> }
 // { any: ReadonlyArray<ICondition | IConditionGroup> }

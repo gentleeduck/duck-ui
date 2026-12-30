@@ -18,7 +18,7 @@ const access = createIam({
 })
 ```
 
-```ts
+```ts check=excerpt
 function createIam<
   const TActions extends readonly string[],
   const TResources extends readonly string[],
@@ -93,6 +93,8 @@ const ownerPolicy = access
   .build()
 ```
 
+This sample shows the type check only; do not deploy it. As written the policy covers every action and resource and allows only admins, so under `'and'` it denies everyone else, whatever their roles.
+
 ## Where the guarantee stops
 
 <Callout tone="warning" title="Four holes worth knowing">
@@ -145,12 +147,14 @@ const editor = access
 
 The mechanism is `DotPath.ResolvedResourceAttrPaths<TContext, TActiveResource>`: `grantWhen<R>` captures the resource literal as `R` and passes it to `When` as `TActiveResource`, which looks `R` up in the context's `resourceAttributes` map. `'*'` and any resource with no entry in the map get the attributes of every resource in the map, merged. Only a context without `resourceAttributes` falls back to the generic `resource.attributes` shape. The rule builder does the same through `.of()`; see [rules](/duck-iam/core/policies/rules).
 
+`resourceAttributes` is a type-only map: no request carries a `resourceAttributes` root, so write `resourceAttr('status', ...)` or `check('resource.attributes.status', ...)`. [Per-resource attribute narrowing](/duck-iam/advanced/config/context#per-resource-attribute-narrowing) says what the helpers offer and what changed in 6.1.0.
+
 ## Validating a role set
 
 The compiler cannot see relationships between roles. Run the validator over the whole set before persisting:
 
 ```ts
-const roles = [viewer, author, editor, admin]
+const roles = [editor]
 const result = access.validateRoles(roles)
 
 if (!result.valid) {

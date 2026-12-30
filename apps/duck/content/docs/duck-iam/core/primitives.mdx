@@ -6,7 +6,7 @@ section: Core
 Three namespaces hold the whole core type system. `IamPrimitives` holds the scalar and attribute types every value bottoms out in. `IamRequest` holds the request side - who is asking, about what, in which context. `AccessControl` holds the policy side and the result. This page lists every member of the three, with the exact name you import and the exact fields the source declares.
 
 ```ts
-import type { AccessControl, IamPrimitives, IamRequest } from '@gentleduck/iam'
+import type { AccessControl, IamClient, IamPrimitives, IamRequest } from '@gentleduck/iam'
 ```
 
 ## The type map
@@ -25,6 +25,7 @@ The request side and the policy side meet only at evaluation time; nothing on on
       +id
       +roles
       +scopedRoles
+      +grants
       +attributes
     }
     class IScopedRole {
@@ -108,9 +109,9 @@ Every user-supplied value in duck-iam - subject attributes, resource attributes,
 
 ```ts
 namespace IamPrimitives {
-  type Scalar = string | number | boolean | null
-  type AttributeValue = Scalar | Scalar[] | Record<string, Scalar>
-  type Attributes = Record<string, AttributeValue>
+  export type Scalar = string | number | boolean | null
+  export type AttributeValue = Scalar | Scalar[] | Record<string, Scalar>
+  export type Attributes = Record<string, AttributeValue>
 }
 ```
 
@@ -120,7 +121,7 @@ There are five attribute bags in the system, and a condition reaches each throug
     AV["IamPrimitives.Attributes"] --> S["subject.attributes"]
     AV --> R["resource.attributes"]
     AV --> E["environment (custom keys)"]
-    AV --> SR["subject.scopedRoles.0.attributes"]
+    AV --> SR["subject.grants.0.attributes"]
     AV --> M["rule.metadata / role.metadata"]
     S --> C["Readable by conditions"]
     R --> C
@@ -131,7 +132,7 @@ There are five attribute bags in the system, and a condition reaches each throug
 The first four bags are reachable from a condition `field`; `metadata` is not - it exists for admin dashboards, audit logs, and your own bookkeeping. Field resolution rules (allowed roots, blocked segments, missing values) are documented on [rule matching](/duck-iam/core/rule-matching).
 
 <Callout tone="warning" title="Attribute bags are bounded on the write path">
-`engine.admin.setAttributes()` rejects a bag with more than 256 own keys or a nesting depth above 16, and rejects anything that is not a plain object. The cap exists because an unbounded bag bloats the adapter row and every subsequent field resolution.
+`engine.admin.setAttributes()` rejects a bag with more than 256 own keys, and rejects anything that is not a plain object. The cap exists because an unbounded bag bloats the adapter row and every subsequent field resolution. It also rejects a value a store cannot keep as it is: one nested deeper than a flat record of scalars, `undefined`, a `Date`, a `bigint`, a list with a hole, and `NaN` or `Infinity`, which JSON keeps as `null`. Every adapter's own `setSubjectAttributes` refuses the same, and so does `assignRole` for a grant's `attributes`, so what a write takes reads back as it was written.
 </Callout>
 
 ## Request side
@@ -145,6 +146,7 @@ interface ISubject<TRole extends string = string, TScope extends string = string
   readonly id: string
   readonly roles: readonly TRole[]
   readonly scopedRoles?: readonly IScopedRole<TRole, TScope>[]
+  readonly grants?: readonly IScopedRole<TRole, TScope>[]
   readonly attributes: Readonly<IamPrimitives.Attributes>
 }
 ```
@@ -153,7 +155,8 @@ interface ISubject<TRole extends string = string, TScope extends string = string
 | --- | --- | --- |
 | `id` | `string` | Unique identifier: user id, service account id. Capped at 1024 characters by the engine entry points. |
 | `roles` | `readonly TRole[]` | Effective roles - assigned roles already closed over `inherits`. Not the raw assignment list. |
-| `scopedRoles` | `readonly IScopedRole[]` | Optional. Scoped assignments, also closed over `inherits`. `undefined` when the adapter has no `getSubjectScopedRoles`. |
+| `scopedRoles` | `readonly IScopedRole[]` | Optional. Scoped assignments, also closed over `inherits`: every grant the subject holds, in every tenant, in the order its store answers them. `undefined` when the adapter has no `getSubjectScopedRoles`. |
+| `grants` | `readonly IScopedRole[]` | Set by the engine on every check, before the conditions run: the grants of `scopedRoles` whose roles it merges at the request's scope, an empty list with no scope. What you or a hook put here is replaced. Read a grant's attributes here, as `subject.grants.0.attributes.department`, since a place in `scopedRoles` may hold another tenant's grant. See [scoped roles](/duck-iam/core/roles/scoped). Since 6.1.0. |
 | `attributes` | `Readonly<Attributes>` | Whatever the adapter stores for this subject. Reachable as `subject.attributes.*`. |
 
 <Callout tone="warning" title="roles must be a list of ids">
@@ -172,7 +175,7 @@ interface IScopedRole<TRole extends string = string, TScope extends string = str
 }
 ```
 
-`attributes` here describe the grant, not the subject: a region or department attached to this one assignment. They are distinct from `ISubject.attributes` and are `undefined` when the adapter carries none.
+`attributes` here describe the grant, not the subject: a region or department attached to this one assignment. They are distinct from `ISubject.attributes` and are `undefined` when the adapter carries none. A condition reads them by the grant's place in `subject.grants`, as `subject.grants.0.attributes.region`; a path with `[]` never resolves.
 
 ### `IamRequest.IResource`
 
@@ -209,7 +212,7 @@ interface IEnvironment {
 | `ip` | `string` | Client IP. The server integrations leave it unset, because a client can write the forwarded headers itself. Behind a proxy you control, fill it in `getEnvironment`, for example with `iamExtractEnvironment(req, { trustProxy: true })`. |
 | `userAgent` | `string` | Client user agent. |
 | `timestamp` | `number` | Request timestamp in epoch milliseconds, set by the caller. |
-| `now` | `number` | Evaluation clock in epoch milliseconds. Injected by the engine as `Date.now()` when absent. |
+| `now` | `number` | Evaluation clock in epoch milliseconds. Injected by the engine as `Date.now()` when absent. A `now` below `1e11`, which no clock in milliseconds reads, is a clock in seconds: the engine warns once and runs the check with it as given, where a date compares as 1970. |
 | any other key | `AttributeValue` | Custom context: `region`, `hour`, `maintenanceMode`, feature flags. |
 
 <Callout tone="info" title="now is injected, timestamp is not">
@@ -238,7 +241,7 @@ interface IAccessRequest<
 
 Neither is an interface. An action is any `string`; the CRUD verbs are convention, not built in. Wildcards are a property of the *pattern* in a rule (`'*'`, `'posts:*'`), never of the action on the request.
 
-A scope is any `string`: an org id, a workspace slug, a project key. It appears in four places - `IAccessRequest.scope`, `IScopedRole.scope`, `IRole.scope`, and `IPermission.scope` - and only the first is set per request. The exported helper `matchesScope(pattern, scope)` implements the comparison: an absent or `'*'` pattern matches anything, a request with no scope matches only those global patterns, and otherwise the match is exact.
+A scope is any `string`: an org id, a workspace slug, a project key. It appears in four places - `IAccessRequest.scope`, `IScopedRole.scope`, `IRole.scope`, and `IPermission.scope` - and only the first is set per request. The exported helper `matchesScope(pattern, scope)` implements the comparison for the scope of a rule or a permission: an absent or `'*'` pattern matches anything, a request with no scope matches only those global patterns, and otherwise the match is exact. An assignment's scope is held otherwise: a scoped row at `''` or with no scope is held nowhere, a stored `'*'` grant only at the scope `'*'`, and under `'hierarchical'` a grant reaches the scopes below it. See [scoped roles](/duck-iam/core/roles/scoped).
 
 Scope is the one request field that changes which roles a subject holds, through scoped-role enrichment. See [evaluation](/duck-iam/core/evaluation) for the enrichment step and [scoped roles](/duck-iam/core/roles/scoped) for the three ways to attach a scope.
 
@@ -272,14 +275,16 @@ interface ICondition {
   readonly value?: IamPrimitives.AttributeValue
 }
 
-interface IConditionAll  { readonly all:  ReadonlyArray<ICondition | IConditionGroup> }
-interface IConditionAny  { readonly any:  ReadonlyArray<ICondition | IConditionGroup> }
-interface IConditionNone { readonly none: ReadonlyArray<ICondition | IConditionGroup> }
+type Items = ReadonlyArray<ICondition | IConditionGroup>
+
+interface IConditionAll  { readonly all:  Items; readonly any?: never; readonly none?: never }
+interface IConditionAny  { readonly any:  Items; readonly all?: never; readonly none?: never }
+interface IConditionNone { readonly none: Items; readonly all?: never; readonly any?: never }
 
 type IConditionGroup = IConditionAll | IConditionAny | IConditionNone
 ```
 
-The three arms are named interfaces rather than anonymous object literals on purpose: a schema generator that walks anonymous arms inlines the recursive tree into itself until the stack goes. Exactly one key must be present. Groups nest. One nested deeper than `MAX_CONDITION_DEPTH` (10) throws `IAM_CONDITION_GROUP_INVALID`, and its policy votes as a whole: deny when it has any deny rule, otherwise `defaultEffect`.
+The three arms are named interfaces rather than anonymous object literals on purpose: a schema generator that walks anonymous arms inlines the recursive tree into itself until the stack goes. Exactly one key must be present, and the `?: never` keys make a second one a type error. The engine refuses a group with two keys, or with any other key beside its one, by throwing `IAM_CONDITION_GROUP_INVALID`, and so it refuses a leaf that also carries a group key. Two of those shapes still type-check: a second key set to `undefined`, as in `{ all: [x], any: undefined }`, unless `exactOptionalPropertyTypes` is on, and a condition in a list that also carries a group key. To read a group's items, test the key's value (`group.all !== undefined`): `'all' in group` keeps all three arms, so with `exactOptionalPropertyTypes` off, TypeScript's default, it no longer narrows `group.all` to the list. Groups nest. One nested deeper than `MAX_CONDITION_DEPTH` (10) throws `IAM_CONDITION_GROUP_INVALID`, and its policy votes as a whole: deny when it has any deny rule, otherwise `defaultEffect`.
 
 ### `AccessControl.IRule`
 
@@ -417,7 +422,7 @@ interface IDecision {
 | `allowed` | `boolean` | yes | The verdict. Equivalent to `effect === 'allow'`. |
 | `effect` | `Effect` | yes | The winning effect. |
 | `rule` | `IRule` | no | The rule that decided. Absent when the decision came from `defaultEffect`, from a NotApplicable policy, or from the no-policies path. |
-| `policy` | `string` | no | The id of the policy that produced the decision. Absent on the no-policies path, on the all-NotApplicable fallback, and on a synthesised policy-error decision. |
+| `policy` | `string` | no | The id of the policy that produced the decision. Absent on the no-policies path and on the all-NotApplicable fallback. A policy-error decision names the policy that threw, as `explain()` does. |
 | `reason` | `string` | yes | Human-readable explanation, e.g. `Denied by rule "block-banned"`. |
 | `duration` | `number` | yes | Evaluation time in milliseconds, from `performance.now()`. |
 | `timestamp` | `number` | yes | `Date.now()` at the moment the decision was made. |

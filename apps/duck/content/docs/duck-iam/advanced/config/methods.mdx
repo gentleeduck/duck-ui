@@ -42,9 +42,22 @@ The object `createIam()` returns has eight methods. Four construct builders, one
 
 ## API reference
 
-### `access.defineRole()`
+The examples below share one `access`:
 
 ```ts
+import { createIam } from '@gentleduck/iam'
+
+const access = createIam({
+  actions: ['create', 'read', 'update', 'delete', 'manage'] as const,
+  resources: ['post', 'comment', 'user', 'dashboard'] as const,
+  roles: ['viewer', 'editor', 'admin'] as const,
+  scopes: ['org-1', 'org-2'] as const,
+})
+```
+
+### `access.defineRole()`
+
+```ts check=excerpt
 defineRole: (id: TRole) => RoleBuilder<TAction, TResource, TRole, TScope, TContext>
 ```
 
@@ -62,6 +75,7 @@ const editor = access
   .inherits('viewer')
   .grant('create', 'post')
   .grant('update', 'post')
+  .grant('delete', 'post')
   .build()
 
 const orgEditor = access
@@ -76,7 +90,7 @@ const orgEditor = access
 
 ### `access.definePolicy()`
 
-```ts
+```ts check=excerpt
 definePolicy: (id: string) => PolicyBuilder<TAction, TResource, TRole, TScope, TContext>
 ```
 
@@ -101,17 +115,17 @@ const ownerPolicy = access
   .build()
 ```
 
-An owner may update and delete a post, and nobody deletes a published one. The deny needs the allow rule beside it: a policy that covers a request and decides nothing votes `deny`.
+An editor who owns a post may update and delete it, and nobody deletes a published one. The policy only narrows what a role grants: `editor` grants `update` and `delete` on `post`, so the roles vote on both. On a pair no role grants, the owner allow would be the only vote and let every owner in, whatever role they hold, a revoked editor included; see [when no rule matched](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched). The deny needs the allow rule beside it: a policy that covers a request and decides nothing votes `deny`.
 
 The full builder API is on [building policies](/duck-iam/core/policies/building).
 
 ### `access.defineRule()`
 
-```ts
+```ts check=excerpt
 defineRule: (id: string) => RuleBuilder<TAction, TResource, TScope, TRole, TContext>
 ```
 
-Constructs a standalone typed `RuleBuilder` for rules you want to share across policies. Note the parameter order: `TScope` comes before `TRole` here, unlike every other builder. The factory supplies them correctly, so this only matters if you write the annotation yourself.
+Constructs a standalone typed `RuleBuilder` for rules you want to share across policies. The owner rule below is an allow, so it narrows a role grant only where a role grants the pair, as above. Note the parameter order: `TScope` comes before `TRole` here, unlike every other builder. The factory supplies them correctly, so this only matters if you write the annotation yourself.
 
 ```ts
 const ownerRule = access
@@ -135,7 +149,7 @@ const p = access
 
 ### `access.when()`
 
-```ts
+```ts check=excerpt
 when: () => When<TAction, TResource, TRole, TScope, TContext>
 ```
 
@@ -156,7 +170,7 @@ const isAdminOrOwner = access.when().role('admin').isOwner().buildAny()
 
 ### `access.createEngine()`
 
-```ts
+```ts check=excerpt
 createEngine: <TMode extends AccessControl.Mode = 'production'>(
   config: IamEngineTypes.IConfig<TAction, TResource, TRole, TScope, TMode>,
 ) => IamEngine<TAction, TResource, TRole, TScope, TMode>
@@ -192,7 +206,7 @@ Only `adapter` is required in `IamEngineTypes.IConfig`; everything else has a de
 
 ### `access.checks()`
 
-```ts
+```ts check=excerpt
 checks: <const T extends readonly IamClient.IPermissionCheck<TAction, TResource, TScope>[]>(
   checks: T,
 ) => T
@@ -213,11 +227,11 @@ const perms = await engine.permissions('user-1', uiChecks)
 
 The second entry needs its `attributes`: `ownerPolicy` asks who owns the post, and without them nobody does.
 
-The returned map holds only the keys that were in the batch, and a missing key reads as `false` at every consumer. It is an `IamClient.PermissionMap` in development and a `Record<string, boolean>` in production. Key layout is on [permission map](/duck-iam/integrations/client/permission-map).
+The returned map holds only the keys that were in the batch, and a missing key reads as `false` at every consumer. It is an `IamClient.PermissionMap` in development and a `Record<string, boolean>` in production. Key layout is on [permission map](/duck-iam/client/permission-map).
 
 ### `access.validateRoles()`
 
-```ts
+```ts check=excerpt
 validateRoles: (roles: readonly AccessControl.IRole[]) => IamValidate.IResult
 ```
 
@@ -228,7 +242,7 @@ The parameter is the **unconstrained** `IRole`, deliberately. A runtime validato
 Unlike the bare `validateRoles` export, this one is handed the config's declared vocabulary, so it also flags a grant naming an action, resource or scope the config never declared. Such a grant can never match a request - `createIam` constrains `engine.check` to the declared unions, so nothing will ever ask for the pair it answers. It reads as access granted and behaves as access denied.
 
 ```ts
-const result = access.validateRoles([viewer, editor, admin])
+const result = access.validateRoles([viewer, editor])
 
 if (!result.valid) {
   const errors = result.issues.filter((i) => i.type === 'error')
@@ -254,13 +268,13 @@ if (!result.valid) {
 
 ### `access.validatePolicy()`
 
-```ts
+```ts check=excerpt
 validatePolicy: (input: unknown) => IamValidate.IResult
 ```
 
 Deep shape and semantic validation of a policy object from an untrusted source - an admin UI, an external API, a JSON file, a database row. The parameter is `unknown` on purpose: this is the boundary where TypeScript stops helping.
 
-```ts
+```ts check=needs-service:server
 const raw: unknown = await fetch('/api/policies/123').then((r) => r.json())
 
 const result = access.validatePolicy(raw)
@@ -268,7 +282,7 @@ if (!result.valid) {
   for (const issue of result.issues) {
     console.error(issue.code, issue.path, issue.message)
   }
-  return
+  throw new Error('policy rejected')
 }
 ```
 

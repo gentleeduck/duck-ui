@@ -7,7 +7,7 @@ section: Advanced
 
 ## The seven hooks
 
-```ts
+```ts check=excerpt
 import type { IamEngineTypes } from '@gentleduck/iam'
 
 interface IHooks<TAction, TResource, TScope, TRole> {
@@ -33,7 +33,9 @@ interface IHooks<TAction, TResource, TScope, TRole> {
 | `onMetrics` | Once per terminal path | no | both | no |
 | `onMutation` | After every `engine.admin` write lands and its caches are invalidated | yes | both | no |
 
-An awaited hook is waited for at most `hookTimeoutMs`, five seconds unless you set it. A `beforeEvaluate` that takes longer denies the check. Any other hook is given up on with a `console.error`, and the verdict stands.
+The constructor refuses a `hooks` that is no object, a key in it that names no hook, and a hook that is no function, with `IAM_ENGINE_INVALID_CONFIG`. `meta.field` names the key, as `hooks.beforeEvaluat`, and `meta.nearest` the hook it most likely means, so a misspelt hook fails at startup instead of never running. A hook put beside `hooks` at the top of the config is refused too, with `nearest: 'hooks'`. Up to 6.0.0 such a hook was ignored, and a deny it was meant to feed never fired.
+
+An awaited hook is waited for at most `hookTimeoutMs`, five seconds unless you set it. A `beforeEvaluate` that takes longer denies the check. Any other hook is given up on with a `console.error`, and the verdict stands. A `permissions()` batch waits on its `afterEvaluate`, `onDeny` and `onError` calls for one deadline in all, `hookTimeoutMs` after the first one it waits on. Each is still called for each check, and once the deadline has passed the batch stops waiting for them. Each check's `beforeEvaluate` keeps its own timeout. Up to 6.0.0 the batch waited the timeout once per check and hook, so a hook that never settled held a large batch for hours.
 
 `afterEvaluate` and `onDeny` fire in production too. A denial log is a production concern if there is one, so the engine synthesises a verdict-only `IDecision` for them there: verdict, `effect`, `duration` and `timestamp`, but no `policy` / `rule` and a generic `reason`. That is not a shortcut - production evaluates through the compiled table, where a `CONST_ALLOW` cell is one byte and `allow` is a raw bitmask, so policy identity is erased at compile time. Reconstructing it means running the interpreter, which is what development mode is. The decision object is built **only** when one of the two hooks is wired, so leaving them unset still costs no allocation.
 
@@ -55,11 +57,15 @@ An awaited hook is waited for at most `hookTimeoutMs`, five seconds unless you s
     E->>H: onMetrics
     E-->>C: decision or boolean`} />
 
-Each check hands its hooks a copy of the subject the engine loaded: its roles, its scoped roles and its attributes, as deep as a condition can read, an object without a prototype included. The engine keeps a person's subject for `cacheTTL`, so what a hook writes to the request, such as a role pushed onto `subject.roles`, applies to that check alone. An object of a class among the attributes is not copied; replace it rather than change it. `explain()` returns a copy as well.
+Each check hands its hooks a copy of the subject the engine loaded: its roles, its scoped roles, the grants held at the request's scope as `subject.grants`, and its attributes, as deep as a condition can read, an object without a prototype included. The engine keeps a person's subject for `cacheTTL`, so what a hook writes to the request, such as a role pushed onto `subject.roles`, applies to that check alone. An object of a class among the attributes is not copied; replace it rather than change it. A subject that cannot be copied, such as one whose adapter reads an attribute in a getter that throws, fails the hooks' copy. With `beforeEvaluate` wired the check is denied, as the hook's copy is what gets evaluated. Otherwise the verdict stands, and neither `afterEvaluate` nor `onDeny` fires. Either way `onError` gets the error, with a subject that holds the id and the roles alone, and it gets such a subject for any other error of that check too. In `can()` and `check()` with `beforeEvaluate` wired, that subject holds the id alone, as for a subject that could not be loaded. `permissions()` resolves, as for any other check that fails. `explain()` returns a copy as well.
 
-The copy is made before `beforeEvaluate` runs, and for the other hooks only when one of them runs. So an `onError` that never fires costs a check nothing. A hook that runs on every check, such as `afterEvaluate`, adds about half a microsecond for a subject with a dozen attributes.
+With `beforeEvaluate`, `afterEvaluate`, `onDeny` or `onError` wired, `authorize()`, `can()`, `check()` and `permissions()` copy the request you pass at the call, before their first await: each field read once, every own key kept, one that is not enumerable included, and the subject `authorize()` is handed, the `environment` and the `resource` copied as the loaded subject is, at any depth. Every hook is handed that copy or one of its own. So a flag a hook sets in the environment or in a list it holds, a role it pushes, or a field an audit hook redacts in place, stays in that check: your objects keep what they held, and the next check that reuses them reads them as you left them. An object of a class is kept, so replace it rather than change it. A list of a class, as a subclass of `Array` makes, is copied into a plain list of what it answers. A value nested more than 1,024 levels deep, or a getter that throws, is not copied: the check is denied with `IAM_VALIDATION_FAILED` to `onError`. In `permissions()` the checks share one `environment`, so each check gets its own copy of it and of its attributes. Up to 6.0.0 only `beforeEvaluate` got a copy: the other hooks were handed your own objects. With none of the four wired, a check copies what decides it one level deep; see [authorize](/duck-iam/advanced/engine/methods#authorize).
 
-Three ordering facts that matter. First, `ensureEnvNow` runs **after** `beforeEvaluate`, so a hook that pins `environment.now` for a test or a replay wins; the engine only injects a clock when nobody set one. Second, the request is checked after the hook too, so the hook may turn a list that a catch-all route gave into text. Do not leave the scope or the roles to it: the scoped roles are merged before the hook runs. Third, `afterEvaluate`, `onDeny` and `onMetrics` all run outside the evaluation `try` block, which is what makes the throw semantics below possible.
+In development the decision names the rule that decided it, and that rule is the one the cached policies hold. So `afterEvaluate` and `onDeny` get a copy of the decision too, its rule copied at any depth, and `check()` and `authorize()` return a copy of their own. A rule, a group or a condition that your adapter made of a class, such as an ORM's model, is copied into a plain object: its own fields, and those the engine reads of it, also when its class defines them as getters. Its methods are not on the copy. An object of a class in its `metadata` is kept, since no check reads it, unless a condition holds it too. A hook that redacts the values of a rule's conditions for a log redacts its copy alone, and a hook that writes to `decision.allowed` changes neither the verdict nor whether `onDeny` fires. What `explain()` returns is a copy as well. The caller's copy is made inside the evaluation, so a rule that cannot be copied, such as one whose adapter reads a column in a getter that throws, makes `check()` and `authorize()` deny with `failure: 'evaluation'`: `onError` gets the error once, neither `afterEvaluate` nor `onDeny` fires, and neither call rejects. `can()` and `permissions()` hand out no rule, so there such a rule fails only the hooks' copy: neither hook fires, `onError` gets the error once per check, and the verdict stands. `explain()` throws it. In production the decision is made for the hooks and names no rule, so nothing is copied.
+
+The subject the engine loaded is copied before `beforeEvaluate` runs, and for the other hooks only when one of them runs, so an `onError` that never fires copies nothing of it. What you pass, the resource and the environment, is copied at the call once one of the four is wired, whether it fires or not.
+
+Three ordering facts that matter. First, `ensureEnvNow` runs **after** `beforeEvaluate`, so a hook that pins `environment.now` for a test or a replay wins; the engine only injects a clock when nobody set one. Second, the request is checked after the hook too, so the hook may turn a list that a catch-all route gave into text. The scoped roles are merged before the hook runs, so a scope or roles that are no text are refused there already. In `authorize()`, the roles you pass get the roles they inherit added before the hook as well, as in `can()`, so the hook sees them. Once the hook returns, the engine reads each field of the request it returned once, and does both again over the roles of the rows the check evaluates: a role the hook pushes gets the roles it inherits, and a role whose `inherits` lost an edge while the hook ran no longer holds what that edge gave. A role the hook takes away stays away, unless a role the subject still holds inherits it, as that role's rules carry its permissions anyway and only the denies aimed at it would be lost. The scoped roles are merged at the scope the hook returns, so a hook that sets the scope from the host gets the roles held there, and none of those of the scope the call named. A field the hook leaves out is the one it was handed: `scope`, `environment`, and for a subject with the id it was handed, `subject.attributes` and `subject.scopedRoles`. Set one to `undefined` to drop it. So a scoped ban still applies to a subject the hook builds again, and a deny on an attribute or on a grant's attributes still reads them. Up to 6.0.0 a subject returned without its attributes or its scoped roles lifted a deny on them. A list it returns is read as written: a grant it takes out is merged no more, unless its role is still in `subject.roles` at the scope where it was merged. A role it takes out of `subject.roles` stays out, whatever the list says. But a hook that takes out a role that only a scoped grant at the scope holds, and leaves `subject.scopedRoles` out, says two things, as when it sets the roles from a session: the check is denied with `IAM_VALIDATION_FAILED`, which names the role. Start from `req.subject.roles`, or return `subject.scopedRoles` without the grant. Up to 6.0.0 such a hook lifted the ban. A `subject.scopedRoles` that is no list is refused, and grants the hook adds to it are not merged. The hook is handed `subject.grants`, but what it sets there is not read: the engine sets it again, after the hook, from the `subject.scopedRoles` the check reads. A grant whose attributes the hook changes in `subject.scopedRoles`, such as one it marks suspended, keeps its place in `subject.grants` and is read there as the hook returned it. So a hook that returns `subject.scopedRoles` must return each grant held at the scope once, changed or not, mapping the list it was handed one grant for one: one more or one fewer of a role and scope held there, or attributes nobody can read, denies the check with `IAM_VALIDATION_FAILED`. A grant it adds of a role and scope not held there merges no role, so it is not in `subject.grants`. All the grants of a role and scope it leaves out, while it keeps the role, are still merged, so they are listed as they were given. Since 6.1.0. A subject it returns with another id keeps none of the roles the engine added for the one it was handed, unless the hook made it a new list of roles, and its own `subject.scopedRoles` are merged. Third, `afterEvaluate`, `onDeny` and `onMetrics` all run outside the evaluation `try` block, which is what makes the throw semantics below possible.
 
 A check the engine denies without evaluating it takes a shorter path:
 
@@ -67,20 +73,26 @@ A check the engine denies without evaluating it takes a shorter path:
 | --- | --- | --- |
 | `can` or `check` got an invalid `subjectId` | `afterEvaluate`, `onDeny`, `onMetrics` | `'input'` |
 | The action or the resource type is the reserved `'unknown'` | `beforeEvaluate`, `afterEvaluate`, `onDeny`, `onMetrics` | `'input'` |
+| The load refused the `subjectId`: half of a surrogate pair on its own, U+0000, or a leading U+FEFF or U+FFFE | `onError`, `afterEvaluate`, `onDeny`, `onMetrics` | `'input'`. `permissions()` too |
 | The subject could not be loaded | `onError`, `afterEvaluate`, `onDeny`, `onMetrics` | `'resolution'` |
+| The request cannot be read, as before the hook or as `beforeEvaluate` returned it | `onError`, `onMetrics` | `'input'`, with the reason "invalid request", in what `check()` and `authorize()` answer. Up to 6.0.0 it was `'evaluation'` |
 | The evaluation threw, `beforeEvaluate` included, or the table cannot be built | `onError`, `onMetrics` | the two decision hooks do not fire |
 
-The metrics event reports `allowed: false` and `failOpen: false` in all four.
+The metrics event reports `allowed: false` and `failOpen: false` in all six.
+
+`onError` always gets an `Error` it can read. A call that fails with something that throws when it is read, such as a proxy or an error whose `code` is a throwing getter, is reported as `IAM_ENGINE_REJECTION_UNREADABLE` instead, and the check is denied. Before 6.1.0 such a value threw again inside the engine, so the check rejected instead of denying, and an admin write that failed with one left a rejection nobody handled, which ends Node.
 
 ### In permissions()
 
-Each entry in the batch runs the **full** per-check pipeline: its own `beforeEvaluate`, its own `ensureEnvNow`, its own scope enrichment, its own `afterEvaluate` / `onDeny`, its own `onMetrics`. Scope enrichment is memoised per scope inside the batch, so twenty checks sharing one scope rebuild the merged role list once, not twenty times.
+Each entry in the batch runs the **full** per-check pipeline: its own `beforeEvaluate`, its own `ensureEnvNow`, its own scope enrichment, its own `afterEvaluate` / `onDeny`, its own `onMetrics`, and with a hook that gets the request wired its own copy of the environment and of its attributes. Scope enrichment is memoised per scope inside the batch, so twenty checks sharing one scope rebuild the merged role list once, not twenty times.
 
 Three batch-specific behaviours:
 
 - If the subject or the policies cannot be loaded, or the table cannot be built, `onError` fires **once** with a synthetic request (`roles: []`, the first check's action and resource) and the whole map comes back all-`false`. Every check in it still reaches `afterEvaluate`, `onDeny` and `onMetrics` as a deny, so an outage shows up as denies and not as traffic that stopped. `decision.failure` is `'evaluation'` when a policy or role does not compile and `'resolution'` otherwise.
-- A check that throws on its own denies only itself: `onError`, then `afterEvaluate`, `onDeny` and `onMetrics` with `failure: 'evaluation'`. The rest of the batch goes on.
+- A check that throws on its own denies only itself: `onError`, then `afterEvaluate`, `onDeny` and `onMetrics` with `failure: 'evaluation'`, or `'input'` for a request it cannot read. The rest of the batch goes on.
 - `{ telemetry: false }` suppresses the per-check `onMetrics` emission and the `performance.now()` calls behind it. Every other hook still fires.
+
+So `onDeny` sees every check of a batch that failed, each with `decision.failure` set. An audit log fed by it should write that field, or skip a deny that carries it, so an outage does not read as a run of refusals.
 
 ### In explain()
 
@@ -115,20 +127,26 @@ Everything else is wrapped. A throwing `afterEvaluate` cannot rewrite an allow i
 
 ### beforeEvaluate
 
-Receives the request after role normalisation and scope enrichment, and returns the request that will actually be evaluated. Use it for context you cannot trust the caller to supply.
+Receives a copy of the request after role normalisation and scope enrichment, and returns the request to evaluate. The engine then closes its roles over `inherits` and merges the scoped roles at its scope again, as the ordering facts above say. Use it for context you cannot trust the caller to supply.
 
-```ts
+```ts check=fragment
+// The hour on the business's clock. `getHours()` reads the server's zone, and `getUTCHours()` UTC.
+const businessHour = (timeZone: string, at = new Date()): number =>
+  Number(new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', hourCycle: 'h23' }).format(at))
+
 const hooks: IamEngineTypes.IHooks = {
   beforeEvaluate: (request) => ({
     ...request,
     environment: {
       ...request.environment,
-      hour: new Date().getHours(),
+      hour: businessHour('Europe/Berlin'),
       country: geoip.lookup(request.environment?.ip)?.country,
     },
   }),
 }
 ```
+
+The engine knows no time zone. A condition on `environment.hour` compares the number you put there, so read it in the zone the policy means, as above. `new Date().getHours()` gives the hour where the server runs, which changes when the app moves to another region or a container runs in UTC.
 
 A spread copies only an object's own fields. If an object you spread is an instance of a class, the getters of that class are not in the copy, and a condition on one of them finds nothing.
 
@@ -138,7 +156,7 @@ Setting `environment.now` here pins the evaluation clock for temporal operators 
 
 ### afterEvaluate
 
-```ts
+```ts check=fragment
 const hooks: IamEngineTypes.IHooks = {
   afterEvaluate: async (request, decision) => {
     await auditQueue.publish({
@@ -160,9 +178,9 @@ Fires for allow and deny alike, in both modes, and it is awaited - a slow audit 
 
 ### onDeny
 
-Fires after `afterEvaluate`, only when `decision.allowed` is `false`, with the same request and decision objects.
+Fires after `afterEvaluate`, only on a deny, with the same request and decision objects. The engine's verdict decides that, in both modes, so an `afterEvaluate` that writes to `decision.allowed` does not stop it. Up to 6.0.0 such a write stopped it in production.
 
-```ts
+```ts check=fragment
 const hooks: IamEngineTypes.IHooks = {
   onDeny: async (request, decision) => {
     metrics.increment('access.denied', { action: request.action, resource: request.resource.type })
@@ -175,7 +193,7 @@ const hooks: IamEngineTypes.IHooks = {
 
 ### onError
 
-```ts
+```ts check=fragment
 const hooks: IamEngineTypes.IHooks = {
   onError: (error, request) => {
     sentry.captureException(error, {
@@ -190,8 +208,8 @@ Fires when the engine caught something and fell back to a fail-closed verdict:
 
 - The adapter threw, timed out, or returned more rows than `maxPolicies` / `maxRoles`.
 - A subject load was shed because `maxConcurrentSubjectLoads` was reached (`IAM_ENGINE_SUBJECT_LOAD_SHED`).
-- `beforeEvaluate` threw, or returned a request without a `subject.roles` list. Read as "no roles", that would skip every deny that targets a role.
-- The request cannot be read: an id, the action, the resource type or the scope is not text, or the roles are not a list of text. No rule could match such a value, so a deny that names it would be skipped. `permissions()` throws instead when it is one of your checks that cannot be read.
+- `beforeEvaluate` threw, returned nothing or a request without a subject, or returned one without a `subject.roles` list. Read as "no roles", that would skip every deny that targets a role. These are `IAM_VALIDATION_FAILED`, which names the hook.
+- The request cannot be read: an id, the action, the resource type or the scope is not text, or the roles are not a list of text. No rule could match such a value, so a deny that names it would be skipped. Or the scope or the resource id holds half of a UTF-16 surrogate pair on its own, which a store keeps as U+FFFD, or holds U+0000 or starts with U+FEFF or U+FFFE, which a SQLite driver reads as another text. `permissions()` throws instead when it is one of your checks that cannot be read.
 - Anything internal threw, which indicates a bug - including a development-mode disagreement between the compiled table and the interpreter.
 
 A compiled table that cannot be built lands here too, on every request. A malformed policy or role is also reported to `onPolicyError`, with the id of the policy at fault, or `__rbac__` for a role.
@@ -200,7 +218,7 @@ When the subject could not be loaded, the request handed to `onError` is *synthe
 
 ### onPolicyError
 
-```ts
+```ts check=fragment
 const hooks: IamEngineTypes.IHooks = {
   onPolicyError: (error, policyId) => {
     sentry.captureException(error, { extra: { policyId } })
@@ -215,6 +233,17 @@ The offending policy stays **applicable** and votes Indeterminate: it denies if 
 
 Role grants are the one deliberate exception. Each is tried on its own, and one that throws skips only itself, reported as `__rbac__`. That is safe because role permissions are allow-only, so there is no deny to lose. Giving up on all of them instead would let one unreadable permission take every other grant with it.
 
+Since `__rbac__` covers every role, the error names the one to fix. When it is an `IamError`, the hook gets a copy with the same `code`, the role that lists the permission in `meta.roleId`, the permission in `meta.permission` (`{ action, resource }`), and the original error on `cause`. A role inherited through another is named as the role that lists the permission, not the one the subject holds.
+
+```ts check=fragment
+hooks: {
+  onPolicyError: (err, policyId) => {
+    const roleId = policyId === '__rbac__' ? (err as { meta?: { roleId?: string } }).meta?.roleId : undefined
+    log.warn({ code: (err as { code?: string }).code, policyId, roleId }, 'iam: a policy or role cannot be evaluated')
+  },
+}
+```
+
 A compile failure is reported the same way: the coded `IamError` `IAM_POLICY_COMPILE_FAILED` (`meta: { policyId, detail }`) is forwarded here with its `policyId` and then rethrown, and every request is denied until the row is fixed. It comes on every check that meets the row, not once. For a role the id is `__rbac__`, and `meta.detail` names the role. The forward is wrapped in its own try, so a throwing handler cannot replace the compile error. Without the hook, the engine prints one `console.error` with the same id and detail, and prints again only if the table breaks after it has worked.
 
 It also receives reports about rows that load fine and can never do what they say. They decide nothing, and each comes once per engine:
@@ -222,10 +251,10 @@ It also receives reports about rows that load fine and can never do what they sa
 - a policy that targets a role nothing defines;
 - a policy whose `targets` let through no request that its own rules match;
 - a rule with an empty action or resource list, or a condition that is false for every request;
-- a condition on a path that never resolves;
-- a subject who holds a role nothing defines. Here the second argument is the role's id.
+- a condition on a path that never resolves, or on a field with an empty segment, which is Indeterminate on every request;
+- a subject who holds a role nothing defines, one the engine loaded or one you handed to `authorize()`. Here the second argument is the role's id. Each id is reported once; past 1,024 ids the engine forgets those it reported and reports each again.
 
-Without the hook, each of these is one `console.warn`.
+Without the hook, each of these is one `console.warn`. A policy gets its first five reports of each of the first four kinds in full, and one more that counts the rest, and a report quotes the first five entries of a list and 200 characters of any text in it, such as an id, a path or a condition's field. Before 6.1.0 one stored policy with many such rules, each report quoting its whole `targets` list, could write tens of MB for each engine that built a table from it.
 
 <Callout tone="warning" title="An unwired onPolicyError hides broken rows">
   With no handler, a policy that compiles but throws on every request votes
@@ -236,7 +265,7 @@ Without the hook, each of these is one `console.warn`.
 
 ### onMetrics
 
-```ts
+```ts check=excerpt
 interface IMetricsEvent<TAction, TResource> {
   readonly subjectId: string
   readonly action: TAction
@@ -256,9 +285,9 @@ interface IMetricsEvent<TAction, TResource> {
 | `allowed` | Final verdict. `false` on every error path. |
 | `durationMs` | Milliseconds from the start of the evaluation to this event, the awaited `beforeEvaluate`, `afterEvaluate` and `onDeny` included. Loading the subject is not in it. |
 | `mode` | `'development'` or `'production'`. |
-| `failOpen` | `true` when an allow rests on `defaultEffect: 'allow'`, because nothing applied to the request or because something that applies did not decide. Always `false` for a deny. |
+| `failOpen` | `true` when an allow rests on `defaultEffect: 'allow'`, because nothing applied to the request or because something that applies did not decide. Always `false` for a deny. Under `policyCombine: 'allow-overrides'`, `false` when a rule allowed, since that allow decides on its own. |
 
-```ts
+```ts check=fragment
 new IamEngine({
   adapter,
   mode: 'production',
@@ -272,7 +301,7 @@ new IamEngine({
 })
 ```
 
-`failOpen` is the alert to build first. A rising fail-open rate means the policy set stopped covering requests it used to cover - a broken adapter, a mass deletion, rules dropped for throwing - and the boolean verdict alone hides that completely. Available since 2.1.0, alongside the matching counter in [the metrics aggregator](/duck-iam/integrations/observability/metrics).
+`failOpen` is the alert to build first. A rising fail-open rate means the policy set stopped covering requests it used to cover - a broken adapter, a mass deletion, rules dropped for throwing - and the boolean verdict alone hides that completely. Available since 2.1.0, alongside the matching counter in [the metrics aggregator](/duck-iam/advanced/metrics).
 
 The hook is genuinely free when unwired: the engine only captures `performance.now()` at the start of an evaluation if `onMetrics`, `afterEvaluate` or `onDeny` is set, so the cost of leaving them off is three property checks.
 
@@ -292,9 +321,9 @@ type IMutationEvent<TRole, TScope> =
   | { type: 'attributes.set';      subjectId: string; keys: readonly string[] }
 ```
 
-Every variant also carries `at` (`Date.now()` when the write completed) and an optional `actor` when the caller supplied one.
+Every variant also carries `at` (`Date.now()` when the write completed) and an optional `actor` when the caller supplied one. An import's events each carry the time of their own write; up to 6.0.0 they all carried the import's start.
 
-```ts
+```ts check=fragment
 const hooks: IamEngineTypes.IHooks = {
   onMutation: async (event) => {
     await auditLog.append({ ...event, service: 'api' })
@@ -302,14 +331,16 @@ const hooks: IamEngineTypes.IHooks = {
 }
 ```
 
-Four things about it are load-bearing:
+Five things about it are load-bearing:
 
-- **It is the only evidence a revocation happened.** The assignment row is hard-deleted, so nothing else in the library records it.
-- **It fires after the adapter write resolves and after invalidation**, so an event is never emitted for a write that threw, and a consumer reacting to one never reads a cache still holding the old answer.
+- **It is the only evidence a revocation happened.** The assignment row is hard-deleted, so nothing else in the library records it. An event echoes the call, not each row the store removed. A `role.revoked` with no `scope` means the role was taken at every scope, scoped bans included, and does not list them. A `role.deleted`, from `deleteRole` or a replace import, also means the role was taken from every subject that held it and out of the `inherits` of every other role, and no `role.revoked` or `role.saved` is sent for those. To keep who lost access, list the holders before you delete the role or revoke with no scope.
+- **It fires after the adapter write resolves and after invalidation**, so an event is never emitted for a write that threw, and a consumer reacting to one never reads a cache of this engine still holding the old answer. That holds for the writing engine and for engines in the same process that share its invalidator. An engine on another node drops its cache when the bus delivers the message, a few milliseconds later, or at `cacheTTL` if the bus is down. A consumer that needs the new answer should ask the engine that wrote.
 - **`attributes.set` carries key *names*, never values.** Attribute bags routinely hold personal data, and an event a consumer will likely write to a durable log is the wrong place to copy it to. Read values back with `admin.getAttributes` if the history genuinely needs them.
-- **`changed` is absent rather than guessed.** `true`/`false` when the driver could report whether the write actually created or removed the grant; `undefined` when it could not - MySQL's insert-ignore has no `RETURNING`, and the per-row loop path returns void.
+- **`changed` is absent rather than guessed.** `true`/`false` when the driver could report whether the write actually created or removed the grant; `undefined` when it could not - MySQL has no `RETURNING`, and the per-row loop path returns void. So an event without `changed` records a call that resolved, not a change: a revoke of a grant the subject never held sends `role.revoked` too. `revokeRole` goes through the adapter's `revokeRoleMany` where it has one, so on Drizzle with Postgres or SQLite its event carries `changed`, and `changed: false` means nothing was removed.
 
-Under `withTransaction` events buffer alongside the invalidations and drain on `pending.flush()`; a rollback discards them. Batch writes emit one event per row, so wiring this makes a large `assignRoles` proportionally more expensive - the whole bus is skipped when the hook is unset.
+The engine reads `hooks.onMutation` each time it sends an event, and calls it as a method of the hooks object, so a hook set after the engine was built is heard, and a method of a class keeps its `this`.
+
+Under `withTransaction` events buffer alongside the invalidations and drain on `pending.flush()`; a rollback discards them. A nested transaction's flush hands its events to the transaction it is in, and only the outermost flush, after the real commit, sends them; a nested discard takes back what it handed up. See [withTransaction](/duck-iam/advanced/engine/methods#withtransaction). Batch writes emit one event per row, so wiring this makes a large `assignRoles` proportionally more expensive - the whole bus is skipped when the hook is unset.
 
 ## Gotchas
 
@@ -325,5 +356,5 @@ Under `withTransaction` events buffer alongside the invalidations and drain on `
 
 - [Engine methods](/duck-iam/advanced/engine/methods)
 - [Development vs production mode](/duck-iam/advanced/engine/modes)
-- [Metrics aggregator](/duck-iam/integrations/observability/metrics)
+- [Metrics aggregator](/duck-iam/advanced/metrics)
 - [Explain and debug](/duck-iam/advanced/explain)

@@ -1,0 +1,80 @@
+---
+title: Concepts & glossary
+description: The terms the rest of the docs use, from subject and scope to compiled table and invalidator, each with the page that covers it
+section: Getting Started
+---
+Each term is defined once here, in a sentence or two, with the page that covers it. [The core vocabulary](/duck-iam/core#the-vocabulary) gives the type each one is exported as.
+
+## The request
+
+| Term | What it is |
+| --- | --- |
+| Subject | Who is asking: an id, the roles it holds, its scoped roles, and its attributes. The engine loads it from the adapter by id. See [Primitives](/duck-iam/core/primitives#request-side). |
+| Action | What the subject wants to do, as a plain string such as `read` or `posts:publish`. No verbs are built in. See [action patterns](/duck-iam/core/rule-matching#action-patterns). |
+| Resource | What is acted on: a type, an optional id, and attributes. See [resource patterns](/duck-iam/core/rule-matching#resource-patterns). |
+| Scope | The tenant a check runs in, such as `org-1`. It is a field of its own on the request, never an environment key. A scope can also sit on a grant, a role or a permission. See [Scoped roles](/duck-iam/core/roles/scoped). |
+| Environment | Facts about the request itself: the IP, the user agent, the time, and any field your own code adds. See [extract an environment](/duck-iam/server/generic#extract-an-environment). |
+| Access request | The subject, action, resource, environment and scope put together, which is what the engine evaluates. See [Primitives](/duck-iam/core/primitives). |
+
+## Roles
+
+| Term | What it is |
+| --- | --- |
+| Role | A named set of permissions that a subject holds. A role may inherit from other roles. See [Roles](/duck-iam/core/roles). |
+| Permission | One action on one resource inside a role, with an optional scope and conditions. See [Defining roles](/duck-iam/core/roles/definition). |
+| Inheritance | A role's `inherits` list: it gets every permission of the roles it names, and none can be taken away. See [Role inheritance](/duck-iam/core/roles/inheritance). |
+| Conditional permission | A permission granted only when its conditions hold, written with `grantWhen()`. See [Conditional permissions](/duck-iam/core/roles/conditional). |
+| Scoped role, or grant | A role assignment that holds in one scope only, such as `editor` in `org-1`. A grant may carry a start, an expiry and attributes of its own. See [scoped assignments](/duck-iam/core/roles/scoped#3-scoped-assignments). |
+| `subject.grants` | The grants the subject holds at the scope of the current check, in order, with their attributes. Empty when the check has no scope. See [Engine methods](/duck-iam/advanced/engine/methods). |
+| Grant window | A grant's `startsAt` and `expiresAt`. Not every adapter can store one; see [what each adapter supports](/duck-iam/adapters/comparison#feature-matrix). |
+| Scope matching | How a grant's scope is compared with the check's: `flat`, the default, needs them equal, and `hierarchical` also accepts an ancestor such as `org-1` for `org-1.team-2`. See [flat and hierarchical matching](/duck-iam/core/roles/scoped#flat-and-hierarchical-matching). |
+| `__rbac__` | The policy the engine builds from your roles with `rolesToPolicy()`: one allow rule per permission. See [The rolesToPolicy conversion](/duck-iam/core/roles/roles-to-policy). |
+
+## Policies
+
+| Term | What it is |
+| --- | --- |
+| Policy | A named set of rules, with a combining algorithm and optional targets. See [Policies](/duck-iam/core/policies). |
+| Rule | One statement in a policy: an effect, the actions and resources it covers, a priority and conditions. See [Rules](/duck-iam/core/policies/rules). |
+| Effect | What a rule says when it matches: `allow` or `deny`. See [effect](/duck-iam/core/policies/rules#effect). |
+| Target | A coarse filter on a whole policy by action, resource or role. A policy whose target misses has no say. See [Policy targets](/duck-iam/core/policies/targets). |
+| Condition | One comparison of a field with a value, such as `resource.attributes.ownerId eq $subject.id`. Conditions nest into `all`, `any` and `none` groups. See [Conditions](/duck-iam/core/policies/conditions) and [Nesting](/duck-iam/core/policies/nesting). |
+| `$`-reference | A condition value that starts with `$`, such as `$subject.id`, read from the request when the rule is evaluated. Any other value is used as it is written. See [$-variable references](/duck-iam/core/policies/dollar-variables). |
+| Combining algorithm | How the rules inside one policy fold into its verdict: `deny-overrides`, `allow-overrides`, `first-match` or `highest-priority`. See [Combining algorithms](/duck-iam/core/policies/combining-algorithms). |
+| Cross-policy combine | How the verdicts of several policies fold into one: `and`, the default, `allow-overrides` or `first-applicable`. See [Cross-policy combination](/duck-iam/core/cross-policy). |
+| Default effect | The answer when nothing decides, `deny` unless you change it. See [the default effect](/duck-iam/core/cross-policy#the-default-effect). |
+
+## The engine
+
+| Term | What it is |
+| --- | --- |
+| Engine | The `IamEngine` you build once per process over an adapter. It loads, caches and evaluates. See [Engine overview](/duck-iam/advanced/engine). |
+| Check | One question to the engine: `can()` answers a boolean, `check()` a decision, and `permissions()` many checks at once. See [entry points](/duck-iam/core/evaluation#entry-points). |
+| Decision | What `check()` answers in development mode: the verdict, the policy and rule that decided it, and a reason. See [Evaluation pipeline](/duck-iam/core/evaluation#step-7---the-decision). |
+| Mode | `production`, the default, answers a bare boolean; `development` adds the provenance. The verdict is the same in both. See [Development vs production mode](/duck-iam/advanced/engine/modes). |
+| Compiled table | The tables the engine compiles your roles and policies into, keyed by action and resource, which give the verdict in both modes. See [Compiled table](/duck-iam/advanced/engine/compiled). |
+| Cache | The engine keeps what it read from the adapter for `cacheTTL`, 60 seconds by default. See [Caching and invalidation](/duck-iam/advanced/engine/caching). |
+| Invalidation | Dropping cached entries after a change. `engine.admin` writes invalidate in their own process; the [Redis invalidator](/duck-iam/advanced/redis-invalidator) carries it to every other one. See [invalidation](/duck-iam/advanced/engine/caching#invalidation). |
+| Explain | `engine.explain()`, a trace of every policy, rule and condition a check visited. It changes nothing, and runs in development mode only. See [Explain traces](/duck-iam/advanced/explain). |
+| Hooks | Seven functions the engine calls around checks and writes, such as `beforeEvaluate`, `onDeny` and `onError`. See [Hooks](/duck-iam/advanced/engine/hooks). |
+| Admin API | `engine.admin`, the writes that validate, store through the adapter, and invalidate the cache. See [Admin API](/duck-iam/advanced/engine/admin). |
+| Typed config | `createIam()`, which fixes the unions of actions, resources, roles and scopes so a typo is a type error. See [createIam()](/duck-iam/advanced/config/access-config). |
+
+## Storage and integrations
+
+| Term | What it is |
+| --- | --- |
+| Adapter | Where policies, roles, assignments and attributes are stored. The engine never decides in it. See [Adapters](/duck-iam/adapters). |
+| Compliance suite | The tests every built-in adapter passes, which a custom adapter can run too. See [Custom adapters](/duck-iam/adapters/custom#verify-with-the-compliance-suite). |
+| Server wrapper | The middleware and guards that turn a request into a check, for Express, Hono, Next.js and NestJS. See [Server integrations](/duck-iam/server). |
+| Refusal token | `'unknown'`, the action or resource type a gate gives a request it cannot read. The engine refuses it before it reads any policy. See [refusal sentinels](/duck-iam/server#refusal-sentinels). |
+| Permission map | The flat map of checks to booleans that the server sends to a client, keyed like `@org-1:delete:post`. See [PermissionMap reference](/duck-iam/client/permission-map). |
+| Client | A reader of the permission map for React, Vue or plain JavaScript. It hides what the map denies and never authorizes. See [Client overview](/duck-iam/client). |
+| Metrics aggregator | A ring buffer behind the engine's `onMetrics` hook that counts allows, denies and fail-opens, and gives latency percentiles. See [Metrics aggregator](/duck-iam/advanced/metrics). |
+
+## Errors
+
+| Term | What it is |
+| --- | --- |
+| `IamError` | What the package throws: a `code` such as `IAM_SCOPE_INVALID`, and `meta` that says more. A store or policy that fails during `can()` gives a deny, not a throw. See [hooks and error semantics](/duck-iam/core/evaluation#hooks-and-error-semantics). |
+| Fail closed | A failure the engine meets while checking, such as a store that is down or an adapter that times out, answers deny. See [Fail-closed defaults](/duck-iam/guides/production#fail-closed-defaults). |

@@ -53,7 +53,7 @@ Three things follow from the ordering in the diagram:
 
 - **`$subject.roles` is the effective role set**, not the raw assignment: inheritance is already closed over and matching scoped roles are already merged in. See [role inheritance](/duck-iam/core/roles/inheritance) and [scoped roles](/duck-iam/core/roles/scoped).
 - **`beforeEvaluate` can change what a `$` path sees.** A hook that injects `environment.tenantId` makes `$environment.tenantId` resolvable for every policy in that request.
-- **`$environment.now` always resolves.** The engine sets `environment.now` to `Date.now()` in epoch milliseconds when the caller did not supply one, and never overwrites a supplied value - so a test or a replay hook can pin the clock. This is what pairs with the `before` and `after` operators.
+- **`$environment.now` always resolves.** The engine sets `environment.now` to `Date.now()` in epoch milliseconds when the caller did not supply one, or supplied `null`, and never overwrites a supplied value - so a test or a replay hook can pin the clock. This is what pairs with the `before` and `after` operators.
 
 Nothing is resolved at build time. `definePolicy(...).build()` stores the literal string `'$subject.id'`; the same policy JSON works for every request.
 
@@ -68,7 +68,8 @@ The `$` side accepts the same roots as the `field` side.
 | `$subject.id` | The subject id | |
 | `$subject.roles` | The effective roles array | An array value - see "Arrays" below |
 | `$subject.attributes.<key>` | A subject attribute, at any depth | |
-| `$subject.scopedRoles.<i>.attributes.<key>` | A per-assignment attribute | The bare `$subject.scopedRoles` is `null` - an array of objects is outside `AttributeValue` |
+| `$subject.grants.<i>.attributes.<key>` | An attribute of the `<i>`th grant held at the request's scope | The bare `$subject.grants` is `null` - an array of objects is outside `AttributeValue`. Since 6.1.0 |
+| `$subject.scopedRoles.<i>.attributes.<key>` | An attribute of the `<i>`th of every grant the subject holds, in every tenant | Reads a grant by its place among all tenants, so it may read another tenant's grant: use `$subject.grants`. The bare `$subject.scopedRoles` is `null` - an array of objects is outside `AttributeValue` |
 | `$resource.type` / `$resource.id` | Resource type and instance id | |
 | `$resource.attributes.<key>` | A resource attribute, at any depth | |
 | `$environment.<key>` | `ip`, `userAgent`, `timestamp`, `now`, or any custom key | |
@@ -101,8 +102,9 @@ Resolution rules:
 In `check()`, `eq()`, `neq()`, `contains()`, and the attribute shorthands `attr()`, `resourceAttr()`, `env()`. `in()` takes a list and `gt`/`gte`/`lt`/`lte` take a number, so write `check(field, 'gte', '$...')` there. The builder does not treat a `$` value specially - it stores the string, and the evaluator resolves it.
 
 ```ts
-// Resource owner must not be the subject (four-eyes review)
-.when((w) => w.resourceAttr('ownerId', 'neq', '$subject.id'))
+// Resource owner must not be the subject (four-eyes review). `neq` is true when ownerId is missing,
+// so require it first: a check that does not pass the record would let the owner approve.
+.when((w) => w.exists('resource.attributes.ownerId').resourceAttr('ownerId', 'neq', '$subject.id'))
 
 // Subject and resource must share a department
 .when((w) => w.check('resource.attributes.department', 'eq', '$subject.attributes.department'))
@@ -120,7 +122,7 @@ In `check()`, `eq()`, `neq()`, `contains()`, and the attribute shorthands `attr(
 Two operators refuse or ignore the `$` form:
 
 - **`matches` refuses it.** A `matches` condition whose value starts with `$` throws the coded `IamError` `IAM_CONDITION_USER_SOURCED_PATTERN` (`meta: { field, value }`) before the reference is resolved, so no attacker-controlled attribute can ever supply the regex. It throws rather than answering `false` because `false` reads as "condition not met": measured through `engine.can` on a seeded policy, `deny when email matches $resource.attributes.bannedPattern` never fired and the banned subject was allowed, with nothing reported to `onPolicyError`. Details on [conditions](/duck-iam/core/policies/conditions#regex-safety-matches).
-- **Array literals are not resolved element by element.** `w.in('resource.attributes.ownerId', ['$subject.id'])` compares against the literal string `'$subject.id'`, not the subject id, and is therefore always false. Only a whole value that is a `$`-string is resolved.
+- **Array literals are not resolved element by element.** `w.in('resource.attributes.ownerId', ['$subject.id'])` compares against the literal string `'$subject.id'`, not the subject id, and is therefore always false. Only a whole value that is a `$`-string is resolved. So the list's type offers no `$`-path: each element takes the field's own type (`DotPath.ListValue`), and a field declared as a union of literals refuses one at compile time.
 
 A `$` path that resolves **to** an array does work with the set operators, because the resolved value is a real array:
 
@@ -136,11 +138,11 @@ The second form is the useful one: with an array on both sides, `in` is an overl
 
 ## A `$` path that resolves to nothing is refused
 
-`resolve()` never throws: an unknown root, a blocked segment, a typo, or an attribute the request did not carry all produce `null`. What happens next depends on which side of the condition the `null` is on, and the two sides are treated differently on purpose.
+`resolve()` does not throw for a path that finds nothing: an unknown root, a blocked segment, a typo, or an attribute the request did not carry all produce `null`. It throws `IAM_VALIDATION_FAILED` for a path that reads an inherited value, or below a value that is there and is no object, such as a record sent as JSON text, and the condition is then Indeterminate on either side. What happens next depends on which side of the condition the `null` is on, and the two sides are treated differently on purpose.
 
 **On the field (left-hand) side, `null` is a match failure.** Most operators answer `false`; the four negated operators (`neq`, `nin`, `not_contains`, `not_exists`) answer `true`. That table is on [conditions](/duck-iam/core/policies/conditions#all-condition-operators). A field that is there but of a type the operator cannot compare is a refusal instead, with the same error as below.
 
-**On the operand (right-hand) side, a `$`-reference that resolves to `null` is a refusal.** `evalCondition` throws the coded `IamError` `IAM_CONDITION_OPERAND_TYPE` (`meta: { field, operator, detail }`) naming the field, the operator, and the reference that resolved to nothing. So does a reference to a value that does not compare: `NaN`, or for `before` and `after` a value that is not a date or a finite number. The engine reports it through `hooks.onPolicyError` and the policy becomes Indeterminate: it still votes, and a policy carrying any deny rule votes `deny`. Under the default `policyCombine: 'and'` that deny is final.
+**On the operand (right-hand) side, a `$`-reference that resolves to `null` is a refusal.** `evalCondition` throws the coded `IamError` `IAM_CONDITION_OPERAND_TYPE` (`meta: { field, operator, detail }`) naming the field, the operator, and the reference that resolved to nothing. So does a reference that resolves to a list holding `null`, since the app put that `null` there for "none" and `in` would match every request that lacks the field: Postgres `array_agg` over a LEFT JOIN with no rows gives `{NULL}`. So does a reference to a value that does not compare: `NaN`, or for `before` and `after` a value that is not a date or a finite number. The engine reports it through `hooks.onPolicyError` and the policy becomes Indeterminate: it still votes, and a policy carrying any deny rule votes `deny`. Under the default `policyCombine: 'and'` that deny is final.
 
 <MermaidDiagram chart={`flowchart TD
     V["condition value"] --> S{"string starting with $?"}
@@ -164,7 +166,7 @@ The second form is the useful one: with an array on both sides, `in` is an overl
     ERRT --> NA["reported via onPolicyError, policy is Indeterminate"]
     REF --> NA`} />
 
-This is what fixed the canonical multi-tenant guard. `subject.attributes.tenant eq $resource.attributes.tenant` used to compare `null === null` and **allow** a request that carried neither attribute - through the fully validated authoring path, since the validator cannot type a `$`-reference and so had nothing to say about it. The refusal is scoped to `$`-references on purpose: a literal `value: null` is an author explicitly testing for null and still works.
+This is what fixed the canonical multi-tenant guard. `subject.attributes.tenant eq $resource.attributes.tenant` used to compare `null === null` and **allow** a request that carried neither attribute - through the fully validated authoring path, since the validator cannot type a `$`-reference and so had nothing to say about it. The refusal is scoped to `$`-references on purpose: a literal `value: null`, or a literal list that holds `null`, is an author explicitly testing for null and still works.
 
 Two consequences worth planning for:
 
@@ -180,9 +182,23 @@ Two consequences worth planning for:
 
   The `all` group short-circuits at the first false `exists`, so the refusing leaf is never reached.
 
-- **`$environment.now` needs the engine.** The engine injects `environment.now = Date.now()` after `beforeEvaluate`, so a hook-pinned clock survives. A request built by hand and passed straight to `iamEvaluate` gets no such injection, and a temporal rule against `$environment.now` on it throws.
+  `exists` lets `''` through, because `''` is a value, as `0` and `false` are. A store that writes `''` for "no tenant" on both the user and the row then lets a user with no tenant read every row that has none. If yours does, test for `''` on both sides as well. This form is for text ids; `neq ''` on a number refuses the condition:
 
-The validator catches typos but not absent data. A `$` value whose root is not resolvable produces the warning `UNRESOLVABLE_VALUE` - `Condition value "$foo.bar" references an unresolvable path`. Warnings do not make `build()` throw, so read them: see [validation](/duck-iam/advanced/validation).
+  ```ts
+  .when((w) => w
+    .exists('resource.attributes.tenantId')
+    .exists('subject.attributes.tenantId')
+    .check('resource.attributes.tenantId', 'neq', '')
+    .check('subject.attributes.tenantId', 'neq', '')
+    .check('resource.attributes.tenantId', 'eq', '$subject.attributes.tenantId'),
+  )
+  ```
+
+  `starts_with` and `ends_with` refuse a `$`-reference that resolves to `''`, since every text starts and ends with it: a `homePrefix` that came back empty would otherwise match every path.
+
+- **`$environment.now` is set for you.** The engine injects `environment.now = Date.now()` after `beforeEvaluate`, so a hook-pinned clock survives. `iamEvaluate`, `iamEvaluatePolicy`, `iamEvaluatePolicyFast` and `explainEvaluation` inject it the same way into a request built by hand. Before 6.1.0 they did not, so a temporal rule against `$environment.now` threw, and a deny written as `environment.now after <date>` read nothing and was skipped.
+
+The validator catches an unknown root and an empty segment, but not a typo after a root it knows, and not absent data. A `$` value whose root is not resolvable, or whose path has an empty segment, such as `$subject..id`, produces the warning `UNRESOLVABLE_VALUE` - `Condition value "$foo.bar" references an unresolvable path`. `$subject.atributes.tenantId` gets no warning: it resolves to nothing at run time, so pair such a reference with `exists`, as below. Warnings do not make `build()` throw, so read them: see [validation](/duck-iam/advanced/validation).
 
 ## Typed `$`-paths
 
@@ -254,6 +270,8 @@ Full type machinery on [typed dollar-paths](/duck-iam/advanced/config/dollar-pat
 )
 ```
 
+This allow is a real grant wherever no role grants the pair: under `'and'` it is then the only vote, so a subject with a `tenantId` and no role may do anything to every document of its tenant. Name the actions your roles grant on `document` in place of `'*'`, or keep a role that grants every pair. See [when no rule matched](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched).
+
 ### Prevent self-actions
 
 ```ts
@@ -280,13 +298,16 @@ The second rule is needed. When the deny does not fire and no other rule of the 
     .on('read')
     .of('document')
     .when((w) =>
-      w.check('subject.attributes.clearance', 'lt', '$resource.attributes.classificationLevel'),
+      w.not((n) => n.check('subject.attributes.clearance', 'gte', '$resource.attributes.classificationLevel')),
     ),
 )
 .rule('allow-cleared', (r) => r.allow().on('read').of('document'))
 ```
 
-The two sides fail differently. A missing or non-numeric `subject.attributes.clearance` is a field-side match failure, so the deny does not fire. A missing `resource.attributes.classificationLevel` is an operand-side refusal: `lt` requires a number, the condition throws, and this policy - which carries a deny rule - votes `deny` as Indeterminate. Put `exists` guards ahead of the comparison if you want the rule to decline rather than refuse.
+The deny fires unless the clearance reaches the level, so every way the comparison can fail denies the read:
+
+- A missing or `null` `subject.attributes.clearance` is a field-side match failure. `gte` is false, so the `not` is true and the deny fires. Written as `clearance lt level`, the deny would not fire there, and a subject with no clearance would read every classified document.
+- A clearance that is present but not a number, such as `'5'`, makes `gte` throw, and so does a missing `resource.attributes.classificationLevel` on the operand side. This policy carries a deny rule, so it votes `deny` as Indeterminate. An `exists` guard would not change that for a clearance of the wrong type, since the field exists.
 
 ### Grant window still open
 
@@ -321,6 +342,12 @@ Runtime helpers, exported from `@gentleduck/iam` and `@gentleduck/iam/core`:
 ```ts
 import { iamResolveConditionValue } from '@gentleduck/iam'
 
+const request = {
+  subject: { id: 'u1', roles: [], attributes: {} },
+  action: 'read',
+  resource: { type: 'post', attributes: {} },
+}
+
 iamResolveConditionValue(request, '$subject.id')  // 'u1'
 iamResolveConditionValue(request, 'user-1')       // 'user-1'
 iamResolveConditionValue(request, 42)             // 42
@@ -329,7 +356,7 @@ iamResolveConditionValue(request, '$nope.nope')   // null
 
 Types:
 
-```ts
+```ts check=excerpt
 type DotPath.DollarPaths<TContext> = `$${DotPath.DotPaths<TContext>}`
 type DotPath.FlexibleDollarPaths<TContext> = DotPath.DollarPaths<TContext> | (string & {})
 ```

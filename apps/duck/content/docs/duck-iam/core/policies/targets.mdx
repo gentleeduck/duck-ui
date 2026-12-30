@@ -52,17 +52,18 @@ const writePolicy = definePolicy('write-restrictions')
   .algorithm('deny-overrides')
   .rule('business-hours', (r) =>
     r
-      .deny()
-      .on('*')
-      .of('*')
-      .when((w) => w.or((o) => o.env('hour', 'lt', 9).env('hour', 'gte', 17))),
+      .allow()
+      .on('create', 'update', 'delete')
+      .of('post', 'comment')
+      .when((w) => w.env('hour', 'gte', 9).env('hour', 'lt', 17)),
   )
-  .rule('allow-otherwise', (r) => r.allow().on('*').of('*'))
   .build()
 // Applies only to writes on posts and comments; reads and other resources are untouched.
 ```
 
-The `allow-otherwise` rule matters: without it, a write inside business hours would match the targets, match no rule, and fold `defaultEffect` (`deny`) into the decision. See "Target matched, no rule matched" below.
+The rule allows a write inside business hours and does not deny the rest. A write the target admits at night matches no rule, and the policy votes `defaultEffect`, a deny. So does a check that carries no `hour`, which the server integrations never send: add it in `getEnvironment` or the [`beforeEvaluate` hook](/duck-iam/advanced/engine/hooks#beforeevaluate). A deny on `hour lt 9 or hour gte 17` with a catch-all allow would let that check through. See "Target matched, no rule matched" below.
+
+The allow gives nothing your roles do not, as long as a role grants each write it names. On a write no role grants, it is the only vote and allows everyone, so keep its pairs to the ones your roles grant: see [a catch-all allow is a real grant](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched).
 
 ## Target fields
 
@@ -115,14 +116,14 @@ When targets match (or are absent), at least one rule has a matching action/reso
 This is why a target can widen what a policy refuses: adding a resource to `target({ resources })` that only a deny rule covers denies every caller for that resource. With no rule for it at all, the policy abstains there. Since 5.4.0, `PolicyBuilder.build()` rejects that shape with `UNREACHABLE_TARGET` (an error; it was a warning in 5.3.0), surfaced through the coded `IamError` `IAM_VALIDATION_FAILED` (`meta: { kind: 'policy', issues: string[] }`):
 
 ```text
-UNREACHABLE_TARGET at "targets": Target admits "delete" but no allow rule covers it, so this policy can never allow it. Add a rule that allows it, or narrow the target.
+UNREACHABLE_TARGET at "targets": Target admits "delete" but no allow rule covers it, so this policy can never allow it. Add an allow for it only if a role grants it: where no role grants a pair, the allow of this policy is the only vote, and it admits everyone its conditions hold for, a subject with no roles included. Otherwise narrow the target to drop it.
 ```
 
 The check fires only when the policy has at least one allow rule; a purely restrictive (deny-only) policy is exempt because denying everything it targets is the point. Only dimensions the target names are checked - an omitted dimension is unconstrained, so a target naming only `impersonate` is satisfied by an allow rule on `.of('users')`. Targets with more than 1000 action x resource pairs skip the check with a warning.
 
 To keep a restriction policy from denying by default:
 
-- Add a catch-all allow rule (as `allow-otherwise` above) under `deny-overrides`, or a trailing allow under `first-match`. It allows everyone on an action and resource that no role grants, so keep the target narrow: see [a catch-all allow is a real grant](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched).
+- Add a catch-all allow rule under `deny-overrides`, or a trailing allow under `first-match`. It allows everyone on an action and resource that no role grants, so keep the target narrow: see [a catch-all allow is a real grant](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched).
 - Or set the engine `defaultEffect: 'allow'` and treat policies purely as exceptions (requires `allowFailOpen`; see [engine modes](/duck-iam/advanced/engine/modes)).
 
 ## When to use targets versus rule conditions
@@ -139,7 +140,7 @@ Targets are a fast pre-filter: the engine skips the whole policy before touching
 
 ## API reference
 
-```ts
+```ts check=excerpt
 target(t: NonNullable<AccessControl.IPolicy<TAction, TResource, TRole>['targets']>): this
 
 // AccessControl.IPolicy['targets']

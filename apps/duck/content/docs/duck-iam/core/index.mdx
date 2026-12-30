@@ -29,29 +29,29 @@ That is the path `explain()` and the development interpreter take. The [compiled
 
 ## The vocabulary
 
-Use these words, and these exported type names. Every page in the duck-iam docs uses them the same way.
+Use these words, and these exported type names. Every page in the duck-iam docs uses them the same way, and [Concepts & glossary](/duck-iam/concepts) defines each one.
 
-| Term | Exported type | What it is |
-| --- | --- | --- |
-| subject | `IamRequest.ISubject` | Who is asking. Id, effective roles, scoped roles, attributes. |
-| action | plain `string` | The operation, e.g. `read`, `posts:publish`. No verbs are built in. |
-| resource | `IamRequest.IResource` | What is being acted on. Type, optional id, attributes. |
-| scope | plain `string` | Multi-tenant namespace on the request, on a scoped role assignment, on a role, or on a permission. |
-| environment | `IamRequest.IEnvironment` | Request-time context: ip, user agent, timestamp, `now`, custom fields. |
-| request | `IamRequest.IAccessRequest` | The five above assembled into one object. |
-| role | `AccessControl.IRole` | Named set of permissions, optionally inheriting from other roles. |
-| permission | `AccessControl.IPermission` | One action + resource (+ optional scope, conditions) inside a role. |
-| policy | `AccessControl.IPolicy` | Named set of rules with a combining algorithm and optional targets. |
-| rule | `AccessControl.IRule` | One statement: effect, actions, resources, priority, conditions. |
-| target | `IPolicy['targets']` | Coarse gate on a whole policy: actions, resources, roles. |
-| condition | `AccessControl.ICondition` | One field / operator / value comparison. |
-| condition group | `AccessControl.IConditionGroup` | `all` / `any` / `none` tree of conditions. |
-| effect | `AccessControl.Effect` | `'allow'` or `'deny'`. |
-| combining algorithm | `AccessControl.CombiningAlgorithm` | How rules inside one policy are folded. |
-| cross-policy combine | `AccessControl.PolicyCombine` | How per-policy verdicts are merged. |
-| decision | `AccessControl.IDecision` | The result object in `development` mode. |
-| mode | `AccessControl.Mode` | `'development'` or `'production'`; defaults to `'production'`. |
-| explain trace | `Explain.IResult` | The read-only debugging trace from `engine.explain()`. |
+| Term | Exported type |
+| --- | --- |
+| subject | `IamRequest.ISubject` |
+| action | plain `string` |
+| resource | `IamRequest.IResource` |
+| scope | plain `string` |
+| environment | `IamRequest.IEnvironment` |
+| request | `IamRequest.IAccessRequest` |
+| role | `AccessControl.IRole` |
+| permission | `AccessControl.IPermission` |
+| policy | `AccessControl.IPolicy` |
+| rule | `AccessControl.IRule` |
+| target | `IPolicy['targets']` |
+| condition | `AccessControl.ICondition` |
+| condition group | `AccessControl.IConditionGroup` |
+| effect | `AccessControl.Effect` |
+| combining algorithm | `AccessControl.CombiningAlgorithm` |
+| cross-policy combine | `AccessControl.PolicyCombine` |
+| decision | `AccessControl.IDecision` |
+| mode | `AccessControl.Mode` |
+| explain trace | `Explain.IResult` |
 
 Every one of these is re-exported from `@gentleduck/iam` and `@gentleduck/iam/core`.
 
@@ -97,7 +97,7 @@ duck-iam lets you keep both:
 
 ## When to use / When not to use
 
-Use the core engine directly when you need a decision inside your own code path: a resolver, a job runner, a service-to-service call. Use it through a [server integration](/duck-iam/integrations/server) when the decision guards an HTTP route, so subject and scope extraction is done for you.
+Use the core engine directly when you need a decision inside your own code path: a resolver, a job runner, a service-to-service call. Use it through a [server integration](/duck-iam/server) when the decision guards an HTTP route, so subject and scope extraction is done for you.
 
 Do not reach for a policy when a role would do. A policy exists to say something a role cannot: a condition on request context, a deny, or a restriction that must apply regardless of who is asking. A policy set of three to five well-named concerns is far easier to audit than twenty overlapping ones.
 

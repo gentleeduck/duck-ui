@@ -69,7 +69,7 @@ const engine = new IamEngine({
 | --- | --- | --- |
 | `'and'` (default) | Every applicable policy must allow. The first non-allow wins and stops the walk. | Defense in depth. Any policy that applies can refuse, and each is auditable on its own. |
 | `'allow-overrides'` | Any applicable allow wins. Only if all applicable policies deny is the result a deny. | Layered grants where one permissive policy must beat stricter ones - break-glass roles, support escalation. |
-| `'first-applicable'` | The first policy that is not NotApplicable decides, even when none of its rules fired and its vote is `defaultEffect`. The policy generated from your roles goes last. | Ordered-by-specificity policy sets, XACML style, where policy order is deliberately part of the security model. |
+| `'first-applicable'` | The first policy that is not NotApplicable decides, even when none of its rules fired and its vote is `defaultEffect`. The policy generated from your roles goes last, so it is asked only when none of yours applies: every allow rule of yours grants on its own, also to a subject with no role. Gate such a rule on a role, or stay on `'and'`. | Ordered-by-specificity policy sets, XACML style, where policy order is deliberately part of the security model. |
 
 <Callout tone="warning" title="first-applicable is development-mode only, and it costs you the compiled table">
 The engine constructor throws when `mode: 'production'` is combined with `policyCombine: 'first-applicable'`, because the fast path cannot represent it faithfully. It throws the coded `IAM_ENGINE_POLICY_COMBINE_INCOMPATIBLE`, whose `meta` carries both `mode` and `policyCombine` (an `IamError`'s message is the bare code; read `meta` for the detail). In development the pair is accepted, but `_getCompiledTable()` returns `null` for it and every request runs on the interpreter.
@@ -100,23 +100,28 @@ With the default, a request must satisfy every policy that has an opinion about 
     AND --> W["From 9:00: allowed"]
     AND --> E["Before 9:00: denied by business-hours"]`} />
 
-The `admin-only` policy targets `actions: ['admin:*']`, so it never applies to this request and never votes. That is what makes layering safe: adding a policy scoped to a different concern cannot accidentally deny everything else.
+The `admin-only` policy targets `actions: ['admin:*']`, so it never applies to this request and never votes. That is what lets layers sit side by side: a policy scoped to a different concern cannot deny everything else. A layer with an allow rule can still grant, as the callout below says.
+
+The two samples assume the [quick start's roles](/duck-iam/guides#step-3-define-roles), which grant every read and write on posts and comments, and whose `admin` grants every pair with `grantAll('*')`:
 
 ```ts
 import { definePolicy } from '@gentleduck/iam'
 
 const businessHours = definePolicy('business-hours')
   .name('Business hours')
-  .target({ actions: ['create', 'update', 'delete'] })
-  .algorithm('first-match')
-  .rule('deny-off-hours', (r) =>
-    r.deny().on('create', 'update', 'delete').of('*').when((w) => w.env('hour', 'lt', 9)),
+  .target({ actions: ['create', 'update', 'delete'], resources: ['post', 'comment'] })
+  .rule('allow-in-hours', (r) =>
+    r
+      .allow()
+      .on('create', 'update', 'delete')
+      .of('post', 'comment')
+      .when((w) => w.env('hour', 'gte', 9).env('hour', 'lt', 18)),
   )
-  .rule('allow-in-hours', (r) => r.allow().on('*').of('*'))
   .build()
 
 const contentSafety = definePolicy('content-safety')
   .name('Content safety')
+  .target({ actions: ['read', 'create', 'update', 'delete'], resources: ['post', 'comment'] })
   .algorithm('deny-overrides')
   .rule('block-banned', (r) =>
     r.deny().on('*').of('*').when((w) => w.attr('banned', 'eq', true)),
@@ -124,11 +129,33 @@ const contentSafety = definePolicy('content-safety')
   .rule('owner-delete-only', (r) =>
     r.deny().on('delete').of('post').when((w) => w.not((n) => n.isOwner())),
   )
-  .rule('allow-rest', (r) => r.allow().on('*').of('*'))
+  .rule('allow-rest', (r) => r.allow().on('read', 'create', 'update', 'delete').of('post', 'comment'))
   .build()
 ```
 
-`allow-rest` is what makes `content-safety` say ALLOW. `block-banned` covers every action and resource, so the policy applies to every request, and without a rule that allows the rest it would vote `defaultEffect`: a deny for everybody.
+`business-hours` allows a write from 9:00 to 18:00 and has no deny rule. A write it covers outside those hours matches no rule, so the policy votes `defaultEffect`, a deny. So does a check that carries no `hour`. A deny rule for the night with an allow for the rest would let that check through, because `hour lt 9` is false when there is no `hour`.
+
+`allow-rest` is what makes `content-safety` say ALLOW. `block-banned` covers every action and resource the target admits, and without a rule that allows the rest the policy would vote `defaultEffect` there: a deny for everybody.
+
+<Callout tone="warning" title="A catch-all allow is a real grant">
+  The roles vote only on an action and resource that at least one role grants. On any other pair, a policy's allow is the only vote, so it allows everyone, including a subject with no role. Both samples name only pairs the quick start's roles grant, and the targets keep them off every other pair. With `on('*').of('*')` in place of those pairs and no resources in the targets, a subject with no role could read the billing through `content-safety`, and delete a team through `business-hours` from 9:00. The same happens when the roles stop granting a pair a policy allows: take the last grant of it away by editing a role, or delete the role, and that allow becomes a grant to everyone. The quick start's `admin` grants every pair, so the roles vote on all of them. To take access away in an incident, save a deny policy rather than edit a role. All of this holds under `'and'`. Under `'first-applicable'` the roles are asked only when none of your policies applies, so these allows grant on their own. See [when no rule matched](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched).
+</Callout>
+
+The server integrations send no `hour`, so every check they make is outside the hours until you add it. Add it in `getEnvironment`, on the business's clock, since the engine knows no time zone:
+
+```ts
+import { iamAccessMiddleware } from '@gentleduck/iam/server/express'
+import { iamExtractEnvironment } from '@gentleduck/iam/server/generic'
+
+const businessHour = (timeZone: string, at = new Date()): number =>
+  Number(new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', hourCycle: 'h23' }).format(at))
+
+app.use('/api', iamAccessMiddleware(engine, {
+  getEnvironment: (req) => ({ ...iamExtractEnvironment(req), hour: businessHour('Europe/Berlin') }),
+}))
+```
+
+A check your own code makes with `engine.can()` passes the `environment` itself. The [`beforeEvaluate` hook](/duck-iam/advanced/engine/hooks#beforeevaluate) adds `hour` to every check, whoever makes it.
 
 Both policies join the merged array alongside `__rbac__`. Order does not matter under `'and'` - the operator is commutative - but it does matter under `'first-applicable'`.
 
@@ -143,7 +170,7 @@ The AND default is what lets you split authorization into one policy per concern
     L4["content policy : ON WHAT"] --> C
     C --> D["Final decision"]`} />
 
-Each policy file represents one concern and can be reviewed on its own. No layer can undo the deny of another. A layer with only deny rules can only take access away. One with an allow rule can also give it: where no role and no other policy covers the action and resource, its allow is the only vote. If you need OR semantics for one specific case, prefer encoding it inside a single policy with `algorithm: 'allow-overrides'` rather than switching the engine-wide `policyCombine`: same effect, much smaller blast radius.
+Each policy file represents one concern and can be reviewed on its own. No layer can undo the deny of another. A layer with only deny rules can only take access away. One with an allow rule can also give it: where no role and no other policy covers the action and resource, its allow is the only vote. So a role edit or a `deleteRole` that takes away the last grant of a pair such a layer allows opens the pair to everyone that allow matches. If you need OR semantics for one specific case, prefer encoding it inside a single policy with `algorithm: 'allow-overrides'` rather than switching the engine-wide `policyCombine`: same effect, much smaller blast radius.
 
 ## The default effect
 
@@ -180,7 +207,7 @@ The combine semantics are identical; the mechanics differ in two visible ways. T
 | `'first-applicable'` | supported | cannot be represented; the table is skipped, and the constructor refuses the pair in production |
 | `'allow-overrides'` | first allow wins, stops | every vote is collected first, then one allow is enough |
 
-The compiled lookup collects the votes of the flat policies with a rule for the request, one vote of the roles, and one per residual policy that could not be flattened. An abstention is not a vote, and a policy that applies but does not decide votes `defaultEffect`. `'and'` allows when no vote is a deny, `'allow-overrides'` when at least one is an allow. When nobody voted, the verdict is `defaultEffect`. An allow that rests on `defaultEffect` raises the same `failOpen` signal.
+The compiled lookup collects the votes of the flat policies with a rule for the request, one vote of the roles, and one per residual policy that could not be flattened. An abstention is not a vote, and a policy that applies but does not decide votes `defaultEffect`. `'and'` allows when no vote is a deny, `'allow-overrides'` when at least one is an allow. When nobody voted, the verdict is `defaultEffect`. An allow that rests on `defaultEffect` raises the same `failOpen` signal. Under `'allow-overrides'` an allow from a rule decides on its own, so the signal stays down when one voted.
 
 <Callout tone="info" title="Both paths are held to the same answer">
 `compiled.differential.test.ts` and `compiled.combine-invariance.test.ts` run the compiled path against the reference evaluator across generated policy sets and assert identical verdicts, including for NotApplicable cases. A disagreement is a bug in the compiler, not a documented mode difference.

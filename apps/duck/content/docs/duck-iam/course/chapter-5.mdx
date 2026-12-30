@@ -72,7 +72,7 @@ DocDuck has organizations, teams inside them, and documents owned by a team. A s
         string scope "null = global"
     }`} />
 
-The `ASSIGNMENT` row is the important one: it carries an optional `scope`. A row with `scope` null is a **global** assignment (what chapters 1 to 4 used); a row with a scope set is a **scoped** assignment that only counts when the request names that scope. `ORG` and `TEAM` are your application's tables - duck-iam never stores them, it only ever sees the scope string.
+The `ASSIGNMENT` row is the important one: it carries an optional `scope`. A row with `scope` null is a **global** assignment (what chapters 1 to 4 used); a row with a scope set is a **scoped** assignment that counts when the request names that scope. A role it inherits that declares a scope of its own is the exception: it is held at that scope too, as [scope and inheritance](/duck-iam/core/roles/scoped#scope-and-inheritance) shows. `ORG` and `TEAM` are your application's tables - duck-iam never stores them, it only ever sees the scope string.
 
 We use dotted scope strings so an org scope is a prefix of its team scopes: `acme`, `acme.design`, `acme.eng`, `globex`, `globex.ops`. Chapter 4's flat `team-acme` and `team-globex` become scopes in that shape:
 
@@ -127,7 +127,7 @@ const store = new Map<string, Document>([
 
     `scope` is the fifth parameter of `can` and `check`, after `environment`:
 
-    ```ts
+    ```ts check=excerpt
     engine.can(subjectId, action, resource, environment?, scope?)
     ```
 
@@ -171,7 +171,7 @@ const store = new Map<string, Document>([
     })
     ```
 
-    ```ts title="src/main.ts"
+    ```ts title="src/main.ts" check=fragment
     console.log(await engine.can('carol', 'delete', doc, undefined, 'acme.design'))
     // true: the acme grant covers acme.design under hierarchical mode
     console.log(await engine.can('carol', 'delete', doc, undefined, 'globex.ops'))
@@ -223,7 +223,7 @@ Two consequences worth internalising:
 | --- | --- | --- |
 | Assignment | `adapter.assignRole('bob', 'editor', 'acme.design')` or `engine.admin.assignRole(...)` | Bob *is* an editor, but only in that scope. Data, not configuration. |
 | Permission | `.grant('update', 'document', 'acme')` or `.grantScoped('acme', 'update', 'document')` | One permission inside a role applies only at `acme`, or at `acme` and below under `hierarchical`. |
-| Role | `.scope('acme')` on the role builder | Every permission in the role gets that scope condition. Permission-level wins where both are set. |
+| Role | `.scope('acme')` on the role builder | Every permission the role grants itself gets that scope condition. The ones it inherits keep the scope of the role that declares them. A scoped assignment confines both, except a role it inherits that declares a scope of its own. Permission-level wins where both are set. |
 
 Assignment-level scoping is what you want almost every time: the roles stay generic and reusable, and per-tenant facts live in the database where they can change without a deploy. Permission- and role-level scoping bake a tenant name into your configuration, so reach for them only for genuinely tenant-specific roles.
 
@@ -235,13 +235,15 @@ The three are independent and compose. A subject can be assigned `editor` at `ac
 `scopeMode: 'hierarchical'` widens the *assignment* match to every ancestor of the request scope, and it widens the *declared* scope too: `rolesToPolicy` emits `scope eq 'acme' OR scope starts_with 'acme.'` instead of the bare equality. One flag, one meaning on both axes. It did not always work that way, and the asymmetry silently dropped every role-declared grant below the exact level.
 
 The two axes then compose by intersection. A role declaring `acme`, assigned at `globex`, grants in neither scope: at `globex` the role is held but its permission is declared elsewhere, and at `acme` the permission applies but the subject does not hold the role there.
+
+Inheritance is the exception. When the assigned role inherits a role that declares `acme`, that role is held at `acme`, so a grant made at `globex` answers at `acme` too. Every role between the two is held there as well, so a deny aimed at one of them counts at `acme`. See [scope and inheritance](/duck-iam/core/roles/scoped#scope-and-inheritance).
 </Callout>
 
 ## Scope matching rules
 
 A check compares the scope of the grant with the `scope` of the request. For `explain()` and development mode, `rolesToPolicy()` writes the same test as an ordinary condition on the request field `scope`:
 
-```ts
+```ts check=excerpt
 // .grant('update', 'document', 'acme') becomes, inside the __rbac__ policy:
 {
   id: '__rbac__#7',
@@ -272,7 +274,7 @@ The field `scope` resolves to `request.scope`, or `null` when the request carrie
 | `'acme'` | none | no match | no match - the field resolves to `null` |
 | `''` | `''` | match | match - the empty string is an ordinary scope, not a wildcard |
 
-A request without a scope therefore sees only the unscoped permissions of the subject's global roles. That is a fail-closed default: forgetting the scope narrows access, it never widens it.
+A request without a scope therefore sees only the unscoped permissions of the subject's global roles. For the roles that is a fail-closed default: forgetting the scope narrows what they grant, it never widens it. A policy is another matter. One keyed on `exists('scope')`, such as the `tenantIsolation` policy below, does not run on a check with no scope, so a global viewer reads every team's documents there. Pass a scope on every document check.
 
 `matchesScope(pattern, scope)` is exported from `@gentleduck/iam` with the `flat` rules, for callers building their own filtering.
 
@@ -364,7 +366,7 @@ console.log(trace.summary)
 | --- | --- | --- |
 | `scopedRolesApplied` empty | The scope argument never reached the engine | Pass it as the 5th argument to `can` / `check`, or as `scope` on the batch check |
 | `scopedRolesApplied` empty, scope passed | No scoped row for that subject and scope | `adapter.assignRole(id, role, scope)`, or check the seeding promise was awaited |
-| Ancestor grant ignored | Engine is in the default `flat` mode | Set `scopeMode: 'hierarchical'` |
+| Ancestor grant ignored | Engine is in the default `flat` mode | Set `scopeMode: 'hierarchical'`. A rule pinned with `forScope('acme')` or `When.scope('acme')` still matches `acme` alone, so a hold written that way stops short of `acme.design` while the grant reaches it. Write such a hold as `scope eq 'acme'` or `scope starts_with 'acme.'`, with `whenAny` |
 | Nothing scoped ever resolves | The adapter does not implement `getSubjectScopedRoles` | It is optional on `IamAdapter.ISubjectStore`; all six adapters in the package implement it, your own may not |
 
 `explain()` is development-mode only and throws in production mode. See [explain](/duck-iam/advanced/explain).
@@ -399,7 +401,7 @@ export const tenantIsolation = definePolicy('tenant-isolation')
   .build()
 ```
 
-The deny only fires when the request carries a scope (`exists('scope')`), and then whenever the document's own `teamId` attribute differs from it. A document whose `teamId` is unknown is refused too, so leaving data out does not get anyone past it. The second rule is the consent vote from chapter 3: without it this policy would refuse every document request. `create` is left out, because a new document has no team to compare yet.
+The deny only fires when the request carries a scope (`exists('scope')`), and then whenever the document's own `teamId` attribute differs from it. A document check with no scope passes it, so every document check must name the team. A document whose `teamId` is unknown is refused too, so leaving data out does not get anyone past it. The second rule is the consent vote from chapter 3: without it this policy would refuse every document request. `create` is left out, because a new document has no team to compare yet.
 
 Push it into the `policies` array in `src/policies.ts` next to `ownershipPolicy` and `lifecyclePolicy`; policies are combined with AND by default, so any one of the three denying is enough.
 
@@ -444,7 +446,7 @@ Step 3 is the interesting one: `override` stops at the most specific matching le
 - [Engine methods](/duck-iam/advanced/engine/methods) - signatures for `can`, `check`, `permissions`, `getEffectiveRoles`
 - [Explain](/duck-iam/advanced/explain) - the trace shape used above
 - [Role definition](/duck-iam/core/roles/definition) - `.grant`, `.grantScoped`, and `.scope`
-- [Memory adapter](/duck-iam/integrations/adapters/memory) - `assignRole` and `getSubjectScopedRoles`
+- [Memory adapter](/duck-iam/adapters/memory) - `assignRole` and `getSubjectScopedRoles`
 
 ---
 

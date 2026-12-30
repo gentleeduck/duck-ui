@@ -65,6 +65,8 @@ schema but are not.
 | `ERR_REGEX_INVALID` | Deciding whether a string compiles as a regex needs a regex engine |
 | `LIMIT_EXCEEDED` on the cartesian | The cap spans two sibling arrays; only the per-list caps are here |
 | `UNREACHABLE_TARGET` | Reachability is a relation between `targets` and `rules` |
+| `OPERAND_TYPE_MISMATCH` on `before` or `after` text that is no date, or a date and time with no offset | Telling a date from other text needs a date parser; a `pattern` could catch the form, not a day such as 30 February |
+| `LIMIT_EXCEEDED` past 256 `matches` patterns in one policy | The count spans every rule and condition of the policy |
 | `ERR_REGEX_USER_SOURCED` | Any string will do as a `matches` value, one that starts with `$` included |
 | `OPERAND_TYPE_MISMATCH` on `eq`, `neq`, `contains` or `not_contains` | Nothing says that these four compare with a single value, so an array or an object passes |
 | `OPERAND_TYPE_MISMATCH` on a list that holds lists or objects | Only the length of the strings in a list is checked |
@@ -73,7 +75,9 @@ schema but are not.
 
 The caps are read from the constants the validator uses: `maxItems` from `POLICY_LIMITS`,
 `maxLength` from `MAX_FIELD_LENGTH` and `MAX_CONDITION_VALUE_LENGTH`. The validator also wants a
-finite `priority`, but JSON has no `NaN` or `Infinity` literal, so `type: 'number'` says it all.
+finite `priority`. JSON has no `NaN` or `Infinity` literal, but a number too large for a double, such as
+`1e999`, parses to `Infinity`, which `type: 'number'` takes. Ajv refuses it, as it checks that a number is
+finite; a validator that does not lets it through, and `validatePolicy` refuses it on the server.
 
 Inside the package only tests import `POLICY_JSON_SCHEMA`. `policy.schema.test.ts` keeps it in
 step with the builders. `schema-validator-agreement.test.ts` pins the one-directional contract
@@ -138,7 +142,7 @@ Neither checks a policy's `id` or `name`, or a rule's `id`.
 `conditionGroup` is a `oneOf` over three single-key objects (`{ all }`, `{ any }`, and
 `{ none }`, each `additionalProperties: false` and requiring its key) so a
 `{ all: [...], any: [...] }` group is a schema violation, matching the runtime's
-`INVALID_CONDITION`.
+`INVALID_CONDITION` and the evaluator, which throws `IAM_CONDITION_GROUP_INVALID` for it.
 
 Nesting is **not** a self-recursive `$ref`. It is a finite chain generated from
 `MAX_CONDITION_DEPTH`: `conditionList` admits a `condition` or a `conditionGroup1`,
@@ -238,7 +242,7 @@ is spelled inline.
 
 Any Draft 2020-12 validator works. With Ajv:
 
-```ts
+```ts check=fragment
 import Ajv2020 from 'ajv/dist/2020'
 import { POLICY_JSON_SCHEMA } from '@gentleduck/iam/core/schema'
 

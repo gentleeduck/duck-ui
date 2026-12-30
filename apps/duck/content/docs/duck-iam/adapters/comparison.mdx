@@ -1,0 +1,438 @@
+---
+title: Choosing an adapter
+description: Honest feature matrix across the six built-in adapters, a decision tree, and answers to the questions that come up when picking or migrating storage
+section: Adapters
+---
+
+All six built-in adapters pass the same compliance suite, so under `policyCombine: 'and'`, the default, and `'allow-overrides'` they agree on every decision your engine makes. Under `'first-applicable'`, which only development mode accepts, the first policy in the list decides, and the adapters list policies in different orders. The memory, file and Redis adapters and Drizzle on SQLite list them in the order they were saved. Postgres lists them in no set order and MySQL by id, through Drizzle and Prisma alike. See [import](/duck-iam/advanced/engine/admin#import). What differs is durability, concurrency, which optional methods they implement, and how loudly they fail.
+
+## Feature matrix
+
+| | [Memory](/duck-iam/adapters/memory) | [File](/duck-iam/adapters/file) | [Prisma](/duck-iam/adapters/prisma) | [Drizzle](/duck-iam/adapters/drizzle) | [Redis](/duck-iam/adapters/redis) | [HTTP](/duck-iam/adapters/http) |
+|---|---|---|---|---|---|---|
+| Persistence | none | one JSON file | PG / MySQL / SQLite | PG / MySQL / SQLite | Redis, no TTL | remote service |
+| Peer dependency | none | none, you pass `fs` | none, you pass the client | `drizzle-orm` | none, you pass the client | none, uses `fetch` |
+| Survives restart | no | yes | yes | yes | with AOF and no eviction | yes |
+| Safe with many writers | n/a | **no** | yes, except two `setSubjectAttributes` at once | yes, except two `setSubjectAttributes` at once, unless attributes are in a Postgres `jsonb` column with `json: 'native'` | yes with `eval`; without it, except two `setSubjectAttributes` at once | depends on the service |
+| Idempotent `assignRole` | yes, in-memory check | yes, in-memory check | yes, read-then-write, `P2002` is success | yes, `onConflictDoNothing`, or an `ON DUPLICATE KEY UPDATE` that changes nothing on MySQL | yes, `SADD` set semantics | depends on the service |
+| `onPolicyError` hook | no | yes | no, `console.warn` | yes | yes | yes |
+| Row validation on read | no | yes | yes | yes | yes | yes |
+| Temporal grants (`IAssignOptions`) | refused | refused | refused | **yes**, `starts_at` / `expires_at` | refused | refused; a window your server sends on a scoped grant is honoured |
+| Per-grant attributes on `IScopedRole` | no | no | no | **yes** | no | read from your server, which writes them |
+| Honours `opts.signal` | no | no | no | no | no | yes, via `fetch` |
+| Write cost per mutation | one `Map.set` | full-document rewrite | usually one row | usually one row | usually one command | one request |
+
+### Optional methods
+
+This table is `src/adapters/__compliance__/optional-support.ts`, which is declared rather than probed and checked against the real prototypes by `optional-method-matrix.test.ts`.
+
+| Optional method | Memory | File | Prisma | Drizzle | Redis | HTTP |
+|---|---|---|---|---|---|---|
+| `getSubjectScopedRoles` | yes | yes | yes | yes | yes | yes |
+| `updateAssignmentScope` | yes | yes | yes | yes | yes | yes |
+| `getSubjectGrantBoundary` | no | no | no | yes | no | yes |
+| `assignRoleMany` | no | no | yes | yes | no | no |
+| `revokeRoleMany` | no | no | no | yes | no | no |
+| `withClient` | no | no | yes | yes | no | no |
+| `assertWritableId` | no | no | yes | yes | no | yes |
+| `assertWritableRow` | no | no | yes | yes | no | no |
+| `assertWritableGrant` | no | no | no | no | no | yes |
+| `idsKeptAsOne` | no | no | yes | yes | no | no |
+
+One exists on Drizzle alone: `revokeRoleMany`, since only it revokes a batch as one statement. `getSubjectGrantBoundary` exists on Drizzle, whose schema carries `starts_at` / `expires_at`, and on HTTP, which reads the window your server sends, at the cost of one more request per subject load.
+
+Notes on the sharp bits:
+
+- **One missing method changes a result.** Without `updateAssignmentScope` the engine moves a grant by revoking and assigning it. It refuses to move an unscoped grant, and it refuses every move unless the adapter says no window would be dropped. Every shipped adapter has its own since 6.1.0: Redis's needs `eval` and refuses the move without it, and HTTP's is one `PATCH` your server must answer. `assignRoleMany` and `revokeRoleMany` only cost speed: the engine loops per row.
+- **Without `withClient` there is no transaction to join.** `engine.withTransaction` throws the coded `IAM_ENGINE_ADAPTER_NOT_TRANSACTIONAL` rather than writing outside yours, so only Drizzle and Prisma can join one.
+- **`IAssignOptions` is refused, not dropped.** Only Drizzle stores `startsAt` / `expiresAt` / `attributes`. The other five throw and name the option rather than accepting the grant and discarding the expiry, which used to make a break-glass grant permanent while the batch API still reported `applied: 1`.
+- **Memory and Prisma have no `onPolicyError` hook.** Memory checks only that every seeded assignment names a seeded role. Prisma has no options object to wire a handler into, so it reports an unreadable row with `console.warn`, and then the read throws.
+
+## Decision tree
+
+<MermaidDiagram chart={`flowchart TD
+    A{"Running in production?"} -- "no" --> B{"Need state between runs?"}
+    B -- "no" --> MEM["IamMemoryAdapter"]
+    B -- "yes" --> FIL["IamFileAdapter"]
+    A -- "yes" --> C{"More than one process?"}
+    C -- "no" --> D{"Policies edited by hand or shipped in the repo?"}
+    D -- "yes" --> FIL
+    D -- "no" --> E
+    C -- "yes" --> E{"Already using an ORM?"}
+    E -- "Prisma" --> PRI["IamPrismaAdapter"]
+    E -- "Drizzle" --> DRI["IamDrizzleAdapter"]
+    E -- "neither" --> F{"Is authorization data owned by another service?"}
+    F -- "yes" --> HTT["IamHttpAdapter"]
+    F -- "no" --> G{"Need sub-millisecond shared reads?"}
+    G -- "yes" --> RED["IamRedisAdapter"]
+    G -- "no" --> CUS["Custom adapter"]`} />
+
+The first branch that matters is **how many processes use the store**. Since 6.1.0 the file adapter stats the file on every call and reads it again when it changed, so a process sees another's write within its `cacheTTL`, and a write starts from the file as it is. But there is no lock: processes that write often meet each other's writes, and a write that keeps meeting them is refused with `IAM_FILE_STORE_CHANGED`. Up to 6.0.0 a process read the file once, so a reader never saw a writer's revoke, invalidator and `engine.cache.invalidate()` included, and this page called many read-only processes fine. In a Next app, keep one engine on `globalThis` whatever the adapter, as the [Next setup](/duck-iam/server/next#set-up) shows. The second is whether you already run an ORM: if you do, the matching adapter is almost always the right answer, because your migrations, backups, and observability already cover that database. Redis earns its place when several instances need the same authorization state with sub-millisecond reads; a custom adapter is the answer when your data already lives somewhere none of the six understand.
+
+## Migrating between adapters
+
+Engine, builder, server middleware, and client code are unchanged. The constructor line and the data move, and a move away from Drizzle can change the policies too, since only Drizzle keeps a grant's window and attributes.
+
+<Steps>
+  <Step>
+    **Export from the old adapter**
+
+    Read the policies, roles and attributes through the adapter interface itself: `listPolicies()`, `listRoles()`, and,
+    per subject, `getSubjectAttributes()`. There is no `listSubjects` on the interface, so you need your own list of
+    subject ids - usually a query against your users table.
+
+    On any adapter but Drizzle, read the grants the same way, with `getSubjectRoles()` and `getSubjectScopedRoles()`
+    per subject. On Drizzle, read them from `iam_assignments` instead. The adapter's reads return only the grants active
+    now, and without their `startsAt` and `expiresAt`, so a grant that has not started yet is left out and one that
+    should end becomes permanent. `getSubjectScopedRoles()` returns a scoped grant's `attributes`, and no read returns
+    those of a global grant.
+  </Step>
+  <Step>
+    **Import into the new adapter**
+
+    Replay the same calls as writes: `savePolicy`, `saveRole`, one `assignRole` per grant, and `setSubjectAttributes`.
+    Save the roles before the grants - every adapter refuses an assignment naming a role it does not hold. Saves are
+    upserts, and a grant repeated with the same terms changes nothing, so an import that failed partway can be run
+    again.
+
+    The import only adds and overwrites. It never revokes a grant, deletes a role or a policy, or takes away an
+    attribute key, and running it again does not either. So stop every admin write to the old store from the first run
+    until every engine reads the new one. A grant revoked, or a role or a policy deleted, on the old store meanwhile
+    stays on the new one, so a revoked admin keeps admin after the swap. If writes did land meanwhile, import again
+    into a fresh, empty store, or first revoke and delete on the new store whatever the old one no longer holds.
+
+    From Drizzle to Drizzle, as from SQLite to Postgres, pass each grant's window and attributes along, and leave out
+    a grant that has already ended. On Postgres a bound can also be `infinity` or `-infinity`. An `expiresAt` of
+    `-infinity` has ended for good, and a `startsAt` of `infinity` never starts, so the loop leaves both grants out. The
+    other two are no bound. The loop stops on a bound it cannot read, rather than dropping the bound:
+
+    ```ts check=fragment
+    import { iamAssignments } from '@gentleduck/iam/adapters/drizzle/sqlite' // the table the old adapter was given
+
+    // A bound in ms. No bound is `open`. Postgres reads 'infinity' as Infinity and '-infinity' as -Infinity.
+    function msOf(bound: unknown, open: number): number {
+      if (bound === null || bound === undefined) return open
+      if (bound instanceof Date && !Number.isNaN(bound.getTime())) return bound.getTime()
+      if (bound === Number.POSITIVE_INFINITY || bound === Number.NEGATIVE_INFINITY) return bound
+      throw new Error(`Not a grant bound: ${String(bound)}`)
+    }
+
+    const now = Date.now()
+    for (const row of await oldDb.select().from(iamAssignments)) {
+      const starts = msOf(row.startsAt, Number.NEGATIVE_INFINITY)
+      const ends = msOf(row.expiresAt, Number.POSITIVE_INFINITY)
+      // A grant that has ended, or one that never starts, holds nothing.
+      if (ends <= now || starts === Number.POSITIVE_INFINITY) continue
+      const startsAt = Number.isFinite(starts) ? new Date(starts) : undefined
+      const expiresAt = Number.isFinite(ends) ? new Date(ends) : undefined
+      const attributes = typeof row.attributes === 'string' ? JSON.parse(row.attributes) : row.attributes
+      await newAdapter.assignRole(row.subjectId, row.roleId, row.scope ?? undefined, {
+        startsAt,
+        expiresAt,
+        attributes: attributes ?? undefined,
+      })
+    }
+    ```
+
+    The target refuses a grant it already holds with another window or other attributes, with
+    `IAM_ASSIGN_GRANT_HELD`, and writes nothing. Revoke the grant there first if the old store is right.
+
+    The other five adapters refuse a window or attributes with `IAM_ASSIGN_OPTIONS_UNSUPPORTED`. Before you move to
+    one, rewrite every policy that reads a grant's attributes, as `subject.grants.N.attributes` or
+    `subject.scopedRoles.N.attributes`, since no grant will carry them there. A time-boxed grant has no place there
+    either: replayed without its window it never ends, and one that has not started starts at once. What to do with one depends on what it does:
+
+    - A grant of a role a deny targets or checks for, such as `banned` or `suspended`, must be replayed. Left out, the
+      ban is lifted. Replay it without its window, keep a list of these grants, and revoke each by hand when its window
+      ends. Only one that has not started yet may wait: grant it when it starts.
+    - A grant that only gives access may be left out, which takes the access away early, never late. Replayed
+      instead, it must be revoked by hand when it ends, and one that has not started may only be granted when it
+      starts.
+
+    Or keep such grants on Drizzle. Moving to HTTP, write a scoped grant with its window and attributes into your
+    server's store directly: the adapter reads both from `/scoped-roles`, but its `assignRole` writes neither.
+  </Step>
+  <Step>
+    **Verify with the same decisions**
+
+    Run your authorization tests against both adapters and assert identical results. Adapters that disagree are
+    usually adapters where one broke the scoped/unscoped split, or lost a grant's window or attributes.
+  </Step>
+  <Step>
+    **Swap the constructor and warm the cache**
+
+    Change the adapter passed to `IamEngine`, then call `await engine.preload()` on boot so the first request does
+    not pay the cold read.
+  </Step>
+</Steps>
+
+## FAQ
+
+<Accordion type="multiple" collapsible className="w-full">
+  <AccordionItem value="adapter-responsibility">
+    <AccordionTrigger>What does an adapter actually do in duck-iam?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      It is the persistence layer and nothing else. It loads and stores policies, roles, role assignments, scoped
+      assignments, and subject attributes. The engine owns evaluation, policy combination, caching, explain traces,
+      and decision logic.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="how-many-methods">
+    <AccordionTrigger>How many methods does an adapter have to implement?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      Twenty-three exist; thirteen are required. The ten optional ones are
+      <code className="rounded bg-muted px-2 py-1">getSubjectScopedRoles</code>,
+      <code className="rounded bg-muted px-2 py-1">updateAssignmentScope</code>,
+      <code className="rounded bg-muted px-2 py-1">getSubjectGrantBoundary</code>,
+      <code className="rounded bg-muted px-2 py-1">assignRoleMany</code>,
+      <code className="rounded bg-muted px-2 py-1">revokeRoleMany</code>,
+      <code className="rounded bg-muted px-2 py-1">withClient</code>,
+      <code className="rounded bg-muted px-2 py-1">assertWritableId</code>,
+      <code className="rounded bg-muted px-2 py-1">assertWritableRow</code>,
+      <code className="rounded bg-muted px-2 py-1">assertWritableGrant</code> and
+      <code className="rounded bg-muted px-2 py-1">idsKeptAsOne</code>.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="memory-persistence">
+    <AccordionTrigger>Does IamMemoryAdapter persist anything?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      No. It stores everything in process memory. Restarting the process resets policies, roles, assignments, and
+      attributes, which is why it is limited to tests, demos, and local development.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="memory-scoped-seed">
+    <AccordionTrigger>Can I seed scoped assignments in the IamMemoryAdapter constructor?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      No. The <code className="rounded bg-muted px-2 py-1">assignments</code> seed is
+      <code className="rounded bg-muted px-2 py-1">Record&lt;string, TRole[]&gt;</code> and every entry it creates is
+      unscoped. For scoped grants, construct the adapter and then call
+      <code className="rounded bg-muted px-2 py-1">assignRole(subjectId, roleId, scope)</code>.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="existing-database">
+    <AccordionTrigger>Can I use my existing database instead of a dedicated auth database?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      Yes. duck-iam needs four storage areas - policies, roles, assignments, and subject attributes - and they can live
+      alongside the rest of your application schema.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="prisma-vs-drizzle">
+    <AccordionTrigger>How do IamPrismaAdapter and IamDrizzleAdapter differ in practice?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      Prisma expects named models and handles JSON columns natively. Drizzle expects you to pass the four tables and the
+      <code className="rounded bg-muted px-2 py-1">eq</code> / <code className="rounded bg-muted px-2 py-1">and</code>
+      operators explicitly, and its <code className="rounded bg-muted px-2 py-1">json</code> option chooses between
+      native JSON columns and stringified text. Drizzle ships pre-built schema modules for Postgres, MySQL, and SQLite;
+      for Prisma you copy the models from the adapter page. Drizzle is also the only adapter that
+      writes temporal grants and per-grant attributes. HTTP reads them from your server.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="redis-vs-relational">
+    <AccordionTrigger>When should I pick IamRedisAdapter over Prisma or Drizzle?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      When several app instances need the same authorization state with sub-millisecond latency. For tens of thousands
+      of policies, or for audit and history requirements, relational adapters scale better. To have both, keep Postgres
+      as the engine adapter and add the <a href="/duck-iam/advanced/redis-invalidator">Redis invalidator</a>, so
+      every instance hears each write at once, as <a href="/duck-iam/guides/production#a-production-topology">a
+      fleet</a> does. A background job that copies Postgres into Redis for the engine is harder than it looks. Each run
+      must also remove from Redis every grant, role, policy and attribute key Postgres no longer holds, since saves only
+      add and overwrite. It must read Drizzle grants through the adapter's own reads, which answer only the grants live
+      now, since Redis keeps no window. And it must clear the engines' caches when it is done, with
+      <code>engine.cache.invalidate()</code> on an engine wired to the invalidator. Even then a revoke or a ban waits
+      for the next run.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="attribute-merge-behavior">
+    <AccordionTrigger>Do adapters merge subject attributes or replace them?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      They merge, shallowly, per key. Keys absent from the patch survive; keys present are overwritten. The compliance
+      suite pins this, so it is true of every adapter including custom ones.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="attribute-merge-race">
+    <AccordionTrigger>Is setSubjectAttributes safe under concurrent writes?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      With Redis given <code>eval</code>, yes: it merges in one compare-and-set script, and after five writes in a row
+      land between its read and its script it writes nothing and throws, so you can try again. With Drizzle on Postgres
+      over a <code>jsonb</code> column in <code>json: 'native'</code> mode, yes: the upsert itself merges the patch.
+      Prisma, Drizzle on MySQL and SQLite or in <code>json: 'string'</code> mode, and Redis without
+      <code>eval</code> read the current bag, spread the patch over it, and write the result without a transaction, so
+      two concurrent merges to the same subject can lose one of them, a suspension included. Each adapter's page says
+      how to keep them apart. Memory and File cannot interleave two merges in one process, and HTTP sends one
+      <code>PATCH</code>, so your server does the merge.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="attribute-bad-shape">
+    <AccordionTrigger>What happens if I pass a non-object to setSubjectAttributes?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      Every adapter rejects it through the same shared guard, `IAM_ATTRIBUTES_INVALID`
+      (<code className="rounded bg-muted px-2 py-1">meta: {'{'} adapter, subjectId, reason: 'not-object', got {'}'}</code>),
+      before writing anything. A bag carrying a `__proto__` own key is refused the same way, with
+      <code className="rounded bg-muted px-2 py-1">reason: 'forbidden-key'</code> - that key cannot survive a JSON
+      round trip intact. So is a class instance or a <code className="rounded bg-muted px-2 py-1">Map</code>
+      (<code className="rounded bg-muted px-2 py-1">'not-plain'</code>), a value nested deeper than a flat record of
+      scalars, <code className="rounded bg-muted px-2 py-1">undefined</code> or a
+      <code className="rounded bg-muted px-2 py-1">Date</code>
+      (<code className="rounded bg-muted px-2 py-1">'not-storable'</code>), and NaN or Infinity
+      (<code className="rounded bg-muted px-2 py-1">'not-finite'</code>), which the JSON stores would give back as
+      something else. Existing attributes are left untouched in every case. Without this guard a string would
+      spread into per-character attribute keys.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="duplicate-assignment-behavior">
+    <AccordionTrigger>How are duplicate role assignments handled?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      A repeat grant is a no-op on all six. Memory and file check in memory, Redis relies on set semantics, Drizzle uses
+      <code className="rounded bg-muted px-2 py-1">onConflictDoNothing</code> (on MySQL an <code>ON DUPLICATE KEY UPDATE</code> that changes nothing), and Prisma reads first and treats the
+      <code className="rounded bg-muted px-2 py-1">P2002</code> a racing writer causes as success. Prisma needs its unique
+      index replaced by hand for that to hold under concurrency - see the
+      <a href="/duck-iam/adapters/prisma">Prisma adapter</a> page.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="revoke-without-scope">
+    <AccordionTrigger>What does revokeRole do when I omit the scope?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      It removes <strong>every</strong> assignment of that role for the subject, scoped and unscoped alike. That is the
+      cross-adapter contract and the compliance suite asserts it. Pass the scope explicitly to remove only one grant.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="temporal-grants">
+    <AccordionTrigger>Which adapters support expiring role grants?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      Only Drizzle. Its pg, mysql, and sqlite schemas carry
+      <code className="rounded bg-muted px-2 py-1">starts_at</code>, <code className="rounded bg-muted px-2 py-1">expires_at</code>,
+      and <code className="rounded bg-muted px-2 py-1">attributes</code> columns, and reads filter out grants outside the
+      <code>[startsAt, expiresAt)</code> window. The other five throw and name the option they cannot store, rather than
+      accepting the grant and dropping the expiry.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="http-adapter-local-eval">
+    <AccordionTrigger>Does IamHttpAdapter move policy evaluation to the server?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      No. It fetches authorization data over HTTP; the consuming engine still evaluates locally. Use it when you want
+      shared storage behind a service boundary, not when you want to outsource evaluation.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="http-dynamic-headers">
+    <AccordionTrigger>Can IamHttpAdapter attach auth headers dynamically?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      Yes. The <code className="rounded bg-muted px-2 py-1">headers</code> option can be a static object or an async
+      function, which makes it usable with short-lived bearer tokens and per-request auth state.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="httphandler-surface">
+    <AccordionTrigger>Does the Express admin router fully satisfy IamHttpAdapter?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      No. The admin router lists and saves policies and roles, and assigns and revokes a subject's roles. IamHttpAdapter
+      also expects the single policy and role (<code>GET</code> and <code>DELETE</code>
+      on <code>/policies/:id</code> and <code>/roles/:id</code>), <code>GET /subjects/:id/roles</code>,
+      <code>GET /subjects/:id/scoped-roles</code>, and <code>GET</code> and <code>PATCH</code> on
+      <code>/subjects/:id/attributes</code>. The router's revoke also ignores <code>?scope=</code> and removes the role in
+      every scope. It serves a scoped revoke at <code>DELETE /subjects/:id/roles/:roleId/scopes/:scope</code> instead,
+      which the adapter does not call. Treat the router as a starting point and add the remaining endpoints yourself. The same applies to
+      Hono's <code>iamBindAdminRouter</code>, Next.js's <code>createIamAdminHandlers</code>, and NestJS's
+      <code>createIamAdminOperations</code>.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="redis-ttl">
+    <AccordionTrigger>Does IamRedisAdapter set a TTL on stored keys?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      No. Stored values are persistent. Engine-level caching is the in-process LRU with its
+      <code className="rounded bg-muted px-2 py-1">cacheTTL</code> - Redis is the source of truth, not a TTL cache.
+      So run it as one: <code>maxmemory-policy noeviction</code>, and <code>appendonly yes</code> with
+      <code>appendfsync everysec</code> or <code>always</code>. A Redis that evicts keys can drop a ban role or a
+      suspension, and one with RDB snapshots alone loses every write since the last snapshot on a crash, a revoke
+      included. See the <a href="/duck-iam/adapters/redis">Redis adapter</a> page.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="redis-multi-tenant">
+    <AccordionTrigger>How do I isolate tenants in a shared Redis?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      Use <code className="rounded bg-muted px-2 py-1">keyPrefix</code> per tenant. Two adapters with different prefixes
+      cannot read each other's keys. Combine with separate Redis logical databases (<code>SELECT n</code>) for stronger
+      isolation, and give the <a href="/duck-iam/advanced/redis-invalidator">Redis invalidator</a> a
+      <code className="rounded bg-muted px-2 py-1">tenantId</code> so invalidations are isolated too.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="scoped-role-contract">
+    <AccordionTrigger>What should a scoped-role capable adapter guarantee?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      It must keep global and scoped assignments separate. Global assignments belong in
+      <code className="rounded bg-muted px-2 py-1">getSubjectRoles()</code>; scope-bound assignments belong in
+      <code className="rounded bg-muted px-2 py-1">getSubjectScopedRoles()</code> so the engine merges them only for
+      matching request scopes.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="getsubjectroles-shape">
+    <AccordionTrigger>What should getSubjectRoles() return when a subject has both global and scoped grants?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      Global role ids only, deduplicated. Collapsing scoped grants into that list leaks a role granted for one tenant
+      into every tenant, and the same subject would then decide differently across backends.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="unscoped-first">
+    <AccordionTrigger>Can I implement only unscoped roles first and add multi-tenant support later?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      Yes. A custom adapter can omit <code className="rounded bg-muted px-2 py-1">getSubjectScopedRoles</code> and the
+      engine still works - it sees no scoped grants, with no error and no warning. Declare it
+      <code className="rounded bg-muted px-2 py-1">false</code> in the compliance suite's
+      <code className="rounded bg-muted px-2 py-1">supports</code> literal while you do, or the first scoped read-back
+      throws. Add the method and the scoped storage when you need tenant-aware resolution.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="memory-to-db-migration">
+    <AccordionTrigger>Can I start with IamMemoryAdapter and move to a database later?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      Yes, that is an intended adoption path. Engine, builder, and middleware APIs are unchanged; the work is moving
+      roles, policies, assignments, and subject attributes into the new adapter's storage shape - see
+      <a href="#migrating-between-adapters">Migrating between adapters</a> above.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="mixing-adapters">
+    <AccordionTrigger>Can one engine use two adapters?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      Not directly - <code className="rounded bg-muted px-2 py-1">IConfig.adapter</code> takes exactly one. Write a thin
+      composite adapter that implements the interface and delegates each method to whichever backend owns that data.
+    </AccordionContent>
+  </AccordionItem>
+
+  <AccordionItem value="verify-custom">
+    <AccordionTrigger>How do I know my custom adapter behaves like the built-ins?</AccordionTrigger>
+    <AccordionContent className="text-muted-foreground">
+      Run <code className="rounded bg-muted px-2 py-1">runAdapterCompliance(name, factory, &#123; supports &#125;)</code> and
+      <code className="rounded bg-muted px-2 py-1">runEngineCapabilityCompliance(name, factory)</code> against it. They are the
+      same two suites every shipped adapter passes; the factory must return a fresh, empty store on each call, and
+      <code className="rounded bg-muted px-2 py-1">supports</code> must name the optional methods you actually implement.
+      See the
+      <a href="/duck-iam/adapters/custom">Custom adapter</a> page.
+    </AccordionContent>
+  </AccordionItem>
+</Accordion>
+
+## See also
+
+- [Adapters overview](/duck-iam/adapters) - the interface these adapters implement
+- [Custom adapter](/duck-iam/adapters/custom) - the compliance suite and worked sketches
+- [Production checklist](/duck-iam/guides/production) - what else to harden before shipping

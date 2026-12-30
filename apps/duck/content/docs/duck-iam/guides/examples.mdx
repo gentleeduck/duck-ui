@@ -19,11 +19,15 @@ real database - not just in an isolated snippet.
 - **An ABAC ownership condition combined with RBAC** - `deny-self-account-delete`,
   `deny-overrides`, `isOwner('resource.attributes.id')`, so an admin can delete other users but
   never their own account - the same shape used as the canonical example throughout this site.
+- **A role ceiling** - a `role-ceiling` policy, also `deny-overrides`, so `POST /users/:id/role`
+  lets you grant or take away only roles ranked below your own. A manager cannot make themselves
+  admin or demote an admin, and nobody can change their own role. On a database that does not
+  hold the policy yet, no role can change until `db:seed` loads it.
 - **Scoped, multi-tenant roles** - every assignment is scoped to a `company`, resolved the same
   way on every framework.
 - **A derived client permission map** - `GET /me/permissions` calls `engine.permissions()` once
-  per request; the Next.js dashboard renders `<Can>` off the result via
-  `@gentleduck/iam/client/react`.
+  per request, scoped to the caller's company; the Next.js dashboard renders `<Can>` off the result
+  via `@gentleduck/iam/client/react` and passes the same company as each gate's `scope`.
 - **Real authentication in front of it** - `@gentleduck/auth` password credentials and cookie
   sessions, CSRF-guarded mutations, not a stubbed bearer token.
 - **`engine.healthCheck()`** behind an unauthenticated health route on all four frameworks, for
@@ -33,10 +37,10 @@ real database - not just in an isolated snippet.
 
 | Framework | Adapter | Port |
 | --- | --- | --- |
-| Express | [`@gentleduck/iam/server/express`](/duck-iam/integrations/server/express) | 3100 |
-| Hono | [`@gentleduck/iam/server/hono`](/duck-iam/integrations/server/hono) | 3200 |
-| NestJS | [`@gentleduck/iam/server/nest`](/duck-iam/integrations/server/nest) | 3300 |
-| Next.js | [`@gentleduck/iam/server/next`](/duck-iam/integrations/server/next) + [`@gentleduck/iam/client/react`](/duck-iam/integrations/client/react) | 3400 |
+| Express | [`@gentleduck/iam/server/express`](/duck-iam/server/express) | 3100 |
+| Hono | [`@gentleduck/iam/server/hono`](/duck-iam/server/hono) | 3200 |
+| NestJS | [`@gentleduck/iam/server/nest`](/duck-iam/server/nest) | 3300 |
+| Next.js | [`@gentleduck/iam/server/next`](/duck-iam/server/next) + [`@gentleduck/iam/client/react`](/duck-iam/client/react) | 3400 |
 
 Express, Hono, and NestJS are API-only - exercise them with `curl`. Next.js additionally carries
 the React dashboard, since it's the one framework where routes and pages already share a
@@ -47,12 +51,13 @@ project.
 ```sh
 cd examples/duck-iam/express   # or hono, nest, next
 cp .env.example .env
-bun run db:setup               # only needed once - migrates and seeds the shared database
+bun run db:setup               # migrates and seeds the shared database; run it again after pulling
 bun run dev
 ```
 
 All five packages (`shared/` plus the four frameworks) share one Postgres database, so only one
-of them needs to run `db:setup`.
+of them needs to run `db:setup`. Running it again also resets the demo accounts' passwords and
+gives them back their seeded roles.
 
 Full walkthrough - the shared package layout, the domain model, a signed-in `curl` session
 including the CSRF handshake, and the build/verification checklist - is in

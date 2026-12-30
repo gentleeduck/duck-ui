@@ -8,7 +8,7 @@ DocDuck works. It also stores every policy in a JavaScript object that vanishes 
 
 ## What you should already have
 
-`src/roles.ts`, `src/policies.ts`, `src/documents.ts`, `src/access.ts` (adapter, hooks, engine), `src/server.ts` from chapter 6, and a client from chapter 7. Everything below edits `src/access.ts` and adds two routes to `src/server.ts`.
+`src/roles.ts`, `src/policies.ts`, `src/documents.ts`, `src/access.ts` (adapter, hooks, engine), `src/server.ts` from chapter 6, and a client from chapter 7. Everything below edits `src/access.ts` and `src/documents.ts`, adds `src/db.ts` and a seed script, and adds two routes to `src/server.ts`.
 
 ## Learning goals
 
@@ -25,7 +25,7 @@ DocDuck works. It also stores every policy in a JavaScript object that vanishes 
       A1["Instance A engine + 5 LRU caches"]
       A2["Instance B engine + 5 LRU caches"]
     end
-    DB[("Postgres: policies, roles, assignments")]
+    DB[("Postgres: policies, roles, assignments, documents")]
     R[("Redis pub/sub")]
     M["Metrics aggregator + /healthz"]
     A1 --> DB
@@ -41,29 +41,70 @@ Each instance keeps its own caches and reads through to the same database on a m
 
 The engine talks to an `IamAdapter.IAdapter` - policy store, role store, subject store. Every adapter implements the same interface, so swapping one is a single-line change and no policy or role definition moves.
 
-```ts title="src/access.ts"
+```ts title="src/db.ts" check=needs-module:@prisma/adapter-pg,@prisma/client
 import { PrismaPg } from '@prisma/adapter-pg'
 import { PrismaClient } from '@prisma/client'
-import { IamPrismaAdapter } from '@gentleduck/iam/adapters/prisma'
 
 // Prisma calls its own database driver an adapter too. On Prisma 6, `new PrismaClient()` is enough.
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) })
+export const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) })
+```
+
+```ts title="src/access.ts"
+import { IamPrismaAdapter } from '@gentleduck/iam/adapters/prisma'
+import { prisma } from './db'
+
 const adapter = new IamPrismaAdapter(prisma)
 ```
 
-The Prisma adapter expects four models - `accessPolicy`, `accessRole`, `accessAssignment`, `accessSubjectAttr`. The [Prisma page](/duck-iam/integrations/adapters/prisma#setup) has the schema, and an index you write by hand; `IamDrizzleAdapter`, `IamRedisAdapter`, `IamFileAdapter` and `IamHttpAdapter` cover the other shapes, and `IamAdapter.IAdapter` is the contract if you write your own.
+The Prisma adapter expects four models - `accessPolicy`, `accessRole`, `accessAssignment`, `accessSubjectAttr`. The [Prisma page](/duck-iam/adapters/prisma#set-up) has the schema, and an index you write by hand; `IamDrizzleAdapter`, `IamRedisAdapter`, `IamFileAdapter` and `IamHttpAdapter` cover the other shapes, and `IamAdapter.IAdapter` is the contract if you write your own.
 
 Two things follow from persistence:
 
-- **`IamMemory.IInit.assignments` is gone.** The seed block from chapter 5 becomes a migration or a seed script that writes rows once, not a promise your app awaits at boot.
+- **`IamMemory.IInit` is gone.** The roles, the policies, and chapter 5's assignments and attributes go into the store once, from a seed script, not a promise your app awaits at boot. The script below writes the roles and the policies first. An assignment of a role the store does not hold throws `IAM_ROLE_NOT_FOUND`, and a store with the roles and no policies allows everything the roles grant: no deny of chapters 3 and 5 applies, and no check or health probe says so.
 - **Every read is now I/O.** `adapterTimeoutMs` (default `5000`) bounds it; an over-budget read aborts and the check fails closed rather than hanging the request.
+
+```ts title="scripts/seed.ts"
+import { engine } from '../src/access'
+import { policies } from '../src/policies'
+import { roles } from '../src/roles'
+
+// The roles and the policies first, parents before the roles that inherit them.
+for (const role of roles) await engine.admin.saveRole(role)
+for (const policy of policies) await engine.admin.savePolicy(policy)
+
+// Then chapter 5's assignments and attributes.
+for (const id of ['alice', 'bob', 'carol']) await engine.admin.assignRole(id, 'viewer')
+await engine.admin.assignRole('bob', 'editor', 'acme.design')
+await engine.admin.assignRole('bob', 'viewer', 'acme.eng')
+await engine.admin.assignRole('carol', 'admin', 'acme')
+await engine.admin.assignRole('alice', 'editor', 'globex.ops')
+await engine.admin.setAttributes('alice', { department: 'design' })
+await engine.admin.setAttributes('bob', { department: 'engineering' })
+await engine.admin.setAttributes('carol', { department: 'engineering' })
+```
+
+The documents move too. Chapter 4's `Map` lives in one process: with two instances, an archive on one is never seen on the other, and the owner sets the archived document back to published there. Put them in a table of the same database, with `status` required, and read the row on every check, as chapter 4 says:
+
+```ts title="src/documents.ts"
+import { prisma } from './db'
+
+// A `Document` model beside the four the adapter needs, `status` an enum of the three values.
+export async function findDocument(id: string): Promise<Document | undefined> {
+  // Read on every check: the policies decide on this row.
+  return (await prisma.document.findUnique({ where: { id } })) ?? undefined
+}
+
+export async function setDocumentStatus(id: string, status: Document['status']): Promise<Document> {
+  return prisma.document.update({ where: { id }, data: { status } })
+}
+```
 
 ## Step 2: production mode
 
 ```ts title="src/access.ts"
 export const engine = new IamEngine({
   adapter,
-  mode: process.env.NODE_ENV === 'production' ? 'production' : 'development',
+  mode: process.env.NODE_ENV === 'development' ? 'development' : 'production',
   scopeMode: 'hierarchical',
   cacheTTL: 60,
   maxCacheSize: 5_000,
@@ -75,7 +116,7 @@ export const engine = new IamEngine({
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `mode` | `'production'` | `'production'` evaluates against a compiled table and returns plain booleans; set `'development'` explicitly to get decisions and `explain()` back |
+| `mode` | `'production'` | `'production'` evaluates against a compiled table and returns plain booleans; set `'development'` explicitly to get decisions and `explain()` back. The sample runs development only where `NODE_ENV` is `development`, since Bun leaves `NODE_ENV` unset and a typo such as `prod` would otherwise open `explain()` |
 | `cacheTTL` | `60` | cache lifetime in **seconds**; `0` disables caching entirely |
 | `maxCacheSize` | `1000` | subject cache entry ceiling |
 | `adapterTimeoutMs` | `5000` | per-adapter-call timeout; `0` disables |
@@ -98,7 +139,7 @@ The constructor throws on a value it does not know or a number out of range. It 
 
 With one process there is nothing to do: every `engine.admin` write drops the caches it touches. With several, instance B keeps serving its cached copy until the TTL lapses. Wire a broadcaster:
 
-```ts title="src/access.ts"
+```ts title="src/access.ts" check=fragment
 import { createIamRedisInvalidator } from '@gentleduck/iam/invalidators/redis'
 
 const invalidator = createIamRedisInvalidator({
@@ -106,7 +147,7 @@ const invalidator = createIamRedisInvalidator({
   client: {
     publish: (ch, msg) => pub.publish(ch, msg),
     subscribe: (ch, h) => sub.subscribe(ch, h),
-    unsubscribe: (ch) => sub.unsubscribe(ch),
+    unsubscribe: (ch, h) => sub.unsubscribe(ch, h),
   },
   secret: process.env.IAM_INVALIDATE_SECRET,
   tenantId: process.env.TENANT_SLUG,
@@ -134,20 +175,21 @@ The invalidation facets, local or broadcast:
 | `engine.cache.invalidatePolicies()` | cached policies, and the compiled table |
 | `engine.cache.invalidateRoles(roleId?)` | roles, the RBAC policy, affected subjects, and the compiled table |
 
-Each takes `{ broadcast?: boolean }`. Call `engine.dispose()` on shutdown to unsubscribe.
+Each takes `{ broadcast?: boolean }`. Call `engine.dispose()` on shutdown to unsubscribe, once the server has stopped taking requests: a node that still serves after it hears no invalidations keeps a revoked grant until `cacheTTL`. After `dispose()`, `healthCheck()` reports `invalidator: { subscribed: false }`.
 
 ## Step 4: metrics and health
 
-```ts title="src/access.ts"
+```ts title="src/access.ts" check=fragment
 import { iamCreateMetricsAggregator } from '@gentleduck/iam/observability/metrics'
 
 export const metrics = iamCreateMetricsAggregator({ sampleSize: 2_000 })
 
 export const engine = new IamEngine({
   adapter,
-  mode: process.env.NODE_ENV === 'production' ? 'production' : 'development',
+  mode: process.env.NODE_ENV === 'development' ? 'development' : 'production',
   scopeMode: 'hierarchical',
-  // ...the rest of the step 2 config
+  invalidator,
+  // ...the rest of the step 2 and step 3 config
   hooks: {
     ...hooks, // beforeEvaluate stays: drop it and every ownership rule reads an empty attribute bag
     onMetrics: metrics.record,
@@ -160,7 +202,7 @@ export const engine = new IamEngine({
 
 `metrics.record` closes over its own state and never reads `this`, so passing it unbound is safe. `onMutation` is the other half of the audit trail: `onDeny` records refused requests, `onMutation` records the writes that changed who could ask.
 
-```ts title="src/server.ts"
+```ts title="src/server.ts" check=fragment
 import { engine, metrics } from './access'
 
 app.get('/metrics', (_req, res) => res.json({ ...metrics.snapshot(), caches: engine.stats.get() }))
@@ -183,7 +225,7 @@ await engine.preload({ validator: true })
 
 `engine.healthCheck()` does one timed adapter round-trip (`listPolicies`), builds the compiled table if there is none, and returns `{ ok, adapter: 'ok' | 'fail', cacheHitRate, adapterLatencyMs, lastError?, invalidator? }`. It is cheap enough for a readiness probe, and `ok: false` tells your orchestrator to pull the instance. `invalidator: { subscribed: false }` means this instance hears no invalidations. `ok` stays `true` then, so alert on that field too.
 
-`engine.preload()` loads the policies and roles and builds the compiled table, so the first request after boot does not pay for either. `{ validator: true }` also validates every stored policy and role and throws when one has an error, so a bad row stops the boot instead of surfacing later as a refusal. Leave it out if the instance should start anyway.
+`engine.preload()` loads the policies and roles and builds the compiled table, so the first request after boot does not pay for either. `{ validator: true }` also validates every stored policy and role and throws when one has an error, so a bad row stops the boot instead of surfacing later as a refusal. It checks the roles against each other too: a parent in `inherits` that no role defines, an id stored twice, a chain too deep. A misspelt parent would otherwise pass, and a deny aimed at that parent would stop applying to the roles meant to inherit it. Leave it out if the instance should start anyway.
 
 ## Step 5: validate before you ship
 
@@ -195,7 +237,7 @@ import { validatePolicy, validateRoles } from '@gentleduck/iam/core/validate'
 const result = validateRoles(roles)
 if (!result.valid) {
   for (const issue of result.issues) console.error(`${issue.type} ${issue.code}: ${issue.message}`)
-  process.exit(1)
+  process.exitCode = 1
 }
 ```
 
@@ -274,7 +316,7 @@ The failure direction is consistent throughout. An adapter timeout, a shed subje
 1. Point DocDuck at Postgres through `IamPrismaAdapter`, restart the process, and confirm Bob's scoped roles survive the restart.
 2. Set `mode: 'production'` and call `engine.explain(...)`. Confirm it throws, then confirm `engine.can(...)` still returns the same booleans as in development.
 3. Construct an engine with `defaultEffect: 'allow'` and no `allowFailOpen`. Read the error - that is the guard rail working.
-4. Run two instances against one database, change a policy through the admin router on instance A with an invalidator wired, and confirm instance B sees the new decision immediately. Remove the invalidator and watch it lag by `cacheTTL`.
+4. Run two instances against one database, change a policy through the admin router on instance A with an invalidator wired, and confirm instance B sees the new decision immediately. Remove the invalidator and watch it lag by `cacheTTL`. Then archive a document on instance A and confirm instance B refuses the next update of it.
 5. Hit `/metrics` after some traffic and check that `failOpen` is `0` and the `subjects` cache hit rate is high. Drop `maxCacheSize` to `2` and watch it collapse.
 6. Stop the database and hit `/healthz`. Confirm `ok: false`, `adapter: 'fail'`, and a populated `lastError`, and that checks deny rather than hang.
 
@@ -283,8 +325,8 @@ The failure direction is consistent throughout. An adapter timeout, a shed subje
 - [Production guide](/duck-iam/guides/production) - the operational reference this chapter condenses
 - [Engine modes](/duck-iam/advanced/engine/modes) - what production mode compiles and what it gives up
 - [Caching](/duck-iam/advanced/engine/caching) - the five caches, TTLs, and invalidation semantics
-- [Redis invalidator](/duck-iam/integrations/invalidators/redis) - envelope format, signing, replay window
-- [Metrics](/duck-iam/integrations/observability/metrics) - snapshot fields and exporter wiring
-- [Adapters](/duck-iam/integrations/adapters) and [Prisma adapter](/duck-iam/integrations/adapters/prisma) - schemas and trade-offs
+- [Redis invalidator](/duck-iam/advanced/redis-invalidator) - envelope format, signing, replay window
+- [Metrics](/duck-iam/advanced/metrics) - snapshot fields and exporter wiring
+- [Adapters](/duck-iam/adapters) and [Prisma adapter](/duck-iam/adapters/prisma) - schemas and trade-offs
 - [Validation](/duck-iam/advanced/validation) - every issue code
 - [Troubleshooting](/duck-iam/guides/troubleshooting) - symptoms to causes

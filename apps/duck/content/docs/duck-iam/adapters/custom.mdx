@@ -1,0 +1,573 @@
+---
+title: Custom adapter
+description: Implement IamAdapter.IAdapter method by method, verify it with the shared compliance suite, and connect duck-iam to any backend.
+section: Adapters
+---
+
+An adapter is the only thing the engine needs from your storage: twenty-three methods, thirteen of them required, that read and write policies, roles, assignments, and subject attributes. Everything else (caching, timeouts, inheritance, evaluation) lives in the engine, so a custom adapter for DynamoDB, MongoDB, Firestore, Supabase, or an in-house API is usually a few hundred lines.
+
+## When to use it
+
+When your authorization data lives somewhere none of the six shipped adapters reach, such as DynamoDB, MongoDB, Firestore or a store of your own. Where it lives behind a service you can put an API in front of, the [HTTP adapter](/duck-iam/adapters/http) may save you the work.
+
+## Install
+
+<PackageManagerTabs bun="bun add @gentleduck/iam" npm="npm i @gentleduck/iam" pnpm="pnpm add @gentleduck/iam" yarn="yarn add @gentleduck/iam" />
+
+The types you need are exported from the root entry: `IamAdapter` (the interface), `AccessControl` (`IPolicy`, `IRole`), `IamPrimitives` (`Attributes`), and `IamRequest` (`IScopedRole`).
+
+## Set up
+
+Write a class that implements `IamAdapter.IAdapter`, and pass an instance as the engine's `adapter`. The sections below give the interface, the contract of each method, and when the engine calls them.
+
+### The interface
+
+`IamAdapter.IAdapter` is the union of three stores, each generic over the same `TAction`, `TResource`, `TRole`, `TScope` parameters your engine is typed with.
+
+```ts check=excerpt
+import type { AccessControl, IamAdapter, IamPrimitives, IamRequest } from '@gentleduck/iam'
+
+export namespace IamAdapter {
+  /** Passed to every read. `signal` aborts when `adapterTimeoutMs` runs out. Since 2.0.0. */
+  export interface IReadOptions {
+    readonly signal?: AbortSignal
+  }
+
+  /**
+   * A write's signal: aborted when the engine gives up at `adapterTimeoutMs` or the caller's own signal aborts. Honour
+   * it if you can still hold the write back, as by sending no request once it aborted; you may ignore it.
+   */
+  export interface IWriteOptions {
+    readonly signal?: AbortSignal
+  }
+
+  /** Who made the write. May be dropped without throwing - it changes no future decision. */
+  export interface IActorOptions extends IWriteOptions {
+    readonly actor?: string
+  }
+
+  /**
+   * Optional per-assignment data. An adapter either stores these or throws and
+   * names the field; dropping one silently is the failure this exists to stop.
+   */
+  export interface IAssignOptions extends IActorOptions {
+    readonly startsAt?: Date
+    readonly expiresAt?: Date
+    readonly attributes?: IamPrimitives.Attributes
+  }
+
+  export interface IPolicyStore<TAction, TResource, TRole> {
+    listPolicies(opts?: IReadOptions): Promise<AccessControl.IPolicy<TAction, TResource, TRole>[]>
+    getPolicy(id: string, opts?: IReadOptions): Promise<AccessControl.IPolicy<TAction, TResource, TRole> | null>
+    savePolicy(policy: AccessControl.IPolicy<TAction, TResource, TRole>, opts?: IActorOptions): Promise<void>
+    deletePolicy(id: string, opts?: IWriteOptions): Promise<void>
+  }
+
+  export interface IRoleStore<TAction, TResource, TRole, TScope> {
+    listRoles(opts?: IReadOptions): Promise<AccessControl.IRole<TAction, TResource, TRole, TScope>[]>
+    getRole(id: string, opts?: IReadOptions): Promise<AccessControl.IRole<TAction, TResource, TRole, TScope> | null>
+    saveRole(role: AccessControl.IRole<TAction, TResource, TRole, TScope>, opts?: IActorOptions): Promise<void>
+    /** Deletes the role, every grant naming it, and its id in every other role's `inherits`. All three are contract. */
+    deleteRole(id: string, opts?: IWriteOptions): Promise<void>
+  }
+
+  export interface ISubjectStore<TRole, TScope> {
+    getSubjectRoles(subjectId: string, opts?: IReadOptions): Promise<TRole[]>
+    getSubjectScopedRoles?(subjectId: string, opts?: IReadOptions): Promise<IamRequest.IScopedRole<TRole, TScope>[]>
+    assignRole(subjectId: string, roleId: TRole, scope?: TScope, opts?: IAssignOptions): Promise<void>
+    revokeRole(subjectId: string, roleId: TRole, scope?: TScope, opts?: IActorOptions): Promise<void>
+    updateAssignmentScope?(
+      subjectId: string,
+      roleId: TRole,
+      fromScope: TScope | undefined,
+      toScope: TScope | undefined,
+      actor?: string,
+    ): Promise<boolean>
+    assignRoleMany?(rows: readonly IAssignRow<TRole, TScope>[]): Promise<readonly number[] | null>
+    revokeRoleMany?(rows: readonly IRevokeRow<TRole, TScope>[]): Promise<readonly number[] | null>
+    getSubjectGrantBoundary?(subjectId: string, opts?: IReadOptions): Promise<number | null>
+    /** `false` declares that no grant in this store has a window. */
+    readonly storesGrantWindows?: boolean
+    getSubjectAttributes(subjectId: string, opts?: IReadOptions): Promise<IamPrimitives.Attributes>
+    setSubjectAttributes(subjectId: string, attrs: IamPrimitives.Attributes, opts?: IActorOptions): Promise<void>
+  }
+
+  export interface IAdapter<TAction, TResource, TRole, TScope>
+    extends IPolicyStore<TAction, TResource, TRole>,
+      IRoleStore<TAction, TResource, TRole, TScope>,
+      ISubjectStore<TRole, TScope> {
+    /** Re-bind to a driver handle, typically a transaction. Absent means `engine.withTransaction` throws `IAM_ENGINE_ADAPTER_NOT_TRANSACTIONAL`. */
+    withClient?(client: unknown): IAdapter<TAction, TResource, TRole, TScope>
+    /** Throw for an id this adapter cannot write. `import` asks it of every id before its first write. */
+    assertWritableId?(kind: 'policy' | 'role', id: string): void | Promise<void>
+    /** Throw for a row this adapter cannot keep as it is. `import` asks it of every row before its first write. */
+    assertWritableRow?(
+      kind: 'policy' | 'role',
+      row: AccessControl.IPolicy | AccessControl.IRole,
+      opts?: IActorOptions,
+    ): void | Promise<void>
+    /** Throw, as `assignRole` would, for a grant you cannot write. Asked before the engine's first write. */
+    assertWritableGrant?(subjectId: string, roleId: TRole, scope?: TScope, opts?: IAssignOptions): void | Promise<void>
+    /** The first of `ids` your store keeps as one with another. `import` asks it before its first write. */
+    idsKeptAsOne?(kind: 'policy' | 'role', ids: readonly string[]): Promise<IIdsKeptAsOne | undefined>
+  }
+}
+```
+
+`IamRequest.IScopedRole` is `{ role: TRole; scope?: TScope; attributes?: IamPrimitives.Attributes }`. The `attributes` field carries per-grant data. A policy condition can read it only by position, and should read it through `subject.grants`, as in `subject.grants.0.attributes.department`: the engine sets that list on each check to the grants it merges at the request's scope. A place in `subject.scopedRoles` counts every grant your `getSubjectScopedRoles` answers, in every tenant, in your order, so it may read another tenant's grant. Leave `attributes` undefined when your storage has none.
+
+### Method by method
+
+| Method | Required | Returns | Contract | Errors |
+| --- | --- | --- | --- | --- |
+| `listPolicies(opts?)` | yes | every stored policy, each id once | The engine sorts nothing and evaluates all. Read past any page or row cap of your driver, such as the 1,000 rows PostgREST answers by default: a policy left out is a deny dropped, with no error. Under the default combine the order changes no decision, but under `policyCombine: 'first-applicable'` the first policy that applies decides, so list them in the order they were saved, a policy saved again in its place, as the memory, file and Redis adapters do. Mind a JavaScript object: it lists whole-number keys such as `'2024'` first. Two rows with one id are refused like a malformed row, and every request is denied, since the engine cannot tell which was meant. An answer that is not a list, such as `''` or `null`, is refused the same way. A list the engine refuses is not cached, so the next check asks you again. Also used by `engine.healthCheck()` as the liveness probe. | Throw on backend failure, and **throw `IAM_UNREADABLE_POLICY` on a malformed policy row** rather than skipping it (see [Row validation](#row-validation)). |
+| `getPolicy(id, opts?)` | yes | policy or `null` | `null` on miss, never `undefined` and never a throw for a missing id. | Backend failure, or a stored row that does not parse. |
+| `savePolicy(policy, opts?)` | yes | `void` | Upsert keyed on `policy.id`: a second save with the same id replaces the whole row, its rules too, so a rule the new row leaves out is gone. A rule id belongs to its policy, and two policies may hold the same one. | Backend failure, or a policy the read path would later refuse - validate before writing, because a direct adapter call bypasses the admin API's checks. |
+| `deletePolicy(id, opts?)` | yes | `void` | Idempotent; deleting an unknown id resolves. | Backend failure. |
+| `listRoles(opts?)` | yes | every stored role | Same as `listPolicies`, and a deleted role is listed no more. | Same as `listPolicies`, with `IAM_UNREADABLE_ROLE` for a role row. |
+| `getRole(id, opts?)` | yes | role or `null` | Same as `getPolicy`. | Backend failure, or a stored row that does not parse. |
+| `saveRole(role, opts?)` | yes | `void` | Upsert keyed on `role.id`: a second save replaces the whole row, its permissions and `inherits` too. | Same as `savePolicy`. |
+| `deleteRole(id, opts?)` | yes | `void` | Idempotent, and it **cascades**: delete every grant naming the role, at every scope, and its id from every other role's `inherits`. Delete the grants, do not only leave them out of your reads, as a join on the roles table would: a role saved again under the id would go back to every holder. All six built-ins do. | Backend failure. |
+| `getSubjectRoles(subjectId, opts?)` | yes | `TRole[]` | **Unscoped assignments only.** Scoped assignments must not appear here. Answer only the grants live at a clock read before the query: from `startsAt`, inclusive, to `expiresAt`, exclusive. `[]` for an unknown subject. | Backend failure. |
+| `getSubjectScopedRoles?(subjectId, opts?)` | optional | `IScopedRole[]` | **Scoped assignments only**, one entry per `(role, scope)` pair, each with a text `role` and a text `scope`. Answer only the grants live at a clock read before the query, as `getSubjectRoles` does: the engine reads no window off an entry, so an ended scoped grant answered here keeps granting. A global grant belongs in `getSubjectRoles`: an entry with no scope, an answer that is not a list, or `null`, is refused with `IAM_VALIDATION_FAILED`, and the subject's checks deny. When absent the engine treats every subject as having no scoped roles, so scope-aware evaluation silently degrades. | Backend failure. |
+| `assignRole(subjectId, roleId, scope?, opts?)` | yes | `void` | Idempotent: assigning the same `(role, scope)` twice must not throw or duplicate. Refuse a `roleId` you do not hold, refuse `scope: ''` and `scope: '*'`, and refuse any `opts` field you cannot store. Then read the role again: when it is gone, remove the grant you wrote and refuse, as the Redis and Drizzle adapters do. A grant written while `deleteRole` sweeps outlives the role, and saving the id again would hand it back. | Backend failure; an unstored role, or one deleted while you wrote; an unstorable option, named. |
+| `revokeRole(subjectId, roleId, scope?, opts?)` | yes | `void` | With `scope`: remove only that scoped assignment, matched exactly, so a revoke at `org-1` keeps the grant at `org-10`. A revoke that names no grant held while one is held under another spelling of the role or scope, as `Org-1` for `org-1`, should throw `IAM_ENGINE_PARAM_INVALID` with `reason: 'collides'` and `meta.name` naming the part, and remove nothing. The shipped adapters take two ids for spellings of one when they match after Unicode NFKD, with accents dropped, in lower case and without trailing spaces. The engine does not check it, so a custom adapter that resolves there keeps the 6.0.0 behavior. Without `scope`: remove **every** assignment of that role, scoped and unscoped; no form removes the unscoped grant alone. Idempotent. It resolves with nothing, so it cannot say whether a grant was there; `revokeRoleMany` reports which rows it removed. | Backend failure. |
+| `updateAssignmentScope?(subjectId, roleId, fromScope, toScope, actor?)` | optional | `boolean` | Move one assignment in a single write, keeping its `startsAt`, `expiresAt` and attributes. Return `false` only when the write touched no row, judged by the write and not by a read before it; `false` means *nothing was written*, and the engine then writes nothing and sends no event. If your store cannot find the row, such as one that cannot tell an unscoped row from a scoped one, throw: `false` there tells the engine the grant is not held, and the move is reported applied while the grant stays where it was. When the subject already holds the role at `toScope` on the same terms, delete the source row and keep the held one; on other terms, throw `IAM_ASSIGN_GRANT_HELD` and write nothing. A move to the scope the grant already has keeps the grant and returns `true`, and so does a move to a scope your store takes for that one, such as `ORG-1` for `org-1` on a column that ignores case, or `orgé` for `orge` on one that ignores accents. `actor` is an audit hint (drizzle writes it to `updated_by`). | Backend failure; `''` or `'*'` as `toScope` (`IAM_SCOPE_INVALID`); a held grant on other terms (`IAM_ASSIGN_GRANT_HELD`). |
+| `assignRoleMany?(rows)` | optional | `number[]` or `null` | One set-based write. Return the indices into `rows` of the grants actually written, or `null` when your driver cannot say which were new. Indices, not rows, so two rows asking for the same write stay distinguishable. A row's window and attributes come under its `opts`: honour them or refuse the batch by name, as `assignRole` does. | Refuse the whole batch on one bad row; half-applied is worse. |
+| `revokeRoleMany?(rows)` | optional | `number[]` or `null` | The same for revokes. A row with no `scope` revokes the role at every scope, the scoped grants too, as `revokeRole` does. | As above. |
+| `getSubjectGrantBoundary?(subjectId, opts?)` | optional | `number` or `null` | Earliest `startsAt` / `expiresAt` across the subject's grants that is ahead of a clock read before the query, or one that passed just before it (Drizzle names one up to a second old), epoch ms. The engine caps its cache entry there instead of serving a lapsed grant for a full TTL, and a bound already past caches nothing. `null` when nothing is time-boxed. Read the clock before the query, as your `getSubjectRoles` should: read after it, a grant that ends while the rows come back is live to one read and past to the other, and the subject is cached a full TTL. If it fails, by throwing, by rejecting or by answering something that names no moment, such as `NaN` or text, the engine warns, answers with the roles it just read and caches nothing for that subject. | Backend failure. |
+| `storesGrantWindows?` | optional | `boolean` | A property, not a method. `false` declares that no grant your store holds has a `startsAt` or `expiresAt`. With no `updateAssignmentScope` and no `getSubjectGrantBoundary`, the engine moves a grant only when this is `false`, as a grant and a revoke would drop a window. | none |
+| `withClient?(client)` | optional | `IAdapter` | Re-make this adapter against an opaque driver handle, keeping every other config field. Return a **new** adapter; a `return this` still commits inside a rolled-back transaction. Absent means `engine.withTransaction` throws `IAM_ENGINE_ADAPTER_NOT_TRANSACTIONAL`. | — |
+| `assertWritableId?(kind, id)` | optional | `void`, or a promise of it | Throw, as your writes would, for a policy or role id your store cannot write, such as one with a `/` for a REST path. `engine.admin.import` asks it of every id it would save or delete before its first write, and awaits it, so such an id cannot stop the import halfway. Leave it out when your store writes any id the validator takes. | The error your writes throw for that id. |
+| `assertWritableRow?(kind, row, opts?)` | optional | `void`, or a promise of it | Throw, as your save would with `opts`, for a policy or role your store cannot keep as it is, such as a name or an actor longer than its column, or JSON nested deeper than it keeps. `engine.admin.import` asks it of every row it would save before its first write, with the import's actor, and awaits it. Leave it out when your store keeps every row the validator takes. | The error your writes throw for that row. |
+| `assertWritableGrant?(subjectId, roleId, scope?, opts?)` | optional | `void`, or a promise of it | Throw, as your `assignRole` would, for a grant your store cannot write. The engine asks it, and awaits it, of every row of a grant batch it writes one `assignRole` at a time, and of both ends of a scope move it makes as a grant and a revoke, before the first write. Up to 6.0.0 the move revoked first, and a grant refused after that revoke was gone, a ban with it. Leave it out when your `assignRole` refuses nothing the engine lets through. Since 6.1.0. | The error your `assignRole` throws for that grant. |
+| `idsKeptAsOne?(kind, ids)` | optional | `{ index, with }`, or `undefined` | For a store whose ids compare as one, as `admin` and `ADMIN` on a column that ignores case: of `ids`, each policy or role id an import writes, the first one the store keeps as one with an earlier one of `ids` (`with` is its index) or with a row stored under another spelling (`with: 'stored'`). `engine.admin.import` asks it before its first write and refuses with `IAM_ENGINE_PARAM_INVALID` (`reason: 'collides'`) naming both rows. Omit it when your ids compare exactly. | Backend failure. |
+| `getSubjectAttributes(subjectId, opts?)` | yes | `Attributes` | `{}` for an unknown subject. Return a fresh object, the engine may hold on to it. An answer that is not an object, such as `null`, text, a list or a `Map`, is refused with `IAM_VALIDATION_FAILED`, and the subject's checks deny. | Backend failure, or a corrupt stored blob (built-ins throw rather than return `{}` so a bad row does not silently widen access). |
+| `setSubjectAttributes(subjectId, attrs, opts?)` | yes | `void` | **Merge**, do not replace: keys absent from `attrs` survive, and each key present takes its new value whole, a list or a record too, never merged into the old one. A `null` value clears that key from the policy's point of view. | Backend failure, or an `attrs` that is not an object. |
+
+Every read must see every write that finished before it: no eventually consistent read, no replica that lags, and no queue that applies a write after it answers. The engine clears its caches once a write resolves, and a read that misses that write caches the old answer for up to `cacheTTL`, so a revoke or a suspension checked right after it is ignored.
+
+Every write throws when your store fails it, and never resolves. The engine takes a write that resolves as done: it clears its caches and sends the mutation event, so a revoke that swallowed the error would report a grant gone that still grants.
+
+#### Policy store
+
+`savePolicy` and `saveRole` are upserts and the engine relies on that: `admin.import({ mode: 'merge' })` is a loop of saves. Do not enforce uniqueness on `name`, the engine keys everything on `id`. Reads receive `IReadOptions`; the engine wraps each read in `adapterTimeoutMs` (default 5000, `0` disables) and rejects with `[@gentleduck/iam:engine] <label> timed out after Nms` if the promise is still pending. Forward `opts.signal` to your driver when it accepts one so the underlying request is actually cancelled instead of leaking.
+
+The engine also refuses result sets over `maxPolicies` / `maxRoles` (both default `10_000`) so a runaway table cannot exhaust memory; if you expect more than that, raise the caps in the engine config. Do not cut the list short inside the adapter: read every page your driver answers, since the engine sees only the rows you return.
+
+#### Role store
+
+Identical semantics to the policy store, with one addition: `deleteRole` must delete the grants with it, not only hide them, and take the role's id out of every other role's `inherits`. Keeping the orphan is not the harmless option - a role later recreated under the same id goes back to everyone who once held it, directly or through a role that inherited it, with nobody granting anything. When you take the id out, write `inherits` alone, and only where the row still holds the value you read, then read the row again and retry when it does not. Writing back the whole role as you read it undoes a `saveRole` made meanwhile, and an upsert of it stores again a role another admin deleted meanwhile.
+
+#### Subject store
+
+The scoped/unscoped split is the contract most custom adapters get wrong. The engine calls `getSubjectRoles` for global roles and `getSubjectScopedRoles` for scoped ones, and merges them itself; if `getSubjectRoles` also returns the scoped roles, a role granted only for `org-1` leaks into every scope.
+
+```ts
+// Correct
+await adapter.assignRole('alice', 'admin', 'org-1')
+await adapter.assignRole('alice', 'viewer')
+await adapter.getSubjectRoles('alice')        // ['viewer']
+await adapter.getSubjectScopedRoles('alice')  // [{ role: 'admin', scope: 'org-1' }]
+```
+
+Return the ids as text, not the rows they came from. When a role id or a scope is anything else, every check that needs it is denied, and `onError` gets `IAM_VALIDATION_FAILED`: a deny that targets the role could not be matched.
+
+`setSubjectAttributes` merges. Prisma, Drizzle on MySQL and SQLite, and Redis without `eval` implement it as a read-then-spread with no lock, so two concurrent merges to the same subject can lose one of them. Drizzle on a Postgres `jsonb` column merges in the upsert, and Redis with `eval` writes only over the blob it read. Use an atomic update in your backend if that matters to you (a MongoDB `$set`, a DynamoDB `UpdateExpression`, a SQL `jsonb ||`).
+
+#### Guards the sketches below elide
+
+Six refusals are contract, and the compliance suite asserts the exact `IamError` code of each (`.rejects.toThrow('CODE')` - `.message` on an `IamError` is always the bare code), and for some what its `meta` holds. The built-ins get them from shared helpers in `src/shared/`; those are not on the exports map, so an out-of-tree adapter reimplements them and has to throw the same codes. `throwIamError(code, meta)`, from the root entry, throws one.
+
+- **An unstored role.** `assignRole` refuses a `roleId` the store does not hold: `IAM_ROLE_NOT_FOUND` (`meta: { adapter }`). `meta` deliberately does not carry the role id, because it reaches operator logs. Read the role again after the write as well, and when it is gone, remove the grant and throw the same error: a grant written while `deleteRole` sweeps would outlive the role, and whoever saves the id again hands it back to that subject. The suite cannot force that race, so it does not test it.
+- **`scope: ''`.** Refused on assign *and* on revoke: `IAM_SCOPE_INVALID` (`meta: { adapter, reason: 'empty' }`). Every encoding spells "no scope" as an empty tail, so an empty scope decodes as a global grant - strictly more power than was granted.
+- **`scope: '*'`.** Refused on a grant, accepted on a lookup: `IAM_SCOPE_INVALID` (`meta: { adapter, reason: 'wildcard-on-grant' }`) for the grant case. A scoped assignment matches literally, so a grant stored at `'*'` answers only a request whose own scope is the two-character string `"*"` - while reporting success. Lookups stay open so an operator can delete rows written before the guard existed.
+- **An option you cannot store.** `assignRole(..., { expiresAt })` on a store with no expiry column throws `IAM_ASSIGN_OPTIONS_UNSUPPORTED` (`meta: { adapter, fields: string[] }`), naming every unsupported field passed. `actor` is the one exception: dropping it changes no future decision, because the engine emits it on the mutation event either way.
+- **A policy or role that does not parse, or a field outside its type.** Refused on save: `IAM_VALIDATION_FAILED` (`meta: { kind, issues }`). Check the copy you store, not the object you were given. A copy, and `JSON.stringify` too, holds only the row's own enumerable data, so a condition written with getters passes a check of the object and reaches your store as `{}`, which reads as no condition. The built-ins copy the row, refuse it when the copy lost a key the row shows, and validate the copy they store. They also refuse a value JSON cannot write, such as a `bigint` in `metadata`, with `INVALID_TYPE` at that value, before `JSON.stringify` throws a bare `TypeError` for it, and a value nested too deep to copy or to write, with `LIMIT_EXCEEDED`, before the runtime throws a `RangeError`.
+- **Attributes that are not an object, or not plain data.** `setSubjectAttributes` refuses a string, an array, `null` or a number, a class instance or a `Map`, a `__proto__` key, and a value your store would give back as another: one nested deeper than a list or a record of scalars, `undefined`, a `Date`, a list with a hole, `NaN` or `Infinity`, and text in a key or a value that holds U+0000 or half a surrogate pair. `IAM_ATTRIBUTES_INVALID` (`meta: { adapter, subjectId, reason, got?, key? }`), with `reason` one of `not-object`, `not-plain`, `forbidden-key`, `not-storable` or `not-finite`. The built-ins' check is not on the exports map, so write your own: `iamIsAttributeValue`, from the root entry, says whether one value has a shape a bag may hold, and the rest of the list is yours to check. Run it on a grant's `attributes` too if you store them.
+
+### What the engine calls, and when
+
+The engine never touches your adapter directly from `can()` unless the subject or policy set is not cached; a cold evaluation looks like this.
+
+<MermaidDiagram chart={`sequenceDiagram
+    participant App as "Your app"
+    participant Engine as "IamEngine"
+    participant Adapter as "Your adapter"
+    App->>Engine: "can(subject, action, resource)"
+    Engine->>Engine: "cache miss for subject"
+    Engine->>Adapter: "getSubjectRoles(id, { signal })"
+    Engine->>Adapter: "getSubjectAttributes(id, { signal })"
+    Engine->>Adapter: "listRoles({ signal })"
+    Adapter-->>Engine: "role ids, attributes, role definitions"
+    Engine->>Adapter: "getSubjectScopedRoles(id, { signal })"
+    Adapter-->>Engine: "scoped roles"
+    Engine->>Engine: "cache miss for policies"
+    Engine->>Adapter: "listPolicies({ signal })"
+    Adapter-->>Engine: "policies"
+    Engine-->>App: "decision"`} />
+
+Concurrent cold calls for the same subject (or for the policy set) are collapsed into one adapter call: the engine keeps an in-flight map, so a burst of 500 requests for a fresh subject produces one `getSubjectRoles`, not 500. `maxConcurrentSubjectLoads` (default `512`; `0` restores unbounded) caps how many distinct subjects may be loading at once; past the cap a new load is rejected with `IAM_ENGINE_SUBJECT_LOAD_SHED`, which surfaces through the fail-closed `onError` path.
+
+Writes go through `engine.admin` and are followed by an invalidation the adapter does not need to know about:
+
+| Admin call | Adapter method | Invalidation |
+| --- | --- | --- |
+| `savePolicy` / `deletePolicy` | `savePolicy` / `deletePolicy` | policy cache |
+| `saveRole` / `deleteRole` | `saveRole` / `deleteRole` | role cache + every cached subject |
+| `assignRole` / `revokeRole` | `assignRole(id, role, scope)` / `revokeRoleMany([row])` if defined, else `revokeRole` | every cached subject |
+| `assignRoles` / `revokeRoles` | `assignRoleMany` / `revokeRoleMany` if defined, else one call per row, refused outside `withTransaction` for a batch that gives one subject more than one role | every cached subject |
+| `updateAssignmentScope` | `updateAssignmentScope` if defined, else `assignRole` at the new scope, then `revokeRole` at the old one, for a grant the subject holds, refused while `getSubjectGrantBoundary` reports a window ahead, with no such method unless `storesGrantWindows` is `false`, for an unscoped grant, and when `assertWritableGrant` refuses either grant | every cached subject |
+| `setAttributes` | `setSubjectAttributes` | every cached subject |
+
+The admin API validates policies and roles (`validatePolicy` / `validateRole`) on a copy of the row, which is what it hands you, and checks that `attrs`, and a grant's `attributes`, are plain objects that hold only values every store keeps as they are, before calling you - but it is not the only way into your write methods. A direct adapter call bypasses it, so run your own guard rather than trusting the caller. See [Admin API](/duck-iam/advanced/engine/admin) and [Caching](/duck-iam/advanced/engine/caching).
+
+<Callout tone="info" title="IReadOptions and adapterTimeoutMs">
+  Every read method receives an optional `{ signal }`. The engine aborts it when `adapterTimeoutMs` elapses. An invalidation does not abort a load in flight. Honour the signal if your driver supports it; if you ignore it the engine still times out, but the request keeps running in the background.
+</Callout>
+
+## What it stores
+
+Whatever your backend holds, in the shape that suits it. The two sketches below keep the four stores in DynamoDB and in MongoDB.
+
+### DynamoDB
+
+```ts check=fragment
+import type { AccessControl, IamAdapter, IamPrimitives, IamRequest } from '@gentleduck/iam'
+import { type DynamoDBDocument, paginateQuery } from '@aws-sdk/lib-dynamodb'
+
+/** `#` separates the parts of a sort key, so it is escaped inside one, and `%` first, so each key reads one way. */
+const keyPart = (text: string): string => text.replaceAll('%', '%25').replaceAll('#', '%23')
+
+export class DynamoAdapter<TAction extends string, TResource extends string, TRole extends string, TScope extends string>
+  implements IamAdapter.IAdapter<TAction, TResource, TRole, TScope>
+{
+  constructor(
+    private readonly doc: DynamoDBDocument,
+    private readonly table: string,
+  ) {}
+
+  /** No grant here has a window, since `assignRole` refuses `startsAt` and `expiresAt`, so the engine may move one. */
+  readonly storesGrantWindows = false
+
+  /** Every item of `pk` whose `sk` starts with `prefix`. One query answers at most 1 MB, so read all the pages. */
+  private async items(pk: string, prefix = ''): Promise<Record<string, unknown>[]> {
+    const pages = paginateQuery(
+      { client: this.doc },
+      {
+        TableName: this.table,
+        KeyConditionExpression: prefix === '' ? 'pk = :pk' : 'pk = :pk AND begins_with(sk, :prefix)',
+        ExpressionAttributeValues: prefix === '' ? { ':pk': pk } : { ':pk': pk, ':prefix': prefix },
+        // Strongly consistent, as every read here is: an eventually consistent one can miss a revoke made just before.
+        ConsistentRead: true,
+      },
+    )
+    const out: Record<string, unknown>[] = []
+    for await (const page of pages) out.push(...(page.Items ?? []))
+    return out
+  }
+
+  // In sort-key order, which is id order, not the order the policies were saved in.
+  async listPolicies(): Promise<AccessControl.IPolicy<TAction, TResource, TRole>[]> {
+    return (await this.items('POLICY')).map((i) => i.data as AccessControl.IPolicy<TAction, TResource, TRole>)
+  }
+
+  async getPolicy(id: string): Promise<AccessControl.IPolicy<TAction, TResource, TRole> | null> {
+    const res = await this.doc.get({ TableName: this.table, Key: { pk: 'POLICY', sk: id }, ConsistentRead: true })
+    return (res.Item?.data as AccessControl.IPolicy<TAction, TResource, TRole> | undefined) ?? null
+  }
+
+  async savePolicy(policy: AccessControl.IPolicy<TAction, TResource, TRole>): Promise<void> {
+    await this.doc.put({ TableName: this.table, Item: { pk: 'POLICY', sk: policy.id, data: policy } })
+  }
+
+  async deletePolicy(id: string): Promise<void> {
+    await this.doc.delete({ TableName: this.table, Key: { pk: 'POLICY', sk: id } })
+  }
+
+  // Roles: same pattern with pk = 'ROLE', and deleteRole also removes the grants and the `inherits` entries.
+
+  /** A grant's sort key: the role id, then the scope, or nothing for a global grant. */
+  private grantKey(roleId: string, scope?: string): string {
+    return `ROLE#${keyPart(roleId)}#${scope === undefined ? '' : keyPart(scope)}`
+  }
+
+  async getSubjectRoles(subjectId: string): Promise<TRole[]> {
+    const items = await this.items(`SUBJECT#${subjectId}`, 'ROLE#')
+    return items.filter((i) => i.scope === undefined).map((i) => i.role as TRole)
+  }
+
+  async getSubjectScopedRoles(subjectId: string): Promise<IamRequest.IScopedRole<TRole, TScope>[]> {
+    const items = await this.items(`SUBJECT#${subjectId}`, 'ROLE#')
+    return items.filter((i) => i.scope !== undefined).map((i) => ({ role: i.role as TRole, scope: i.scope as TScope }))
+  }
+
+  async assignRole(subjectId: string, roleId: TRole, scope?: TScope): Promise<void> {
+    // sk encodes both parts so a repeat put is a no-op: idempotent by construction.
+    await this.doc.put({
+      TableName: this.table,
+      Item: { pk: `SUBJECT#${subjectId}`, sk: this.grantKey(roleId, scope), role: roleId, ...(scope && { scope }) },
+    })
+  }
+
+  async revokeRole(subjectId: string, roleId: TRole, scope?: TScope): Promise<void> {
+    if (scope !== undefined) {
+      await this.doc.delete({ TableName: this.table, Key: { pk: `SUBJECT#${subjectId}`, sk: this.grantKey(roleId, scope) } })
+      return
+    }
+    // No scope: remove every assignment of this role.
+    for (const item of await this.items(`SUBJECT#${subjectId}`, `ROLE#${keyPart(roleId)}#`)) {
+      await this.doc.delete({ TableName: this.table, Key: { pk: item.pk, sk: item.sk } })
+    }
+  }
+
+  async getSubjectAttributes(subjectId: string): Promise<IamPrimitives.Attributes> {
+    const res = await this.doc.get({
+      TableName: this.table,
+      Key: { pk: `SUBJECT#${subjectId}`, sk: 'ATTRS' },
+      ConsistentRead: true,
+    })
+    return (res.Item?.data as IamPrimitives.Attributes | undefined) ?? {}
+  }
+
+  async setSubjectAttributes(subjectId: string, attrs: IamPrimitives.Attributes): Promise<void> {
+    const entries = Object.entries(attrs)
+    if (entries.length === 0) return
+    const row = { TableName: this.table, Key: { pk: `SUBJECT#${subjectId}`, sk: 'ATTRS' } }
+    // A key inside `data` can only be set once `data` exists.
+    await this.doc.update({
+      ...row,
+      UpdateExpression: 'SET #d = if_not_exists(#d, :empty)',
+      ExpressionAttributeNames: { '#d': 'data' },
+      ExpressionAttributeValues: { ':empty': {} },
+    })
+    // Atomic merge: one expression sets each key, with no read in between to race with.
+    await this.doc.update({
+      ...row,
+      UpdateExpression: `SET ${entries.map((_, i) => `#d.#k${i} = :v${i}`).join(', ')}`,
+      ExpressionAttributeNames: { '#d': 'data', ...Object.fromEntries(entries.map(([k], i) => [`#k${i}`, k])) },
+      ExpressionAttributeValues: Object.fromEntries(entries.map(([, v], i) => [`:v${i}`, v])),
+    })
+  }
+}
+```
+
+A grant's sort key joins the role id and the scope with `#`, so the sketch escapes `#` inside each part. Unescaped, a grant of `ops` at scope `oncall#` and a global grant of role `ops#oncall` share one key, so either replaces the other, and revoking `ops` with no scope takes `ops#oncall` too.
+
+A query answers in sort-key order, so the sketch lists policies by id, not in the order they were saved. That changes no decision under the default combine, but it does not fit `policyCombine: 'first-applicable'`, where a policy saved later can decide first. For that, keep a sequence number on each policy item, the same one when the policy is saved again, and sort by it.
+
+DynamoDB reads are eventually consistent unless the request sets `ConsistentRead: true`, so the sketch sets it on the query and on both `get` calls. Without it, a check right after a revoke or a suspension can read the old row and cache it, and an unscoped revoke made moments after the grant can miss the grant and leave it in place for good.
+
+### MongoDB
+
+```ts check=fragment
+import type { AccessControl, IamAdapter, IamPrimitives, IamRequest } from '@gentleduck/iam'
+import type { Db } from 'mongodb'
+
+export class MongoAdapter implements IamAdapter.IAdapter {
+  constructor(private readonly db: Db) {}
+
+  async listPolicies(): Promise<AccessControl.IPolicy[]> {
+    return this.db.collection<AccessControl.IPolicy>('iam_policies').find({}, { projection: { _id: 0 } }).toArray()
+  }
+  async getPolicy(id: string): Promise<AccessControl.IPolicy | null> {
+    return this.db.collection<AccessControl.IPolicy>('iam_policies').findOne({ id }, { projection: { _id: 0 } })
+  }
+  async savePolicy(policy: AccessControl.IPolicy): Promise<void> {
+    await this.db.collection('iam_policies').replaceOne({ id: policy.id }, policy, { upsert: true })
+  }
+  async deletePolicy(id: string): Promise<void> {
+    await this.db.collection('iam_policies').deleteOne({ id })
+  }
+
+  // listRoles / getRole / saveRole: identical against 'iam_roles'. deleteRole also removes the role's grants, and its
+  // id from every other role's `inherits`.
+
+  async getSubjectRoles(subjectId: string): Promise<string[]> {
+    const rows = await this.db.collection('iam_assignments').find({ subjectId, scope: null }).toArray()
+    return rows.map((r) => r.roleId as string)
+  }
+  async getSubjectScopedRoles(subjectId: string): Promise<IamRequest.IScopedRole[]> {
+    const rows = await this.db.collection('iam_assignments').find({ subjectId, scope: { $ne: null } }).toArray()
+    return rows.map((r) => ({ role: r.roleId as string, scope: r.scope as string }))
+  }
+  async assignRole(subjectId: string, roleId: string, scope?: string): Promise<void> {
+    // A unique index on { subjectId, roleId, scope } plus upsert makes this idempotent.
+    await this.db
+      .collection('iam_assignments')
+      .updateOne({ subjectId, roleId, scope: scope ?? null }, { $setOnInsert: { subjectId, roleId, scope: scope ?? null } }, { upsert: true })
+  }
+  async revokeRole(subjectId: string, roleId: string, scope?: string): Promise<void> {
+    await this.db.collection('iam_assignments').deleteMany(scope === undefined ? { subjectId, roleId } : { subjectId, roleId, scope })
+  }
+  async getSubjectAttributes(subjectId: string): Promise<IamPrimitives.Attributes> {
+    const row = await this.db.collection('iam_subject_attrs').findOne({ subjectId })
+    return (row?.data as IamPrimitives.Attributes | undefined) ?? {}
+  }
+  async setSubjectAttributes(subjectId: string, attrs: IamPrimitives.Attributes): Promise<void> {
+    const $set: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(attrs)) $set[`data.${k}`] = v
+    await this.db.collection('iam_subject_attrs').updateOne({ subjectId }, { $set }, { upsert: true })
+  }
+}
+```
+
+## Options
+
+Yours: the constructor takes whatever your backend needs. Two habits of the shipped adapters are worth keeping. Each that takes an options object refuses a key it does not know with `IAM_ENGINE_INVALID_CONFIG`, naming the nearest one, and each that reads stored rows takes an `onPolicyError` hook.
+
+## What it supports
+
+What a custom adapter supports is what it implements. Each row of the table on the shipped adapter pages comes from one method or habit:
+
+| Capability | What gives it |
+| --- | --- |
+| Survives a restart | Your backend. |
+| Several processes writing | Your backend. The engine does not serialise writes; see [concurrency expectations](/duck-iam/adapters#concurrency-expectations). |
+| Joins a transaction (`withClient`, for `engine.withTransaction`) | `withClient(client)`, answering a new adapter bound to the transaction handle. |
+| Grant windows (`startsAt`, `expiresAt`) | `assignRole` storing `opts.startsAt` and `opts.expiresAt`, and reads that leave out a grant outside its window. Otherwise refuse them with `IAM_ASSIGN_OPTIONS_UNSUPPORTED`. |
+| Per-grant attributes | `assignRole` storing `opts.attributes`, and `getSubjectScopedRoles` answering them. Otherwise refuse them. |
+| `getSubjectGrantBoundary` | `getSubjectGrantBoundary`, where you store windows. |
+| Scoped grants (`getSubjectScopedRoles`) | `getSubjectScopedRoles`. Without it every subject looks as if it held no scoped grant, with no error. |
+| Scope move in one write (`updateAssignmentScope`) | `updateAssignmentScope`. Without it the engine grants and then revokes, and refuses some moves. |
+| Batch assign (`assignRoleMany`) | `assignRoleMany`, all or nothing to a reader. |
+| Batch revoke (`revokeRoleMany`) | `revokeRoleMany`, all or nothing to a reader. |
+| Two `setSubjectAttributes` at once | An atomic merge in your backend, such as `jsonb ||`, a Mongo `$set` or a DynamoDB `UpdateExpression`. |
+| Import checks (`assertWritableId`, `assertWritableRow`, `assertWritableGrant`, `idsKeptAsOne`) | The four methods, for ids, rows and grants your store cannot keep as given. |
+| Unreadable rows reported (`onPolicyError`) | An `onPolicyError(err, { adapter, rowId })` hook of your own, and a throw after it. |
+| Cancels on `opts.signal` | Passing `opts.signal` to your driver. |
+
+## Errors
+
+The codes every adapter shares are in [thrown errors](/duck-iam/adapters#thrown-errors), and the [method table](#method-by-method) says what each method may throw. Six refusals are contract, listed under [guards the sketches below elide](#guards-the-sketches-below-elide). A stored row that does not parse throws, as the next section says.
+
+### Row validation
+
+Storage can hold rows that no longer match the current policy schema (an old deployment, a manual edit, a migration gone wrong). Every built-in adapter except memory runs each row through `parsePolicyRow` / `parseRoleRow` from `@gentleduck/iam/core/validate` and reports a failure through an `onPolicyError(err, { adapter, rowId })` hook, or with `console.warn` when there is none. Prisma takes no hook, so it always warns.
+
+What happens next is the single most important rule on the page: the row is reported, and then the read **throws**, for a policy and for a role, so the engine denies until the row is repaired. A skipped **policy** may be the one that says NO, and under `policyCombine: 'and'` even an allow-only policy votes deny when none of its rules match, so there is no subset of policies an adapter can safely drop without knowing a combine mode it cannot see. A skipped **role** looks harmless, because a role only grants. It is not: a deny can select on a role's id, through `targets.roles` or a `subject.roles contains` condition, and skipping the row can take that id, or the ids it inherits, out of what the subject holds. A corrupt attribute bag throws for the same reason - `{}` silently retires every deny rule that tests an attribute.
+
+```ts check=fragment
+import { throwIamError } from '@gentleduck/iam'
+import { parsePolicyRow, parseRoleRow } from '@gentleduck/iam/core/validate'
+
+async listPolicies(): Promise<AccessControl.IPolicy[]> {
+  // `parsePolicyRow` refuses a field it does not know, so leave MongoDB's own `_id` out.
+  const rows = await this.collection.find({}, { projection: { _id: 0 } }).toArray()
+  const out: AccessControl.IPolicy[] = []
+  for (const row of rows) {
+    const policy = parsePolicyRow(row)
+    if (policy === null) {
+      // Report, then refuse the whole read: a dropped policy may be the one that denies.
+      this.onPolicyError?.(new Error('invalid policy row'), { adapter: 'mongo', rowId: String(row.id) })
+      throwIamError('IAM_UNREADABLE_POLICY', { adapter: 'mongo', policyId: String(row.id), detail: 'does not parse' })
+    }
+    out.push(policy)
+  }
+  return out
+}
+```
+
+Refuse with `IAM_UNREADABLE_POLICY` for a policy row and `IAM_UNREADABLE_ROLE` (`meta: { adapter, roleId, detail }`) for a role row, as the built-ins do. The engine knows those two codes. Before `engine.admin.savePolicy` or `saveRole` writes, it lists the stored rows to count them, and a list refused with one of those codes counts as empty, so the repaired row can be saved over the broken one. Any other error stops the save, and the only way back through the admin is to delete the row and save it again, with the policy missing from every check in between.
+
+If a broken row reaches the engine anyway, the engine refuses to build its table, names the row, and denies every check until it is repaired. That is the safety net and not the plan: your adapter knows which table and which key the row came from, and the engine does not.
+
+`parsePolicyRow` returns the typed policy or `null`; it does not return a result object, so test it against `null` rather than reading an `ok` field. `parseRoleRow` mirrors it. See the [Validation](/duck-iam/advanced/validation) page for the full contract. These are the same helpers the file, redis, http, prisma, and drizzle adapters use.
+
+## Limits
+
+The limits are your backend's. The engine's own still apply: it refuses more than `maxPolicies` or `maxRoles` rows, so answer every row rather than a page, and it gives up on a call after `adapterTimeoutMs`.
+
+## Testing
+
+### Verify with the compliance suite
+
+Every built-in adapter runs two vitest suites, both under `src/adapters/__compliance__/` in the package repository. They are not in the npm package, so copy `compliance.ts`, `engine-capability.ts` and `optional-support.ts` from the repository into one folder of your test tree. Keep the imports between the three files as they are (`./compliance`, `./optional-support`), and point the others, which reach into the package's `src`, at `@gentleduck/iam`. Copy them from the release you install, and again on each upgrade: a copy never gets a later release's clauses.
+
+```ts title="src/adapters/dynamo.compliance.test.ts" check=fragment
+import { runAdapterCompliance } from './compliance'
+import { runEngineCapabilityCompliance } from './engine-capability'
+import { DynamoAdapter } from './dynamo'
+
+// The factory must return a FRESH, EMPTY store on every call.
+runAdapterCompliance('DynamoAdapter', () => new DynamoAdapter(makeLocalDoc(), 'iam-test'), {
+  supports: {
+    getSubjectScopedRoles: true,
+    updateAssignmentScope: false,
+    getSubjectGrantBoundary: false,
+    assignRoleMany: false,
+    revokeRoleMany: false,
+    withClient: false,
+    assertWritableId: false,
+    assertWritableRow: false,
+    assertWritableGrant: false,
+    idsKeptAsOne: false,
+  },
+  // Optional: a store that fails the call `write` makes, as a dropped connection would. makeFailingDoc is yours.
+  failingStore: (write) => new DynamoAdapter(makeFailingDoc(write), 'iam-test'),
+})
+
+runEngineCapabilityCompliance('DynamoAdapter', () => new DynamoAdapter(makeLocalDoc(), 'iam-test'), {
+  // No updateAssignmentScope: the engine refuses to move an unscoped grant, and these clauses assert the refusal.
+  movesUnscopedGrants: false,
+})
+```
+
+`supports` decides which clauses are *registered*, and it is declared rather than probed. Declaring `true` for a method you do not implement fails in that method's clauses; declaring `false` for one you do implement leaves it untested. No clause covers `withClient`, `assertWritableId`, `assertWritableRow`, `assertWritableGrant` or `idsKeptAsOne`, and `getSubjectGrantBoundary` is read only once, after a move, so test those yourself. The second suite wraps your adapter in an `IamEngine` and asserts `admin.updateAssignmentScope`, `moveRoleScopes`, `assignRoles` and `revokeRoles` - every clause runs on every adapter, because the engine falls back for the three optional writes. Two things in the sample come from the sketch having no `updateAssignmentScope`. The engine refuses to move an unscoped grant there, so the second suite takes `{ movesUnscopedGrants: false }` as its third argument, and those clauses assert the refusal. And the engine moves a scoped grant as a grant and a revoke only when no window would be dropped, which an adapter with no `getSubjectGrantBoundary` declares with `storesGrantWindows = false`, as the sketch does. Without it every scoped move in that suite fails with `IAM_ENGINE_SCOPE_MOVE_FAILED` (`reason: 'window-unknown'`).
+
+`failingStore` is optional, and worth passing. It returns a fresh, empty adapter over a store that fails the call one write makes, as a dropped connection would; the calls that set that write up still work. The suite then checks that each write rejects there and resolves on a store from the factory: the seven required writes, and `updateAssignmentScope`, `assignRoleMany` and `revokeRoleMany` where `supports` declares them. An adapter that catches the store's error and resolves passes every other clause, while the engine reports the revoke done and sends `role.revoked`. Without the option, a store failure is yours to test.
+
+The suites assert the contracts above with a real sequence of calls:
+
+- policies: `listPolicies` starts empty, `getPolicy` returns `null` on a miss, save then get round-trips, a second save with the same id upserts, `deletePolicy` removes, `listPolicies` returns everything saved, and a round-tripped policy's keys sort to `['algorithm', 'id', 'name', 'rules', 'version']` on every backend
+- whole reads: 1,001 policies and 1,001 roles all come back from the lists, and every role and policy is read back whole, through `getRole`, `getPolicy`, `listRoles` and `listPolicies`, after each save and delete: a second save replaces the whole row, two policies may hold one rule id, and a deleted role is listed no more
+- roles: round-trip, delete, `deleteRole` taking its grants and every `inherits` entry naming it along, and a role saved again after its delete held by nobody it was granted to
+- subjects: `getSubjectRoles` is `[]` by default; assign then read; revoke; `getSubjectRoles` returns **only** unscoped roles; `getSubjectScopedRoles` returns **only** scoped ones; revoke with scope removes just that scoped assignment and keeps one at `org-10` beside `org-1`; revoke without scope removes every assignment of the role, and so does a batch revoke row with no scope; `''` is refused as a grant scope, `'*'` on a grant, and `''` and `'*'` as the target of a move; an unstored role is refused; `user-1` and `user-10` are kept apart
+- windows and grant attributes: a grant that has ended or not yet begun is not live, with no scope and at a scope; each is honoured or refused by name, on `assignRole` and on each row of a batch; a move keeps the grant's end and its attributes
+- attributes: `{}` by default, merge keeps existing keys, overwriting a key replaces it, a list or a record is replaced whole, subjects are isolated from one another
+- a failing store, when you pass `failingStore`: each write rejects
+
+The HTTP adapter's compliance test is worth reading if you are building a remote store: it wires a reference REST server that the adapter is held against, which is also the clearest specification of the [HTTP wire protocol](/duck-iam/adapters/http#wire-protocol).
+
+## Checklist
+
+<Steps>
+  <Step>
+    **Implement the thirteen required methods** and decide which of the ten optional ones you want. `getSubjectScopedRoles` if you use scoped roles at all; `updateAssignmentScope` if your store can move a grant in one write, because without it the engine refuses to move an unscoped grant, and refuses every move unless `getSubjectGrantBoundary` or `storesGrantWindows: false` says no window would be dropped; `withClient` if your backend has a transaction handle worth joining, since without it `engine.withTransaction` throws `IAM_ENGINE_ADAPTER_NOT_TRANSACTIONAL`.
+  </Step>
+  <Step>
+    **Make writes idempotent.** `savePolicy` / `saveRole` upsert on `id`; `assignRole` tolerates duplicates; `deletePolicy` / `deleteRole` / `revokeRole` resolve on unknown ids.
+  </Step>
+  <Step>
+    **Split scoped from unscoped.** `getSubjectRoles` never returns a scoped assignment; `revokeRole` without a scope removes all of them.
+  </Step>
+  <Step>
+    **Refuse what you cannot honour.** An unstored role, a `''` or `'*'` grant scope, an `IAssignOptions` field with nowhere to go. Accept-and-drop is the failure the contract exists to stop.
+  </Step>
+  <Step>
+    **Cascade `deleteRole`.** The role, every grant naming it and every `inherits` entry naming it go together.
+  </Step>
+  <Step>
+    **Merge attributes** and return `{}` for unknown subjects. Throw on a corrupt blob rather than returning `{}`, so a broken row cannot quietly change a decision.
+  </Step>
+  <Step>
+    **Validate rows on read** with `parsePolicyRow` / `parseRoleRow`, expose an `onPolicyError` hook, and throw on a row that does not parse, policy or role. Never skip one.
+  </Step>
+  <Step>
+    **Forward `signal`** to your driver, and keep every read cheap enough to finish inside `adapterTimeoutMs`.
+  </Step>
+  <Step>
+    **Run the compliance suite**, copied from the release you run, with a fresh store per factory call and a `failingStore` if you can make your store fail, then run your engine tests against `IamMemoryAdapter` and your adapter side by side; they must produce identical decisions.
+  </Step>
+</Steps>
+
+## Publishing
+
+If you ship the adapter as a package, name it `@your-scope/iam-adapter-<backend>`, declare `@gentleduck/iam` as a peer dependency, and include the compliance test in CI. Copy the suite files again from each release you upgrade to: a copy never gets a later release's clauses, so only a fresh copy turns a contract change (a new optional method, a new `IAssignOptions` field) into a failing test rather than a silent behaviour change.
+
+## See also
+
+- [Adapters overview](/duck-iam/adapters) for how the stores fit together
+- [Memory adapter](/duck-iam/adapters/memory) as the reference implementation to diff against
+- [HTTP adapter](/duck-iam/adapters/http) for the remote-store wire protocol
+- [Caching](/duck-iam/advanced/engine/caching) for what the engine caches on top of your adapter

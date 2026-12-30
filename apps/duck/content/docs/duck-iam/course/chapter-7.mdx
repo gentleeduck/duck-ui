@@ -80,7 +80,7 @@ A missing key means **denied**. Every `can()` in every client below grants only 
   <Step>
     **Provide the map**
 
-    ```tsx title="src/App.tsx"
+    ```tsx title="src/App.tsx" check=fragment
     import { AccessProvider } from './access-client'
 
     export function App({ permissions }: { permissions: Record<string, boolean> }) {
@@ -98,7 +98,7 @@ A missing key means **denied**. Every `can()` in every client below grants only 
   <Step>
     **Gate the UI**
 
-    ```tsx title="src/DocumentRow.tsx"
+    ```tsx title="src/DocumentRow.tsx" check=fragment
     import { Can } from './access-client'
 
     export function DocumentRow({ doc, team }: { doc: Doc; team: string }) {
@@ -116,7 +116,7 @@ A missing key means **denied**. Every `can()` in every client below grants only 
     }
     ```
 
-    ```tsx title="src/TeamToolbar.tsx"
+    ```tsx title="src/TeamToolbar.tsx" check=fragment
     import { useAccess } from './access-client'
 
     export function TeamToolbar({ team }: { team: string }) {
@@ -139,13 +139,18 @@ A missing key means **denied**. Every `can()` in every client below grants only 
   <Step>
     **Refetch when the team changes**
 
-    ```tsx title="src/TeamShell.tsx"
+    ```tsx title="src/TeamShell.tsx" check=fragment
     import { AccessProvider, usePermissions } from './access-client'
 
     export function TeamShell({ team, docs, children }: { team: string; docs: readonly Doc[]; children: React.ReactNode }) {
       const ids = docs.map((doc) => doc.id).join(',')
       const { permissions, loading, error } = usePermissions(
-        () => fetch(`/api/permissions?${new URLSearchParams({ team, docs: ids })}`).then((r) => r.json()),
+        async () => {
+          const res = await fetch(`/api/permissions?${new URLSearchParams({ team, docs: ids })}`)
+          // A 401, 403 or 500 answers JSON too. Throw, so `error` is set, rather than read it as a map that grants nothing.
+          if (!res.ok) throw new Error(`permissions: ${res.status}`)
+          return res.json()
+        },
         [team, ids],
       )
 
@@ -174,9 +179,11 @@ export const { createAccessPlugin, provideAccess, useAccess, Can, Cannot } = cre
 })
 ```
 
-```ts title="src/main.ts"
-const permissions = await fetch('/api/permissions?team=acme.design&docs=doc-1,doc-2').then((r) => r.json())
-app.use(createAccessPlugin(permissions))
+```ts title="src/main.ts" check=fragment
+const res = await fetch('/api/permissions?team=acme.design&docs=doc-1,doc-2')
+// A 401, 403 or 500 answers JSON too: never read it as the map.
+if (!res.ok) throw new Error(`permissions: ${res.status}`)
+app.use(createAccessPlugin(await res.json()))
 ```
 
 The plugin provides the state app-wide and registers `$can` and `$cannot` as global properties, so templates can call them without importing anything:
@@ -192,12 +199,15 @@ The plugin provides the state app-wide and registers `$can` and `$cannot` as glo
 
 In a `setup` block, `useAccess()` returns `{ permissions, can, cannot, update, allowedActions, hasAnyOn }`. `permissions` is a `ref`, and `update(newMap)` swaps it - every computed and template that read `can()` re-renders. That is the Vue answer to a team switch:
 
-```ts
+```ts check=fragment
 const { can, update } = useAccess()
 
 watch(team, async (next) => {
   const query = new URLSearchParams({ team: next, docs: ids.value.join(',') })
-  update(await fetch(`/api/permissions?${query}`).then((r) => r.json()))
+  const res = await fetch(`/api/permissions?${query}`)
+  // A 401, 403 or 500 answers JSON too: never read it as the map.
+  if (!res.ok) throw new Error(`permissions: ${res.status}`)
+  update(await res.json())
 })
 ```
 
@@ -207,7 +217,7 @@ watch(team, async (next) => {
 
 `IamAccessClient` is a plain class with no framework in it:
 
-```ts title="src/access-client.ts"
+```ts title="src/access-client.ts" check=fragment
 import { IamAccessClient } from '@gentleduck/iam/client/vanilla'
 
 // Signed in as Bob.
@@ -268,10 +278,10 @@ Keys for single rows are what makes a map big. Two checks for each of 600 rows i
 
 ## See also
 
-- [Client integrations](/duck-iam/integrations/client) - the three entry points side by side
-- [Permission map](/duck-iam/integrations/client/permission-map) - key format, escaping, and batch limits
-- [React client](/duck-iam/integrations/client/react), [Vue client](/duck-iam/integrations/client/vue), [Vanilla client](/duck-iam/integrations/client/vanilla)
-- [Next.js integration](/duck-iam/integrations/server/next) - `getIamPermissions` in a server component
+- [Client integrations](/duck-iam/client) - the three entry points side by side
+- [Permission map](/duck-iam/client/permission-map) - key format, escaping, and batch limits
+- [React client](/duck-iam/client/react), [Vue client](/duck-iam/client/vue), [Vanilla client](/duck-iam/client/vanilla)
+- [Next.js integration](/duck-iam/server/next) - `getIamPermissions` in a server component
 - [Engine methods](/duck-iam/advanced/engine/methods) - `permissions()` options including `telemetry: false`
 
 ---

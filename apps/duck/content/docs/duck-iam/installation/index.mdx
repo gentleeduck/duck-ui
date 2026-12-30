@@ -13,7 +13,7 @@ section: Getting Started
 | TypeScript | 5.0 or newer | `createIam()` relies on const type parameters, which landed in TypeScript 5.0. |
 | Module resolution | `bundler` or `nodenext` | Subpath exports are declared through the `exports` map only. |
 
-The package has two small runtime dependencies. `@gentleduck/error` is behind every error it throws. `uuid` is imported solely by the Drizzle schema helpers in `adapters/drizzle/{pg,mysql,sqlite}`; if you do not use Drizzle it never loads.
+The package has one small runtime dependency, `@gentleduck/error`, which `IamError` is built on.
 
 ## Install
 
@@ -82,7 +82,8 @@ const adapter = new IamMemoryAdapter({
 
 export const engine = access.createEngine({
   adapter,
-  mode: process.env.NODE_ENV === 'production' ? 'production' : 'development',
+  // Development only where NODE_ENV says so: Bun leaves it unset, and `prod` is not `production`.
+  mode: process.env.NODE_ENV === 'development' ? 'development' : 'production',
 })
 ```
 
@@ -96,13 +97,15 @@ await engine.can('user-2', 'delete', { type: 'post', attributes: {} }) // false
 // Full decision in development mode, plain boolean in production mode.
 const decision = await engine.check('user-2', 'delete', { type: 'post', attributes: {} })
 
-// Development mode only; throws in production mode.
-const trace = await engine.explain('user-2', 'delete', { type: 'post', attributes: {} })
+// explain() traces why, and needs an engine built in development mode: a production one throws
+// IAM_ENGINE_EXPLAIN_UNAVAILABLE. So build one for it, here on the same adapter.
+const devEngine = access.createEngine({ adapter, mode: 'development' })
+const trace = await devEngine.explain('user-2', 'delete', { type: 'post', attributes: {} })
 ```
 
 <Step>Batch checks for a UI gate</Step>
 
-`permissions()` resolves the subject and loads the catalog once for the whole batch. Keys are built by `iamBuildPermissionKey(action, resource, resourceId?, scope?)` as `action:resource[:resourceId]`, or `@scope:action:resource[:resourceId]` when a scope is passed - the leading `@` is what keeps a scoped key unambiguous, so it is never dropped.
+`permissions()` resolves the subject and loads the catalog once for the whole batch. Keys are built by `iamBuildPermissionKey`, whose formats the [PermissionMap reference](/duck-iam/client/permission-map#the-four-key-formats) gives.
 
 ```ts
 const map = await engine.permissions('user-2', [
@@ -144,14 +147,14 @@ Subpaths group into six families. They share the code in `core`, and none pulls 
 | `@gentleduck/iam/core/builder` | `PolicyBuilder`, `RoleBuilder`, `RuleBuilder`, `When`, `definePolicy`, `defineRole`, `defineRule`, `when` | none | About 9 KB, config-time only. Apps that store policies as JSON never need it. |
 | `@gentleduck/iam/core/explain` | `explainEvaluation`, `iamEscapeHtml`, `Explain` | none | Development-mode tracer. The engine loads it on the first `explain()`. `iamEscapeHtml` exists because trace strings carry request-supplied values. |
 | `@gentleduck/iam/core/schema` | `POLICY_JSON_SCHEMA` | none | JSON Schema Draft 2020-12 document for `AccessControl.IPolicy`. |
-| `@gentleduck/iam/adapters/memory` | `IamMemoryAdapter`, `iamMemoryAdapter`, `IamMemory` | none | In-process. Tests, demos, small single-node apps. |
+| `@gentleduck/iam/adapters/memory` | `IamMemoryAdapter`, `iamMemoryAdapter`, `IamMemory` | none | In-process. Tests, demos and prototypes: a restart loses every write, so a revoked grant comes back. A small single-process app wants the file adapter or SQLite through Drizzle. |
 | `@gentleduck/iam/adapters/file` | `IamFileAdapter`, `iamFileAdapter`, `IamFile` | none | You inject the filesystem driver, for example `await import('node:fs/promises')`. Statically imports `node:path`, so non-Node runtimes need that alias. |
 | `@gentleduck/iam/adapters/prisma` | `IamPrismaAdapter`, `iamPrismaAdapter`, `IamPrisma` | none declared | Takes your Prisma client as a structural type (`IamPrisma.ILike`); `@prisma/client` is never imported by the package. Expects `accessPolicy`, `accessRole`, `accessAssignment`, and `accessSubjectAttr` models. |
-| `@gentleduck/iam/adapters/drizzle` | `IamDrizzleAdapter`, `iamDrizzleAdapter`, `createIamDrizzleAdapter`, `IamDrizzle` | `drizzle-orm` | Type-only import of `drizzle-orm`, so the runtime cost is zero, but the types will not resolve without it installed. |
-| `@gentleduck/iam/adapters/drizzle/pg` | `iamPolicies`, `iamRoles`, `iamAssignments`, `iamSubjectAttrs`, `combineAlgorithm`, `Pg` | `drizzle-orm` | Runtime import of `drizzle-orm/pg-core` and `uuid`. Postgres table definitions for `drizzle-kit`. |
-| `@gentleduck/iam/adapters/drizzle/mysql` | `iamPolicies`, `iamRoles`, `iamAssignments`, `iamSubjectAttrs`, `Mysql` | `drizzle-orm` | Runtime import of `drizzle-orm/mysql-core` and `uuid`. |
-| `@gentleduck/iam/adapters/drizzle/sqlite` | `iamPolicies`, `iamRoles`, `iamAssignments`, `iamSubjectAttrs`, `IAM_COMBINE_ALGORITHMS`, `Sqlite` | `drizzle-orm` | Runtime import of `drizzle-orm/sqlite-core` and `uuid`. Pass `json: 'string'` on the adapter for SQLite text columns. |
-| `@gentleduck/iam/adapters/redis` | `IamRedisAdapter`, `iamRedisAdapter`, `IamRedis` | none declared | Takes your Redis client as a structural type (`IamRedis.ILike`). ioredis fits as it is; node-redis v4+ and Upstash need a [small wrapper](/duck-iam/integrations/adapters/redis). |
+| `@gentleduck/iam/adapters/drizzle` | `IamDrizzleAdapter`, `iamDrizzleAdapter`, `createIamDrizzleAdapter`, `IamDrizzle` | `drizzle-orm` | Imports `sql` from `drizzle-orm` at runtime, for the MySQL grant insert. The Drizzle database you pass needs that package anyway. |
+| `@gentleduck/iam/adapters/drizzle/pg` | `iamPolicies`, `iamRoles`, `iamAssignments`, `iamSubjectAttrs`, `combineAlgorithm`, `Pg` | `drizzle-orm` | Runtime import of `drizzle-orm/pg-core`. Postgres table definitions for `drizzle-kit`. |
+| `@gentleduck/iam/adapters/drizzle/mysql` | `iamPolicies`, `iamRoles`, `iamAssignments`, `iamSubjectAttrs`, `Mysql` | `drizzle-orm` | Runtime import of `drizzle-orm/mysql-core`. |
+| `@gentleduck/iam/adapters/drizzle/sqlite` | `iamPolicies`, `iamRoles`, `iamAssignments`, `iamSubjectAttrs`, `IAM_COMBINE_ALGORITHMS`, `Sqlite` | `drizzle-orm` | Runtime import of `drizzle-orm/sqlite-core`. Pass `json: 'string'` on the adapter for SQLite text columns. |
+| `@gentleduck/iam/adapters/redis` | `IamRedisAdapter`, `iamRedisAdapter`, `IamRedis` | none declared | Takes your Redis client as a structural type (`IamRedis.ILike`). ioredis fits as it is; node-redis v4+ and Upstash need a [small wrapper](/duck-iam/adapters/redis). |
 | `@gentleduck/iam/adapters/http` | `IamHttpAdapter`, `iamHttpAdapter`, `IamHttp` | none | Uses `globalThis.fetch`, overridable through `config.fetch`. Ships retry, per-request timeout, and a circuit breaker. |
 | `@gentleduck/iam/invalidators/redis` | `createIamRedisInvalidator`, `IamRedisInvalidator` | none declared | Takes a Redis pub/sub client. Statically imports `node:crypto` for the HMAC on broadcast messages, so it is Node-only. |
 | `@gentleduck/iam/observability/metrics` | `iamCreateMetricsAggregator`, `IamMetrics` | none | Aggregates p50, p95, and p99 over `onMetrics` events. |
@@ -174,7 +177,7 @@ Every peer is marked optional in `peerDependenciesMeta`, so a plain install neve
 
 | Peer | Declared range | Needed by |
 | --- | --- | --- |
-| `drizzle-orm` | `>=0.30.0` | `adapters/drizzle` (types) and the three dialect schema entries (runtime). |
+| `drizzle-orm` | `>=0.30.5` | `adapters/drizzle` (types) and the three dialect schema entries (runtime). |
 | `react` | `^19.2.6` | `dt` and `dt/v2`. The React client only imports a type. |
 | `@gentleduck/libs` | `>=0.2.0` | `dt/v2`, for `cn()`. |
 | `@gentleduck/registry-ui` | `>=0.5.0` | `dt/v2`, for the panel's UI components. |
@@ -194,7 +197,7 @@ The v2 panel needs the duck-ui trio as well:
 
 Prisma and Redis are not peer dependencies at all. Both adapters accept your client through a structural interface, so you install `@prisma/client` or `ioredis` for your own reasons and hand the instance over:
 
-```ts
+```ts check=fragment
 import { IamPrismaAdapter } from '@gentleduck/iam/adapters/prisma'
 import { IamRedisAdapter } from '@gentleduck/iam/adapters/redis'
 
@@ -242,7 +245,7 @@ import { iamCreateMetricsAggregator } from '@gentleduck/iam/observability/metric
 
 ## Runtime notes
 
-- **Node.** Everything works. `invalidators/redis` and `adapters/file` are the two Node-coupled entries, through `node:crypto` and `node:path`.
+- **Node.** Everything works. `invalidators/redis` and `adapters/file` are the two Node-coupled entries, through `node:crypto` and `node:path`. On Node 18, a Drizzle schema loaded with `import` makes assignment ids only when Node starts with `--experimental-global-webcrypto`. See the [Drizzle adapter](/duck-iam/adapters/drizzle#install).
 - **Edge and workers.** `core`, `adapters/memory`, `adapters/http`, `adapters/redis`, and every server integration run without Node built-ins. The HTTP adapter uses the platform `fetch`.
 - **Browser.** Ship only `client/react`, `client/vue`, or `client/vanilla`. They consume a `PermissionMap` the server produced; the engine, the adapters, and your policy catalog never enter the browser bundle.
 
@@ -294,7 +297,7 @@ console.log(await engine.healthCheck())
 
 - [Introduction](/duck-iam/introduction): the model and the docs routing map.
 - [Quick start](/duck-iam/guides): the end-to-end walkthrough after this page.
-- [Adapters](/duck-iam/integrations/adapters): choosing and configuring storage.
+- [Adapters](/duck-iam/adapters): choosing and configuring storage.
 - [createIam()](/duck-iam/advanced/config/access-config): every option on the config factory.
 
 ## Installation FAQ

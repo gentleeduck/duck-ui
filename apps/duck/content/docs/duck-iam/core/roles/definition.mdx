@@ -39,7 +39,7 @@ Each call sets one field of the built role. The diagram maps builder methods to 
 
 ### defineRole()
 
-```ts
+```ts check=excerpt
 const defineRole: <
   const TRole extends string,
   const TAction extends string = string,
@@ -72,11 +72,11 @@ const beta = defineRole('beta-tester')
 console.log(beta.metadata) // { createdBy: 'system', maxSeats: 10, tier: 'beta' }
 ```
 
-Metadata round-trips through every shipped adapter - memory, file, Redis, Prisma, and Drizzle each persist it as JSON. See [adapters](/duck-iam/integrations/adapters/comparison).
+Metadata round-trips through every shipped adapter - memory, file, Redis, Prisma, and Drizzle each persist it as JSON. See [adapters](/duck-iam/adapters/comparison).
 
 ### inherits()
 
-```ts
+```ts check=excerpt
 inherits(...roleIds: (TRole | (string & {}))[]): this
 ```
 
@@ -90,15 +90,17 @@ Semantics, cycles, and the depth cap are on [role inheritance](/duck-iam/core/ro
 
 ### scope()
 
-```ts
+```ts check=excerpt
 scope(s: TScope): this
 ```
 
 Sets a default scope for **every** permission in the role. At conversion time each generated rule gains a `scope eq "<s>"` condition. To scope individual permissions instead, use `grant()`'s third argument or `grantScoped()`. See [scoped roles](/duck-iam/core/roles/scoped).
 
+`scope()` and `grantScoped()` throw `IAM_BUILDER_ARGUMENT_INVALID` for a scope that is not text, such as the `undefined` of a row that lacks it. Before 6.1.0 that built a role held in every scope. `grant()`'s optional third argument still means global when it is `undefined`.
+
 ### grant()
 
-```ts
+```ts check=excerpt
 grant(action: TAction | '*', resource: TResource | '*', scope?: TScope): this
 ```
 
@@ -114,7 +116,7 @@ The `scope` key is omitted from the permission object entirely when no scope is 
 
 ### grantScoped()
 
-```ts
+```ts check=excerpt
 grantScoped(scope: TScope, action: TAction | '*', resource: TResource | '*'): this
 ```
 
@@ -130,7 +132,7 @@ const hybrid = defineRole('hybrid')
 
 ### grantWhen()
 
-```ts
+```ts check=excerpt
 grantWhen<R extends TResource | '*'>(
   action: TAction | '*',
   resource: R,
@@ -179,7 +181,7 @@ Both emit the literal strings `'read'`, `'create'`, `'update'`, `'delete'`, so t
 
 ### build()
 
-```ts
+```ts check=excerpt
 build(): AccessControl.IRole<TAction, TResource, TRole, TScope>
 ```
 
@@ -189,15 +191,15 @@ Assembles the role and runs `validateRole()` on it before returning (since 2.2.0
 MISSING_FIELD at "id": Role must have a non-empty string "id"
 ```
 
-`meta.issues` does not carry the role's own `id`, so read it off the object you passed. `validateRole()` reads `id`, `scope`, `permissions` and `inherits`:
+`meta.issues` does not carry the role's own `id`, so read it off the object you passed. `validateRole()` reads `id`, `name`, `scope`, `permissions` and `inherits`:
 
 | Code | Raised when |
 | --- | --- |
-| `MISSING_FIELD` | `id` is not a non-empty string, `permissions` is not an array, or a permission is missing `action` or `resource`. |
+| `MISSING_FIELD` | `id` is not a non-empty string, `name` is not text with a character other than white space, `permissions` is not an array, or a permission is missing `action` or `resource`. A role built without `.name()` is named by its id. |
 | `INVALID_TYPE` | The role is not a plain object, `inherits` is present but not an array of strings, or a `scope` is `''` at either the role or the permission level. Control characters in an `id`, `action` or `resource` are rejected here too - NUL is the redis assignment member separator, so a role carrying one stored fine and then threw on `assignRole`. |
 | `INVALID_CONDITION`, `INVALID_OPERATOR`, `MISSING_VALUE`, `OPERAND_TYPE_MISMATCH`, `UNKNOWN_FIELD`, `LIMIT_EXCEEDED`, `ERR_REGEX_*` | A permission's `conditions` are malformed. See [validation](/duck-iam/advanced/validation). |
 
-It never reads `name`, and it accepts unknown keys on a role or a permission, so a misspelled `scope` or `conditions` on a permission validates clean and the grant is not the one you wrote.
+A key a role or a permission does not have, such as a misspelt `scope`, `conditions` or `inherits`, or an `effect` on a permission, is refused with `UNKNOWN_FIELD`, on a save and on a read. Up to 6.0.0 such a key was accepted, so an `effect: 'deny'` permission granted, and an owner-only or scoped grant became unconditional or global. A store that holds such a row cannot be read after the upgrade, and every check is denied until the row is fixed, so run `validateRole` over your stored roles first. A blank `name` is refused too, where up to 6.0.0 only a save refused it.
 
 Cross-role problems - duplicate IDs, dangling `inherits`, cycles, chains deeper than 32 - are **not** checked here. Run `validateRoles(roles)` over the whole set before deploying; see [type-safe roles](/duck-iam/core/roles/type-safe#validating-a-role-set) and [validation](/duck-iam/advanced/validation).
 

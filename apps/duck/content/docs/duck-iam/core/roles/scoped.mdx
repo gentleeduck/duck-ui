@@ -17,6 +17,8 @@ Prefer scoped assignments whenever the permission shape is identical across tena
 
 There are really two mechanisms, and the first two rows above are both spellings of one of them. A **declared** scope is catalog data answering "where does this permission apply?"; an **assignment** scope is subject data answering "where does this subject hold this role?". They compose by intersection, so a role declaring `org-a` and assigned at `org-b` grants in neither: at `org-b` the role is held but its permission is declared for `org-a`, and at `org-a` the permission applies but the role is not held there.
 
+The intersection holds for the role you assign. A role it inherits that declares a scope of its own is held at that scope, so a grant in one tenant can reach another through it. See [scope and inheritance](#scope-and-inheritance).
+
 | | declared scope | assignment scope |
 | --- | --- | --- |
 | Lives in | the role catalog | the assignments table |
@@ -24,11 +26,13 @@ There are really two mechanisms, and the first two rows above are both spellings
 | `''` means | an ordinary scope; `validateRole` rejects it | refused on write |
 | `undefined` means | global | global |
 | Matched by | the compiled table, through `scopeCovers` (`explain()` shows it as a `scope` condition in `__rbac__`) | `enrichSubjectWithScopedRoles`, literal comparison |
-| Under `scopeMode: 'hierarchical'` | the match widens to cover `scope.*` | the match widens to every ancestor of the request scope |
+| Under `scopeMode: 'hierarchical'` | the match widens to cover `scope.*`, except for `''`, which has no descendants | the match widens to every ancestor of the request scope |
 
 ## 1. Role-level scope
 
 ```ts
+import { defineRole } from '@gentleduck/iam'
+
 const orgEditor = defineRole('org-editor')
   .name('Org Editor')
   .scope('org-1')
@@ -36,7 +40,7 @@ const orgEditor = defineRole('org-editor')
   .build()
 ```
 
-Every permission in the role inherits the scope. `rolesToPolicy()` appends one extra condition to each generated rule:
+Every permission the role grants itself takes the scope. The permissions it inherits keep the scope of the role that grants them, so a scoped role held globally still grants those in every tenant and on an unscoped request. A scoped assignment confines both. See [scope and inheritance](#scope-and-inheritance). `rolesToPolicy()` appends one extra condition to each rule generated from the role's own permissions:
 
 ```json
 {
@@ -106,7 +110,7 @@ const allowed = await engine.can(
 )
 ```
 
-```ts
+```ts check=excerpt
 assignRole(subjectId: string, roleId: TRole, scope?: TScope, opts?: IAssignOptions): Promise<void>
 revokeRole(subjectId: string, roleId: TRole, scope?: TScope, opts?: IRevokeOptions): Promise<void>
 updateAssignmentScope(
@@ -118,12 +122,16 @@ updateAssignmentScope(
 ): Promise<void>
 ```
 
-All three invalidate the subject's cache entry. `updateAssignmentScope` moves an assignment in one write on adapters that implement it and falls back to revoke-plus-assign otherwise; the emulation checks the grant exists first, because falling through on a `false` return created the grant for a subject who held nothing.
+All three clear every cached subject, on this engine and on its peers, not only the one named: a store whose id column ignores case may apply the write to another spelling of the id. See [automatic triggers](/duck-iam/advanced/engine/caching#automatic-triggers). `updateAssignmentScope` moves an assignment in one write on adapters that implement it and falls back to revoke-plus-assign otherwise; the emulation checks the grant exists first, because falling through on a `false` return created the grant for a subject who held nothing.
 
-`IAssignOptions` carries `startsAt`, `expiresAt`, `attributes` and `actor`. The per-grant `attributes` land on `subject.scopedRoles`, distinct from the subject's own global bag. A condition can read them only by position, as in `subject.scopedRoles.0.attributes.department`.
+`IAssignOptions` carries `startsAt`, `expiresAt`, `attributes` and `actor`. The per-grant `attributes` of a scoped grant land on that grant in `subject.scopedRoles`, and in `subject.grants` on a check at its scope, distinct from the subject's own global bag. A grant with no scope cannot carry them: no read returns them, so Drizzle refuses them there with `IAM_ASSIGN_OPTIONS_UNSUPPORTED` naming `attributes`.
+
+A condition reads a grant's attributes by its place only, and should read them through `subject.grants`, as in `subject.grants.0.attributes.department`. The engine sets `subject.grants` on every check, before the conditions run, to the grants whose roles it merges at the request's scope: those at the scope in `'flat'` mode, those at it or above it in `'hierarchical'` mode, and under `scopeCombine: 'override'` those of the nearest level that holds one. A role a grant passes on through `inherits` comes after them, with the grant's attributes. With no scope, or no grant held there, it is an empty list. What a caller, `authorize()`'s subject or a hook puts in `subject.grants` is replaced. `subject.scopedRoles` holds every grant the subject holds, in every tenant, in the order its store answers them, so `subject.scopedRoles.0` reads a grant by its place among all tenants: a deny on `subject.scopedRoles.0.attributes.risk` reads another tenant's grant whenever that one comes first. With more than one grant held at a scope, the place in `subject.grants` still follows the store's order, so a condition that must see every grant held there needs one condition per place it allows. Since 6.1.0.
 
 <Callout tone="warning" title="Only drizzle stores the temporal bounds">
 `iamAssertNoAssignOptions` **throws** when `startsAt`, `expiresAt` or `attributes` is passed to an adapter with no columns for them. The other five used to take the argument and drop it, so a break-glass grant issued with `expiresAt` was permanent and `admin.assignRoles` still reported `ok: true, applied: 1`. `actor` is deliberately exempt: dropping it changes nothing about a future decision, because the engine emits it on the `role.assigned` / `role.revoked` mutation event whether or not a column exists.
+
+On Drizzle, a grant the subject already holds keeps its window and attributes. Assigning it again with others throws `IAM_ASSIGN_GRANT_HELD` and writes nothing, since up to 6.0.0 the call kept the old grant and reported success. To change them, revoke the grant with its scope named and assign it again, in one `withTransaction` where the driver holds one. A revoke with no scope removes the role at every scope, scoped bans included, so a grant with no scope cannot be revoked alone. The grant comes back as a new row, so it can take another place in `scopedRoles` and `grants`, and a condition that reads a grant by its place can then read another grant. See [changing a grant's window](/duck-iam/adapters/drizzle#changing-a-grants-window-or-attributes).
 </Callout>
 
 <Callout tone="warning" title="revokeRole without a scope removes every scope">
@@ -206,7 +214,9 @@ Two independent things happen with a request's scope: it decides which scoped as
     NONE -- "yes" --> SAME["return the subject unchanged"]`} />
 
 ```ts
-const engine = access.createEngine({
+import { IamEngine } from '@gentleduck/iam'
+
+const engine = new IamEngine({
   adapter,
   scopeMode: 'hierarchical', // default 'flat'
   scopeCombine: 'union',     // default 'union', ignored under 'flat'
@@ -215,21 +225,27 @@ const engine = access.createEngine({
 
 | Option | Values | Default | Meaning |
 | --- | --- | --- | --- |
-| `scopeMode` | `'flat'` / `'hierarchical'` | `'flat'` | `'flat'` requires an exact match. `'hierarchical'` treats a dot-delimited scope as a path, so a grant at `org-1` applies to `org-1.team-2.repo-3`. |
+| `scopeMode` | `'flat'` / `'hierarchical'` | `'flat'` | `'flat'` requires an exact match. `'hierarchical'` treats a dot-delimited scope as a path, so a grant at `org-1` applies to `org-1.team-2.repo-3`, and to any scope someone names `org-1.` followed by anything. |
 | `scopeCombine` | `'union'` / `'override'` | `'union'` | Only consulted under `'hierarchical'`. `'union'` ORs in every matching level; `'override'` keeps only the most specific level that has a grant, so a narrower grant shadows a broader one. |
 
-Hierarchical mode is safe to enable for apps that do not use dotted scopes: a scope with no dot has exactly one ancestor - itself - so it degrades to exact match. Hierarchical union is purely additive; there is no per-level revoke.
+Hierarchical mode is safe to enable for apps whose scopes hold no dot: a scope with no dot has exactly one ancestor - itself - so it degrades to exact match. That holds only while no one can put a dot in a scope. A scope built from a name people choose, such as an org slug, gives `acme.x` to whoever names an org that, and under hierarchical mode `acme.x` sits under `acme`, so `acme`'s admins and grants reach it. Refuse dots in such names, or scope by an id the app assigns. Hierarchical union is purely additive; there is no per-level revoke.
 
 The prefix is a **path segment, not a string prefix**. `org-10` is not under `org-1`, and `org-a` is not under `org`. `enrichSubjectWithScopedRoles` gets that by matching against `scopeAncestors(scope)`, which cuts at each `.`; `scopeCovers` and the hierarchical `rolesToPolicy` condition get it by requiring `scope + '.'`.
 
-A role assigned at an empty scope is held nowhere. The adapters refuse to store one, so one in the store is a scope that went missing. `scopeAncestors` stops before an empty level, so `''` is not the parent of `.x`.
+A role assigned at an empty scope is held nowhere, and so are the roles it inherits: such a row passes nothing on, not even to an inherited role that declares a scope of its own. A grant you hand `authorize()` in `scopedRoles` with no scope, or a `null` one, is read the same way. The adapters refuse to store one, so one in the store is a scope that went missing. `scopeAncestors` stops before an empty level, so `''` is not the parent of `.x`. A permission or role that declares `''` covers `''` alone for the same reason, in both modes: `scopeCovers('', '.x', 'hierarchical')` is `false`. Before 6.1.0 such a row, which only a memory seed or a custom adapter that skips `parseRoleRow` can hold, granted at every scope whose first level is empty, and each role it inherited that declares a scope was held at that scope, where under `override` it could take away a ban held above it.
 
-`override` never grants anything `union` would not, but it can deny what `union` allows, and the shape that surprises people is inheritance-driven.
+When nothing reads the role list, `override` never grants anything `union` would not, but it can deny what `union` allows, and the shape that surprises people is inheritance-driven. With a policy, or a role's own condition, that reads the role list, `override` can also grant what `union` denies, as the level it drops takes its roles with it: a deny that targets one of them no longer applies, and an allow that needs one of them to be absent, as with `not_contains`, no longer finds it.
 
 <Callout tone="warning" title="Override shadowing">
 `override` takes its input from the **retagged** scoped roles, not from the assignment rows. `mgr` is assigned at `org-a` and inherits `team-tools`, which declares `org-a.team-1`. The retag files a scoped role at `org-a.team-1` that nobody assigned there, so `org-a.team-1` is now "a level that has a grant" - and under `override` it wins, discarding `mgr` itself. At `org-a.team-1` the subject holds `['team-tools']` and `can(write)` is `false`; at `org-a` it is `true`.
 
-If your catalog has roles that declare scopes below the level you assign at, stay on the default `scopeCombine: 'union'`, or keep declared scopes off the inherited roles and let the assignment scope carry the confinement.
+The same displacement drops a deny that targets the displaced role, through `targets.roles` or a condition on `subject.roles`, when the displacing role is assigned at the narrower scope. Say `admin` is assigned at `org-a`, and a policy denies `delete` to `admin` and allows it to everyone else. If the person also holds `team-writer`, which grants `delete`, by an assignment at `org-a.team-1`, then `override` keeps only `org-a.team-1`. The subject does not hold `admin` there, so the deny does not apply: at `org-a.team-1`, `can(delete)` is `true` under `override` and `false` under `union`. `authorize()` answers the same.
+
+When `team-writer` comes instead through `admin`'s `inherits`, and declares `org-a.team-1`, the deny holds there under `override` too, and `can(delete)` is `false`: a deny aimed at the granted role counts at the scope a role it inherits declares, as [scope and inheritance](#scope-and-inheritance) explains. Up to 6.0.0 it did not, and that case answered `true` as well. For the same reason, an allow that needs `admin` to be absent is not taken there.
+
+An allow that needs a role to be absent goes the same way. Say `suspended` is assigned at `org-a` and `member` at `org-a.team-1`, and a policy lets members read when `subject.roles` does not contain `suspended`, by `not_contains` or a `none` group. At `org-a.team-1` the subject holds both under `union`, so `can(read)` is `false`. Under `override` it holds only `member`, so `can(read)` is `true`. `authorize()` answers the same.
+
+If your catalog has roles that declare scopes below the level you assign at, stay on the default `scopeCombine: 'union'`, or keep declared scopes off the inherited roles and let the assignment scope carry the confinement. Under `override`, write a deny against the action, the resource or attributes, which every level reads, rather than against a role, and do not let an allow depend on a role being absent. A state such as a suspension, kept as an attribute like `subject.attributes.suspended`, reads the same at every level. Or stay on `union`.
 </Callout>
 
 The engine's own scope walk is exported, so callers doing scope-aware rank or reach calculations use the same relation rather than reimplementing it:
@@ -241,6 +257,8 @@ iamScopeAncestors('org-1.team-2')                        // ['org-1.team-2', 'or
 iamScopeCovers('org-1', 'org-1.team-2', 'hierarchical')  // true
 iamScopeCovers('org-1', 'org-1.team-2', 'flat')          // false
 ```
+
+Both read a scope as a role or a permission declares it. A grant is held otherwise, so do not use them to tell where a grant reaches: the engine holds a grant stored at `'*'` at the scope `'*'` alone, and one at `''` nowhere, while `iamScopeCovers('*', 'org-1', 'flat')` is `true`. A mode other than `'flat'` or `'hierarchical'` throws `IAM_ENGINE_INVALID_CONFIG`, as the engine's config does. Up to 6.0.0 a misspelt `'Hierarchical'` was read as flat.
 
 ## Combining global and scoped grants
 
@@ -286,12 +304,18 @@ To confine an inherited permission, declare the scope on the role that declares 
 
 A permission that carries its own scope keeps it, because `perm.scope` wins over `owner.scope`. A permission granted with `.grantScoped('org-2', ...)` stays bound to `org-2` however it is inherited.
 
-For scoped **assignments**, inheritance is resolved before enrichment: a scoped grant of `admin` expands to `admin` plus everything `admin` inherits. The directly assigned role keeps the scope it was actually assigned at; every inherited role is **re-tagged** with its own `IRole.scope`, falling back to the assignment row's scope when it declares none or `'*'`, which mean the same. That retag matches how `rolesToPolicy` gates each role's rules, and it is where the surprising answers come from:
+For scoped **assignments**, inheritance is resolved before enrichment: a scoped grant of `admin` expands to `admin` plus everything `admin` inherits. The directly assigned role keeps the scope it was actually assigned at; every inherited role is **re-tagged** with its own `IRole.scope`, falling back to the assignment row's scope when it declares none or `'*'`, which mean the same.
+
+An inherited role is also held wherever a permission it passes on reaches through a role above it, whether the permission is its own or one of a role below it. `rolesToPolicy` gives each role the permissions of every role below it, so a permission answers at every scope a role above it is held at, when the permission's scope (its own, else its role's) is none, `'*'`, or covers that scope. There each inherited role it passes through is held too. In hierarchical mode a permission scoped below that scope holds those roles at the permission's scope, or at the scope above under `scopeCombine: 'override'`, where a narrower grant would take the other roles away. So a deny that targets an inherited role applies wherever what it grants or passes on answers. A grant stored at `'*'` is the scope `'*'` alone here too, so nothing reaches another scope through it. Up to 6.0.0 the role was held at its own scope only, and such a deny missed where a role above it carried its permissions. In a cycle of `inherits`, the granted role's own permissions come back to it through the roles between, so they are held where those permissions answer, and the granted role where they come back. Up to 6.0.0 a deny on either missed there.
+
+A role that declares a scope of its own is held at that scope, and the roles above it are not: the granted role and each role between it and that role. Holding them there would fire their own permissions there. A deny aimed at one of them still counts at that scope, through `targets.roles` or a condition on `subject.roles`. The engine evaluates a check that allows a second time with those roles added, keeps a deny that second run answers, and takes no allow from it, so they grant nothing there. That holds for `can()`, `check()`, `permissions()`, `explain()` and `authorize()`. `getEffectiveRoles()` does not list them there, so the roles it gives for a scope miss such a deny when you hand them to `authorize()` or [`iamEvaluate`](/duck-iam/core/evaluation) as the subject's roles. Hand over the grants as stored instead, or use the engine. Up to 6.0.0 such a deny missed at that scope and the permission was allowed.
+
+`authorize()` does the same with the `scopedRoles` of a subject you build, and lays the roles out as `can()` does: the rows in their places, then the roles each row inherits, row by row. So a session you project into one gets the same answers, and a condition that reads a grant by its place, in `subject.scopedRoles` or in `subject.grants`, reads the same grant in both. `authorize()` sets `subject.grants` from those `scopedRoles` too, and replaces a `grants` the subject you build holds. Up to 6.0.0 `can()` put each row's inherited roles right after it. That retag matches how `rolesToPolicy` gates each role's rules, and it is where the surprising answers come from:
 
 - **Cross-tenant reach.** `lead` (no declared scope) inherits `b-admin` (declares `org-b`), assigned to `u1` at `org-a`. Then `getEffectiveRoles('u1', 'org-a')` is `['lead']` and `getEffectiveRoles('u1', 'org-b')` is `['b-admin']`. A grant made only in org-a produces an allow in org-b.
 - **Upward escalation.** A grant made only at `org-a.team-1`, of a role that inherits one declaring `org-a`, answers at `org-a`. This happens in **flat** mode too - it is the retag, not a hierarchy walk.
 - **Subtree widening.** An inherited role declaring a root scope (`org`) widens one grant at `org-a` to `org` and everything under `org.*` in hierarchical mode. `org-a` itself stays denied: it is not under `org`, because the separator is `.`, not `-`.
-- **Diamonds carry per-path scope.** An unscoped inner role reached through an `org-a` parent and an `org-b` parent grants in `org-a`, `org-b` *and* the assignment scope.
+- **Diamonds carry per-path scope.** An unscoped inner role reached through an `org-a` parent and an `org-b` parent grants in `org-a`, `org-b` *and* the assignment scope. It is held in all three, so a deny on it applies in all three. Each parent passes it on at the assignment scope, so each parent is held there as well as at its own scope.
 
 ## Exported helper
 
@@ -315,8 +339,8 @@ There is no recursion here: `matchesScope` never treats `org-1` as covering `org
 
 - **A scoped role assigned globally still does nothing outside its scope - for the permissions it declares itself.** `IRole.scope` puts a condition on the rules generated from that role's own permissions, independent of how it was assigned. Anything it *inherits* from an unscoped role stays unscoped.
 - **`'*'` type-checks only on a hand-written `IPermission`.** `IPermission.scope` is `TScope | '*'`, but `grant()`, `grantScoped()` and `.scope()` take `TScope`, so with declared scopes none of them accepts it. Leave the scope off for a global grant - omitting it is the same thing at runtime.
-- **Scope is not authentication.** Nothing verifies that the caller may act in the scope they passed. Derive the scope from the authenticated session or a verified path parameter, never from an unvalidated request body. See [production hardening](/duck-iam/guides/production).
-- **`getSubjectScopedRoles` is optional on the adapter interface.** An adapter that omits it never produces scoped roles, and enrichment is a no-op. Check [adapter comparison](/duck-iam/integrations/adapters/comparison) before relying on scoped assignments.
+- **Scope is not authentication.** Nothing verifies that the caller may act in the scope they passed. Take it from the session, or from the record the request is about. A scope the request names, in a header such as `x-org-id`, the path, the query or the body, is only a claim: the client picks it, and it picks one where it holds a role. Wherever the scope comes from, the record must belong to it, so look the row up inside the scope, compare the row's own org with the scope exactly, as text, and answer 404 when the row is not there or its org differs. The lookup alone proves nothing: a column that ignores case finds `acme`'s row for `ACME`, and a ban held in `acme` does not apply to `ACME`. See [Where the scope comes from](/duck-iam/server#where-the-scope-comes-from) and [production hardening](/duck-iam/guides/production).
+- **`getSubjectScopedRoles` is optional on the adapter interface.** An adapter that omits it never produces scoped roles, and enrichment is a no-op. Check [adapter comparison](/duck-iam/adapters/comparison) before relying on scoped assignments.
 - **Enrichment is skipped when the request has no scope**, even under hierarchical mode. There is no "root" scope that matches everything.
 
 ## See also
@@ -324,4 +348,4 @@ There is no recursion here: `matchesScope` never treats `org-1` as covering `org
 - [The rolesToPolicy conversion](/duck-iam/core/roles/roles-to-policy) - where the `scope eq` condition is emitted
 - [Rules](/duck-iam/core/policies/rules) - `forScope()`, the rule-level equivalent
 - [Engine admin API](/duck-iam/advanced/engine/admin) - assignment management
-- [Adapters](/duck-iam/integrations/adapters/comparison) - which adapters store scoped assignments
+- [Adapters](/duck-iam/adapters/comparison) - which adapters store scoped assignments

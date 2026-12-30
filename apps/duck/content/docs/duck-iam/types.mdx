@@ -53,7 +53,7 @@ The root entry re-exports everything in `@gentleduck/iam/core`, so `AccessContro
 | `AccessControl.IConditionAll` | interface | `{ all: [...] }` group - every child must hold |
 | `AccessControl.IConditionAny` | interface | `{ any: [...] }` group - at least one child must hold |
 | `AccessControl.IConditionNone` | interface | `{ none: [...] }` group - no child may hold |
-| `AccessControl.IConditionGroup` | type | Union of the three named group arms; exactly one key present |
+| `AccessControl.IConditionGroup` | type | Union of the three named group arms; exactly one key present, and a second is a type error |
 | `AccessControl.IRule` | interface | `id`, `effect`, `priority`, `actions`, `resources`, `conditions`, optional `description` / `metadata` |
 | `AccessControl.CombiningAlgorithm` | type | Intra-policy conflict resolution: `deny-overrides`, `allow-overrides`, `first-match`, `highest-priority` |
 | `AccessControl.PolicyCombine` | type | Cross-policy strategy: `and`, `allow-overrides`, `first-applicable` |
@@ -74,9 +74,9 @@ The root entry re-exports everything in `@gentleduck/iam/core`, so `AccessContro
 | Namespaced name | Kind | One line |
 |---|---|---|
 | `IamRequest.IScopedRole` | interface | A role assignment restricted to a scope, with optional per-grant `attributes` |
-| `IamRequest.ISubject` | interface | Resolved subject: `id`, effective `roles`, optional `scopedRoles`, `attributes` |
+| `IamRequest.ISubject` | interface | Resolved subject: `id`, effective `roles`, optional `scopedRoles`, `grants` (the grants held at the request's scope, set by the engine on every check), `attributes` |
 | `IamRequest.IResource` | interface | Target resource: `type`, optional `id`, `attributes` |
-| `IamRequest.IEnvironment` | interface | Request-level bag: `ip`, `userAgent`, `timestamp`, `now`, plus arbitrary keys |
+| `IamRequest.IEnvironment` | interface | Request-level bag: `ip`, `userAgent`, `timestamp`, `now`, plus arbitrary keys. `scope` is typed `never`: the scope is its own argument |
 | `IamRequest.IAccessRequest` | interface | `subject` + `action` + `resource` + optional `scope` and `environment` |
 
 ### `IamPrimitives`
@@ -110,13 +110,14 @@ The root entry re-exports everything in `@gentleduck/iam/core`, so `AccessContro
 | `IamAdapter.IAssignOptions` | interface | `startsAt`, `expiresAt`, `attributes` and `actor` extras for `assignRole` |
 | `IamAdapter.IPolicyStore` | interface | `listPolicies`, `getPolicy`, `savePolicy`, `deletePolicy` |
 | `IamAdapter.IRoleStore` | interface | `listRoles`, `getRole`, `saveRole`, `deleteRole` |
-| `IamAdapter.ISubjectStore` | interface | Role assignments and attributes. Optional: `getSubjectScopedRoles`, `updateAssignmentScope`, `assignRoleMany`, `revokeRoleMany`, `getSubjectGrantBoundary` |
-| `IamAdapter.IAdapter` | interface | The three stores combined, plus an optional `withClient` for transactions - what `IamEngineTypes.IConfig.adapter` expects |
+| `IamAdapter.ISubjectStore` | interface | Role assignments and attributes. Optional: `getSubjectScopedRoles`, `updateAssignmentScope`, `assignRoleMany`, `revokeRoleMany`, `getSubjectGrantBoundary`, and the `storesGrantWindows` property |
+| `IamAdapter.IAdapter` | interface | The three stores combined, plus an optional `withClient` for transactions, an optional `assertWritableId` and `assertWritableRow` that `import` asks before its first write, and an optional `assertWritableGrant` the engine asks before a grant batch or a scope move writes - what `IamEngineTypes.IConfig.adapter` expects |
 | `IamAdapter.RowErrorHandler` | type | Callback that hears about a stored row an adapter could not read |
 | `IamAdapter.ITripleRow` | interface | The `(subjectId, roleId, scope)` triple shared by the batch assignment shapes |
 | `IamAdapter.IAssignRow` / `IRevokeRow` | interface | One row of a batch `assignRoles` / `revokeRoles` call |
 | `IamAdapter.IRevokeOptions` | interface | Revoke-side counterpart of `IAssignOptions` |
-| `IamAdapter.IActorOptions` | interface | Who performed the write, carried through to the `onMutation` audit event |
+| `IamAdapter.IActorOptions` | interface | Who performed the write, carried through to the `onMutation` audit event; extends `IWriteOptions` |
+| `IamAdapter.IWriteOptions` | interface | A write's `signal`, aborted when the engine or the caller gives up on it; `IamHttpAdapter` honours it |
 
 ### `DotPath`
 
@@ -130,6 +131,7 @@ The root entry re-exports everything in `@gentleduck/iam/core`, so `AccessContro
 | `DotPath.DollarPaths` | type | Every member of `DotPaths<TContext>` with a `$` prepended - the cross-reference union |
 | `DotPath.FlexibleDollarPaths` | type | `DollarPaths<TContext> \| (string & {})`, used at method signatures so the IDE renders the literals |
 | `DotPath.ConditionValue` | type | Adapts a value type for builder inputs, adding `$`-paths only to the string-capable half |
+| `DotPath.ListValue` | type | An element of the list `in()` takes: the field's own type, or a list field's element type, with no `$`-path |
 | `DotPath.FieldValue` | type | `ConditionValue` applied at a context dot path; falls back to `AttributeValue` on mismatch |
 | `DotPath.SubjectAttrShape` | type | Extracts `TContext['subject']['attributes']`, or `never` |
 | `DotPath.ResourceAttrShape` | type | Extracts `TContext['resource']['attributes']`, or `never` |
@@ -165,7 +167,7 @@ The root entry re-exports everything in `@gentleduck/iam/core`, so `AccessContro
 | `IamEngineTypes.IMetricsEvent` | interface | Primitive-only event: `subjectId`, `action`, `resource`, `allowed`, `durationMs`, `mode`, `failOpen` |
 | `IamEngineTypes.IAdmin` | interface | The `engine.admin` surface - policy, role, assignment, attribute, export and import methods |
 | `IamEngineTypes.ISnapshot` | interface | Schema-versioned config snapshot: `schemaVersion`, `exportedAt`, `policies`, `roles` |
-| `IamEngineTypes.IImportOptions` | interface | `{ mode?: 'merge' \| 'replace' }` |
+| `IamEngineTypes.IImportOptions` | interface | `{ mode?: 'merge' \| 'replace'; keepOrder?: boolean }` |
 | `IamEngineTypes.IImportResult` | interface | `policiesAdded`, `policiesDeleted`, `rolesAdded`, `rolesDeleted` |
 | `IamEngineTypes.IInvalidator` | interface | Cross-instance invalidation contract - `publish`, `subscribe`, and an optional `status` that `healthCheck()` reads |
 | `IamEngineTypes.IInvalidateAll` | interface | `{ kind: 'all' }` |
@@ -221,7 +223,7 @@ The root entry re-exports everything in `@gentleduck/iam/core`, so `AccessContro
 
 ### `IamError`
 
-`import type { IamError } from '@gentleduck/iam'` - the coded-error vocabulary every throw in the package uses instead of a raw `Error`.
+`import type { IamError } from '@gentleduck/iam'` - the coded-error vocabulary the package throws instead of a raw `Error`. A few throws stay plain, such as the `Error` of a call past `adapterTimeoutMs`, which names the call and the time.
 
 | Namespaced name | Kind | One line |
 |---|---|---|
@@ -276,7 +278,7 @@ Each integration subpath publishes its own option-bag namespace. All are type-on
 | `IamHttp` | `@gentleduck/iam/adapters/http` | `IConfig` - endpoint, allowed hosts, fetch override, retry, circuit-breaker tuning |
 | `IamRedisInvalidator` | `@gentleduck/iam/invalidators/redis` | `IPubSubLike`, `IConfig` |
 | `IamMetrics` | `@gentleduck/iam/observability/metrics` | `IAggregator`, `ISnapshot`, `IConfig` |
-| `IamExpress` | `@gentleduck/iam/server/express` | `IOptions`, `IAdminAuthorize`, `IAdminRouterOptions`, `OnRequestHandler`, `OnErrorHandler` |
+| `IamExpress` | `@gentleduck/iam/server/express` | `IOptions`, `IGuardOptions`, `IAdminAuthorize`, `IAdminRouterOptions`, `OnRequestHandler`, `OnErrorHandler` |
 | `IamHono` | `@gentleduck/iam/server/hono` | `IOptions`, `IAdminAuthorize`, `IAdminOptions`, `IRouterLike`, `OnRequestHandler`, `OnErrorHandler` |
 | `IamNest` | `@gentleduck/iam/server/nest` | `IAuthorizeMeta`, `IGuardOptions`, `IAdminAuthorize`, `IAdminOptions`, `RequestErrorBuilder` |
 | `IamNext` | `@gentleduck/iam/server/next` | `IWithAccessOptions`, `IMiddlewareOptions`, `IAdminAuthorize`, `IAdminOptions`, `OnRequestHandler`, `OnErrorHandler` |
@@ -307,7 +309,7 @@ The cache and the permission-key helpers are the exception: they come from `@gen
 | `iamChosenWhen` | function | Resolves which builder a condition callback meant - the one it was given or the one it returned - and throws when both carry conditions |
 | `iamEvaluate` | function | Evaluation of a policy set, with the deciding rule and the reason |
 | `iamEvaluatePolicy` / `iamEvaluatePolicyFast` | function | Full and fast-path evaluation of a single policy |
-| `iamIndexPolicy` | function | Builds the `Evaluate.IPolicyRuleIndex` for a policy |
+| `iamIndexPolicy` | function | Builds the `Evaluate.IPolicyRuleIndex` for a policy, a new one each call, apart from the one the fast path keeps |
 | `iamMatchesUnconditionally` | function | `true` when a rule matches without evaluating conditions - the precompute test |
 | `iamEvalConditionGroup` | function | Evaluates a condition tree; fails closed past `IAM_MAX_CONDITION_DEPTH` |
 | `iamEvalCondition` | function | Evaluates one leaf condition |
@@ -316,7 +318,7 @@ The cache and the permission-key helpers are the exception: they come from `@gen
 | `iamIsScalar` / `iamIsAttributeValue` | function | Type guards for the two attribute value types |
 | `iamIsCondition` | function | Type guard separating a leaf condition from a group |
 | `iamIsUserSourcedValue` | function | `true` when a value is a `$`-prefixed reference |
-| `iamGetCachedRegex` / `iamClearRegexCache` | function | Compile and memoise a `matches` pattern; drop the shared cache |
+| `iamGetCachedRegex` / `iamClearRegexCache` | function | Compile and memoise a `matches` pattern, and hand out a copy of it; drop the shared cache |
 | `iamDetectCatastrophicRegex` | function | ReDoS screen, also re-exported by `core/validate` as `detectCatastrophicRegex` |
 | `VALID_POLICY_COMBINES` | const | `['and', 'allow-overrides', 'first-applicable']` |
 | `IAM_CRUD_ACTIONS` | const | `['create', 'read', 'update', 'delete']` - what `.grantCRUD()` expands to |
@@ -344,17 +346,17 @@ The cache and the permission-key helpers are the exception: they come from `@gen
 | `iamSplitPermissionKey` / `iamParsePermissionKey` | function | Split a key into unescaped segments; parse one into `{ scope, action, resource, resourceId }`, or `null` if it is not a key |
 | `throwIamError` / `rethrowIamError` | function | Throw (or wrap and rethrow) a coded `IamError.Error` by `IamError.Code` |
 | `fail` | function | Builds a `KitError` for a `Code` without throwing it, for a caller that returns or wraps it manually |
-| `asIamError` / `hasIamErrorCode` / `metaOf` | function | Narrow an unknown catch value to an `IamError.Error`; test its code; read its metadata |
+| `asIamError` / `hasIamErrorCode` / `metaOf` | function | Narrow an unknown catch value to an `IamError.Error`; test its code; read its metadata. `asIamError` and `rethrowIamError` keep an `IamError` of another copy of the package, such as the CJS build beside the ESM one, with its own code and status, as `hasIamErrorCode` matches it |
 | `throwIamValidationFailed` | function | Throws the coded validation-failure error carrying an `IamValidate.IResult` |
 | `IAM_ERRORS` | const | The registry every `IamError.Code` is a key of - status, message template, and metadata shape per code |
 | `IamCrudAction` / `WhenGroupFn` | type | One of the four actions `.grantCRUD()` grants; the callback that `.when()`, `.grantWhen()` and the condition groups take |
 | `IEvalSignals` / `IVoteSource` | interface | Objects you pass in and read afterwards. They say whether the answer came from `defaultEffect`: the first for `iamEvaluate`, the second for `iamEvaluatePolicyFast` |
 
 <Callout tone="warning" title="The gated names are the public ones">
-`iamEvaluate`, `iamEvaluatePolicy`, and `iamEvaluatePolicyFast` are thin wrappers that refuse `defaultEffect: 'allow'` unless you also pass `allowFailOpen: true`, the same gate `IamEngine`'s constructor applies. The raw `evaluate` / `evaluatePolicy` / `evaluatePolicyFast` are deliberately not re-exported from any entry point - exporting them put an ungated fail-open evaluation one import away from the package root.
+`iamEvaluate`, `iamEvaluatePolicy`, `iamEvaluatePolicyFast` and `explainEvaluation` refuse `defaultEffect: 'allow'` unless you also pass `allowFailOpen: true`, the same gate `IamEngine`'s constructor applies. Only the boolean `true` opts in: any other value that is not a boolean, such as the text `'false'`, throws `IAM_ENGINE_INVALID_CONFIG`, and so does a `defaultEffect` other than `'allow'` or `'deny'`. The raw `evaluate` / `evaluatePolicy` / `evaluatePolicyFast` are deliberately not re-exported from any entry point - exporting them put an ungated fail-open evaluation one import away from the package root.
 </Callout>
 
-The condition engine throws the coded `IamError` for a condition it cannot answer: `IAM_CONDITION_GROUP_INVALID` and `IAM_CONDITION_ITEMS_NOT_ARRAY` for a malformed group, `IAM_CONDITION_OPERATOR_UNKNOWN`, `IAM_CONDITION_OPERAND_TYPE` for a value of the wrong type, `IAM_CONDITION_PATTERN_REFUSED` and `IAM_CONDITION_USER_SOURCED_PATTERN` for a `matches` pattern, and `IAM_CONDITION_REGEX_INPUT_TOO_LARGE`. Catch with `hasIamErrorCode(err, '<code>')` and read the detail off `metaOf(err, '<code>')`, not off the message.
+The condition engine throws the coded `IamError` for a condition it cannot answer: `IAM_CONDITION_GROUP_INVALID` and `IAM_CONDITION_ITEMS_NOT_ARRAY` for a malformed group (including one with two keys, a group with another key beside its one, a leaf that also carries a group key, and an item in a list that is not an object), `IAM_CONDITION_OPERATOR_UNKNOWN`, `IAM_CONDITION_OPERAND_TYPE` for a value of the wrong type, `IAM_CONDITION_PATTERN_REFUSED` and `IAM_CONDITION_USER_SOURCED_PATTERN` for a `matches` pattern, and `IAM_CONDITION_REGEX_INPUT_TOO_LARGE`. Catch with `hasIamErrorCode(err, '<code>')` and read the detail off `metaOf(err, '<code>')`, not off the message.
 
 ### From `@gentleduck/iam/core/validate`
 
@@ -385,7 +387,7 @@ The condition engine throws the coded `IamError` for a condition it cannot answe
 | `iamCreateMetricsAggregator` | `observability/metrics` | function |
 | `iamAccessMiddleware` / `iamGuard` / `iamAdminRouter` | `server/express` | functions |
 | `iamAccessMiddleware` / `iamGuard` / `iamBindAdminRouter` | `server/hono` | functions |
-| `Req` / `Res` / `Next` / `Middleware` / `ExpressRouterLike` | `server/express` | types, the part of Express it uses |
+| `Req` / `ExpressRequestLike` / `Res` / `Next` / `Middleware` / `ExpressRouterLike` | `server/express` | types, the part of Express it uses |
 | `HonoContext` / `HonoNext` / `HonoMiddleware` / `HonoAdminContext` | `server/hono` | types, the part of Hono it uses |
 | `IamAuthorize` / `iamNestAccessGuard` / `createIamEngineProvider` / `createIamAdminOperations` | `server/nest` | decorator, guard, providers |
 | `NestRequest` / `NestExecutionContext` | `server/nest` | types, the part of Nest it uses |
@@ -402,10 +404,11 @@ The condition engine throws the coded `IamError` for a condition it cannot answe
 | `iamIsNameableActor` / `iamAdminActorOptions` / `iamAuditIdOf` | `server/generic` | functions that name the actor and the target |
 | `iamDefaultCsrfCheck` / `iamResolveCsrfCheck` / `iamNoticeCsrfDefaultIfNeeded` | `server/generic` | functions |
 | `IamAccessCheckResult` / `IamResourceAttributesContext` | `server/generic` | types; the result has the arms `IamAccessCheckOk`, `IamAccessCheckDenied`, `IamAccessCheckUnauthorized` and `IamAccessCheckError` |
-| `IamIAdminAuthzResult` / `IamAdminAuthzAnswer` / `IamAdminActor` | `server/generic` | types; the result has the arms `IamIAdminAuthzOk`, `IamIAdminAuthzUnauthorized`, `IamIAdminAuthzForbidden` and `IamIAdminAuthzError` |
+| `IamIAdminAuthzResult` / `IamIAdminAuthzOptions` / `IamAdminAuthzAnswer` / `IamAdminActor` | `server/generic` | types; the result has the arms `IamIAdminAuthzOk`, `IamIAdminAuthzUnauthorized`, `IamIAdminAuthzForbidden` and `IamIAdminAuthzError` |
 | `createIamAccessControl` / `createIamPermissionChecker` | `client/react` | functions |
 | `iamAllowedActions` / `iamHasAnyOn` | `client/{react,vue,vanilla}` | functions, re-exported by all three clients |
 | `createIamVueAccess` / `IAM_ACCESS_INJECTION_KEY` | `client/vue` | function / symbol |
+| `IamVuePermissionSource` | `client/vue` | type: what `provideAccess` takes, a map or a ref, a getter or a reactive object it follows |
 | `IamAccessClient` / `iamAccessClient` | `client/vanilla` | class / factory |
 | `IamDevtools` / `IamDevtoolsInner` | `dt` | React components |
 | `IamDecisionInspector` / `IamFlowPanel` / `IamMetricsPanel` / `IamPoliciesPanel` / `IamRolesPanel` / `IamSubjectsPanel` / `IamTraceTree` | `dt` | React components, one panel each |
@@ -429,4 +432,4 @@ The condition engine throws the coded `IamError` for a condition it cannot answe
 - [createIam()](/duck-iam/advanced/config/access-config) - the factory whose generics thread these types through every builder.
 - [Typed context](/duck-iam/advanced/config/context) - how `DotPath` turns your context interface into autocomplete.
 - [Engine methods](/duck-iam/advanced/engine/methods) - the `IamEngineTypes.IConfig` and `IAdmin` surfaces in use.
-- [Adapters](/duck-iam/integrations/adapters) - implementing `IamAdapter.IAdapter`.
+- [Adapters](/duck-iam/adapters) - implementing `IamAdapter.IAdapter`.

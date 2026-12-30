@@ -1,0 +1,780 @@
+---
+title: Drizzle adapter
+description: Store policies, roles, assignments, and subject attributes in Postgres, MySQL, or SQLite through Drizzle ORM, with shipped per-dialect schemas.
+section: Adapters
+---
+
+`IamDrizzleAdapter` maps the adapter interface onto four SQL tables through a Drizzle `db` handle. It is the only one of the six that implements nine of the ten optional methods, all but `assertWritableGrant`, which it does not need. Two of them, `assertWritableId` and `assertWritableRow`, let `import` refuse a row longer than its column before its first write. The package ships a ready schema for each of the three dialects Drizzle supports, so the usual setup is: re-export one schema file, run `drizzle-kit generate`, hand the adapter your `db` and the `eq`/`and` operators.
+
+## When to use it
+
+Good fits:
+
+- Production on Postgres, MySQL or SQLite, in an app that already reaches its database through Drizzle
+- Grants that end on their own, or start later, such as break-glass access: no other adapter stores `startsAt` and `expiresAt`
+- Policies that read a grant's own attributes, as `subject.grants.N.attributes`
+- Admin writes that must commit or roll back with your own, through `engine.withTransaction`
+
+Bad fits:
+
+- An app on Prisma: use the [Prisma adapter](/duck-iam/adapters/prisma) over the same database
+- Authorization data another service owns: use the [HTTP adapter](/duck-iam/adapters/http)
+- Tests: the [memory adapter](/duck-iam/adapters/memory) needs no database
+
+## Install
+
+<PackageManagerTabs bun="bun add @gentleduck/iam drizzle-orm" npm="npm i @gentleduck/iam drizzle-orm" pnpm="pnpm add @gentleduck/iam drizzle-orm" yarn="yarn add @gentleduck/iam drizzle-orm" />
+
+`drizzle-kit` is a dev dependency (`bun add -D drizzle-kit`). `drizzle-orm` is an optional peer dependency of `@gentleduck/iam`; nothing else is required.
+
+Each schema gives an assignment row that has no `id` a UUIDv7, made with the random bytes of `globalThis.crypto`. Node 18 has `globalThis.crypto` only when it starts with `--experimental-global-webcrypto`. Without the flag, a schema loaded with `require()` takes the random bytes from Node's `crypto` module instead, and one loaded with `import` throws an error that names the flag.
+
+The schemas make these ids themselves, with no `uuid` package, so `require()` loads them on Node 18, 19 and 21, on Node 20 before 20.19 and on Node 22 before 22.12, where it cannot load an ES module. Up to 6.0.0 the package installed `uuid`. An app that imports `uuid` without depending on it must now add `uuid` to its own dependencies.
+
+The adapter lives at `@gentleduck/iam/adapters/drizzle`, and each dialect's schema at its own subpath:
+
+```ts
+import { IamDrizzleAdapter, createIamDrizzleAdapter, iamDrizzleAdapter } from '@gentleduck/iam/adapters/drizzle'
+import type { IamDrizzle } from '@gentleduck/iam/adapters/drizzle'
+
+import { iamPolicies, iamRoles, iamAssignments, iamSubjectAttrs, combineAlgorithm } from '@gentleduck/iam/adapters/drizzle/pg'
+import type { Pg } from '@gentleduck/iam/adapters/drizzle/pg'
+```
+
+<Callout tone="warning" title="Import paths moved in 5.4.1">
+  The schemas used to live at `@gentleduck/iam/adapters/drizzle/schema/{pg,mysql,sqlite}`. Since 5.4.1 they are `@gentleduck/iam/adapters/drizzle/{pg,mysql,sqlite}`, and each folder also exports its own row-type namespace (`Pg`, `Mysql`, `Sqlite`). The old `schema/` paths are gone, not deprecated.
+</Callout>
+
+## Set up
+
+<Steps>
+  <Step>
+    **Re-export a dialect schema** from your own schema barrel so `drizzle-kit` sees the tables.
+
+    ```ts title="db/schema.ts"
+    export * from '@gentleduck/iam/adapters/drizzle/pg'
+
+    // your own tables alongside
+    import { pgTable, text } from 'drizzle-orm/pg-core'
+    export const users = pgTable('users', {
+      id: text('id').primaryKey(),
+      email: text('email').notNull().unique(),
+    })
+    ```
+  </Step>
+  <Step>
+    **Generate and apply the migration.** Point `drizzle.config.ts` at that barrel, then run the two commands.
+
+    ```bash
+    bunx drizzle-kit generate
+    bunx drizzle-kit migrate
+    ```
+
+    On MySQL, use these two commands rather than `drizzle-kit push`. Push makes the tables in an empty database, but every push after that stops with `Expected string, received null`: drizzle-kit 0.31 cannot read back the expression in `uq_iam_assignments_subject_role_scope`. On 6.0.0 push fails the same way, and in an empty database it makes no tables at all.
+
+    On MySQL before 6.1.0, drizzle-kit 0.31 wrote one line of this first migration wrong: it quoted the expression of `uq_iam_assignments_subject_role_scope` as column names. MySQL refuses that migration, and `drizzle-kit migrate` stops without a message and makes no tables. 6.1.0 declares the index so that drizzle-kit writes it right. On 6.0.0, fix that line in the generated file before you migrate, and nothing else:
+
+    ```sql
+    -- drizzle-kit wrote:
+    CONSTRAINT `uq_iam_assignments_subject_role_scope` UNIQUE(`subject_id`,`role_id`,`(coalesce(`scope``,` ''))`),
+    -- make it:
+    CONSTRAINT `uq_iam_assignments_subject_role_scope` UNIQUE(`subject_id`,`role_id`,(coalesce(`scope`, ''))),
+    ```
+  </Step>
+  <Step>
+    **Construct the adapter** with the `db`, the four tables, and the operators. `or` is optional and only slower without it. Without `isNull` every scope move throws, so pass it. The adapter warns about either at construction.
+
+    ```ts check=needs-service:database
+    import { drizzle } from 'drizzle-orm/node-postgres'
+    import { and, eq, isNull, or } from 'drizzle-orm'
+    import { Pool } from 'pg'
+    import { IamEngine } from '@gentleduck/iam'
+    import { IamDrizzleAdapter } from '@gentleduck/iam/adapters/drizzle'
+    import { iamAssignments, iamPolicies, iamRoles, iamSubjectAttrs } from '@gentleduck/iam/adapters/drizzle/pg'
+
+    const db = drizzle(new Pool({ connectionString: process.env.DATABASE_URL }))
+
+    const adapter = new IamDrizzleAdapter({
+      dialect: 'pg',
+      db,
+      tables: { policies: iamPolicies, roles: iamRoles, assignments: iamAssignments, attrs: iamSubjectAttrs },
+      ops: { eq, and, isNull, or },
+      onPolicyError: (err, ctx) => console.error('unreadable iam row', err, ctx),
+    })
+
+    const engine = new IamEngine({ adapter })
+    ```
+  </Step>
+</Steps>
+
+`createIamDrizzleAdapter<TConfig, typeof db>(config)` is the typed factory: it infers `TAction`, `TResource`, `TRole`, and `TScope` from your `IamConfig.IAccessConfig` instead of making you restate them. On MySQL and SQLite, pass `'mysql'` or `'sqlite'` as a third type argument. `iamDrizzleAdapter(config)` is a plain factory around `new` with no inference.
+
+## What it stores
+
+Four tables. `iam_assignments.role_id` is the only foreign key, and it cascades. Nothing else references anything.
+
+<MermaidDiagram chart={`erDiagram
+    iam_roles ||--o{ iam_assignments : "role_id ON DELETE CASCADE"
+    iam_policies {
+        text id PK
+        text name "non-blank, NOT unique"
+        text description
+        integer version "default 1, CHECK >= 1"
+        enum algorithm "default deny-overrides"
+        jsonb rules "NOT NULL, GIN indexed"
+        jsonb targets
+        text created_by
+        text updated_by
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    iam_roles {
+        text id PK
+        text name "non-blank, NOT unique"
+        text description
+        jsonb permissions "NOT NULL, GIN indexed"
+        jsonb inherits "NOT NULL, default empty array"
+        text scope "NULL means global"
+        jsonb metadata
+        text created_by
+        text updated_by
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    iam_assignments {
+        text id PK "uuidv7 default"
+        text subject_id "indexed, non-blank"
+        text role_id FK "indexed, cascades"
+        text scope "NULL means global"
+        timestamptz starts_at "inclusive lower bound"
+        timestamptz expires_at "exclusive upper bound"
+        jsonb attributes "per-grant data"
+        text created_by
+        text updated_by
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    iam_subject_attrs {
+        text subject_id PK "non-blank"
+        jsonb data "NOT NULL"
+        text created_by
+        text updated_by
+        timestamptz created_at
+        timestamptz updated_at
+    }`} />
+
+Column types in the diagram are the Postgres ones; the [dialect differences](#the-three-dialects) table lists what MySQL and SQLite use instead. Every delete against these tables is a hard delete: `deletePolicy` and `deleteRole` so an id can be reused, `revokeRole` because a revoked grant has no reason to be retained. There is no `deleted_at` column on any table; one was added in 5.5.0 and removed again in 5.5.1 as unreachable.
+
+`created_by` and `updated_by` are written from the `actor` a caller supplies, and stay absent otherwise. They are two disjoint records: `created_by` answers "who first put this here" and is spread into the insert half of an upsert only; `updated_by` answers "who touched it last" and is spread into the update half. Getting that backwards silently rewrites who authored a policy every time somebody edits it. Both are spread rather than written as `null`, so a table predating the columns is untouched unless the caller actually names an actor.
+
+### Constraints and indexes
+
+Named throughout with the prefixes `pk_`, `fk_`, `uq_`, `idx_`, `ch_`.
+
+| Constraint | Table | What it enforces |
+| --- | --- | --- |
+| `uq_iam_assignments_subject_role_scope` | `iam_assignments` | One row per `(subject_id, role_id, scope)`, with NULL scopes collapsed. This is what makes `assignRole` idempotent, and it is load-bearing: the insert-or-skip depends on the database catching the duplicate, not on a read that raced. |
+| `uq_iam_assignments_subject_role_global` | `iam_assignments` | SQLite only: the same rule for grants without a scope. SQLite needs two partial indexes for what one index says on the other two. |
+| `idx_iam_assignments_subject_scope` | `iam_assignments` | The scoped-subject lookup. Partial (`WHERE scope IS NOT NULL`) on pg and sqlite, unfiltered on MySQL. |
+| `idx_iam_assignments_expires_at` | `iam_assignments` | Partial on pg and sqlite, unfiltered on MySQL. |
+| `ch_iam_policies_algorithm_valid` | `iam_policies` | SQLite only: it has no enum type, so the closed set is a CHECK there and the column type on the other two. |
+| `fk_iam_assignments_role` | `iam_assignments` | `role_id` references `iam_roles.id` with `ON DELETE CASCADE`: deleting a role removes its assignments. The adapter does not rely on it, since SQLite checks the key only when the connection turns the checks on. |
+| `idx_iam_assignments_subject` | `iam_assignments` | Every subject read is `WHERE subject_id = ?`; this index is the hot path. |
+| `idx_iam_assignments_role` | `iam_assignments` | Serves the FK cascade and reverse "who has this role" lookups. |
+| `ch_iam_*_not_blank` | all | `name`, `subject_id`, and non-NULL `scope` must contain a non-whitespace character. |
+| `ch_iam_policies_version_positive` | `iam_policies` | `version >= 1`. |
+| `ch_iam_assignments_starts_before_expires` | `iam_assignments` | A bounded grant must start before it expires. |
+
+<Callout tone="info" title="There is deliberately no unique index on `name`">
+  Neither `iam_policies.name` nor `iam_roles`' `(name, scope)` is unique. Nothing in the engine resolves a policy or a role by name (`id` is the key everywhere), so uniqueness bought a label nobody reads at the cost of making Postgres the one backend where a second policy with a duplicate name is impossible. Every adapter must accept a duplicate name.
+</Callout>
+
+Postgres adds GIN indexes on `rules` and `permissions` for containment search (`rules @> '[{"actions":["read"]}]'`), a partial index on `iam_roles.scope`, and partial indexes on `(subject_id, scope)` and `expires_at` restricted to non-NULL rows. Those are for your own queries: the adapter never uses them directly, because it filters scope and the temporal window in JavaScript after selecting a subject's rows.
+
+A containment search finds only rows that hold a JSON object or array. Up to 6.0.0 bun-sql stored every JSON value the adapter wrote as a jsonb string, which no such search finds. With `json: 'native'` the adapter now writes each JSON value on Postgres as its JSON text cast to the column's type, so new rows hold objects on every driver. The adapter reads both forms. To make the rows written before findable, unwrap them once, for each JSON column of the four tables:
+
+```sql
+UPDATE iam_policies SET rules = (rules #>> '{}')::jsonb WHERE jsonb_typeof(rules) = 'string';
+UPDATE iam_policies SET targets = (targets #>> '{}')::jsonb WHERE jsonb_typeof(targets) = 'string';
+-- and iam_roles.permissions, inherits and metadata, iam_assignments.attributes, iam_subject_attrs.data
+```
+
+### The three dialects
+
+All three define the same four tables with the same names and the same column names. What differs is types, index expressions, and how much of a CHECK constraint the database actually enforces.
+
+| | Postgres | MySQL | SQLite |
+| --- | --- | --- | --- |
+| Import | `@gentleduck/iam/adapters/drizzle/pg` | `…/drizzle/mysql` | `…/drizzle/sqlite` |
+| `json` mode | `'native'` | `'native'` | **`'string'` required** |
+| Payload columns | `jsonb` | `json` | `text` |
+| Id / name columns | `text` | `varchar(191)`; ids and scopes in `utf8mb4_0900_bin`, MySQL 8.0.17+ | `text` |
+| `description` | `text` | `varchar(1024)` | `text` |
+| Timestamps | `timestamptz`, `defaultNow()` | `datetime(3)` defaulting to `UTC_TIMESTAMP(3)`, MySQL 8.0.13+ | `integer` epoch-ms, defaulting to `unixepoch() * 1000` |
+| `algorithm` | `pgEnum` named `iam_combine_algorithm`, exported as `combineAlgorithm` | `mysqlEnum` | `text` plus `ch_iam_policies_algorithm_valid` CHECK |
+| Unique with NULL scope | `.nullsNotDistinct()` on the real constraint | functional unique index on `coalesce(scope, '')` | two partial unique indexes, one for scoped and one for unscoped grants |
+| `inherits` default | `'[]'::jsonb` | a drizzle `sql` expression default: the only form MySQL accepts for a JSON column, 8.0.13+ | `'[]'` TEXT |
+| Partial indexes | yes (`WHERE scope IS NOT NULL`, `WHERE expires_at IS NOT NULL`) | no: plain indexes on `scope` and `expires_at` | yes |
+| GIN containment indexes | yes, on `rules` and `permissions` | no | no |
+| CHECK constraints | enforced | enforced on MySQL 8.0.16+, parsed and ignored below | enforced |
+| Extra export | `combineAlgorithm` | none | `IAM_COMBINE_ALGORITHMS` |
+
+<Callout tone="warning" title="SQLite needs `json: 'string'`, and nothing checks it for you">
+  Every payload column in the SQLite schema is TEXT and typed `$type<string>()`. In the default `'native'` mode the adapter hands the driver a live object. The constructor reads `config.json ?? 'native'` without looking at `dialect` or at the tables, `IConfig`'s `json` field is independent of its type parameter, and no test pins the combination, so whatever your SQLite driver does with a non-scalar bind parameter is the whole of the diagnosis you get. Pass `json: 'string'`.
+</Callout>
+
+```ts
+const adapter = new IamDrizzleAdapter({
+  dialect: 'sqlite',
+  db,
+  tables: { policies: iamPolicies, roles: iamRoles, assignments: iamAssignments, attrs: iamSubjectAttrs },
+  ops: { eq, and, isNull, or },
+  json: 'string',
+})
+```
+
+`dialect` must name the database the tables live in. `'pg'` writes SQL only Postgres runs: with `json: 'native'` each JSON value cast to `jsonb` or `json`, and text compared under `collate "C"`. `'sqlite'` decides how a revoke or a delete matches text that holds half a surrogate pair, as 6.0.0 stored it on `bun:sqlite`, and that a scope move opens no transaction. An adapter built with `'pg'` over SQLite leaves such a row in place on revoke. `'sqlite'` is also what makes the config type match the tables, so pass it.
+
+#### `infinity` is the divergence that matters
+
+Postgres spells "never expires" as `expires_at = 'infinity'`, and node-postgres parses that to a JS number rather than a `Date`. Drizzle's own `timestamp()` maps every driver value through `new Date(...)`, and `new Date('infinity')` is an Invalid Date: indistinguishable from a genuinely corrupt column. The adapter refuses such a bound with `IAM_DRIZZLE_TIMESTAMP_UNREADABLE`, so every read of that subject fails and the check is denied. On drizzle's own `timestamp()` a grant written to mean *always* would deny: a wrong DENY on the exact value an operator writes to prevent one. Up to 6.0.0 the adapter read an unreadable bound as "row inactive", so a ban whose end could not be read was lifted for good.
+
+So the pg schema declares a custom column type that keeps `±Infinity` as numbers. The SQL type is unchanged, so this is not a migration, and the comparisons then give all four spellings the right answer with no special case: `now < -Infinity` is false, so a `-infinity` start has always begun; `now >= Infinity` is false, so an `infinity` expiry never lapses. MySQL and SQLite have no infinity value: there, "never expires" is `NULL`, which the same code already handles. A hand-written forever there, such as `'infinity'` or INT64 max in a SQLite `integer` column, a text date that a `datetime` column of your own cannot place, or a MySQL zero date, is refused the same way. Write a real date or `NULL`.
+
+#### Keep the session's DateStyle at ISO
+
+node-postgres and postgres.js hand drizzle a `timestamptz` as the text the session prints, in the session's DateStyle. Up to 6.0.0 the schema read that text with `new Date`. That read DateStyle `German`, and `SQL` under DMY, with the day and the month swapped, read `CST` in a China or Taiwan zone as US Central, 14 hours late, and read a year from 1 to 99 as one from 1900 to 2099. A grant that had ended read as live, and one that had not started read as started.
+
+The schema now reads each field itself, and it reads only `ISO` text, the default, which prints the offset the session keeps. It refuses `German`, `Postgres` and `SQL` text with `IAM_DRIZZLE_TIMESTAMP_UNREADABLE`, so the read fails and the check is denied. Those styles print the zone by its name, and one name can stand for several zones: a POSIX zone such as `UTC-8`, eight hours east, prints as `UTC`. `SQL` text also prints the 5th of January under DMY as it prints the 1st of May under MDY. initdb always sets `ISO`. If `SHOW DateStyle` says otherwise, look for the `ALTER DATABASE`, `ALTER ROLE`, `postgresql.conf` or connection `options` line that sets it, and set it back to `ISO`.
+
+bun-sql hands over a `Date`, and `Infinity` and `-Infinity` for the two infinities, and the schema keeps them as they are. Up to 6.0.0 a grant that never ends read as ended there. For a bound past the range a `Date` holds, bun-sql hands over an Invalid Date, which is refused like any bound no read can place.
+
+`dialect` and `json` are independent knobs. `dialect` picks the write API (conflict handling); `json` picks the encoding. MySQL uses `dialect: 'mysql'` with `json: 'native'`; SQLite uses `dialect: 'sqlite'` with `json: 'string'`.
+
+#### MySQL compares ids byte for byte
+
+Every MySQL column that holds an id or a scope uses the collation `utf8mb4_0900_bin`. So `alice`, `ALICE`, `Alíce` and `alice ` (with a trailing space) are four different subjects, as they are on Postgres and SQLite. That collation needs MySQL 8.0.17 or later.
+
+Before 6.1.0 these columns had the database default, `utf8mb4_0900_ai_ci` on MySQL 8, which ignores case and accents. A database whose default is `utf8mb4_unicode_ci` or `utf8mb4_general_ci`, as many made before MySQL 8 are, ignores trailing spaces as well. `ALICE` read the grants and attributes of `alice`, `revokeRole('DAVE', ...)` removed the grant of `dave`, and saving a role as `ADMIN` overwrote `admin`. The schema does not use `utf8mb4_bin` instead, because that one ignores trailing spaces and would still take `alice ` for `alice`.
+
+On MySQL the adapter also checks every row it reads, and keeps only the rows whose ids are exactly the ones it asked for. On a table not yet migrated, that stops another spelling from reading a subject's grants, or a role or policy. Where reading the other spelling's row as no row would be unsafe, the adapter refuses with `IAM_ENGINE_PARAM_INVALID` and `reason: 'collides'` instead:
+
+- Reading attributes stored only under another spelling of the subject. Read as no attributes, `ERIN` would pass a deny that tests the `suspended` of `erin`, so every check for `ERIN` is denied, and `onError` gets the refusal.
+- Saving a policy, a role or attributes while another spelling of that id is stored, where 6.0.0 overwrote the stored row.
+- Deleting a policy or a role while another spelling of that id is stored. The delete would take the role of `admin` for `ADMIN`, and leave the `inherits` edges that name `admin`, so a role made again as `admin` would go to the holders of every role that inherits it. Half of a surrogate pair is not another spelling: MySQL keeps it as U+FFFD, so a delete by either form takes that row.
+- Moving a grant to another scope while a grant of another spelling sits at either scope, see [Moving an assignment between scopes](#moving-an-assignment-between-scopes).
+- Granting a role to a subject while a grant or attributes are stored under another spelling of it, and a grant the insert skips because a grant of another spelling sits at the same key. The grant would be stored under the spelling asked, which no check of the stored spelling reads, so a ban granted to `ALICE` would do nothing for `alice` while the call reported success. `assignRoleMany` also refuses a batch that grants to two ids the column takes for one, such as `alice` and `ALICE`, before it writes a row. MySQL compares them under the collation `information_schema` gives for `subject_id`, so a batch of more than one subject costs two more reads, the first only once per adapter. A column whose collation it does not name refuses such a batch.
+
+It does not cover everything there, so migrate as [Upgrading MySQL to exact ids](#upgrading-mysql-to-exact-ids) says. Until then:
+
+- `revokeRole` and `revokeRoleMany` still remove the grants of every spelling. A revoke of a role that a deny targets, such as `banned`, gives access, so revoking the ban of `ALICE` lifts the ban of `alice` too.
+- A grant stored only under another spelling, as 6.0.0 could write it, reads as no grant. That can widen access as well as narrow it: a deny that targets the role, such as a `banned` role, stops applying. The last query in step 1 of [Upgrading MySQL to exact ids](#upgrading-mysql-to-exact-ids) finds such grants.
+- A subject whose attributes are stored only under another spelling is denied every check, as above, even a check that only tests roles. Its own `setSubjectAttributes` is refused too.
+
+<Callout tone="warning" title="Until the migration runs, someone else can lock a user out">
+  In an app that lets people choose their ids, one user can get another denied every check. Sign up as `ALICE`, or as `alice ` with a trailing space on a table that ignores trailing spaces, and once the app stores attributes for that id, `alice` is denied every check if she has no attributes stored, and the app cannot store hers. 6.0.0 read the attributes of `ALICE` as hers, which is what 6.1.0 fixes, and reading none could let her past a deny that tests one, so the adapter refuses. The migration ends it. If people choose their ids in your app, run it before you upgrade or in the same deploy, and right after it set the attributes of both users again, since 6.0.0 kept one bag for the two: see step 1 of [Upgrading MySQL to exact ids](#upgrading-mysql-to-exact-ids). Deleting the attributes of `ALICE` is not a safe way around it: the app may store them again, and until it does, a deny that tests them no longer applies to `ALICE`.
+</Callout>
+
+Postgres and SQLite ship `text` columns, which compare exactly. A subject column of your own with a case-insensitive type, such as Postgres `citext` or SQLite `COLLATE NOCASE`, makes `alice` and `ALICE` one subject, for reads, writes and deletes alike, as it did in 6.0.0. Use one only if your app treats them as one person. A write through `engine.admin` to a grant, attributes or a role then clears every cached subject, on every engine, so a revoke typed `ALICE` also ends the checks cached for `alice`. An integer or `uuid` subject column works the same way: the database decides which id a row belongs to. A write of your own in SQL on such a column needs `engine.cache.invalidateRoles()`, which drops every cached subject here and, through the invalidator, on every peer. `engine.admin.invalidateSubjects([id])` drops only the id as you typed it, so a revoke typed `ALICE` would stay cached for `alice` for up to `cacheTTL`.
+
+Role ids, policy ids and scopes are compared exactly on every dialect, whatever the column, as the engine compares them. On a `citext`, `COLLATE NOCASE` or `uuid` column of your own, a grant at `ORG-1` while the same grant is stored at `org-1` is refused with `IAM_ENGINE_PARAM_INVALID` and `reason: 'collides'`. A row the database stored in another spelling, as a `uuid` column stores `ABC` in lower case, is deleted again and the write refused the same way. Up to 6.0.0 such a grant was stored folded and reported done, while a check at the scope you wrote never saw it, so a ban did nothing. A policy or role stored only under another case reads as absent, and a save or delete under another case is refused. So give a `uuid` column lower-case ids.
+
+A revoke that names no grant the subject holds, while it holds one under another spelling of the role or the scope, such as `Org-1` for a grant at `org-1`, throws `IAM_ENGINE_PARAM_INVALID` with `reason: 'collides'` and removes nothing, as on every shipped adapter (see [admin](/duck-iam/advanced/engine/admin)). To tell, `revokeRole` and `revokeRoleMany` read the subjects' grant keys before they delete: one more query per call, or per run of up to 250 subjects of a batch. When the column itself takes the two spellings for one, as a `citext` or `COLLATE NOCASE` column, or MySQL before the migration, the delete removes the grant and nothing is refused. Since 6.1.0; up to 6.0.0 such a revoke resolved and removed nothing, so the grant kept granting.
+
+#### Keep the MySQL connection on utf8mb4
+
+mysql2 sends text in the connection's character set, and its default, utf8mb4, is the one the adapter needs. A `charset` option, `?charset=` in the URL, a server `init_connect` or a `SET NAMES` can change it. On latin1, mysql2 kept the low byte of each UTF-16 code unit, so a grant landed under another id. It always reads a JSON column as UTF-8, so on latin1, gbk or cp1251 every non-ASCII character of a policy, a role or a bag read back as U+FFFD, and a deny on such text stopped applying. utf8mb3, the old mysqljs default, stored a 4-byte character of a JSON value damaged with no error.
+
+So on MySQL the adapter reads `@@character_set_client`, `@@character_set_connection` and `@@character_set_results` before its first statement, and refuses every call with `IAM_DRIZZLE_CHARSET_UNSUPPORTED` unless all three are `utf8mb4`. The error's `meta` names the three it read. The call fails, so the check is denied. It asks once per adapter, and once more for each adapter `withClient` makes, which is one more read per transaction. Leave mysql2's `charset` unset, or set it to `utf8mb4`.
+
+## Options
+
+`IamDrizzle.IConfig<TDb, TType>` is the single constructor argument.
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `db` | `TDb extends IamDrizzle.AnyDrizzleDb` | required | Your Drizzle instance. Only `select`, `insert`, `update`, `delete` are used: the structural `AnyDrizzleDb` interface, not a union of driver types, so any driver satisfies it. |
+| `tables.policies` | Drizzle table | required | Policy table. Must expose an `id` column. |
+| `tables.roles` | Drizzle table | required | Role table. Must expose an `id` column. |
+| `tables.assignments` | Drizzle table | required | Assignment table. Must expose `id`, `subjectId`, `roleId`, `scope`. |
+| `tables.attrs` | Drizzle table | required | Subject-attribute table. Must expose `subjectId` and `data`. |
+| `ops.eq` | `BinaryOperator` | required | Drizzle's `eq`, passed straight through. |
+| `ops.and` | `(...conds) => SQL \| undefined` | required | Drizzle's `and`. |
+| `ops.isNull` | `(col: SQLWrapper) => SQL` | `undefined` | Drizzle's `isNull`. `updateAssignmentScope` needs it to match a global (unscoped) row, since `eq(col, null)` is not `IS NULL` in SQL, and throws `IAM_ENGINE_INVALID_CONFIG` (`field: 'ops.isNull'`) without it. A batch grant refused after its insert also needs it to delete an unscoped grant of a table of your own that has no `id`. |
+| `ops.or` | `(...conds) => SQL \| undefined` | `undefined` | Drizzle's `or`. Collapses `revokeRoleMany` into one `DELETE`; without it, one `DELETE` per row. There is no way to synthesise an `OR` builder from `eq` and `and`. |
+| `dialect` | `'pg' \| 'mysql' \| 'sqlite'` | `'pg'` | Which conflict API to use on writes. `'pg'` and `'sqlite'` share one; `'mysql'` takes a different path (see [Upserts](#upserts-and-the-mysql-branch)). |
+| `json` | `'native' \| 'string'` | `'native'` | How payload columns are encoded on write. `'native'` hands plain objects to `jsonb`/`json`; `'string'` runs `JSON.stringify` first, required for SQLite's TEXT columns. The read path accepts both, so switching is migration-safe. On a Postgres `jsonb` column `'string'` stores each value as a jsonb string, which SQL of your own must unwrap with `(col #>> '{}')::jsonb`. |
+| `onPolicyError` | `(err, ctx: { adapter: 'drizzle'; rowId: string }) => void` | `console.warn` | Called for a row that does not parse or has the wrong shape, and for a corrupt attribute blob. A read of all policies or roles stops at the first bad row. Without it the adapter logs `[@gentleduck/iam:drizzle] malformed row "<id>": <reason>`. |
+
+Row-shape types are exported too: `IamDrizzle.PolicyRow`, `RoleRow`, `AssignmentRow`, `AttrRow` are the cross-dialect unions, and `Pg`, `Mysql`, `Sqlite` (from the dialect subpaths) are the concrete `$inferSelect` shapes if you are pinned to one database.
+
+### The two optional operators are gates, not decorations
+
+Without `or` the adapter is only slower. Without `isNull` every scope move throws `IAM_ENGINE_INVALID_CONFIG`. Up to 6.0.0 it returned `false` and raised no error, so every move did nothing while the engine reported it applied. Neither shows at construction otherwise, which is why the adapter warns once per process there:
+
+```
+[@gentleduck/iam:drizzle] running on a degraded path; ops is missing
+`isNull` - updateAssignmentScope() throws, since it cannot tell an unscoped (NULL) grant from a scoped one;
+`or` - revokeRoleMany() issues one DELETE per row instead of one statement.
+Pass them through from drizzle-orm: `ops: { eq, and, isNull, or }`.
+```
+
+The warning set is module-level rather than per-instance, because `withClient` re-runs the constructor for every transaction and a per-instance flag would turn one misconfiguration into one warning per transaction, which is how a startup diagnostic becomes log noise operators filter out.
+
+`ops` takes drizzle's own operator types. That has been true only since `ops.eq` stopped being declared `(col: unknown, val: unknown) => unknown`: under `strictFunctionTypes` an `unknown` *parameter* is the narrowest thing a caller can satisfy, not the widest, so drizzle's real `eq` was not assignable to it and every caller wrote a re-widening wrapper with two casts in it. A `tsc`-checked type test pins the signatures now.
+
+## What it supports
+
+Every adapter page has these rows, in this order. [Choosing an adapter](/duck-iam/adapters/comparison#feature-matrix) sets all six side by side, and [the adapters overview](/duck-iam/adapters#optional-methods-and-their-fallbacks) says what the engine does when a method is missing.
+
+| Capability | Drizzle |
+| --- | --- |
+| Survives a restart | Yes: Postgres, MySQL or SQLite. |
+| Several processes writing | Yes. On MySQL and SQLite, and on Postgres without `json: 'native'`, two `setSubjectAttributes` on one subject at once can lose one. |
+| Joins a transaction (`withClient`, for `engine.withTransaction`) | Yes. |
+| Grant windows (`startsAt`, `expiresAt`) | Yes, in `starts_at` and `expires_at`. |
+| Per-grant attributes | Yes. |
+| `getSubjectGrantBoundary` | Yes. |
+| Scoped grants (`getSubjectScopedRoles`) | Yes. |
+| Scope move in one write (`updateAssignmentScope`) | Yes. |
+| Batch assign (`assignRoleMany`) | Yes. |
+| Batch revoke (`revokeRoleMany`) | Yes, the only adapter that has it. |
+| Two `setSubjectAttributes` at once | Both land on a Postgres `jsonb` column with `json: 'native'`, which merges in the upsert. Elsewhere one can be lost. |
+| Import checks (`assertWritableId`, `assertWritableRow`, `assertWritableGrant`, `idsKeptAsOne`) | `assertWritableId`, `assertWritableRow` and `idsKeptAsOne`. |
+| Unreadable rows reported (`onPolicyError`) | Yes, or `console.warn` without a hook. |
+| Cancels on `opts.signal` | Ignored. |
+
+## Transactions and consistency
+
+On Postgres and MySQL the adapter opens a transaction of its own, a savepoint inside one of yours, for a scope move and for a batch, `assignRoleMany` and `revokeRoleMany`: see [Moving an assignment between scopes](#moving-an-assignment-between-scopes) and [Batches](#batches). `engine.admin.revokeRole` goes through `revokeRoleMany`, so it does too. Every other method is a few statements on the `db` handle you passed. To join a transaction you own, use `withClient` through the engine:
+
+```ts check=fragment
+try {
+  const pending = await db.transaction(async (tx) => {
+    const perms = engine.withTransaction(tx)
+    await perms.admin.assignRole(userId, 'admin', orgId)
+    await tx.insert(members).values({ userId, orgId })
+    return perms.pending
+  })
+  await pending.flush()   // invalidate and broadcast only after the commit
+} catch (err) {
+  engine.cache.invalidate()   // the COMMIT may have landed: clear every cache, here and on the peers
+  throw err
+}
+```
+
+A `COMMIT` that fails, as when the database fails over, is an unknown outcome, not a rollback: the writes may have landed. Without the `catch`, a revoke that landed stays allowed on every engine that cached the grant, for up to `cacheTTL`; [`withTransaction`](/duck-iam/advanced/engine/methods#withtransaction) says what the `catch` clears.
+
+better-sqlite3 and `bun:sqlite` run a transaction synchronously, so they cannot hold an async callback like the one above. On `bun:sqlite` each write commits at once, and a throw after it rolls nothing back. better-sqlite3 throws `Transaction function cannot return a promise`, and the writes go on outside the transaction. Either way the callback that throws never hands back `pending`, so the shared engine is not told of the writes that landed, and once its cached entry lapses it allows a grant you think was rolled back. A `sqlite-proxy`, or another proxy over HTTP, that keeps no connection per transaction is the same: its `BEGIN` and `ROLLBACK` reach no one connection, so each write lands at once and the rollback undoes nothing. On those drivers write through `engine.admin` without a transaction, so each write clears the caches itself, and make each step safe on its own.
+
+On one connection shared by the process, as one SQLite connection behind a proxy, an open transaction takes in every statement the process sends, from other requests too. Its rollback undoes their writes, a ban that already resolved included, `pending.discard()` cannot mend that, and their reads see the transaction's middle state, so a check between two of its writes sees half of them. Give each transaction a connection of its own, make other statements wait while one is open, or do not use `withTransaction` there.
+
+`withClient` re-makes the adapter against the opaque handle, keeping every other option: `dialect` and `json: 'string'` in particular, or a rebound adapter would write a different encoding into the same columns mid-transaction. The constructor reads each option by name, so a config built from a class with getters or from `Object.create(defaults)` keeps them too. Up to 6.0.0 `withClient` spread the config, which drops such fields, so inside `withTransaction` the adapter fell back to `dialect: 'pg'` and `json: 'native'`, and on a MySQL table not yet migrated `ALICE` read the grants of `alice`. The constructor throws `IAM_ENGINE_INVALID_CONFIG` for an option it does not know, naming the nearest one it does, for a missing `db`, `tables` or `ops`, and for a `dialect` or `json` value it does not speak. It returns a **new** adapter; the original keeps writing to its own client. Reads on the bound view go to the rebound client too, and cache invalidations buffer in `pending` rather than firing inside the transaction, so a rolled-back grant never evicts another node's cache for a write that did not happen.
+
+Within a single statement, what is and is not atomic:
+
+| Operation | Statements | Atomic? |
+| --- | --- | --- |
+| `savePolicy` / `saveRole` on pg/sqlite | one `INSERT … ON CONFLICT DO UPDATE` | yes |
+| the same two on MySQL | `SELECT` then `UPDATE` or `INSERT` | **no**: two round trips |
+| `assignRole` | `SELECT`, a `DELETE` when the stored grant is not active, one insert-or-skip, then a `SELECT` that checks what is stored | **no**, but idempotent |
+| `revokeRole` | one `DELETE` | yes |
+| `deletePolicy` | one `DELETE`; on MySQL a `SELECT` of the id first | the `DELETE` is; the MySQL read only looks for another spelling |
+| `deleteRole` | on MySQL a `SELECT` of the id first; then a `DELETE` of its grants, the `DELETE` of the role, its grants again, a `SELECT` of all roles, and per role that inherited it an `UPDATE` of `inherits` where it still holds what was read, then a `SELECT` of that row | **no** |
+| `getSubjectAttributes` | one `SELECT … LIMIT 1`; on MySQL without `LIMIT 1` | n/a |
+| `setSubjectAttributes` on Postgres, with a `jsonb` column and `json: 'native'` | a `SELECT` that checks the stored bag, then one `INSERT ... ON CONFLICT DO UPDATE` that merges in SQL | the merge is: a write that lands between the two is kept |
+| `setSubjectAttributes` elsewhere | read, merge in JavaScript, upsert | **no**: read-modify-write |
+| `assignRoleMany` / `revokeRoleMany` | multi-row inserts or `DELETE`s, as [Batches](#batches) says | yes on Postgres and MySQL, which run the batch in one transaction; on SQLite and on a driver that opens no transaction, only a batch of one statement |
+| `updateAssignmentScope` | `SELECT` source, `SELECT` target unless both scopes are the same, then a `DELETE` of the source, or a `DELETE` of each ended row at the target and an `UPDATE` | yes on Postgres and MySQL, which run it in one transaction with `FOR UPDATE` reads; **no** on SQLite and on a driver that opens no transaction |
+
+<Callout tone="warning" title="`setSubjectAttributes` can lose a concurrent write on MySQL and SQLite">
+  On Postgres, with a `jsonb` bag column and `json: 'native'`, the adapter merges in the upsert itself, so two concurrent writes to one subject both land, a subject's first bag included. A bag stored as a jsonb string, as bun-sql stored one up to 6.0.0, merges as the object it holds. Everywhere else, and on Postgres with `json: 'string'`, the merge happens in the adapter: the current bag is read, spread with the patch, and written back whole, so two concurrent merges to one subject can leave only one of them. Where that matters, write through `engine.withTransaction` inside a `db.transaction` at `isolationLevel: 'serializable'`, and run the transaction again when the database fails it on the conflict, as [Subject attributes](/duck-iam/advanced/engine/admin#subject-attributes) does for Prisma. A row lock is not enough: a subject's first bag has no row to lock yet. Do not merge with MySQL's `JSON_MERGE_PATCH`, which drops a key whose new value is `null`, so a key you blank is gone.
+
+  A write of your own in SQL goes around the engine. Call `engine.admin.invalidateSubjects([subjectId])` after it, which reaches every engine through the invalidator, or every engine that already checked that subject, the writing one included, keeps the old bag for up to `cacheTTL`. On a subject column that folds ids, such as `citext`, call `engine.cache.invalidateRoles()` instead, as [above](#mysql-compares-ids-byte-for-byte) says.
+</Callout>
+
+### Batches
+
+`assignRoleMany` and `revokeRoleMany`, which `engine.admin.assignRoles` and `revokeRoles` call, write a batch in as few statements as the database takes: a grant batch in one multi-row insert for each run of rows a statement's bound parameters allow, and a revoke batch in one `DELETE` for each 250 rows with `ops.or`, or one a row without it. On Postgres and MySQL the whole batch runs in one transaction of the adapter's own, a savepoint inside one of yours, so a check sees all of it or none, and a failure part-way leaves nothing written. Inside it `assignRoleMany` reads each role with a lock, `FOR SHARE` on Postgres and `FOR UPDATE` on MySQL, so a `deleteRole` made meanwhile waits for the commit and takes the batch's grants with it. On MySQL two batches over one role wait for each other. The roles are read again once the transaction commits, and a role gone by then takes the batch's grants away, in statements after the commit; on MySQL, which names no rows it inserted, only the grants of that role go. Inside a transaction of yours the roles are read before your commit, so a role another connection deletes meanwhile leaves the grants without one, unless the table has a foreign key on the role, as the shipped schemas' `fk_iam_assignments_role` is.
+
+Where no transaction opens, the adapter refuses what it cannot write whole, before any write, with `IAM_ENGINE_BATCH_NOT_ATOMIC` (`meta: { subjectId, constraint }`). That is SQLite, whose better-sqlite3 and `bun:sqlite` drivers refuse an async transaction callback, and a driver that opens none, such as neon-http and the Postgres proxy. There a batch in more than one statement that gives one subject more than one role is refused, since a check between two statements could see a grant without the ban beside it; a batch that fits one statement runs. A MySQL driver that opens none refuses any batch of more than one row. On a transaction of yours, through `engine.withTransaction`, every batch runs. Otherwise make one call per role, a ban before the grant beside it.
+
+### Upserts and the MySQL branch
+
+MySQL has no `ON CONFLICT` clause. Its `onDuplicateKeyUpdate()` fires on *any* unique-index violation, not just the one you named, so a blanket `onDuplicateKeyUpdate` would let a row with a fresh `id` that collides on some *other* unique index silently overwrite that unrelated row, id included. Postgres and SQLite reject that, because their `onConflictDoUpdate` is scoped to the target column and throws when the conflict is elsewhere.
+
+On the shipped schemas that collision cannot arise: `iam_policies` and `iam_roles` carry a primary key and no other unique index. What the branch protects today is a consumer table that declares a secondary unique index of its own, which `config.tables` allows.
+
+<MermaidDiagram chart={`flowchart TD
+    A["savePolicy or saveRole"] --> B{"dialect === mysql?"}
+    B -- "no" --> C["INSERT ... ON CONFLICT (id) DO UPDATE"]
+    C --> D["conflict on name only: throws"]
+    B -- "yes" --> E["SELECT ... WHERE id = ? LIMIT 1"]
+    E --> F{"row exists?"}
+    F -- "yes" --> G["UPDATE ... WHERE id = ?"]
+    F -- "no" --> H["INSERT"]
+    H --> I["secondary unique collision: driver throws"]`} />
+
+So on MySQL the adapter checks for the row by `id` first and issues a plain `UPDATE` or `INSERT`. That `SELECT` reads every row the id matches, without `LIMIT 1`, and only a row holding exactly that id counts as existing. When the table holds another spelling of the id, the save is refused with `IAM_ENGINE_PARAM_INVALID` and `reason: 'collides'`, see [MySQL compares ids byte for byte](#mysql-compares-ids-byte-for-byte). A genuine secondary-unique collision then surfaces as a thrown duplicate-entry error from the `INSERT`, matching the fail-closed behaviour of the other two dialects instead of corrupting a neighbouring row. The cost is the extra `SELECT` and the loss of atomicity noted in the table above: two concurrent `saveRole` calls for the same new id can both see nothing and both insert. The primary key rejects the loser, loudly, which is the right failure, but it is a failure a pg or sqlite deployment does not see.
+
+`assignRole` takes the same shape at a smaller scale: `insert().values().onConflictDoNothing()` on pg and sqlite, and on MySQL `insert().values().onDuplicateKeyUpdate()` with a `set` that writes `id` and `updated_at` back as they are. Either way an exact repeat of a held `(subject, role, scope)` is a no-op, which is the idempotency the compliance suite requires, and every other error throws. Before 6.1.0 MySQL used `INSERT IGNORE`, which turns errors into warnings. It stored the first 191 characters of a longer id, and skipped a grant that a CHECK or the foreign key refused. A row whose end has passed does not count as a repeat: it is deleted first, so the new grant takes its place. A row whose start is still ahead is held like an active one, see [Changing a grant's window or attributes](#changing-a-grants-window-or-attributes).
+
+### Reading from replicas
+
+Drizzle's `withReplicas` gives a `db` that sends each read to a replica and each write to `db.$primary`, and a replica can be behind the primary. Given such a `db`, the adapter runs every write method on `$primary`, with each read the write depends on: the bag `setSubjectAttributes` merges into, the grant `assignRole` finds or replaces, the role checks before a grant, and the rows a scope move or `deleteRole` reads. Up to 6.0.0 those reads went to a replica, so an attribute write merged onto a bag that lacked the suspension written the moment before, and a grant cut short during the lag read as no grant and stayed permanent.
+
+Everything else still follows drizzle's routing, and so do the engine's own reads. A check right after a revoke can read the grant from a replica that has not caught up, and the engine caches that answer for up to `cacheTTL`, also after the replica has the revoke. The engine's admin calls read before they write too, such as the rows `import` lists to replace. Give the adapter `db.$primary`, or a `db` without replicas, unless all of that is acceptable, and keep the replicas for your own reads.
+
+## Scope
+
+`scope` is a nullable column on both `iam_roles` and `iam_assignments`. NULL means global; any non-NULL, non-blank string is a scoped grant.
+
+Reads do **not** filter scope in SQL. `getSubjectRoles` and `getSubjectScopedRoles` both run the same query (`SELECT * FROM iam_assignments WHERE subject_id = ?`) and split the result in JavaScript:
+
+```ts check=excerpt
+// getSubjectRoles: unscoped only, deduplicated, active only
+[...new Set(rows.filter((r) => r.scope == null && isActive(r, now)).map((r) => r.roleId))]
+
+// getSubjectScopedRoles: scoped only, one entry per (role, scope)
+rows.filter((r) => r.scope != null && isActive(r, now)).map((r) => ({ role: r.roleId, scope: r.scope, ...attributes }))
+```
+
+<Callout tone="warning" title="SEC-059: `getSubjectRoles` returns unscoped roles only">
+  Before 2.1.0 the SQL adapters collapsed scoped and unscoped assignments into one list while memory and file returned unscoped only, so the same subject decided differently depending on the backend. All six adapters now return unscoped roles from `getSubjectRoles` and scoped ones from `getSubjectScopedRoles`. If you swap in your own assignment table, keep that split: see [Custom adapter](/duck-iam/adapters/custom#subject-store).
+</Callout>
+
+`revokeRole` is the mirror image and does filter in SQL: with a `scope` it deletes only `(subject, role, scope)`; without one it deletes every row for `(subject, role)`, scoped and unscoped alike.
+
+### Moving an assignment between scopes
+
+`updateAssignmentScope(subjectId, roleId, fromScope, toScope, actor?)` (since 5.5.0) moves a grant in place, preserving the row's `id` and `created_at` instead of destroying and recreating it. It needs `ops.isNull`, and throws `IAM_ENGINE_INVALID_CONFIG` (`field: 'ops.isNull'`) without it. It returns `false` when nothing matched `fromScope`, or when its write touched no row, as after a revoke that ran at the same moment. The engine reads `false` as "no such grant" and reports no move. A move to no scope of a grant that has attributes is refused with `IAM_ASSIGN_OPTIONS_UNSUPPORTED`, since no read returns the attributes of a grant with no scope.
+
+When the target scope already holds the grant, active or with a start still ahead, the move compares the rows. If every row there has the same `startsAt`, `expiresAt` and `attributes` as the grant being moved, the source row is deleted and the target row stays, since an `UPDATE` would violate `uq_iam_assignments_subject_role_scope`. If any differ, the move throws `IAM_ASSIGN_GRANT_HELD`, names the fields in `meta.fields`, and writes nothing: revoke one of the two grants first. A row at the target whose end has passed is deleted by its `id`, and the source row moves into its place. `actor`, when given, lands in `updated_by`. A move to the scope the grant already has changes nothing but `updated_by`, and returns `true`. Up to 6.0.0 the adapter took the grant for the row already at the target and deleted it, on every dialect, and a move onto a held grant deleted the moved row, so a ban ending tonight that moved onto a grant that never ends became that grant.
+
+On Postgres and MySQL the move runs in one transaction, a savepoint inside one of yours, and its reads lock the rows they find (`FOR UPDATE`), so no revoke or grant lands between its reads and its writes. On SQLite it opens none, and neither does a driver whose `transaction` refuses, such as neon-http. There a grant stored at the target between the move's reads and its writes stays, and the move then fails on the unique key. Run the move inside `engine.withTransaction` to make it atomic there.
+
+The same goes for a move to a scope that your scope column takes for the grant's own, one that differs from it only in case, accents or trailing spaces as the column compares. That is `ORG-1` for `org-1` on a `citext` or `COLLATE NOCASE` column of your own, and on a MySQL table not yet migrated also `orgé` for `orge`, or `org-1 ` with a trailing space where its collation pads: the row stays, and takes the scope as you wrote it. The adapter tells the row at the target from the source row by the grant the row stores, not by the two scopes you pass. Before 6.1.0 such a move deleted the grant too. The shipped SQLite key indexes `scope` itself, so on a `COLLATE NOCASE` column it holds the grant under one case only. A SQLite table of your own with a key over `coalesce(scope, '')` instead, as the shipped schema had before 5.10.0, can hold it under both cases, since SQLite compares that expression as bytes. A move between the two cases then fails on that key and writes nothing.
+
+On a MySQL table not yet migrated to exact ids, the move throws `IAM_ENGINE_PARAM_INVALID` with `reason: 'collides'` before it writes anything when a grant of another spelling sits at either scope. That is `ALICE` holding the role at `toScope` while the grant of `alice` moves, for example, or both spellings at `fromScope` in a table of your own without `uq_iam_assignments_subject_role_scope`. Its `DELETE` and `UPDATE` compare as the columns do, so they would move or delete that grant too. The grant being moved does not count, though the table finds it at both scopes of a move from `org-1` to `ORG-1`, or from `orge` to `orgé`. With only another spelling's grant at `fromScope`, it returns `false`. Half of a surrogate pair in `fromScope` is not another spelling: MySQL keeps it as U+FFFD, so a move from `org\uD800` moves the grant kept at `org\uFFFD`.
+
+### Temporal grants and per-grant attributes
+
+Since 5.6.0, `assignRole` takes an optional fourth argument, `IamAdapter.IAssignOptions`:
+
+```ts
+await adapter.assignRole('alice', 'editor', 'org-1', {
+  startsAt: new Date('2030-01-01T00:00:00Z'),
+  expiresAt: new Date('2030-04-01T00:00:00Z'),
+  attributes: { department: 'sales' },
+})
+```
+
+The three values go to `starts_at`, `expires_at`, and `attributes`. Both reads then filter on the half-open window `[startsAt, expiresAt)`: on the shipped schemas, which keep milliseconds, the tests pin that a grant is active at the exact instant `startsAt` is reached, active one millisecond before `expiresAt`, and inactive at `expiresAt` itself. A row with both bounds NULL is always active, which is exactly how every assignment written before these columns existed behaves. A window that could never be active is refused before anything is written: a `startsAt` not before `expiresAt` with `IAM_ASSIGN_WINDOW_EMPTY`, and an `expiresAt` that is not ahead of the clock with `IAM_ASSIGN_OPTIONS_UNSUPPORTED` (`fields: ['expiresAt']`). Up to 6.0.0 a grant whose end had passed was stored and reported assigned, so a ban given with a past `expiresAt` did nothing.
+
+`attributes` surfaces on the scoped role as `IamRequest.IScopedRole.attributes`, readable from a policy condition only by position, as in `subject.grants.0.attributes.department`, the first grant held at the request's scope, and distinct from the subject's own global attribute bag. The key is omitted entirely, rather than set to `null`, when the column is empty; an empty object is preserved as `{}` rather than treated as absent. A corrupt value (invalid JSON, a key given twice, a JSON `null`, a number, a boolean, an array) is reported through `onPolicyError`, and then `getSubjectScopedRoles` throws `IAM_ATTRIBUTES_CORRUPT` (`meta: { adapter: 'drizzle', subjectId, reason: 'parse-failed' | 'not-object' }`) for the whole subject, as a corrupt bag of the subject's own does, so the engine denies that subject's checks until the row is repaired. Up to 6.0.0 the bag was dropped and the grant kept, so the role still granted while a deny reading the grant's `suspended` or `risk` missed. A grant that has ended is not read, so its bag does not refuse anything. `assignRole` and `assignRoleMany` refuse `attributes` that would come back that way, before anything is written, with `IAM_ATTRIBUTES_INVALID` as `setSubjectAttributes` does: a value nested deeper than a flat record of scalars, which made the read drop the whole blob, and `NaN` or `Infinity`, which JSON keeps as `null`. Either way a deny on `subject.grants.0.attributes.risk gte 80` stopped applying. `engine.admin` refuses them first, with `IAM_ENGINE_ATTRIBUTES_PARAM_INVALID`. Drizzle is the only adapter that implements `IAssignOptions`; the other five throw and name the option rather than dropping it.
+
+#### Changing a grant's window or attributes
+
+A grant the subject holds keeps its window and its attributes. `assignRole` with the same `(subject, role, scope)` and the same `startsAt`, `expiresAt` and `attributes` is a no-op, so a retry is safe. One that asks for anything else throws `IAM_ASSIGN_GRANT_HELD`, names the fields in `meta.fields`, and writes nothing. An option the call leaves out asks for none, so a call with no `expiresAt` on a grant that has an end is refused too. A start already past counts as no start. A grant whose start is still ahead is held the same way, so a booked ban keeps its window. Only a grant whose end has passed is deleted and written again. `assignRoleMany` checks every row before its first write, so a refusal leaves the batch unwritten, and two rows of one grant that ask for different windows are refused the same way. A role deleted while the batch runs makes it throw `IAM_ROLE_NOT_FOUND`: on Postgres and SQLite the rows it wrote are deleted first, and on MySQL, which names no rows it wrote, the grants of the other roles stay. A window or attributes on a table without that column are refused before any write, see the [table contract](#migrations). Up to 6.0.0 the insert skipped the held row and the call reported success, so a grant cut short kept granting and an end added to a permanent grant was dropped, and a grant not yet started was deleted and written again with whatever window the next call named, so a booked ban could be swapped for a one-second one.
+
+To change a window, revoke the grant and assign it again. On a driver that holds a transaction, with a connection of its own, do both in one, so no check runs between them:
+
+```ts
+try {
+  const pending = await db.transaction(async (tx) => {
+    const perms = engine.withTransaction(tx)
+    await perms.admin.revokeRole('alice', 'editor', 'org-1')
+    await perms.admin.assignRole('alice', 'editor', 'org-1', { expiresAt: new Date('2030-04-01T00:00:00Z') })
+    return perms.pending
+  })
+  await pending.flush()
+} catch (err) {
+  engine.cache.invalidate()   // the COMMIT may have landed, as above
+  throw err
+}
+```
+
+Pass the grant's scope to the revoke, as above. A revoke with no scope removes the role at every scope, scoped bans included, so a grant with no scope cannot be revoked alone: assign the role's scoped grants again too. The grant comes back as a new row, so it can take another place in `scopedRoles`, and a condition that reads a grant by its place, as `subject.scopedRoles.0`, can then read another grant.
+
+better-sqlite3 and `bun:sqlite` cannot hold that transaction (see [transactions and consistency](#transactions-and-consistency)). There a check between the two writes sees no grant. For a role that grants access, that denies. For a role that bans, it lets the subject in, so assign the ban's new window under a second role first, then revoke the first one. The second role must inherit the first, as `banned-2` inherits `banned` below, so every deny that targets the first reaches it, or each such deny must name it too. A role that does neither lifts the ban for good once the first is revoked:
+
+```ts
+await engine.admin.saveRole({ id: 'banned-2', name: 'Banned', permissions: [], inherits: ['banned'] })
+```
+
+`getSubjectGrantBoundary` exists here for the same reason: it answers the earliest *future* `starts_at` or `expires_at` across a subject's grants so the engine can cap its cache entry there, instead of serving a grant that lapsed thirty seconds into a sixty-second TTL.
+
+## Migrations
+
+The tables are regular Drizzle tables, so `drizzle-kit generate` against your barrel produces the migration and `drizzle-kit migrate` applies it. Schema changes that have shipped, in case you are upgrading across them:
+
+| Version | Change | What to do |
+| --- | --- | --- |
+| 6.1.0 | MySQL: the eight id and scope columns move to `utf8mb4_0900_bin` | Look for ids that collide first, then regenerate and add three lines to the migration: see [Upgrading MySQL to exact ids](#upgrading-mysql-to-exact-ids). |
+| 6.1.0 | MySQL: `created_at` and `updated_at` default to `UTC_TIMESTAMP(3)`. `CURRENT_TIMESTAMP(3)` wrote the session's local time, while drizzle writes and reads UTC | Regenerate: the migration sets the new default on the tables you have. Rows written before keep the time they got. |
+| 6.1.0 | MySQL: `uq_iam_assignments_subject_role_scope` is declared so that `drizzle-kit generate` writes a first migration MySQL takes | Nothing. The index is the same, and a migration generated over a 6.0.0 snapshot leaves it alone. |
+| 5.10.0 | SQLite's one unique index over `coalesce(scope, '')` becomes two partial ones | Regenerate. |
+| 5.8.1 | Postgres drops the unique indexes on policy and role `name`; MySQL and SQLite gain the CHECKs that a scope is not blank; MySQL gains the `inherits` default and `idx_iam_assignments_subject_scope` | Regenerate. An existing Postgres database keeps `uq_iam_policies_name` and `uq_iam_roles_name_scope` until you drop them. |
+| 5.6.0 | `iam_assignments` gains `starts_at`, `expires_at`, `attributes` on all three dialects | Regenerate. Existing rows get NULLs and behave exactly as before. |
+| 5.5.1 | `deleted_at` removed from all four tables, along with the adapter's opt-in `deletedAt IS NULL` filtering | Regenerate. If you were on 5.5.0 the column is dropped; nothing in the library ever wrote it. |
+| 5.5.0 | `iam_assignments` gains `updated_at` / `updated_by`; `ops.isNull` added | Regenerate, and pass `isNull`: scope moves need it. |
+| 5.2.0 | Tables and constraints prefixed with `iam_` (from `access_*`) | Rename the tables, or generate the migration and review the rename before applying. |
+| 3.2.0 | Schemas hardened and typed for all three dialects | Regenerate. SQLite users must switch to `json: 'string'`. |
+
+Because `json: 'native'` and `json: 'string'` are both accepted on read, flipping the mode does not need a data migration: old rows keep their encoding, new ones take the new one, and both parse.
+
+Swapping in your own table definitions is supported (extra columns, a different table name, a different physical column name) as long as the keys you pass in `tables.*` expose the property names the adapter reads. Those property names, not the table names, are the real contract:
+
+```
+policies:    id name description version algorithm rules targets createdBy updatedBy createdAt updatedAt
+roles:       id name description permissions inherits scope metadata createdBy updatedBy createdAt updatedAt
+assignments: id subjectId roleId scope startsAt expiresAt attributes createdBy updatedBy createdAt updatedAt
+attrs:       subjectId data createdBy updatedBy createdAt updatedAt
+```
+
+A table may leave out `startsAt`, `expiresAt` and `attributes`, but then it refuses a grant that asks for one, with `IAM_ASSIGN_OPTIONS_UNSUPPORTED` and the missing fields in `meta.fields`, before anything is written. A grant with `attributes` and no scope is refused the same way, since no read returns them. Up to 6.0.0 the value was dropped and the grant stored permanent, so on a table made before 5.6.0 "admin for one hour" was admin forever. A bound before the year 1 or after 9999 is refused with `IAM_ASSIGN_WINDOW_INVALID_DATE`, and so is a bound with milliseconds on a window column of your own that keeps whole seconds, such as drizzle's `integer({ mode: 'timestamp' })`, a Postgres `timestamp(0)` or a MySQL `datetime` with no fraction, which would move it by up to 999 ms. That refusal carries the step the column keeps in `meta.unitMs`, as `1000` for whole seconds or `100` for `datetime(1)`: round the bound to it, or give the column milliseconds.
+
+A consumer table that declares a secondary unique index of its own is the case the MySQL upsert branch protects; the shipped schemas have none.
+
+### Upgrading MySQL to exact ids
+
+6.1.0 moves the eight MySQL id and scope columns to `utf8mb4_0900_bin`. Under the old collation, ids that differ only in case or accents answered to one another, and so did trailing spaces where that collation ignores them, as `utf8mb4_unicode_ci` does. The adapter compares ids exactly as soon as you upgrade, and after the migration the database does too, so look first, before you upgrade. Stop every 6.0.0 process that writes to these tables first, an admin API, an import or a script among them, and keep it stopped until the upgrade: such a process can write again a row these checks look for, and the upgraded processes answer from it. If people choose their ids in your app, apply the migration before the upgrade or in the same deploy: until it runs, someone else can lock a user out, as [MySQL compares ids byte for byte](#mysql-compares-ids-byte-for-byte) says.
+
+<Steps>
+  <Step>
+    **Look for ids that already collide.** Run these on the database you are about to migrate:
+
+    ```sql
+    -- A subject whose grants are stored under more than one spelling.
+    SELECT subject_id, COUNT(DISTINCT CAST(subject_id AS BINARY)) AS spellings
+      FROM iam_assignments GROUP BY subject_id HAVING spellings > 1;
+
+    -- A grant whose role id is spelled differently from the stored role.
+    SELECT a.subject_id, a.role_id, r.id AS stored_role
+      FROM iam_assignments a JOIN iam_roles r ON r.id = a.role_id
+      WHERE CAST(a.role_id AS BINARY) <> CAST(r.id AS BINARY);
+
+    -- Attributes stored under another spelling of a subject that holds grants.
+    SELECT DISTINCT a.subject_id, s.subject_id AS attributes_stored_as
+      FROM iam_assignments a JOIN iam_subject_attrs s ON s.subject_id = a.subject_id
+      WHERE CAST(a.subject_id AS BINARY) <> CAST(s.subject_id AS BINARY);
+
+    -- Grants stored under another spelling of the id your app passes. Put your own table of users and its id column
+    -- in place of users and id. The join names the collation the iam columns had, so it folds whatever users.id has.
+    SELECT a.subject_id, u.id AS app_id, a.role_id, a.scope
+      FROM iam_assignments a JOIN users u
+        ON CONVERT(a.subject_id USING utf8mb4) COLLATE utf8mb4_0900_ai_ci
+         = CONVERT(u.id USING utf8mb4) COLLATE utf8mb4_0900_ai_ci
+      WHERE CAST(a.subject_id AS BINARY) <> CAST(CONVERT(u.id USING utf8mb4) AS BINARY);
+    ```
+
+    The last query names a collation in its join because a plain `a.subject_id = u.id` compares under the collation of `users.id` when that one ends in `_bin`, so only identical spellings join and the query finds nothing. `utf8mb4_0900_ai_ci` is the MySQL 8 default. If your iam tables were made under `utf8mb4_unicode_ci` or `utf8mb4_general_ci`, as many databases made before MySQL 8 are, put that one in both places, since it also ignores trailing spaces.
+
+    Each row they return is one user or role stored under two spellings, or two users whose ids differ only in case or accents. Rewrite the rows of one user or role to the spelling your app passes, in SQL, with an `UPDATE` that keeps each row:
+
+    ```sql
+    UPDATE iam_assignments SET subject_id = 'alice' WHERE CAST(subject_id AS BINARY) = CAST('ALICE' AS BINARY);
+    UPDATE iam_subject_attrs SET subject_id = 'alice' WHERE CAST(subject_id AS BINARY) = CAST('ALICE' AS BINARY);
+    ```
+
+    Do not do it through `engine.admin`. A grant to `alice` while the grants of `ALICE` are stored is refused, and on 6.0.0 it was skipped as a duplicate, so the revoke of `ALICE` after it removes the only ban, and the other order lifts the ban between the two calls. Delete a row only when its role grants access: deleting a grant of a role that a deny targets, such as `banned`, lets the user past the deny. Leave the rows of two users until the migration, as the next paragraph says. Rewriting the grants of `ALICE` to `alice` would give `alice` the roles of another person. Check the spelling your app passes as well, before you upgrade: the last query does that against your own table of users, and it finds a user whose only grant is a ban under another spelling, which the first three miss. If your app sends `Alice` and the rows say `alice`, that subject has no grants as soon as 6.1.0 runs, and every check for it is denied while its attributes are stored as `alice`. No grants can widen access too, because a deny that targets a role, such as `banned`, stops applying. After the migration it has no attributes either. Missing attributes can widen access, because a deny that tests `subject.attributes.suspended` stops matching. A grant from the second query that you leave alone points at a role that no longer exists, since MySQL does not check the foreign key again.
+
+    The rows of two users whose ids differ only in case or accents, or in trailing spaces on a table that ignores them, as can happen when people choose their ids, need more care. The table cannot hold them apart until the migration, so leave them until then, but do not take them as each user's own. 6.0.0 read and wrote the two ids as one subject. The attributes stored under one spelling may hold what your app set for the other user, a `suspended` among them, and a grant stored under one spelling may be one your app made or moved for the other. After the migration each id reads only what is stored under exactly that id. If an admin suspended `alice` while the bag was stored as `ALICE`, then after the migration `alice` is no longer suspended, and `ALICE` is. So right after the migration, set the attributes of both users again from your app's own records, deny attributes such as `suspended` first, and check their grants against those records too. The third query finds only subjects that hold grants, so look for such pairs in your own list of users as well.
+  </Step>
+  <Step>
+    **Look for grants that 6.0.0 cut short.** `assignRole` stored the first 191 characters of a longer subject id or scope, so the grant went to whoever holds that shorter id:
+
+    ```sql
+    SELECT id, subject_id, role_id, scope FROM iam_assignments
+      WHERE CHAR_LENGTH(subject_id) = 191 OR CHAR_LENGTH(scope) = 191;
+    ```
+
+    Review every row, and revoke the ones your app did not mean. Revoke with the id as stored: the longer one matches nothing, and 6.1.0 refuses to grant it. MySQL runs in strict mode by default. Without it, every write could cut an id, and in either mode MySQL cuts trailing spaces past 191 characters, so run the same check on `iam_subject_attrs.subject_id`, `iam_roles.id` and `iam_policies.id` too.
+  </Step>
+  <Step>
+    **Generate the migration and add three lines.** `drizzle-kit generate` writes one `ALTER TABLE ... MODIFY COLUMN` per column. Put `SET FOREIGN_KEY_CHECKS = 0` before them and `SET FOREIGN_KEY_CHECKS = 1` after them. `fk_iam_assignments_role` needs `role_id` and `iam_roles.id` on the same collation, and MySQL refuses to change one side while it checks the key (error 3780). Then rebuild `uq_iam_assignments_subject_role_scope`, which keeps the old collation inside its `coalesce` until it is made again:
+
+    ```sql
+    SET FOREIGN_KEY_CHECKS = 0;--> statement-breakpoint
+    ALTER TABLE `iam_assignments` MODIFY COLUMN `id` varchar(191) character set utf8mb4 collate utf8mb4_0900_bin NOT NULL;--> statement-breakpoint
+    -- ... the other seven ALTER TABLE lines drizzle-kit wrote, each ending in --> statement-breakpoint ...
+    SET FOREIGN_KEY_CHECKS = 1;--> statement-breakpoint
+    ALTER TABLE `iam_assignments` DROP INDEX `uq_iam_assignments_subject_role_scope`,
+      ADD UNIQUE INDEX `uq_iam_assignments_subject_role_scope` (`subject_id`, `role_id`, (coalesce(`scope`, '')));
+    ```
+
+    `drizzle-kit migrate` runs a migration on one connection, so the `SET` lines hold for the statements between them. Without them, `drizzle-kit migrate` stops at the `role_id` line, which MySQL refuses, and prints no error; it only exits with code 1. MySQL keeps what the two lines before it changed, so only `iam_assignments.id` and `subject_id` are then `utf8mb4_0900_bin`, 2 of the 8 columns, and the migration is not marked as applied. Add the lines and run `drizzle-kit migrate` again: it runs the whole migration again and finishes.
+  </Step>
+  <Step>
+    **Apply it, then check that every grant still has its role.** This should return no rows:
+
+    ```sql
+    SELECT a.subject_id, a.role_id FROM iam_assignments a
+      LEFT JOIN iam_roles r ON r.id = a.role_id WHERE r.id IS NULL;
+    ```
+
+    Then set the attributes of the two users from step 1 again, deny attributes first, as that step says.
+  </Step>
+</Steps>
+
+## Errors
+
+The codes every adapter shares are in [thrown errors](/duck-iam/adapters#thrown-errors). Drizzle also raises:
+
+| Code | When |
+| --- | --- |
+| `IAM_ENGINE_INVALID_CONFIG` | The constructor is given an option it does not know, no `db`, `tables` or `ops`, or a `dialect` or `json` it does not speak. A scope move without `ops.isNull` throws it too (`field: 'ops.isNull'`). |
+| `IAM_ENGINE_PARAM_INVALID` | An id, a scope, a name or a description is longer than its column (`reason: 'too-long'`), or, on a MySQL table that still ignores case, another spelling of the id is stored (`reason: 'collides'`). |
+| `IAM_ASSIGN_GRANT_HELD` | `assignRole`, or a scope move, meets the same grant held with another window or other attributes. Nothing is written; revoke first. |
+| `IAM_ASSIGN_WINDOW_EMPTY` | A grant's `startsAt` is not before its `expiresAt`. |
+| `IAM_ASSIGN_WINDOW_INVALID_DATE` | A bound before the year 1 or after 9999, or one with milliseconds on a column that keeps whole seconds. |
+| `IAM_ASSIGN_OPTIONS_UNSUPPORTED` | An `expiresAt` that is not ahead of the clock, a grant option on a table of your own that has no column for it, or `attributes` on an unscoped grant. |
+| `IAM_ENGINE_BATCH_NOT_ATOMIC` | Outside a transaction, a batch the adapter cannot write whole. Nothing is written. |
+| `IAM_DRIZZLE_TIMESTAMP_UNREADABLE` | A grant bound the adapter cannot read, as Postgres text in a `DateStyle` other than ISO. Every read of that subject fails, so its checks are denied. |
+| `IAM_DRIZZLE_CHARSET_UNSUPPORTED` | On MySQL, the connection's character sets are not all `utf8mb4`. Every call is refused. |
+
+### Row validation
+
+Every read runs each row through `parsePolicyRow` / `parseRoleRow` from `@gentleduck/iam/core/validate`, and every failure is reported through `onPolicyError` with `{ adapter: 'drizzle', rowId }` and the joined validator issues. Then the read throws.
+
+A bad **policy** row throws `IAM_UNREADABLE_POLICY` (`meta: { adapter: 'drizzle', policyId, detail }`) and a bad **role** row throws `IAM_UNREADABLE_ROLE` (`meta: { adapter: 'drizzle', roleId, detail }`), so one unreadable row fails every read of its table and the engine denies everything until it is repaired. That cost is the point: a dropped row may be the one that denies, as [row validation](/duck-iam/adapters/custom#row-validation) on the custom adapter page explains. `getPolicy` and `getRole` on a corrupt row throw rather than returning `null`, because a corrupt row must not be able to impersonate a deleted one.
+
+Both halves of the parse are covered: a JSON column that will not parse, and one that parses into the wrong shape. The second is the nastier: a `rules` value that was encoded twice parses to the string `'[]'`, which reads loosely like a policy with no rules, and under `deny-overrides` that is a policy that denies nothing. On a text column, as SQLite's, it is refused. A Postgres `jsonb` column holding a JSON string is different: the adapter decodes it once more, since `json: 'string'` and bun-sql stored values there as strings, so `'"[]"'` reads as `[]`, a policy with no rules, and rules stored as a string read as those rules. A plain `[]` is valid: a policy with no rules.
+
+JSON the adapter reads as text, as on SQLite or with `json: 'string'`, must give each key once in each object. Text that gives one twice, such as `{"suspended":true,"suspended":false}`, is refused as JSON that does not parse is, and the report names the key: a policy or role row throws as above, a bag, the subject's own or a grant's, throws `IAM_ATTRIBUTES_CORRUPT` with `reason: 'parse-failed'`. `JSON.parse` keeps the later of two equal keys, while SQLite's `json_extract` and `json_set` act on the first, so up to 6.0.0 a hand edit, a text append or a `json_object` with a key given twice made the adapter read a deny's `effect` or a suspension otherwise than the store, and the next write erased the other copy. The library never writes such text. A `jsonb` column keeps one copy of each key, so Postgres is not affected.
+
+Subject attributes follow the same rule.
+
+<Callout tone="warning" title="SEC-058: a corrupt attribute blob throws, it does not return `{}`">
+  `getSubjectAttributes` throws `IAM_ATTRIBUTES_CORRUPT` (`meta: { adapter: 'drizzle', subjectId, reason: 'parse-failed' | 'not-object' }`) when the stored `data` will not parse or is not a plain object. Returning `{}` would silently strip every ABAC condition and flip decisions without any operator signal. The engine routes the throw through `onError`, fails closed with a deny, and records it on `onMetrics`. Since 2.1.0.
+</Callout>
+
+`setSubjectAttributes` on a bag the read refuses reports it through `onPolicyError` and throws the same `IAM_ATTRIBUTES_CORRUPT`, so a write of other keys cannot drop the deny keys the bag holds. A write that names every key the read refuses repairs the bag: the keys that still read are kept, and the named ones take the values it gives. So `setSubjectAttributes('u1', { profile: null })` repairs a bag whose only bad key is a nested `profile`, and keeps its `suspended`. A bag that does not parse, or is not an object, has nothing to keep: fix that row in SQL. The adapter refuses a bag that would read back as corrupt or as other values, a nested value, `undefined`, `NaN` or `Infinity` among them, so the library's own writes no longer make one. Up to 6.0.0 a nested value was stored, and the next write of any key found the bag corrupt and merged onto `{}`, so a deny attribute such as `suspended` written before it was gone. A query that fails is not corruption: the call rejects and nothing is written.
+
+A store 6.0.0 wrote can hold such bags. Each still holds its deny keys, but the app's next write to it is refused, so find and repair them when you upgrade. Every read of such a bag throws, so ask the adapter for each one:
+
+```ts
+import { hasIamErrorCode } from '@gentleduck/iam'
+
+for (const { subjectId } of await db.select({ subjectId: iamSubjectAttrs.subjectId }).from(iamSubjectAttrs)) {
+  try {
+    await adapter.getSubjectAttributes(subjectId)
+  } catch (err) {
+    if (!hasIamErrorCode(err, 'IAM_ATTRIBUTES_CORRUPT')) throw err
+    console.log(subjectId) // read its data column, then write null to each nested key, or fix the row in SQL
+  }
+}
+```
+
+## Limits
+
+The drivers cannot all keep every text a JavaScript string can hold, so the engine refuses such text before it reaches the store. The two sections below say what each driver does with it, and how to find what 6.0.0 stored.
+
+### Text that is not well-formed
+
+node-postgres, mysql2, `node:sqlite` and better-sqlite3 each write half of a UTF-16 surrogate pair on its own, such as `'\uD800'`, to a text column as U+FFFD, and send a lookup by such text the same way. So `x\uD800`, `x\uDBFF` and `x\uFFFD` are one subject id, role id or scope to the database. `bun:sqlite` is the exception: it writes such a half as the three bytes `ED A0 80` to `ED BF BF`, which are not UTF-8, and every SQLite driver reads them back as three U+FFFD. So a role 6.0.0 saved as `r\uD800` through `bun:sqlite` lists as `r\uFFFD\uFFFD\uFFFD`, and its grants still work. A JSON column is different: Postgres `jsonb` and MySQL `JSON` refuse such text, so the write fails, and SQLite keeps it.
+
+In 6.0.0 that let a check for `x\uD800` read the roles and attributes of `x\uFFFD` and allow what they allow. Saving a policy `p\uDBFF` replaced the policy `p\uD800`, deny or not. On SQLite, a deny that targets the role `r\uD800` reached none of its holders, because the role and its grants were kept as `r\uFFFD`.
+
+The engine now refuses such text for every adapter. A check for such a subject id denies with `IAM_VALIDATION_FAILED`, reported to `onError`, before the adapter is asked. `engine.admin` refuses such an id or scope on a grant, and such a subject id on `setAttributes`. A save, an import and the adapter's own `savePolicy` and `saveRole` refuse such text anywhere in a policy or role, keys included, and U+0000, which Postgres refuses in text and `jsonb`. In 6.0.0 such text in a description stopped an import on Postgres or MySQL at that row, with the allows before it written and the denies after it not. A read still takes a row 6.0.0 stored with such text where nothing compares it. `revokeRole`, `deleteRole` and `deletePolicy` still take such ids, so what 6.0.0 stored can be removed. The database looks the id up as U+FFFD, so `revokeRole('x\uD800', ...)` also revokes that role from `x\uFFFD`, and `deleteRole('r\uD800')` deletes the role kept as `r\uFFFD` with the `inherits` edges that name it in either form. 6.0.0 left those edges, so a role saved again as `r\uFFFD` was inherited again. On SQLite the same calls by an id as the store lists it, with three U+FFFD in place of the half, or by the half itself, also reach a row `bun:sqlite` wrote that way, and `deleteRole` takes the `inherits` edges that name it by the half, also when it runs again after a sweep that failed. So does `updateAssignmentScope`, by such a subject, role or `fromScope`, and at `toScope` it takes such a row as the grant already there. Before, they matched nothing and reported success, and the holder kept the role; a move reported no grant to move. `r\uD800` and `r\uDBFF` both list as `r\uFFFD\uFFFD\uFFFD`, so when the id reaches two stored rows, the call is refused with `IAM_ENGINE_PARAM_INVALID` (`reason: 'collides'`) before it writes, rather than removing both: name each by its half, or a real `r\uFFFD\uFFFD\uFFFD` by the id as stored once the other is gone. A move is refused the same way when one scope holds the grant of one stored form of the subject or the role and the other scope a grant of the other form, since it would drop the first and leave the second. A `deleteRole` leaves an edge to a role that is still stored under other bytes. `revokeRoles` reports `changed: true` for a grant it removed that the store keeps in either form; it reported `changed: false`, so an audit log that trusts it missed the revoke. Calling the adapter directly skips all of this, except its own `assignRole` and `assignRoleMany`, which refuse such ids and scopes too, `updateAssignmentScope`, which refuses such a `toScope`, and `setSubjectAttributes`, which refuses such a subject id.
+
+A 6.0.0 store can hold grants and attributes written under such a subject id, which the U+FFFD form of the id now reads, and grants in a scope written that way, which a request in the original scope missed. The engine now refuses such a request. Stop every 6.0.0 process that writes to these tables before you look, since it can write such a row again. Look for U+FFFD in the id and scope columns:
+
+```sql
+-- Postgres
+SELECT subject_id, role_id, scope FROM iam_assignments
+WHERE strpos(subject_id || role_id || coalesce(scope, ''), U&'\FFFD') > 0;
+SELECT subject_id FROM iam_subject_attrs WHERE strpos(subject_id, U&'\FFFD') > 0;
+
+-- MySQL
+SELECT subject_id, role_id, scope FROM iam_assignments
+WHERE LOCATE(UNHEX('EFBFBD'), CAST(CONCAT(subject_id, role_id, COALESCE(scope, '')) AS BINARY)) > 0;
+
+-- SQLite; the GLOB finds what bun:sqlite wrote
+SELECT subject_id, role_id, scope FROM iam_assignments
+WHERE instr(subject_id || role_id || coalesce(scope, ''), char(65533)) > 0
+   OR hex(subject_id || role_id || coalesce(scope, '')) GLOB '*ED[AB]*';
+```
+
+Run the same test on `iam_subject_attrs`, `iam_policies` and `iam_roles`. The GLOB can also list a row without such bytes, where the hex digits of two characters line up; look at its `hex()` to tell. A U+FFFD your own ids hold on purpose is fine. One that came from half of a pair names a subject, role or scope that requests still send the original way, so grant its roles to a well-formed id and revoke the old grants. On SQLite, a policy or role that kept such text in a target, a scope, an `inherits` edge or a condition makes every check deny after the upgrade, until you save it again with well-formed text. `JSON.stringify` writes only half of a pair as an escape that starts `\ud`, so this finds them:
+
+```sql
+SELECT id FROM iam_policies WHERE targets LIKE '%\ud%' OR rules LIKE '%\ud%';
+SELECT id FROM iam_roles WHERE inherits LIKE '%\ud%' OR permissions LIKE '%\ud%';
+```
+
+### U+0000, and a leading U+FEFF or U+FFFE
+
+Two SQLite drivers hand back another text than the one they were given:
+
+- Node's `node:sqlite` binds a text whole, but reads a text column back only up to its first U+0000. In 6.0.0 a grant at `acme\u0000x`, a scope a user could choose such as an org slug, read back as a grant at `acme`, and every check honored it there. A revoke at `acme` missed it, with no error.
+- `bun:sqlite`, measured on Bun 1.4.3, drops a U+FEFF at the start of a text it binds, so `\uFEFFbob` is stored and looked up as `bob`. It drops a U+FFFE at the start too, and swaps the two bytes of each character after it, so `\uFFFEbob` is stored and looked up as `\u6200\u6F00\u6200`. So a check for `\uFEFFbob` read the grants and attributes of `bob`, with no write at all. It keeps either one past the start, as every driver does.
+
+better-sqlite3 keeps all of them, and so does `node:sqlite` under Bun, which is Bun's own. Postgres refuses U+0000 in text. No real id or scope holds any of them.
+
+The engine now refuses such text where it refuses half a surrogate pair. A check for such a subject id is denied with `failure: 'input'`, before the adapter is asked, and so is a request whose `scope` or `resource.id` holds such text, so your own lookup of that id cannot read another row. `engine.admin` refuses it in a grant's subject id, role id or scope, the target of a move, and the subject id of `setAttributes` and `getAttributes`. This adapter's own `assignRole` and `assignRoleMany` refuse it too, and so do its `updateAssignmentScope` in `toScope` and its `setSubjectAttributes` in the subject id. Up to 6.0.0 those two took it, so an app that called the adapter directly could move a grant to a scope the driver reads as another, where a revoke missed it, or write the attributes of another subject. `savePolicy` and `saveRole` refuse a U+FEFF or U+FFFE at the start of an id or a role's scope, as they refuse U+0000 anywhere.
+
+Revokes still take such text, and so does the scope a move starts from, so what 6.0.0 stored can go. Revoke a grant by its exact text. On `node:sqlite` read the scope as a blob and decode it as UTF-8, since the driver gives back only the part before U+0000. These find such grants on SQLite:
+
+```sql
+-- A scope that holds U+0000, which node:sqlite reads only up to it
+SELECT subject_id, role_id, hex(scope) FROM iam_assignments WHERE instr(cast(scope AS blob), x'00') > 0;
+
+-- An id or a scope that holds U+0000 or U+FEFF or U+FFFE, which better-sqlite3 and node:sqlite store
+SELECT hex(subject_id), hex(role_id), hex(scope) FROM iam_assignments
+WHERE instr(cast(subject_id || role_id || coalesce(scope, '') AS blob), x'00') > 0
+   OR instr(cast(subject_id || role_id || coalesce(scope, '') AS blob), x'efbbbf') > 0
+   OR instr(cast(subject_id || role_id || coalesce(scope, '') AS blob), x'efbfbe') > 0;
+```
+
+A grant `bun:sqlite` was asked to make at `\uFEFFacme` is stored at `acme`, so neither query finds it: look for grants in your audit log that name such a scope.
+
+## Testing
+
+The adapter's own tests run the shared [compliance suite](/duck-iam/adapters/custom#verify-with-the-compliance-suite) against SQLite in memory, and against Postgres in a container. For your app's tests, point it at a fresh SQLite database through `better-sqlite3`, with the SQLite schema and `json: 'string'`:
+
+```ts
+import Database from 'better-sqlite3'
+import { and, eq, isNull, or } from 'drizzle-orm'
+import { drizzle } from 'drizzle-orm/better-sqlite3'
+import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
+import { IamDrizzleAdapter } from '@gentleduck/iam/adapters/drizzle'
+import { iamAssignments, iamPolicies, iamRoles, iamSubjectAttrs } from '@gentleduck/iam/adapters/drizzle/sqlite'
+
+function makeAdapter() {
+  const db = drizzle(new Database(':memory:'))
+  migrate(db, { migrationsFolder: './drizzle' }) // the migrations drizzle-kit generated from the SQLite schema
+  return new IamDrizzleAdapter({
+    db,
+    tables: { policies: iamPolicies, roles: iamRoles, assignments: iamAssignments, attrs: iamSubjectAttrs },
+    ops: { and, eq, isNull, or },
+    dialect: 'sqlite',
+    json: 'string',
+  })
+}
+```
+
+SQLite tells you nothing about a MySQL collation or a Postgres `DateStyle`, so run the tests that matter for those against the database you ship on.
+
+## Gotchas
+
+- **`assignRole` is idempotent, `savePolicy` is an upsert, `revokeRole` is a no-op on an unknown grant.** All three tolerate repetition. A repeat of `assignRole` with another window or other attributes throws `IAM_ASSIGN_GRANT_HELD`; revoke first. `admin.import({ mode: 'merge' })` relies on the upserts.
+- **The engine, not the adapter, applies `adapterTimeoutMs`.** `IReadOptions.signal` is accepted for interface compatibility and ignored (Drizzle's builders take no signal) so a slow query keeps running in the background after the engine has already timed out and failed closed. Keep these queries fast, and set statement timeouts at the database.
+- **`listPolicies` and `listRoles` select the whole table.** The engine refuses result sets over `maxPolicies` / `maxRoles` (both default `10_000`). Raise the caps rather than paginating inside the adapter.
+- **A deleted role takes its assignments with it.** The adapter deletes them itself rather than leave them to the FK cascade, because SQLite checks a foreign key only on a connection that runs `PRAGMA foreign_keys = ON`, and `bun:sqlite` and the `sqlite3` shell do not. For the same reason `assignRole` and `assignRoleMany` look the role up before they write, and again after: a role deleted in between is refused with `IAM_ROLE_NOT_FOUND`, and its grants go. `deleteRole` deletes the grants before the role and again after it, so a grant made while it runs goes too. Inside a transaction of your own, other connections still see the role until it commits, so without the foreign key, delete roles outside one. Deleting a *policy* affects nothing else.
+- **`deleteRole` writes back only what it read.** It reads every role once, with the text each `inherits` column holds, then takes the deleted id out of each role that inherits it with an `UPDATE` of `inherits` alone, only where the column still holds that text, exactly. So it matches every form the adapter reads: a JSON array in a `jsonb` or `json` column, a JSON string holding the list, which `json: 'string'` stores in such a column, and a text column of your own. An `UPDATE` creates no row, so a role another admin deleted meanwhile stays deleted, and a `saveRole` made meanwhile keeps what it saved. The adapter reads the row again after each write and, while it still inherits the deleted id, writes from what it holds now, five times at most. Then `deleteRole` reports the row through `onPolicyError` with `rowId: "roles:<id>"`, and rejects once the other roles are written: call it again. A row read again unchanged after a write that missed it cannot be compared, as with a SQLite text holding a byte that is not UTF-8, which the driver reads with U+FFFD in its place. That row is reported at once: save that role again, then call `deleteRole` again. A role row it cannot read is reported, the others are still written, and `deleteRole` rejects with `IAM_UNREADABLE_ROLE`. Fix or delete that row, then call `deleteRole` again. Up to 6.0.0 the `UPDATE` set `inherits` over whatever the row held by then, so an inherit an admin took away meanwhile came back, and with it the permissions of that parent. Any error stopped the rewrite, a row it could not read included, so the roles after that row kept their edge. To find edges left that way, fix or delete any role row the adapter cannot read, since `listRoles` throws on one, then run `validateRoles(await adapter.listRoles())` from `@gentleduck/iam/core/validate` and look for `DANGLING_INHERIT`. Call `deleteRole` with the missing id to take them away. If a role has been created under that id since, the edges no longer dangle and `deleteRole` would delete the new role: look at each role that inherits that id instead, and save the ones that should not inherit the new role without it.
+- **`assignRoleMany` and `revokeRoleMany` return `null` on MySQL,** which has no `RETURNING`. That is not "nothing was written": the grants land, and `null` says the driver cannot name which of them were new, so the engine leaves `changed` off the outcome rather than guessing.
+- **Batch guards run over the whole batch before the first write.** One bad row refuses the batch entirely; a partially-applied revocation is the worse of the two outcomes. On Postgres and SQLite a grant batch refused after its insert, as for a role deleted meanwhile, deletes the rows it stored before it throws. MySQL names no rows it stored, so there the grants of the other roles stay.
+- **An id, a scope, a name or a description longer than its column is refused before anything is written,** with `IAM_ENGINE_PARAM_INVALID` (`meta: { name, reason: 'too-long', length }`). On MySQL that is 191 characters, and 1,024 for a description, counted as MySQL counts them, so an emoji is one. The adapter reads the limit from the column type: a table of your own with `varchar(n)` gets the same check, and a `text` column, which Postgres and SQLite ship, has no limit. On Postgres a policy or role id, or a role scope, over 2,692 bytes of UTF-8 is refused too, with the byte count as `length`: that is the largest key its index holds, and Postgres refused a longer one at the write with a driver error. A grant, assigned or moved, is refused the same way when its subject id, role id and scope pass 2,667 bytes together, with `name: 'subjectId, roleId, scope'`, since one entry of the grant index holds all three. Postgres compresses a long entry first, so a few longer keys of repeated text that it would take are refused too. On MySQL a save refuses a rule list, a permission list or metadata nested deeper than the 100 levels a `JSON` column keeps, with `IAM_VALIDATION_FAILED` and `LIMIT_EXCEEDED` at the field. `import` asks the same of every row before its first write, through `assertWritableId` and `assertWritableRow`, so such a row no longer stops it halfway. Before 6.1.0 MySQL kept the first 191 characters of a longer id, so the grant went to whoever holds that prefix. [Upgrading MySQL to exact ids](#upgrading-mysql-to-exact-ids) has the query that finds those grants.
+- **On MySQL a number in a `JSON` column must keep its value.** MySQL's JSON parser keeps some numbers of 16 and 17 significant digits as a neighbour, so a score of 0.9999999999999999 was stored as 1, and a deny on `score lt 1` let that subject through. A save, a grant with `attributes` and `setSubjectAttributes` now refuse a number with more than 15 significant digits, or one that needs a power of ten past 10^22 either way, such as 1.5e-30, unless it is a whole number below 2^63, with `IAM_VALIDATION_FAILED` (`INVALID_TYPE` at the number) for a policy or a role and `IAM_ATTRIBUTES_INVALID` (`reason: 'not-storable'`, with the `key`) for attributes. A whole number from 2^63 up to 10^21, such as 1e20, is refused too, since no run has shown MySQL keep it. Store such a value as a whole number in a smaller unit, such as a score in basis points, or round it in the direction that keeps every deny on it true. Rounded to the nearest 15 digits, 0.9999999999999999 is 1, which gets past a deny on `score lt 1`; rounded down, it is 0.999999999999999, which does not. A value such as 1.5e-30 stays refused however you round it to 15 digits. Rows stored before still read. `setSubjectAttributes` writes the stored bag again with the keys you pass, so a stored number of that kind is refused there too, with its key: pass a corrected value for that key in the same call. Postgres `jsonb` and SQLite keep every number, so nothing changes there.
+- **On MySQL a write is refused while another spelling of its id is stored,** with `IAM_ENGINE_PARAM_INVALID` (`meta: { name, reason: 'collides' }`), on a table that still ignores case and accents, or trailing spaces. That covers a save, a `deleteRole` and a `deletePolicy`. An import asks first, through `idsKeptAsOne`, so two ids of a snapshot the column takes for one, or one and a stored id of another spelling, are refused before its first write, with `with` naming the other row: see [import](/duck-iam/advanced/engine/admin). An `updateAssignmentScope` is refused while a grant of another spelling sits at either scope, and returns `false` when only another spelling holds the grant. Reading attributes stored only under another spelling is refused the same way, so every check for that subject is denied, even one that only tests roles, and someone else can cause that until the migration runs. See [MySQL compares ids byte for byte](#mysql-compares-ids-byte-for-byte).
+- **The shipped MySQL schema needs MySQL 8.0.17 or later,** for `utf8mb4_0900_bin`. MariaDB has no such collation.
+- **drizzle-kit 0.31 quotes a MySQL unique index over an expression with a comma as column names.** It splits the parts of the index at every comma. The shipped schema gives the `coalesce` of `uq_iam_assignments_subject_role_scope` in two pieces, split at its comma, so the first migration comes out right. Do the same in a unique index of your own. A migration that adds such an index to a table that already exists comes out wrong whichever way you declare it, so write that line by hand, as step 3 of [Upgrading MySQL to exact ids](#upgrading-mysql-to-exact-ids) does. And `drizzle-kit push` cannot read such an index back from the database, so it stops with `Expected string, received null` once the table has it: use `generate` and `migrate`.
+
+## See also
+
+- [Adapters overview](/duck-iam/adapters) for how the four stores fit together
+- [Prisma adapter](/duck-iam/adapters/prisma) for the same tables behind Prisma Client
+- [Custom adapter](/duck-iam/adapters/custom) for the full interface contract and the compliance suite
+- [Scoped roles](/duck-iam/core/roles/scoped) for what a scope means at evaluation time
+- [Validation](/duck-iam/advanced/validation) for the `parsePolicyRow` / `parseRoleRow` result shape

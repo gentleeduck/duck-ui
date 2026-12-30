@@ -21,6 +21,7 @@ One guarded request, from cookie to decision.
     participant C as "Client"
     participant H as "Your handler"
     participant A as "auth (AuthEngine)"
+    participant I as "iamAdapter"
     participant P as "projectToSubject"
     participant E as "engine (IamEngine)"
     C->>H: "DELETE /api/orgs/org-1/posts/123 with session cookie"
@@ -31,12 +32,14 @@ One guarded request, from cookie to decision.
     else "resolved"
         H->>A: "auth.orgs.resolveMembership(orgId, identity.id, {}).orNull()"
         A-->>H: "Org.Membership with roles, or null"
-        H->>P: "projectToSubject(identity, session, membership)"
+        H->>I: "iamGrantsOf(identity.id)"
+        I-->>H: "the grants engine.admin gave"
+        H->>P: "projectToSubject(identity, session, membership, iamGrants)"
         P-->>H: "IamRequest.ISubject"
         H->>E: "engine.authorize({ subject, action, resource, scope })"
         E-->>H: "IDecision or boolean"
         alt "denied"
-            H-->>C: "403"
+            H-->>C: "403, or 404 to a non-member"
         else "allowed"
             H-->>C: "204"
         end
@@ -59,11 +62,15 @@ The projection is not always needed. Pick a lane based on where role assignments
 
 `authorize()` takes a fully-built `IamRequest.IAccessRequest` including the subject, so nothing about the person is loaded or cached; you own freshness. Use `can()` when duck-iam is the system of record for role assignments, and `authorize()` with a projection when duck-auth org memberships are. The rest of this page is about the second.
 
+The `authorize()` lane reads nothing from the iam adapter by itself. A role given through `engine.admin`, the admin router or the [cookbook's suspension](/duck-iam/guides/cookbook#deny-a-suspended-subject-regardless-of-role) lives there, so it reaches this lane only when the projection reads it, as the handler below does. A role kept in a membership covers only that membership's org: a `suspended` role in `org-1` stops nothing in `org-2`.
+
 ## `projectToSubject`
 
-```ts title="src/lib/project-to-subject.ts"
+```ts title="src/lib/project-to-subject.ts" check=fragment
 import type { Identities, Org, Sessions } from '@gentleduck/auth/core'
 import type { IamRequest } from '@gentleduck/iam/core'
+// The adapter your engine reads.
+import { iamAdapter } from './engine'
 
 export type Profile = {
   username: string
@@ -71,18 +78,36 @@ export type Profile = {
   displayName?: string
 }
 
+// The grants engine.admin gave this identity, such as a `suspended` ban, as the iam adapter keeps them.
+export type IamGrants = {
+  roles: readonly string[]
+  scopedRoles: readonly IamRequest.IScopedRole[]
+}
+
+export async function iamGrantsOf(identityId: string): Promise<IamGrants> {
+  const [roles, scopedRoles] = await Promise.all([
+    iamAdapter.getSubjectRoles(identityId),
+    iamAdapter.getSubjectScopedRoles?.(identityId),
+  ])
+  return { roles, scopedRoles: scopedRoles ?? [] }
+}
+
 export function projectToSubject(
   identity: Identities.Me<Profile>,
   session: Sessions.Me,
   membership: Org.Membership | null,
+  iamGrants: IamGrants,
 ): IamRequest.ISubject {
   return {
     id: identity.id,
-    // Global roles. Empty here because this app keeps every grant org-scoped.
-    roles: [],
-    // Org-scoped grants. `engine.authorize` merges the entries whose `scope`
-    // matches `request.scope` into the effective role list.
-    scopedRoles: membership ? membership.roles.map((role) => ({ role, scope: membership.orgId })) : [],
+    roles: [...iamGrants.roles],
+    // The iam adapter's scoped grants, then the membership's roles in its org.
+    // `engine.authorize` merges the entries whose `scope` matches `request.scope`
+    // into the effective role list.
+    scopedRoles: [
+      ...iamGrants.scopedRoles,
+      ...(membership ? membership.roles.map((role) => ({ role, scope: membership.orgId })) : []),
+    ],
     attributes: {
       email: identity.profile.email,
       emailVerified: identity.emailVerified,
@@ -93,6 +118,8 @@ export function projectToSubject(
       fresh: session.fresh,
       tenantId: session.tenantId ?? '',
       impersonating: session.actingAs !== null,
+      // The person behind an impersonation, so an audit log can name them.
+      operatorId: session.actingAs?.realIdentityId ?? null,
     },
   }
 }
@@ -103,92 +130,120 @@ export function projectToSubject(
 | iam `ISubject` field | duck-auth source | Note |
 |---|---|---|
 | `id` | `identity.id` | The auth identity ID doubles as the iam subject ID |
-| `roles` | none | Identities carry **no** `roles` field. Roles exist only on `Org.Membership.roles` |
-| `scopedRoles` | `membership.roles` mapped to `{ role, scope }` | `scope` is your org ID; `IScopedRole` also accepts per-grant `attributes` |
+| `roles` | the iam adapter's global grants | Identities carry **no** `roles` field. These are the roles `engine.admin` gave with no scope |
+| `scopedRoles` | the iam adapter's scoped grants, and `membership.roles` mapped to `{ role, scope }` | `scope` is your org ID; `IScopedRole` also accepts per-grant `attributes`, which a condition reads through `subject.grants` |
+| `grants` | none: leave it out | The engine sets it on every check to the grants of `scopedRoles` held at the request's scope, and replaces one you pass |
 | `attributes.email` | `identity.profile.email` | There is **no** top-level `identity.email`; email lives inside `profile` |
 | `attributes.emailVerified` | `identity.emailVerified` | This one **is** top-level |
 | `attributes.aal` | `session.aal` | `1` \| `2` \| `3`, not the string `'aal2'` |
 | `attributes.factors` | `session.factors[].method` | Method names only, such as `'password'` or `'totp'` |
-| `attributes.sessionKind` | `session.kind` | `'guest'` \| `'user'` \| `'apikey'` |
+| `attributes.sessionKind` | `session.kind` | `'guest'` \| `'user'` \| `'apikey'`. An `apikey` session is a machine acting with its owner's identity |
 | `attributes.tenantId` | `session.tenantId` | Tenant lives on the **session**, not the identity |
+| `attributes.impersonating` | `session.actingAs` | `true` while an operator acts as this identity |
+| `attributes.operatorId` | `session.actingAs.realIdentityId` | The operator behind an impersonation, `null` otherwise. Log it beside the subject ID |
 
-`IamRequest.ISubject` has exactly four fields: `id`, `roles`, `scopedRoles?`, `attributes`. Everything a policy condition needs to read must be inside `attributes`, reachable at the dot-path `subject.attributes.<key>`. A value is a string, a number, a boolean, `null`, a list of those, or a flat record of them, so map objects and dates to one of these, as `factors` does above.
+`IamRequest.ISubject` has five fields: `id`, `roles`, `scopedRoles?`, `grants?` and `attributes`, and you fill four of them, since the engine sets `grants` itself. Everything else a policy condition needs to read must be inside `attributes`, reachable at the dot-path `subject.attributes.<key>`. A grant's own `attributes` are read by the grant's place in `subject.grants`, as `subject.grants.0.attributes.<key>`, the grants held at the request's scope; a place in `subject.scopedRoles` counts the grants of every org the session holds. A value is a string, a number, a boolean, `null`, a list of those, or a flat record of them, so map objects and dates to one of these, as `factors` does above.
 
-<Callout tone="warning" title="List the inherited roles too, if a policy asks for one">
-The roles you project bring every permission they inherit. But a policy that selects on a role, through its target or a condition on `subject.roles`, sees only the roles you listed. `can()` expands them for you; in a projection, do it with `resolveEffectiveRoles(membership.roles, allRoles)` from `@gentleduck/iam/core`, where `allRoles` is your role catalog.
+<Callout tone="warning" title="The engine adds the roles yours inherit">
+Project only the roles a membership holds. `authorize()` adds every role they inherit, from the engine's own role catalog, before anything reads them, as `can()` does. A policy that selects on a role, through its target or a condition on `subject.roles`, sees the inherited ones too, and so does `beforeEvaluate`. Up to 6.0.0 such a policy saw only the roles you listed, so a deny on an inherited role was skipped.
+
+An inherited role that declares a scope of its own is held at that scope, even when none of the memberships you passed is in it. Say `editor` inherits `org2-admin`, which declares `scope: 'org-2'`, and the session has `editor` in `org-1` only. A check in `org-2` then gets what `org2-admin` grants, and the policies that target `org2-admin` apply to it there. `can()` has always done this, as [scope and inheritance](/duck-iam/core/roles/scoped#scope-and-inheritance) shows. Up to 6.0.0 `authorize()` did not, so look for roles that inherit a role scoped elsewhere before you upgrade. A deny aimed at `editor`, or at a role between `editor` and `org2-admin`, counts in `org-2` too, though those roles grant nothing there. Up to 6.0.0 such a deny was skipped in `org-2`.
 </Callout>
 
 ## Use it in a handler
 
-```ts title="src/routes/delete-post.ts"
+```ts title="src/routes/delete-post.ts" check=fragment
 import { toHeaders } from '@gentleduck/auth/server/express'
 import { auth } from '~/lib/auth'
 import { engine } from '~/lib/engine'
-import { projectToSubject } from '~/lib/project-to-subject'
+import { iamGrantsOf, projectToSubject } from '~/lib/project-to-subject'
 
 app.delete('/api/orgs/:orgId/posts/:id', async (req, res) => {
-  const resolved = await auth.resolveSession({ headers: toHeaders(req.headers) }).orNull()
+  // `.orNull()` answers null when the request carries no live session. Some failures still throw, and on
+  // Express 4 a throw in an async handler stops the process, so every failure here reads as no session.
+  const resolved = await auth.resolveSession({ headers: toHeaders(req.headers) }).orNull().catch(() => null)
   if (!resolved?.identity) return res.status(401).end()
   const { identity, session } = resolved
+  // This route is for people. A key session is a machine acting with its owner's identity and every role.
+  if (session.kind !== 'user') return res.status(401).end()
 
-  // Looked up inside the org from the URL, so a role in one org never reaches a post of another.
+  // Looked up inside the org from the URL, so a role in one org never reaches a post of another. The check then
+  // runs in the post's own org: a column may find the post for another spelling of the org, such as `ACME`.
   const { orgId, id } = req.params
   const post = await findPost({ orgId, id })
   if (!post) return res.status(404).end()
 
-  const membership = await auth.orgs.resolveMembership(orgId, identity.id, {}).orNull()
+  // While an operator acts as this identity, the operator is asked about again. See Impersonation below.
+  if (session.actingAs && !(await operatorMayAct(session, identity.id, post.orgId))) {
+    await auth.sessions.revokeByHash(session.id).orNull()
+    return res.status(401).end()
+  }
+
+  const membership = await auth.orgs.resolveMembership(post.orgId, identity.id, {}).orNull()
+  const iamGrants = await iamGrantsOf(identity.id)
   const decision = await engine.authorize({
-    subject: projectToSubject(identity, session, membership),
+    subject: projectToSubject(identity, session, membership, iamGrants),
     action: 'delete',
     resource: { type: 'post', id: post.id, attributes: { ownerId: post.ownerId, status: post.status } },
-    scope: orgId,
+    scope: post.orgId,
   })
   const allowed = typeof decision === 'boolean' ? decision : decision.allowed
-  if (!allowed) return res.status(403).json({ error: 'Forbidden' })
+  // A non-member hears 404, as for a post that does not exist, so a refusal tells them nothing about the org.
+  if (!allowed) return membership ? res.status(403).json({ error: 'Forbidden' }) : res.status(404).end()
 
   await deletePost(post.id)
   res.status(204).end()
 })
 ```
 
-Three things that are easy to get wrong:
+Five things that are easy to get wrong:
 
-- **The session.** `resolveSession` wants a fetch `Headers` object, which is what `toHeaders` makes of Express's. It throws when the request carries no live session, and `.orNull()` reads that as `null`. `identity` is `null` on a guest session, so check both.
-- **The membership.** `resolveMembership` throws for someone who is not in the org. With `.orNull()` the projection has no roles and the engine denies. The last argument is duck-auth's tenant, `{}` for an app without tenants. `auth.orgs` itself throws until you pass an [`orgs` store](/duck-auth/core/orgs).
+- **The session.** `resolveSession` wants a fetch `Headers` object, which is what `toHeaders` makes of Express's. It throws when the request carries no live session, and `.orNull()` reads that as `null`. It still throws `AUTH_SESSION_IDENTITY_ERASED` for a session whose identity was soft-deleted, which leaves the sessions in place, and so does a store that fails. On Express 4 that throw stops the process, so the sample catches it and answers 401. `identity` is `null` on a guest session, so check both.
+- **The kind of session.** An `apikey` session, which an m2m token on the same JWT transport gives too, is its owner's identity with every role the owner holds. The token's scopes come apart, as `resolved.scope`, and the projection does not carry them. Refuse such a session on routes meant for people, as the sample does. On a route meant for machines, project `resolved.scope` into the subject's attributes and write the rules that read it.
+- **The iam grants.** `iamGrantsOf(identity.id)` reads the grants the iam adapter holds for this identity, as stored, the rows `can()` loads. Leave it out and a ban given through `engine.admin` never applies here. Pass them as stored, not as the list `engine.getEffectiveRoles()` gives for one scope. That list leaves out roles a deny can still be aimed at there: those between a scoped grant's role and a role it inherits that declares a scope of its own.
+- **The membership.** `resolveMembership` throws for someone who is not in the org. With `.orNull()` the projection has no membership roles and the engine denies. The last argument is duck-auth's tenant, `{}` for an app without tenants. `auth.orgs` itself throws until you pass an [`orgs` store](/duck-auth/core/orgs). A non-member who is refused gets 404, so they cannot tell a post that exists from one that does not.
 - **The verdict.** `authorize()` returns an `AccessControl.IDecision` in development mode and a plain `boolean` in production mode. Narrow before reading `.allowed`.
 
 <Callout tone="warning" title="Keep the two refusals apart">
-Answer 401 when nobody is signed in and 403 when the engine denies. Collapsing the two hides which layer refused, which is the first thing you need during an incident.
+Answer 401 when nobody is signed in and 403 when the engine denies. Collapsing the two hides which layer refused, which is the first thing you need during an incident. The one 404 for a refusal goes to a non-member, so that it says no more than a missing post would; log the deny all the same.
 </Callout>
 
 ## Conditions that read session state
 
 Because AAL and factor methods land in `subject.attributes`, a policy can gate on them directly.
 
-```ts title="src/lib/policies.ts"
+```ts title="src/lib/policies.ts" check=fragment
 import { access } from './access'
 
 export const highRiskPolicy = access
   .definePolicy('high-risk')
   .name('Deletes need a second factor')
   .rule('delete-post-at-aal2', (r) =>
-    r.allow().on('delete').of('post').when((w) => w.attr('aal', 'gte', 2)),
+    r
+      .allow()
+      .on('delete')
+      .of('post')
+      .when((w) => w.attr('aal', 'gte', 2).attr('impersonating', 'eq', false)),
   )
   .rule('delete-user-at-aal2', (r) =>
-    r.allow().on('delete').of('user').when((w) => w.attr('aal', 'gte', 2).attr('fresh', 'eq', true)),
+    r
+      .allow()
+      .on('delete')
+      .of('user')
+      .when((w) => w.attr('aal', 'gte', 2).attr('fresh', 'eq', true).attr('impersonating', 'eq', false)),
   )
   .build()
 ```
 
-Each rule names the sessions that may delete, and this policy refuses every other one: a session at AAL 1, and also a subject that carries no `aal` at all. Written the other way round, as a deny on `aal lt 2`, a missing `aal` would slip through. `gte` compares numbers only, so project `session.aal` as the number it is. See [condition operators](/duck-iam/core/policies/conditions).
+Each rule names the sessions that may delete, and this policy refuses every other one: a session at AAL 1, an impersonation whatever its AAL, and also a subject that carries no `aal` or no `impersonating` at all. Written the other way round, as a deny on `aal lt 2`, a missing `aal` would slip through. `gte` compares numbers only, so project `session.aal` as the number it is. See [condition operators](/duck-iam/core/policies/conditions). On the `can()` lane the session facts are in the environment, so pass `impersonating: session.actingAs !== null` beside `aal` and read both with `w.env`.
 
-Your roles still have to grant the delete. Every policy that covers a request must allow it, so a viewer at AAL 2 is refused by the roles. This policy says nothing about reads, so those are left to the roles alone.
+Your roles still have to grant the delete. Every policy that covers a request must allow it, so a viewer at AAL 2 is refused by the roles. The roles vote only on a pair some role grants, though: if none grants `delete` on `user`, this policy's allow is the only vote there, and everyone at AAL 2 may delete any user. This policy says nothing about reads, so those are left to the roles alone.
 
 ## Asking for the second factor
 
 When the second factor is all that is missing, the client should hear that instead of a plain 403. Ask the engine the same question once more for a stepped-up session:
 
-```ts
+```ts check=fragment
 import type { IamRequest } from '@gentleduck/iam/core'
 
 async function allows(subject: IamRequest.ISubject): Promise<boolean> {
@@ -209,20 +264,28 @@ This works in both modes and costs a second check on a refusal only. That check 
 
 The client then sends the code to your step-up route, where `auth.flows.completeStepUp()` verifies it and opens an AAL 2 session, and retries the delete. That route is in [adding MFA](/duck-auth/guides/mfa#asking-for-the-second-factor). The retry resolves the new session, so the projection carries the new `aal` by itself.
 
+An impersonation never gets the prompt: the stepped-up subject still has `impersonating: true`, so the rules above refuse it too. duck-auth's `completeStepUp` refuses an acting session with `AUTH_IMPERSONATE_FORBIDDEN` as well, so a prompt would ask for a code it can never accept.
+
 <Callout tone="info" title="explain() does not see a projected subject">
 `engine.explain()` takes a subject ID and loads that person from the iam adapter, so it knows nothing about the roles and attributes you projected. To see why a projected request was refused, read `decision.reason`, `decision.policy` and `decision.rule` from `authorize()` in development mode.
 </Callout>
 
 ## Multi-tenancy
 
-duck-auth keeps tenants apart by itself: a session belongs to one tenant, and asking for another finds nothing. In duck-iam the boundary is the request `scope`. Here that is the org, and every membership becomes a grant in its own org:
+duck-auth keeps tenants apart by itself: a session belongs to one tenant, and asking for another finds nothing. In duck-iam the boundary is the request `scope`. Here that is the org, and every membership becomes a grant in its own org. duck-auth keys an org by its tenant and its id, so `org-1` of one tenant and `org-1` of another are two orgs with one scope. The row must therefore be the session's tenant's before it is checked:
 
-```ts
+```ts check=fragment
 const resolved = await auth
   .resolveSession({ headers: toHeaders(req.headers) }, { expectedTenantId: tenant.id })
   .orNull()
+  .catch(() => null)
 if (!resolved?.identity) return res.status(401).end() // another tenant's session ends here too
 const { identity } = resolved
+
+// An org ID is unique only inside its tenant, so look the post up in this tenant and compare its tenant exactly.
+const found = await findPost({ tenantId: tenant.id, orgId: req.params.orgId, id: req.params.id })
+const post = found?.tenantId === tenant.id ? found : null
+if (!post) return res.status(404).end()
 
 const orgs = await auth.orgs.listForIdentity(identity.id, { tenantId: tenant.id })
 const memberships = await Promise.all(
@@ -241,7 +304,9 @@ await engine.authorize({ subject, action: 'delete', resource, scope: post.orgId 
 
 One identity being `admin` in `org-1` and `viewer` in `org-2` is the native shape - the engine merges only the scoped entries whose scope matches the request. Under the engine's `scopeMode: 'hierarchical'`, a grant on `'org-1'` also applies to `'org-1.team-2'`. See [scoped roles](/duck-iam/core/roles/scoped).
 
-The engine knows only the scope you pass. Take it from the row you are about to touch, or look the row up inside the org from the URL as the handler above does.
+The engine knows only the scope you pass. Take it from the row you are about to touch, as both handlers above do. Looking the row up inside the org from the URL is not enough on its own: a column that ignores case finds the row of `acme` for `ACME`, and a ban held in `acme` would not apply to a check run in `ACME`.
+
+The memberships above are read in this tenant alone, so a membership in another tenant's `org-1` never reaches the check. Grants kept in the iam adapter are not: a grant there at `org-1` is one key for every tenant. If you keep grants there too, as the handler above reads them, put the tenant in every scope, such as `${tenant.id}.${orgId}`: in the iam grants, in the scopes the memberships map to, and in the check.
 
 <Callout tone="warning" title="A mistyped org role grants nothing, silently">
 `auth.orgs.addMember()` and `setRoles()` store any name. They also drop entries that are empty or over 128 characters, and keep at most 64. Nothing tells you when a role is dropped or is not in your iam catalog; the person just has no access. Check the names against `access.roles` before you write them.
@@ -251,7 +316,7 @@ The engine knows only the scope you pass. Take it from the row you are about to 
 
 Building the subject is cheap, but resolving the session and the membership each read a store. A handler that authorizes several times should project once per request and reuse it.
 
-```ts
+```ts check=fragment
 import type { Request } from 'express'
 
 type OrgRequest = Request<{ orgId: string }>
@@ -267,10 +332,14 @@ export function subjectForRequest(req: OrgRequest): Promise<IamRequest.ISubject 
 }
 
 async function loadSubject(req: OrgRequest): Promise<IamRequest.ISubject | null> {
-  const resolved = await auth.resolveSession({ headers: toHeaders(req.headers) }).orNull()
-  if (!resolved?.identity) return null
-  const membership = await auth.orgs.resolveMembership(req.params.orgId, resolved.identity.id, {}).orNull()
-  return projectToSubject(resolved.identity, resolved.session, membership)
+  const resolved = await auth.resolveSession({ headers: toHeaders(req.headers) }).orNull().catch(() => null)
+  if (!resolved?.identity || resolved.session.kind !== 'user') return null
+  const { identity, session } = resolved
+  const { orgId } = req.params
+  // Once per request, like the rest: see Impersonation below.
+  if (session.actingAs && !(await operatorMayAct(session, identity.id, orgId))) return null
+  const membership = await auth.orgs.resolveMembership(orgId, identity.id, {}).orNull()
+  return projectToSubject(identity, session, membership, await iamGrantsOf(identity.id))
 }
 ```
 
@@ -278,19 +347,90 @@ Do not cache across requests. The session's `aal`, `fresh`, and `actingAs` field
 
 ## Impersonation
 
-`auth.flows.impersonate()` asks an `authorize` callback you supply whether the operator may act as someone else. That is a question for the engine:
+`auth.flows.impersonate()` asks an `authorize` callback you supply whether the operator may act as someone else. That is a question for the engine, and it needs to know who the target is. The engine never loads a resource's roles, so pass them: with `attributes: {}` a policy can tell targets apart only by id, and support staff could act as an admin.
 
-```ts
+```ts check=fragment
+// Every role the target holds, wherever it is kept: an admin of one org is still an admin.
+async function rolesHeldBy(identityId: string, tenantId: string | null): Promise<string[]> {
+  const ctx = tenantId === null ? {} : { tenantId }
+  const orgs = await auth.orgs.listForIdentity(identityId, ctx)
+  const memberships = await Promise.all(
+    orgs.map((org) => auth.orgs.resolveMembership(org.id, identityId, ctx).orNull()),
+  )
+  // The iam adapter's assignments too, global and in every scope: `iamAdapter` is the one the engine reads.
+  const scoped = (await iamAdapter.getSubjectScopedRoles?.(identityId)) ?? []
+  return [
+    ...memberships.flatMap((m) => m?.roles ?? []),
+    ...(await iamAdapter.getSubjectRoles(identityId)),
+    ...scoped.map((s) => s.role),
+  ]
+}
+
+// In the operator's own request: their session, and its sid as the transport carries it. With tenants, resolve
+// it with `{ expectedTenantId: tenant.id }`, as in the multi-tenancy section.
+const headers = toHeaders(req.headers)
+const operatorSid = auth.transport.extract({ headers })
+const resolved = await auth.resolveSession({ headers }).orNull().catch(() => null)
+if (!operatorSid || !resolved?.identity) return res.status(401).end()
+const operatorSession = resolved.session
+
+// The target as the store holds it, so the check and the new session name its stored ID, not the spelling sent.
+const user = await auth.identities.getById(req.params.userId).orNull()
+if (!user) return res.status(404).end()
+
 const acting = await auth.flows.impersonate({
   realSid: operatorSid,
   targetIdentityId: user.id,
+  // The operator session's tenant. Without it an operator in a tenant is refused with AUTH_UNAUTHENTICATED.
+  ...(operatorSession.tenantId !== null && { tenantId: operatorSession.tenantId }),
   reason: 'ticket 4412',
-  authorize: (operator, targetId) =>
-    engine.can(operator.identityId ?? '', 'impersonate', { type: 'user', id: targetId, attributes: {} }),
+  authorize: async (operator, targetId) =>
+    engine.can(operator.identityId ?? '', 'impersonate', {
+      type: 'user',
+      id: targetId,
+      attributes: { roles: await rolesHeldBy(targetId, operator.tenantId) },
+    }),
 })
 ```
 
-The new session carries `actingAs: { realIdentityId, startedAt, reason, expiresAt }`, which the projection above surfaces as `subject.attributes.impersonating`. It opens at AAL 1 with no factors, so the policy above already refuses it a delete. For anything else support staff must not do as someone else, say so in a rule:
+Some role must grant `impersonate` on `user`, and only support staff may hold it. `engine.can()` loads the operator from the iam adapter, so give them the role there:
+
+```ts title="src/lib/roles.ts" check=fragment
+export const support = access.defineRole('support').grant('impersonate', 'user').build()
+
+await engine.admin.assignRole(staffId, 'support')
+```
+
+Then name the roles nobody may act as. Write it as the condition that lets the operator in, so a check that does not pass `roles` is refused:
+
+```ts title="src/lib/policies.ts" check=fragment
+export const impersonationPolicy = access
+  .definePolicy('impersonation')
+  .name('Nobody acts as an admin or an owner')
+  .rule('impersonate-members', (r) =>
+    r
+      .allow()
+      .on('impersonate')
+      .of('user')
+      .when((w) =>
+        w
+          .role('support')
+          .exists('resource.attributes.roles')
+          .check('resource.attributes.roles', 'not_contains', 'platform-admin')
+          .check('resource.attributes.roles', 'not_contains', 'owner')
+          .check('resource.attributes.roles', 'not_contains', 'admin'),
+      ),
+  )
+  .build()
+```
+
+<Callout tone="warning" title="The allow needs the role">
+The roles vote only on a pair some role grants. Where none grants `impersonate` on `user`, this policy's allow is the only vote, and every signed-in user could act as anyone it admits. That is why the rule asks for `support` itself: take the grant off the role, or delete the role, and the rule still lets nobody else in. See [a catch-all allow is a real grant](/duck-iam/core/cross-policy#strict-and-in-practice).
+</Callout>
+
+Name each role that grants what support must not do, and each role that inherits one, since `rolesHeldBy` reads the roles as assigned. A list of the roles support may act as, checked with `subset_of`, also refuses a privileged role added later. Do not read the target's roles with `engine.getEffectiveRoles(targetId)` alone: with no scope it leaves the scoped ones out.
+
+The new session carries `actingAs: { realIdentityId, startedAt, reason, expiresAt }`, which the projection above surfaces as `subject.attributes.impersonating` and `operatorId`. It opens at AAL 1 with no factors and stays there: duck-auth refuses an acting session every factor or credential change and every step-up with `AUTH_IMPERSONATE_FORBIDDEN`, and `checkStepUp` never counts it as satisfied. The policy above refuses it a delete in any case, since both delete rules ask for `impersonating` to be `false`. Up to duck-auth 5.18.0 an acting session could enroll a factor on the customer's account and step itself up to AAL 2, which passed a rule that asked only for `aal`. For anything else support staff must not do as someone else, say so in a rule:
 
 ```ts
 .rule('billing-as-yourself', (r) =>
@@ -298,13 +438,48 @@ The new session carries `actingAs: { realIdentityId, startedAt, reason, expiresA
 )
 ```
 
-`impersonate()` also takes an `iamDecisionId`: your own id for the decision, kept on the `identity.impersonated` event so an audit can find it.
+It only narrows what a role grants. If no role grants `update` on `billing`, this allow is the only vote there and lets in everyone who is not impersonating.
+
+### Ask again on every request
+
+The start check runs once. An impersonation ends with its operator's sessions: `auth.sessions.revokeAllForIdentity(operatorId)` ends every session the operator acts in as well as their own, and `resolveSession` answers null for one whose operator is soft-deleted or erased. Nothing else reaches a session already open. A role taken off the operator, a ban given to them, or a target promoted to admin since the start all leave it running. The start check also asks with no scope, so it cannot see a ban the operator holds in one org. So while `actingAs` is set, ask the engine about the operator again on every request, in the request's scope, as the handler above does:
+
+```ts check=fragment
+import type { Sessions } from '@gentleduck/auth/core'
+
+// The operator as the engine sees them in `scope`: their iam grants, and their membership roles in that org.
+async function operatorMayAct(session: Sessions.Me, targetId: string, scope: string): Promise<boolean> {
+  if (!session.actingAs) return false
+  const operatorId = session.actingAs.realIdentityId
+  const ctx = session.tenantId === null ? {} : { tenantId: session.tenantId }
+  const membership = await auth.orgs.resolveMembership(scope, operatorId, ctx).orNull()
+  const grants = await iamGrantsOf(operatorId)
+  const decision = await engine.authorize({
+    subject: {
+      id: operatorId,
+      roles: [...grants.roles],
+      scopedRoles: [...grants.scopedRoles, ...(membership?.roles.map((role) => ({ role, scope })) ?? [])],
+      attributes: await iamAdapter.getSubjectAttributes(operatorId),
+    },
+    action: 'impersonate',
+    resource: { type: 'user', id: targetId, attributes: { roles: await rolesHeldBy(targetId, session.tenantId) } },
+    scope,
+  })
+  return typeof decision === 'boolean' ? decision : decision.allowed
+}
+```
+
+Pass `identity.id` from `resolveSession` as `targetId`. It is the ID the store holds, while `session.identityId` keeps whatever spelling the start was given. When the check refuses, the handler revokes the session with `auth.sessions.revokeByHash(session.id)` and answers 401, so the impersonation stays ended even if the ban is lifted later. Up to duck-auth 5.18.0 signing the operator out everywhere did not end an impersonation they held.
+
+A gate that is not a rule sees none of this. The admin router's `authorize`, or any check of the session's role, reads the role of the target, so an operator acting as an admin passes it. Refuse a session with `actingAs` set in such a gate yourself, as the [admin router samples](/duck-iam/server/express#admin-router) do.
+
+`impersonate()` also takes an `iamDecisionId`: your own id for the decision, kept on the `identity.impersonated` event so an audit can find it. duck-iam's hooks see only the projected subject, which is the customer, so log `subject.attributes.operatorId` beside `subject.id`, as the [production hook set](/duck-iam/guides/production#recommended-hook-set) does.
 
 ## When you do not need duck-iam
 
 One role per user, no per-resource conditions, no multi-tenancy: drive permissions off the membership directly.
 
-```ts
+```ts check=fragment
 const membership = await auth.orgs.resolveMembership(orgId, identity.id, {}).orNull()
 if (!membership?.roles.includes('admin')) return res.status(403).end()
 if (session.aal < 2) return res.status(403).json({ code: 'AUTH_STEP_UP_REQUIRED' })

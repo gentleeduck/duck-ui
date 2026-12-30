@@ -10,8 +10,10 @@ instead of stopping at the first answer.
 
 ## When to use
 
-- A `can()` / `check()` / `authorize()` call returns the wrong answer and you need the
-  deciding rule.
+- A `can()` / `check()` call returns the wrong answer and you need the deciding rule.
+  `explain()` loads the subject from the store, so for `authorize()` with a subject you
+  built, read the development decision's `reason`, `policy` and `rule`, or call
+  `explainEvaluation` with that request.
 - You are building an internal support tool that answers "why can't this user do X?".
 - You want to see which conditions failed and what values they actually resolved to.
 
@@ -27,9 +29,10 @@ instead of stopping at the first answer.
 
 `explain()` is typed and guarded as a `development`-mode method:
 
-```ts
-async explain(
-  this: IamEngine<TAction, TResource, TRole, TScope, 'development'>,
+```ts check=excerpt
+async explain<TSelf extends IamEngine<TAction, TResource, TRole, TScope, AccessControl.Mode>>(
+  // Any engine not typed production: 'development', or both modes for one whose mode follows NODE_ENV.
+  this: TSelf & (TSelf extends IamEngine<any, any, any, any, 'production'> ? never : unknown),
   subjectId: string,
   action: TAction,
   resource: IamRequest.IResource<TResource>,
@@ -44,6 +47,7 @@ async explain(
 | `subjectId` not a string, empty, or over 1024 chars | Throws the coded `IamError` `IAM_ENGINE_PARAM_INVALID` (`meta: { name: 'explain(): subjectId', reason: 'empty' \| 'too-long', got?, length? }`) |
 | A request that cannot be read, such as a `resource.id` that is a list | Throws the coded `IamError` `IAM_VALIDATION_FAILED` (`meta: { kind: 'request', issues }`) |
 | A stored policy or role that cannot be read | Throws the coded `IamError` `IAM_POLICY_COMPILE_FAILED` (`meta: { policyId, detail }`) |
+| Stored roles and policies past the compiled table's limit | Throws the coded `IamError` `IAM_TABLE_TOO_LARGE` (`meta: { actions, resources, indexed, limit }`) |
 
 The explain module is loaded with a dynamic `import('../explain')` *after* the mode check,
 so a production bundle never pulls in the explain chunk at all.
@@ -56,9 +60,12 @@ call fills the same loader caches a check does, but never builds the compiled ta
 
 `explain()` also runs **no validator**. It reads whatever the loaders handed over.
 
+What it returns is a copy. The rules the trace names, and the values their conditions expect, come from the cached policies, so the engine copies them: a value you redact in the trace before you log it stays as it was in the policy, and no later check changes. If a rule it names cannot be copied, as when a getter of it throws, `explain()` throws that error, where `check()` denies with `failure: 'evaluation'`.
+
 It does not use the [compiled table](/duck-iam/advanced/engine/compiled) either, but it refuses
 the same rows. If a stored role or policy is so broken that the table cannot be built, every
-check is denied, and `explain()` throws the error that names the row.
+check is denied, and `explain()` throws the error that names the row. If the rows name more
+than the table holds, `explain()` throws `IAM_TABLE_TOO_LARGE`, as building the table does.
 
 ### The reserved refusal token
 
@@ -118,7 +125,8 @@ Three things in that graph are easy to miss:
   non-matching policy still produces an `IPolicyTrace`, with `targetMatch: false`, an empty
   `rules` array, and `result` set to the engine's `defaultEffect`.
 - `traceGroup` takes a group's `result` from the engine's own evaluator, so it **throws** where
-  the engine refuses to answer. Groups nested more than 10 deep throw the coded `IamError`
+  the engine refuses to answer. Groups nested more than 10 deep, with two of `all`, `any`
+  and `none`, or with an item that is not an object, such as `null`, throw the coded `IamError`
   `IAM_CONDITION_GROUP_INVALID` rather than returning `false`, for example. `traceRule` catches
   that, records its message - the bare code, since an `IamError`'s `message` is just its
   `code` and the detail lives on `meta` - on the rule trace's `conditionError` field, and
@@ -138,13 +146,14 @@ Exported from `@gentleduck/iam/core/explain` (and, since `core/index.ts` re-expo
 `./explain`, from `@gentleduck/iam` and `@gentleduck/iam/core` too). Call it directly when
 you already have policies and a request and do not want an engine.
 
-```ts
+```ts check=excerpt
 export function explainEvaluation(
   policies: AccessControl.IPolicy[],
   request: IamRequest.IAccessRequest,
   defaultEffect: AccessControl.Effect,
   subjectInfo: Explain.ISubjectInfo,
   combine: AccessControl.PolicyCombine = 'and',
+  allowFailOpen = false,
 ): Explain.IResult
 ```
 
@@ -155,9 +164,14 @@ export function explainEvaluation(
 | `defaultEffect` | `AccessControl.Effect` | required | Effect recorded when no rule fires inside a policy, and when no policy is applicable. |
 | `subjectInfo` | `Explain.ISubjectInfo` | required | Subject id plus base roles and scope-derived roles, kept separate. |
 | `combine` | `AccessControl.PolicyCombine` | `'and'` | Cross-policy strategy: `'and'`, `'allow-overrides'`, or `'first-applicable'`. |
+| `allowFailOpen` | `boolean` | `false` | The opt-in to `defaultEffect: 'allow'`, as the engine and `iamEvaluate` take it. `engine.explain()` passes the engine's own. |
 
-Returns an `Explain.IResult`. Throws nothing of its own; a malformed policy will surface as
-whatever the underlying matcher throws.
+Returns an `Explain.IResult`. Throws `IAM_ENGINE_FAIL_OPEN_NOT_CONFIRMED` for
+`defaultEffect: 'allow'` without `allowFailOpen: true`, and `IAM_ENGINE_INVALID_CONFIG`
+for an `allowFailOpen` that is not a boolean or a `defaultEffect` that is neither `'allow'`
+nor `'deny'`. Before 6.1.0 it answered under `'allow'` with no opt-in. It also throws
+`IAM_VALIDATION_FAILED` for a request a check refuses and `IAM_POLICY_COMPILE_FAILED` for
+a policy that cannot be read, as `iamEvaluate` does.
 
 `tracePolicy` and `traceRule` are internal: `@gentleduck/iam/core/explain` exports exactly
 `explainEvaluation`, `iamEscapeHtml` and the `Explain` type namespace. To trace one policy,
@@ -167,7 +181,7 @@ call `explainEvaluation` with a single-element array.
 
 Also exported from `@gentleduck/iam/core/explain`.
 
-```ts
+```ts check=excerpt
 export function iamEscapeHtml(s: string): string
 ```
 
@@ -235,7 +249,7 @@ list: it holds `ILeafTrace` and `IGroupTrace` values interleaved, which is why
 
 ### `Explain.IResult`
 
-```ts
+```ts check=excerpt
 interface IResult {
   readonly decision: AccessControl.IDecision
   readonly request: {
@@ -263,7 +277,7 @@ interface IResult {
 | `request.resourceId` | `string \| undefined` | Copied from `request.resource.id`. |
 | `request.scope` | `string \| undefined` | Copied from `request.scope`. |
 | `subject.id` | `string` | The `subjectId` argument, not the resolved subject's id field. |
-| `subject.roles` | `readonly string[]` | Base roles, captured **before** scope enrichment. |
+| `subject.roles` | `readonly string[]` | The roles the decision used, before scope enrichment: after `beforeEvaluate`, with every role they inherit. |
 | `subject.scopedRolesApplied` | `readonly string[]` | Roles the scope added on top of the base set. Empty when no scope was passed or the subject holds no scoped assignments. |
 | `subject.attributes` | `Record<string, AttributeValue>` | The resolved subject's attribute bag, taken from `request.subject.attributes`. |
 | `policies` | `readonly IPolicyTrace[]` | One entry per policy, in load order. Never filtered. |
@@ -285,12 +299,13 @@ interface IResult {
 
 ### `Explain.IPolicyTrace`
 
-```ts
+```ts check=excerpt
 interface IPolicyTrace {
   readonly policyId: string
   readonly policyName: string
   readonly algorithm: AccessControl.CombiningAlgorithm
   readonly targetMatch: boolean
+  readonly applicable?: boolean
   readonly rules: readonly IRuleTrace[]
   readonly result: AccessControl.Effect
   readonly reason: string
@@ -308,18 +323,19 @@ interface IPolicyTrace {
 | `result` | The policy's own effect after its combining algorithm. |
 | `reason` | Generated by the combiner. See the reason-string table below. |
 | `decidingRuleId` | Id of the rule the combiner picked. Absent when no rule matched or the policy could not be evaluated. |
-| `decidingRule` | The rule object itself. |
+| `decidingRule` | The rule itself. From `engine.explain()` it is a copy, as is the rest of the trace, so writing to it changes no check. `explainEvaluation` hands back the rule object of the policies you passed. |
 
 The exact `reason` strings:
 
 | Situation | `reason` |
 |---|---|
-| Targets excluded the request | `Policy "<id>" targets do not match. Defaulted to <defaultEffect>` |
+| Targets excluded the request | `Policy "<id>" targets do not match. Not applicable.`, with `applicable: false` |
 | `deny-overrides` or `allow-overrides` picked a deny | `Denied by rule "<ruleId>"` |
 | `deny-overrides` or `allow-overrides` picked an allow | `Allowed by rule "<ruleId>"` |
 | `first-match` picked a rule | `First match: rule "<ruleId>" (<effect>)` |
 | `highest-priority` picked a rule | `Highest priority: rule "<ruleId>" (p=<priority>)` |
-| No rule matched, or none is about the request | `No matching rules. Defaulted to <defaultEffect>` |
+| No rule is about the action and resource | `Policy "<id>" has no rule for this action/resource. Not applicable.`, with `applicable: false` |
+| Rules are about the request, but none matched | `No matching rules. Defaulted to <defaultEffect>` |
 | The policy could not be evaluated | See [when a condition cannot be traced](#when-a-condition-cannot-be-traced) |
 
 `first-match` is not "the first rule in the array": it scans the matched rules and keeps the
@@ -327,7 +343,7 @@ one with the highest `rulePriority`, so it agrees with the fast and compiled pat
 
 ### `Explain.IRuleTrace`
 
-```ts
+```ts check=excerpt
 interface IRuleTrace {
   readonly ruleId: string
   readonly description?: string
@@ -371,7 +387,10 @@ policy casts the Indeterminate vote instead:
 | allow rules only | the engine `defaultEffect` | `Policy evaluation error - defaulted to <effect> (indeterminate)` |
 
 The policy generated from your roles is the exception: each of its rules is a grant of its own,
-so it leaves out the one that failed and answers with the rest.
+so it leaves out the one that failed and answers with the rest. The same goes when the role
+permissions the check holds would take it past [the pattern budget](/duck-iam/advanced/validation#the-pattern-budget):
+each of its rules whose conditions hold a pattern is traced unmatched, with the refusal as its
+`conditionError`, as the engine leaves those permissions out.
 
 Some policies cannot be evaluated although every condition can. They cast the same vote, and
 the reason names the cause after `Policy evaluation error: `, since no rule carries a
@@ -395,7 +414,7 @@ opened it to understand.
 
 ### `Explain.IGroupTrace` and `Explain.ILeafTrace`
 
-```ts
+```ts check=excerpt
 interface IGroupTrace {
   readonly type: 'group'
   readonly logic: 'all' | 'any' | 'none'
@@ -409,6 +428,7 @@ interface ILeafTrace {
   readonly operator: AccessControl.Operator
   readonly expected: IamPrimitives.AttributeValue
   readonly actual: IamPrimitives.AttributeValue
+  readonly actualKind?: string
   readonly result: boolean
 }
 
@@ -441,7 +461,9 @@ interface ISubjectInfo {
 ```
 
 The engine computes `scopedRolesApplied` as the enriched role list minus the original one,
-so a scoped role the subject already held directly does not appear twice.
+so a scoped role the subject already held directly does not appear twice. Both lists are
+taken after `beforeEvaluate`, closed over `inherits` as a check closes them, so a role the
+hook adds shows in the trace with the roles it inherits.
 
 ## A real trace
 
@@ -806,10 +828,17 @@ subject and scope, or it does not implement `getSubjectScopedRoles()`.
 
 ### My condition points at the wrong field
 
-Compare `expected` and `actual` on the failing leaf. An `actual` of `null` almost always
+Compare `expected` and `actual` on the failing leaf. When the request holds a value there that
+no condition compares, such as a `Date`, a `bigint`, a `Decimal` or a record of records,
+`actual` is `null` and `actualKind` names what it is. Otherwise an `actual` of `null` almost always
 means the dot-path does not resolve: either the root is wrong (only `subject`, `resource`,
 `environment` and the `action` / `scope` shorthands resolve) or the attribute name differs.
-`validatePolicy` warns about this at authoring time with `UNRESOLVABLE_FIELD`.
+`validatePolicy` warns about the root at authoring time with `UNRESOLVABLE_FIELD`, and
+about a blocked or empty segment, such as `__proto__` or `subject..id`. It does not check a
+name below the root: `subject.attribute.suspended` and a misspelled attribute both validate
+clean, because a field that an `authorize()` caller or a `beforeEvaluate` hook puts on the
+request is read the same way. A [typed context](/duck-iam/advanced/config/context) from
+`createIam` catches such a typo at compile time.
 
 ## Gotchas
 

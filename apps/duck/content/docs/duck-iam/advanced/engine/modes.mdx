@@ -71,7 +71,7 @@ The constructor refuses the combination outright in production. In **development
 
 `mode` is also the fifth type parameter of `IamEngine`, so the return shapes are statically correct when you declare it:
 
-```ts
+```ts check=fragment
 const prod = new IamEngine<Action, Resource, Role, Scope, 'production'>({
   adapter,
   mode: 'production',
@@ -81,7 +81,9 @@ const allowed = await prod.authorize(request) // boolean
 await prod.explain('user-1', 'read', post)    // compile error
 ```
 
-The conditional types are `AccessControl.ModeResult<M>` (`boolean` for `'production'`, `AccessControl.IDecision` otherwise) and `AccessControl.ModePermissionMap<M, ...>` (`Record<string, boolean>` versus the typed `IamClient.PermissionMap`). `explain()` declares a `this` parameter pinned to a development-mode engine, which is how calling it on a production engine fails to compile. It also throws at runtime, so a value typed loosely as `IamEngine` still fails safely.
+The conditional types are `AccessControl.ModeResult<M>` (`boolean` for `'production'`, `AccessControl.IDecision` otherwise) and `AccessControl.ModePermissionMap<M, ...>` (`Record<string, boolean>` versus the typed `IamClient.PermissionMap`). `explain()` declares a `this` parameter that refuses an engine typed `'production'`, which is how calling it on a production engine fails to compile. An engine typed with both modes, as one whose `mode` follows `NODE_ENV` is, may call it. It also throws at runtime in production mode, so a value typed loosely still fails safely.
+
+An engine whose `mode` follows `NODE_ENV` is typed `IamEngine<A, R, Ro, S, AccessControl.Mode>`, and its `check()` returns `boolean | IDecision`. It is not an `IamEngine<A, R, Ro, S>`, whose `check()` is a plain boolean. Before 6.1.0 the published declaration files let it pass as one, so a helper typed with the default mode read a decision object as a boolean; that now fails to compile. Type such a helper with `AccessControl.Mode` as the fifth argument, as the server adapters do, or call `can()`, which is a boolean in both modes.
 
 The mismatch runs the other way too, and it is the dangerous direction: `TMode` defaults to `'production'`, and `IConfig.mode` is optional, so naming `'development'` in the type arguments does **not** set it. (Leave the type arguments out, and `TMode` is inferred from `mode`.) `new IamEngine<A, R, Ro, S, 'development'>({ adapter })` runs in production, returns a boolean, and types it as `IDecision`: reading `.allowed` off the boolean yields `undefined`, which is falsy, so the mismatch shows up as assertions that quietly pass rather than as a crash. Four E2E suites in this repo were written that way. When you declare the type parameter, pass `mode` to match.
 
@@ -100,10 +102,13 @@ Development in local development, test suites (where `explain()` turns a failing
 
 Different engines per route is possible but rarely worth it:
 
-```ts
-const debugEngine = new IamEngine({ adapter, mode: 'development' })
-const prodEngine = new IamEngine<Action, Resource, Role, Scope, 'production'>({ adapter, mode: 'production' })
+```ts check=fragment
+const prodConfig = { adapter, policyCombine: 'and', defaultEffect: 'deny' } as const
+const prodEngine = new IamEngine<Action, Resource, Role, Scope, 'production'>({ ...prodConfig, mode: 'production' })
+const debugEngine = new IamEngine({ ...prodConfig, mode: 'development', cacheTTL: 0 })
 ```
+
+Build the debug engine from the same options with only `mode` changed, plus `cacheTTL: 0` so a trace reads what the store holds now. An engine with other options decides other things: one without production's `policyCombine`, `defaultEffect`, scope modes or hooks can explain a deny where production allows.
 
 Two engines means two independent cache sets and two compiled tables, and an admin write through one does not invalidate the other unless they share an `invalidator`. Prefer one mode per process.
 

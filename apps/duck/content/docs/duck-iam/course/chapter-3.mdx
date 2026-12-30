@@ -113,6 +113,11 @@ Each policy decides on its own, using its own combining algorithm over its own r
 
     export const policies = [ownershipPolicy, lifecyclePolicy]
     ```
+
+    Both denies match a status they name, so a document with no `status` meets neither: anyone
+    may read it, and it can be written even if it was archived before its status went missing.
+    Every document must carry a status. Chapter 4's store type requires one, and a database
+    column for it should be `NOT NULL`.
   </Step>
 
   <Step>
@@ -210,7 +215,7 @@ A policy is skipped entirely - `applicable: false` - in exactly two cases: its `
     RESV --> |"'bob'"| OP
     OP --> R["true - the deny rule's<br/>condition group holds"]`} />
 
-```ts
+```ts check=excerpt
 interface ICondition {
   readonly field: string
   readonly operator: AccessControl.Operator
@@ -233,7 +238,7 @@ interface ICondition {
 | `scope` | Whole-path shorthand for the scope string, `null` when unscoped |
 
 <Callout tone="warning" title="Only three roots resolve">
-A path must start with `subject`, `resource`, or `environment` - or be exactly `action` or `scope`. Anything else resolves to `null`. The segments `__proto__`, `constructor`, and `prototype` are refused at parse time, so a condition cannot walk into the prototype chain. `validatePolicy` reports either shape as an `UNRESOLVABLE_FIELD` warning, which is worth failing your build on: a condition on such a path gives every request the same answer. It is never true with `eq` or `in`, and always true with `neq`, `nin`, `not_contains` or `not_exists`. Parsed paths are memoised, per engine when you thread a cache through, otherwise in a process-wide map.
+A path must start with `subject`, `resource`, or `environment` - or be exactly `action` or `scope`. Anything else resolves to `null`. The segments `__proto__`, `constructor`, and `prototype` are refused at parse time, so a condition cannot walk into the prototype chain. `validatePolicy` reports either shape as an `UNRESOLVABLE_FIELD` warning, which is worth failing your build on: a condition on such a path gives every request the same answer. It is never true with `eq` or `in`, and always true with `neq`, `nin`, `not_contains` or `not_exists`, unless the operand is `null` or a list that holds `null`: then each answer turns round, and an allow lets everyone in. Parsed paths are memoised, per engine when you thread a cache through, otherwise in a process-wide map.
 </Callout>
 
 A missing field resolves to `null`, and `null` flows into the operator like any other value. That is why `neq` against an absent `ownerId` is `true` and the deny fires: omitting data cannot buy you access.
@@ -259,12 +264,12 @@ Nineteen of them. Read the two right-hand columns together. A field the request 
 | `superset_of` | both are arrays and every value element is in the field | `false` | throws |
 | `before`, `after` | both coerce to a finite epoch and compare | `false` | throws |
 
-The operators refuse to coerce. `gt` on a string field throws rather than comparing text, so a Postgres `numeric` that arrives as `'5000'` cannot slip past a deny on `amount gt 1000`: convert it with `Number()` first. A list must hold the type it is compared with, so `[1, 2] contains '1'` throws too. `contains` is array membership and nothing else: a CSV string arriving where a list was expected throws for `contains` *and* `not_contains`, so the same type confusion cannot bypass one in each direction. A `Date` exists, and comparing one throws: pass `getTime()` or `toISOString()`.
+The operators refuse to coerce. `gt` on a string field throws rather than comparing text, so a Postgres `numeric` that arrives as `'5000'` cannot slip past a deny on `amount gt 1000`: convert it first. Keep a `NULL` as `null`, since `Number(null)` is `0`, and refuse a value past `Number.MAX_SAFE_INTEGER`, which `Number()` rounds, as [`dbNumber`](/duck-iam/core/policies/conditions#operand-narrowing-summary) does. A list must hold the type it is compared with, so `[1, 2] contains '1'` throws too. `contains` is array membership and nothing else: a CSV string arriving where a list was expected throws for `contains` *and* `not_contains`, so the same type confusion cannot bypass one in each direction. A `Date` exists, and comparing one throws: pass `getTime()` or `toISOString()`.
 
 The four bolded `true`s are the whole risk surface for a missing attribute. `allow when subject.attributes.tier neq 'banned'` grants to a subject with no `tier` at all. Pair a negated operator with an `exists` guard: `w.exists('subject.attributes.tier').attr('tier', 'neq', 'banned')`.
 
 <Callout tone="warning" title="A wrong-typed value throws, it does not miss">
-`in`, `nin`, `subset_of` and `superset_of` require an array of scalars as the `value`; the comparison operators require a number; `matches` requires a literal string. Anything else - including a `$`-reference that resolved to nothing, or to `NaN` - throws the coded `IamError` `IAM_CONDITION_OPERAND_TYPE` (`meta: { field, operator, detail }`) before the operator runs. A field that is there and of a type the operator cannot compare throws the same error. That is deliberate: a `false` retires a deny rule, and inside a `none` group it turns into a grant, so anything the evaluator cannot answer throws and the caller decides the vote.
+`in`, `nin`, `subset_of` and `superset_of` require an array of scalars as the `value`; the comparison operators require a number; `matches` requires a literal string. A number must be finite and a list may hold no hole, since JSON writes those as `null`. Anything else - including a `$`-reference that resolved to nothing, to a list that holds `null`, or to `NaN` - throws the coded `IamError` `IAM_CONDITION_OPERAND_TYPE` (`meta: { field, operator, detail }`) before the operator runs. A field that is there and of a type the operator cannot compare throws the same error. That is deliberate: a `false` retires a deny rule, and inside a `none` group it turns into a grant, so anything the evaluator cannot answer throws and the caller decides the vote.
 </Callout>
 
 <Callout tone="warning" title="matches refuses rather than misses">
@@ -299,7 +304,7 @@ Before evaluation the engine defaults `environment.now` to the current epoch mil
 | `.resourceAttr(path, op, value?)` | `resource.attributes.<path>` |
 | `.env(path, op, value?)` | `environment.<path>` |
 | `.isOwner(field?)` | `<field> eq '$subject.id'`, defaulting to `resource.attributes.ownerId` |
-| `.role(id)` | `subject.roles contains id` |
+| `.role(id)` | `subject.roles contains id`; an id that starts with `$` as `subject.roles in [id]`, since a `$` value would read the request |
 | `.roles(...ids)` | `subject.roles in ids` |
 | `.scope(id)` / `.scopes(...ids)` | `scope eq id` / `scope in ids` |
 | `.resourceType(...types)` | `resource.type in types` |
@@ -423,12 +428,12 @@ When no rule matched, every algorithm returns `defaultEffect` with the reason `N
 | `'allow-overrides'` | The first applicable allow wins; a deny only stands if nothing allowed. |
 | `'first-applicable'` | The first policy that covers the request decides. Development mode only - the production compiled table cannot represent it, and the constructor throws if you pair them. |
 
-Not-applicable policies are skipped under all three. When nothing was applicable at all, the reason reads `No policy applicable. Defaulted to deny`.
+Not-applicable policies are skipped under all three. When nothing was applicable at all, the reason reads `No policy applicable. Defaulted to deny` under `'and'` and `'allow-overrides'`, and `No policy was applicable. Defaulted to deny` under `'first-applicable'`.
 
 ## Try it
 
 1. Delete `allow-owner-write` and rerun the matrix. Every write, including Bob's own, becomes `false`. Put it back.
-2. Add a suspension rule to `document-ownership`: deny every write when `subject.attributes.status` is `'suspended'`. Seed the adapter with `attributes: { bob: { status: 'suspended' } }` and confirm Bob loses write access to his own document.
+2. Add a suspension rule to `document-lifecycle`: `r.deny().on('create', 'update', 'delete', 'share', 'archive').of('document').when((w) => w.attr('status', 'eq', 'suspended'))`. Seed the adapter with `attributes: { bob: { status: 'suspended' } }` and confirm Bob can no longer update his own document, nor create one. Put the rule in `document-ownership` instead and Bob still creates: that policy targets `update`, `delete` and `share`, so it never sees a `create` or an `archive`, whatever its rules name. `document-lifecycle` targets every action on `document` and already carries the allow that lets the rest through. An action you add later stays open until you list it here.
 3. Add an expiry rule: deny `read` when `resource.attributes.expiresAt` is `before` `'$environment.now'`. Pass an explicit `environment` of `{ now: Date.parse('2030-01-01') }` and watch the same document flip.
 4. Switch `document-lifecycle` to `algorithm('highest-priority')` and give `allow-otherwise` a priority of `100`. The deny rules stop mattering - that is the algorithm doing exactly what it says.
 

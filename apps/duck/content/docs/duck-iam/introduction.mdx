@@ -82,7 +82,7 @@ The engine sits between your request handlers and your policy storage. Everythin
 
 **Engine.** Construct an `IamEngine` with an `IamEngineTypes.IConfig`, then call `can()`, `check()`, `permissions()`, `explain()`, or `authorize()`. `RES` and `LOAD` are the cache-backed loaders; a steady-state request hits cache and never reaches `AD`.
 
-**Adapter.** The storage backend, implementing policy, role, and subject stores. `IamMemoryAdapter` is for tests and small apps; `IamPrismaAdapter` and `IamDrizzleAdapter` back production databases; `IamHttpAdapter` reads from a remote authorization service.
+**Adapter.** The storage backend, implementing policy, role, and subject stores. `IamMemoryAdapter` is for tests, demos and prototypes, since a restart loses every write; a small single-process app wants `IamFileAdapter` or SQLite through `IamDrizzleAdapter`; `IamPrismaAdapter` and `IamDrizzleAdapter` back production databases; `IamHttpAdapter` reads from a remote authorization service.
 
 **Policies.** ABAC rules grouped into policy objects. Each policy carries a combining algorithm and a rule list; each rule carries an effect, target actions and resources, conditions, and a priority. Policies evaluate independently, then `EV` combines them with `policyCombine`.
 
@@ -151,13 +151,13 @@ Adapters, server middleware, and clients live behind subpath imports; the root b
     B --> B2["/duck-iam/core/policies"]
     B --> B3["/duck-iam/core/evaluation"]
 
-    C --> C1["/duck-iam/integrations/server"]
-    C --> C2["/duck-iam/integrations/client"]
-    C --> C3["/duck-iam/integrations/adapters"]
+    C --> C1["/duck-iam/server"]
+    C --> C2["/duck-iam/client"]
+    C --> C3["/duck-iam/adapters"]
 
     D --> D1["/duck-iam/guides/production"]
     D --> D2["/duck-iam/advanced/engine/caching"]
-    D --> D3["/duck-iam/integrations/observability/metrics"]
+    D --> D3["/duck-iam/advanced/metrics"]
 
     E --> E1["/duck-iam/advanced/explain"]
     E --> E2["/duck-iam/guides/troubleshooting"]
@@ -167,7 +167,9 @@ Adapters, server middleware, and clients live behind subpath imports; the root b
 | Area | Page | What it covers |
 | --- | --- | --- |
 | Getting started | [Installation](/duck-iam/installation) | Every export path, its peer dependencies, and your first check. |
+| Getting started | [Concepts & glossary](/duck-iam/concepts) | Every term the docs use, defined once, with the page that covers it. |
 | Getting started | [How it compares](/duck-iam/comparison) | Where duck-iam sits against Casbin, CASL, Oso, OPA, Cedar, and AccessControl.js, and when to pick something else. |
+| Getting started | [FAQ](/duck-iam/faq) | Short answers to the questions asked first, each with its page. |
 | Getting started | [Types and namespaces](/duck-iam/types) | The complete namespace and type map, one line per member. |
 | Core | [Core concepts](/duck-iam/core) | The model: subjects, roles, policies, rules, decisions. |
 | Core | [Primitives](/duck-iam/core/primitives) | Attribute values, resources, environments, and their type constraints. |
@@ -176,6 +178,9 @@ Adapters, server middleware, and clients live behind subpath imports; the root b
 | Core | [Cross-policy combination](/duck-iam/core/cross-policy) | `and`, `allow-overrides`, `first-applicable`, and NotApplicable handling. |
 | Core | [Policies](/duck-iam/core/policies) | Building policies, rules, targets, conditions, nesting, algorithms, `$`-variables. |
 | Core | [Roles](/duck-iam/core/roles) | Defining roles, inheritance, type-safe roles, scoped roles, conditional permissions, `rolesToPolicy`. |
+| Adapters | [Adapters](/duck-iam/adapters) | Memory, file, Drizzle, Prisma, Redis, HTTP, and writing your own. |
+| Server | [Server](/duck-iam/server) | Express, Hono, NestJS, Next.js, and the generic helpers underneath them. |
+| Client | [Client](/duck-iam/client) | `PermissionMap`, and the vanilla, React, and Vue consumers. |
 | Guides | [Quick start](/duck-iam/guides) | End to end: roles, policies, middleware, client hooks. |
 | Guides | [Real-world examples](/duck-iam/guides/examples) | Four framework backends, one shared Postgres database, real auth. |
 | Guides | [Production hardening](/duck-iam/guides/production) | TTL trade-offs, multi-node invalidation, fail-closed defaults, SLO targets. |
@@ -190,11 +195,8 @@ Adapters, server middleware, and clients live behind subpath imports; the root b
 | Advanced | [JSON schema](/duck-iam/advanced/json-schema) | `POLICY_JSON_SCHEMA` and its consumers. |
 | Advanced | [Utilities](/duck-iam/advanced/utilities) | Exported helpers: caches, permission keys, shared-cache flushing. |
 | Advanced | [Devtools panel](/duck-iam/advanced/devtools) | Mounting `IamDevtools`, its panels, and why it must not ship to production. |
-| Integrations | [Adapters](/duck-iam/integrations/adapters) | Memory, file, Drizzle, Prisma, Redis, HTTP, and writing your own. |
-| Integrations | [Server](/duck-iam/integrations/server) | Express, Hono, NestJS, Next.js, and the generic helpers underneath them. |
-| Integrations | [Client](/duck-iam/integrations/client) | `PermissionMap`, and the vanilla, React, and Vue consumers. |
-| Integrations | [Metrics aggregator](/duck-iam/integrations/observability/metrics) | p50, p95, p99 over `onMetrics` events. |
-| Integrations | [Redis invalidator](/duck-iam/integrations/invalidators/redis) | Cross-instance cache invalidation over pub/sub. |
+| Advanced | [Metrics aggregator](/duck-iam/advanced/metrics) | p50, p95, p99 over `onMetrics` events. |
+| Advanced | [Redis invalidator](/duck-iam/advanced/redis-invalidator) | Cross-instance cache invalidation over pub/sub. |
 | Benchmarks | [Benchmarks](/duck-iam/benchmarks) | Measured numbers, the methodology behind them, and where the time goes. |
 | Changelog | [Changelog](/duck-iam/changelog) | Every release from 1.0.0 to 6.0.0. |
 
@@ -217,62 +219,9 @@ Adapters, server middleware, and clients live behind subpath imports; the root b
 - [How it compares](/duck-iam/comparison): the honest trade-offs against other engines.
 - [@gentleduck/auth](/duck-auth/introduction): the identity half. duck-auth proves who the caller is; duck-iam decides what they may do.
 
-## Quick FAQ
+## Questions
 
-<Accordion type="multiple" collapsible className="w-full">
-  <AccordionItem value="full-stack-or-backend">
-    <AccordionTrigger>Is duck-iam meant for full-stack apps or backend-only services?</AccordionTrigger>
-    <AccordionContent className="text-muted-foreground">
-      Both. The engine is server-side, but the package also ships server integrations, client permission-map
-      consumers, and adapters that fit monoliths, APIs, full-stack apps, and shared authorization services.
-    </AccordionContent>
-  </AccordionItem>
-
-  <AccordionItem value="framework-agnostic-design">
-    <AccordionTrigger>How does duck-iam stay framework-agnostic without hard runtime dependencies?</AccordionTrigger>
-    <AccordionContent className="text-muted-foreground">
-      It uses minimal request and context interfaces instead of importing whole server frameworks. The React and
-      Vue integrations take the framework API as an argument rather than importing it, and the server
-      integrations work against small request shapes, so you only pay for the subpaths you import.
-    </AccordionContent>
-  </AccordionItem>
-
-  <AccordionItem value="which-adapter-first">
-    <AccordionTrigger>Which adapter should I start with?</AccordionTrigger>
-    <AccordionContent className="text-muted-foreground">
-      Start with `IamMemoryAdapter` for tests, local development, and prototypes. Move to `IamPrismaAdapter` or
-      `IamDrizzleAdapter` when policies, roles, and assignments need to persist. Use `IamHttpAdapter` when the
-      authorization catalog already lives behind a separate service.
-    </AccordionContent>
-  </AccordionItem>
-
-  <AccordionItem value="same-database">
-    <AccordionTrigger>Can I keep my app tables and access tables in the same database?</AccordionTrigger>
-    <AccordionContent className="text-muted-foreground">
-      Yes. duck-iam needs its own policies, roles, assignments, and subject-attribute storage. Those tables or
-      models can live alongside the rest of your application data.
-    </AccordionContent>
-  </AccordionItem>
-
-  <AccordionItem value="rbac-or-abac">
-    <AccordionTrigger>Is it RBAC or ABAC?</AccordionTrigger>
-    <AccordionContent className="text-muted-foreground">
-      Both, in one evaluation pass. Your roles vote as one more policy next to the ones you write, and the same
-      combining rules apply to all of them.
-    </AccordionContent>
-  </AccordionItem>
-
-  <AccordionItem value="can-it-allow-by-accident">
-    <AccordionTrigger>Can it accidentally allow something?</AccordionTrigger>
-    <AccordionContent className="text-muted-foreground">
-      It fails closed by default: `defaultEffect` is `deny`, and evaluation errors, adapter timeouts, and
-      subject-resolution failures all resolve to deny. A policy that throws votes deny when it holds any deny
-      rule and `defaultEffect` otherwise, and one that cannot be compiled denies every check until it is fixed.
-      The `onPolicyError` hook names it either way. The one thing to watch is your own catch-all: an allow on
-      `'*'` lets everyone through wherever no role has a grant.
-    </AccordionContent>
-  </AccordionItem>
-</Accordion>
+Is it RBAC or ABAC, can it allow by accident, which adapter to start with: [the FAQ](/duck-iam/faq) answers these and more in a few lines each, with a link to the page that covers each one.
 
 ## Contributing
 

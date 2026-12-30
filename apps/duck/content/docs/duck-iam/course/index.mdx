@@ -50,7 +50,7 @@ Part 1 is where the model is decided: roles are RBAC, policies are ABAC, and the
 | [5](/duck-iam/course/chapter-5) | Multi-tenant scoping | Scoped roles, scope matching, tenant isolation |
 | [6](/duck-iam/course/chapter-6) | Server integration | Express, Hono, NestJS, Next.js guards and permission endpoints |
 | [7](/duck-iam/course/chapter-7) | Client libraries | Permission maps in React, Vue, and vanilla JS |
-| [8](/duck-iam/course/chapter-8) | Production readiness | `createIam` typing, database adapters, validation, monitoring |
+| [8](/duck-iam/course/chapter-8) | Production readiness | Database adapters, production mode, cache invalidation, monitoring, validation |
 
 ## Who this is for
 
@@ -73,6 +73,8 @@ Part 1 is where the model is decided: roles are RBAC, policies are ABAC, and the
     ```bash
     mkdir docduck && cd docduck
     npm init -y
+    # An ES module project: the chapters use a top-level await, which CommonJS refuses.
+    npm pkg set type=module
     npx tsc --init
     mkdir src
     ```
@@ -82,7 +84,7 @@ Part 1 is where the model is decided: roles are RBAC, policies are ABAC, and the
 
     <PackageManagerTabs bun="bun add @gentleduck/iam" npm="npm i @gentleduck/iam" pnpm="pnpm add @gentleduck/iam" yarn="yarn add @gentleduck/iam" />
 
-    The package has two small runtime dependencies. Adapters, server helpers, and client
+    The package has one small runtime dependency. Adapters, server helpers, and client
     helpers all live behind subpath imports, so nothing you do not import is bundled.
   </Step>
   <Step>

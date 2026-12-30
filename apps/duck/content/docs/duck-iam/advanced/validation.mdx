@@ -16,7 +16,7 @@ code instead of parsing prose.
 `src/core/index.ts` deliberately does **not** re-export the validate runtime. Only the
 type is forwarded:
 
-```ts
+```ts check=excerpt
 // core/index.ts
 // PERF: validate is not re-exported; import `@gentleduck/iam/core/validate` to opt in to its 7 KB.
 export type { IamValidate } from './validate'
@@ -65,6 +65,22 @@ of the file, HTTP, Redis, Drizzle or Prisma adapters reads a row back.
 and `parseRoleRow` are the read-path form: they return the typed row or `null` instead of a
 result object.
 
+A save checks the row as it will be stored. `engine.admin` and every built-in adapter copy the
+row, refuse it when the copy lost a key the row shows, validate the copy, and store or send that
+same copy. A copy holds only an object's own enumerable data, and so does `JSON.stringify`. A
+getter of a class, a key inherited through `Object.create` and a key that is not enumerable are
+left out, so a row that holds one is refused with `IAM_VALIDATION_FAILED` and the issue
+`INVALID_TYPE` at that key. Write rows as plain objects; a class whose fields are its own is fine.
+Up to 6.0.0 the save checked the row as given, so a condition written with getters passed and was
+stored as `{}`, which reads as no condition.
+
+A row no copy can be made of, such as a `Proxy` or one holding a function or a symbol, is refused
+the same way, with `INVALID_TYPE` at that value; 6.0.0 threw the runtime's own `DataCloneError`.
+So is a value JSON cannot write, such as a `bigint` in `metadata` or an object that holds itself.
+Five of the six adapters write rows as JSON, and 6.0.0 threw a bare `TypeError` there; the memory
+adapter refuses the same rows, so that it stores what the others store. `engine.admin` refuses
+both before the adapter is called, so `import` in `replace` mode deletes nothing.
+
 A `null` is **refused, not skipped**: the adapter reports the row and then throws
 `IAM_UNREADABLE_POLICY` or `IAM_UNREADABLE_ROLE`, so one bad row denies every request until it
 is repaired. A lost policy may have been the rule saying no. A lost role can switch one off: a
@@ -88,7 +104,9 @@ and `validateRole` find every such row, and `engine.preload({ validator: true })
 the whole store at boot and throws `IAM_ENGINE_PRELOAD_VALIDATION_FAILED` if any row fails. Inside a condition,
 `evalCondition` re-applies the operand-type table and throws the coded `IamError`
 `IAM_CONDITION_OPERAND_TYPE`, a bad `matches` pattern throws `IAM_CONDITION_PATTERN_REFUSED`,
-and an over-deep group throws `IAM_CONDITION_GROUP_INVALID`. Each makes the policy
+and an over-deep group throws `IAM_CONDITION_GROUP_INVALID`, as does a group with two keys or
+a stray key beside its one, and a leaf that also carries a group: the shapes the validator
+refuses. Each makes the policy
 Indeterminate: it denies if it holds a deny rule, else it votes `defaultEffect`. The validator
 makes that path rare; it is not the only line.
 </Callout>
@@ -97,7 +115,7 @@ makes that path rare; it is not the only line.
 
 ### `validatePolicy`
 
-```ts
+```ts check=excerpt
 export function validatePolicy(
   input: unknown,
   declared?: IamValidate.IDeclaredSurface,
@@ -153,14 +171,14 @@ Per condition leaf:
 |---|---|---|
 | `field` is a non-empty string | error | `MISSING_FIELD` |
 | `field.length` within `MAX_FIELD_LENGTH` | error | `LIMIT_EXCEEDED` |
-| `field` root resolves (`subject`, `resource`, `environment`, or the `action` / `scope` shorthands) | warning | `UNRESOLVABLE_FIELD` |
+| `field` root resolves (`subject`, `resource`, `environment`, or the `action` / `scope` shorthands), and no segment is empty | warning | `UNRESOLVABLE_FIELD` |
 | `operator` is in `VALID_OPERATORS` | error | `INVALID_OPERATOR` |
 | Any operator but `exists` / `not_exists` carries a `value` | error | `MISSING_VALUE` |
 | The operand's type matches what the operator compares | error | `OPERAND_TYPE_MISMATCH` |
 | No key outside the leaf shape | error | `UNKNOWN_FIELD` |
 | String `value` within `MAX_CONDITION_VALUE_LENGTH` | error | `LIMIT_EXCEEDED` |
 | Array `value`: first oversized string element only | error | `LIMIT_EXCEEDED` |
-| `$`-prefixed `value` resolves | warning | `UNRESOLVABLE_VALUE` |
+| `$`-prefixed `value` resolves, and no segment of its path is empty | warning | `UNRESOLVABLE_VALUE` |
 | `matches` with a literal string pattern passes `detectCatastrophicRegex` | error | `ERR_REGEX_CATASTROPHIC` |
 | `matches` pattern compiles | error | `ERR_REGEX_INVALID` |
 | `matches` pattern is not `$`-sourced from the request | error | `ERR_REGEX_USER_SOURCED` |
@@ -176,6 +194,13 @@ too, not just the container: `nin: 'gold'` is a mismatch, and so is `in: [{ id: 
 could never match anything. The table it checks against is
 `OPERAND_TYPES` in `core/conditions`, the same one `evalCondition` applies at read time;
 one table, so write-time and read-time verdicts cannot drift.
+
+The check reads an operand as JSON writes it. A number must be finite, alone or in a list,
+and a list is read by index, so a hole in it is a mismatch too. Every adapter but memory
+writes a row as JSON, which writes `NaN`, `Infinity`, `-Infinity` and a hole as `null`, and
+`eq null` and `in [null]` match a subject that lacks the attribute. 6.0.0 checked such an
+operand as written and saved it, so `in [Infinity, 'eng']` was stored as a rule that also let
+in everyone with no team. A literal `null` is kept as it is and still works.
 
 `UNKNOWN_FIELD` fires on the five places `POLICY_JSON_SCHEMA` sets
 `additionalProperties: false`: the policy, its `targets`, each rule, each leaf condition and
@@ -195,7 +220,7 @@ Per condition group:
 Depth is counted from `0` at the outermost group, and both the validator and `evalConditionGroup` reject at `depth >= MAX_CONDITION_DEPTH`. Ten levels of nesting are usable; the eleventh is refused. The two used to disagree by one: the validator errored only past the cap, so a group sitting exactly on the boundary validated cleanly and then never matched at runtime. On an allow rule that failed closed, but a deny rule passed validation and silently stopped denying. If you rely on deep nesting, validate at boot ([boot validation](/duck-iam/guides/cookbook)) rather than trusting the shape to round-trip.
 </Callout>
 
-```ts
+```ts check=fragment
 import { validatePolicy } from '@gentleduck/iam/core/validate'
 import type { AccessControl } from '@gentleduck/iam'
 
@@ -212,6 +237,12 @@ if (!result.valid) {
 await engine.admin.savePolicy(row as AccessControl.IPolicy)
 ```
 
+A valid row is not a safe one to save for whoever sent it. A save replaces whatever row has that
+id, and the validators look at neither ids nor tenants, so a tenant who saves under a platform
+policy's id, such as a ban, replaces it. Where tenants write, hold each to an id prefix your
+endpoint sets, and refuse every other id; see
+[one engine per tenant](/duck-iam/guides/production#one-engine-per-tenant).
+
 The array-value check reports **one** `LIMIT_EXCEEDED` per condition, not one per oversized
 element, and no length check repeats the offending value: a 10 MiB string value produces a
 short `LIMIT_EXCEEDED`, not a 10 MiB one. Both behaviours are pinned by
@@ -219,7 +250,7 @@ short `LIMIT_EXCEEDED`, not a 10 MiB one. Both behaviours are pinned by
 
 ### `validateRole`
 
-```ts
+```ts check=excerpt
 export function validateRole(input: unknown): IamValidate.IResult
 ```
 
@@ -231,6 +262,8 @@ looks at other roles, so it cannot detect duplicates, dangling inherits, or cycl
 | Input is a plain object | error | `INVALID_TYPE` (returns immediately) |
 | `id` is a non-empty string | error | `MISSING_FIELD` |
 | `id` carries no control characters | error | `INVALID_TYPE` |
+| `name` is text with a character other than white space | error | `MISSING_FIELD` |
+| No key a role does not have, on the role or on a permission | error | `UNKNOWN_FIELD` |
 | `scope`, if present, is a non-empty string | error | `INVALID_TYPE` |
 | `permissions` is an array | error | `MISSING_FIELD` |
 | Each `permissions[i]` is a non-null object | error | `INVALID_TYPE` |
@@ -257,22 +290,23 @@ A permission's `conditions` group is validated starting at depth
 level inside the generated rule's own `all`. Validating from 0 would accept a group one
 level past what `evalConditionGroup` will match.
 
-<Callout tone="warning" title="validateRole never reads role.name">
-`IRole` requires `name`, but the runtime does not enforce it. `validateRole` checks `id`,
-`scope`, `permissions` and `inherits` and never looks at `name`, so
-`{ id: 'role1', permissions: [] }` returns `valid: true` and stores through `saveRole`.
-TypeScript is the only thing requiring it, which means a role assembled from untyped JSON
-reaches a store without one.
+<Callout tone="warning" title="validateRole now reads role.name and refuses unknown keys">
+`validateRole` refuses a role whose `name` is missing or blank, with `MISSING_FIELD`, as the
+SQL stores do: `{ id: 'role1', permissions: [] }` no longer saves. A stored row without a
+`name` is still read, and a role built without `.name()` is named by its id. A config preloaded
+through the validator must give each role a name.
 
-Unknown keys are not checked on a role or a permission either. `checkKnownKeys` runs on the
-policy, its `targets`, each rule and each condition, but never on these. `{ id, name,
-permissions: [], scop: 'org' }` validates clean, and the engine ignores the misspelled key,
-so the grant stored is not the grant written. Screen both yourself in an admin form.
+Unknown keys are refused on a role and on a permission too, with `UNKNOWN_FIELD`, on a save
+and on a read. `{ id, name, permissions: [], scop: 'org' }` and a permission with an `effect`
+are refused. Up to 6.0.0 both validated clean, so a misspelt key or a `deny` permission
+granted. A store that holds such a row cannot be read after the upgrade, and every check is
+denied until it is fixed, so run `validateRole` over your stored roles first. A blank `name` is
+refused with `MISSING_FIELD`; a stored row without a `name` is still read.
 </Callout>
 
 ### `validateRoles`
 
-```ts
+```ts check=excerpt
 export function validateRoles(
   roles: readonly AccessControl.IRole[],
   declared?: IamValidate.IDeclaredSurface,
@@ -306,8 +340,9 @@ See [access config](/duck-iam/advanced/config/methods).
 | Role has no permissions and no `inherits` | warning | `EMPTY_ROLE` |
 | A role inherits another from more than `MAX_INHERITANCE_DEPTH` (32) levels up | error | `INHERITANCE_TOO_DEEP` |
 
-Cycles are warnings because the runtime lists each role once, so a cycle ends by itself: the
-configuration is wrong but not dangerous. Depth is an **error** because the runtime refuses whoever holds such a role: every
+Cycles are warnings because the runtime lists each role once, so a cycle ends by itself, and a
+deny aimed at a role in the cycle still reaches every place its permissions come back to it.
+Up to 6.0.0 a cycle through a scoped role let such a permission past the deny. Depth is an **error** because the runtime refuses whoever holds such a role: every
 check is denied. Both sides count levels along the shortest way up, so the validator reports
 exactly the roles the engine refuses; see
 [the depth cap](/duck-iam/core/roles/inheritance#the-depth-cap).
@@ -353,7 +388,7 @@ result.valid   // true - CIRCULAR_INHERIT is a warning
 
 ### `parsePolicyRow`
 
-```ts
+```ts check=excerpt
 export function parsePolicyRow<
   TAction extends string = string,
   TResource extends string = string,
@@ -363,6 +398,11 @@ export function parsePolicyRow<
 
 Runs `validatePolicy` and returns the typed row when `valid` is `true`, `null` otherwise.
 Warnings do not cause a `null`; it gates on `valid`, so a `BROAD_ALLOW` policy still parses.
+One kind of error does not cause a `null` either: one that names what 6.0.0 accepted and
+6.1.0 refuses on a write, which is a `matches` pattern with a modifier group that names `i`
+and holds a `|`. The evaluator refuses that pattern on its own, so the policy is read and
+denies where it would have used it. A `null` would make an adapter throw for the whole store,
+and deny every check for everyone. `savePolicy` and an import still refuse such a row.
 It returns the *identical object* on success (a validated narrowing, not a copy or a
 normaliser) and replaces the `validatePolicy(row)`-then-cast pattern that was a
 type-safety hole at every adapter boundary.
@@ -373,7 +413,7 @@ the row through `savePolicy`.
 
 ### `parseRoleRow`
 
-```ts
+```ts check=excerpt
 export function parseRoleRow<
   TAction extends string = string,
   TResource extends string = string,
@@ -388,11 +428,13 @@ adapter pattern in full.
 
 ### `detectCatastrophicRegex`
 
-```ts
+```ts check=excerpt
 export function detectCatastrophicRegex(pattern: string): { safe: boolean; reason?: string }
 ```
 
-ReDoS screen: it refuses a pattern that could keep the process busy with one value.
+ReDoS screen: it refuses a pattern that could keep the process busy with one value. A
+policy's patterns are also held to a total, since one check may run them all: see
+[the pattern budget](#the-pattern-budget).
 `validatePolicy` calls it on every `matches` condition whose value is a literal string (a
 `$`-prefixed value is skipped, because the `matches` operator refuses `$`-resolved right-hand
 sides at evaluation time anyway).
@@ -412,9 +454,11 @@ The checks run in this order, so the most specific `reason` wins:
 | More than `MAX_UNBOUNDED_QUANTIFIERS` (4) unbounded quantifiers | `<n> unbounded quantifiers exceed limit of 4` |
 | Adjacent unbounded quantifiers over overlapping characters, e.g. `\w+\d+` | `adjacent unbounded quantifiers over overlapping characters (<pair>) - polynomial backtracking risk` |
 | A chain of unbounded quantifiers competing for the same characters | `<n>+ unbounded quantifiers competing for the same characters (<chain>) - polynomial backtracking risk` |
-| A `^` after a part that can read a character, e.g. `a?^b` | `` `^` after a part that can read a character (e.g. `a?^b`) - write it first; slow to compile `` |
+| A `^` after a part that can read a character, e.g. `a?^b` | `` `^` after a part that can read a character (e.g. `a?^b`) - slow to compile; it matches only where that part reads nothing, so `a?^b` means `^b`: leave the part out, or write `^a?b` if it was meant to read `` |
 | Any other pattern that can take more than 500 million steps on a value of 2,048 characters, e.g. `(\d+)(\d+)x` | ``too many ways to split a value between its parts (e.g. `.*foo.*$` or `(\d+)(\d+)x`) - backtracking risk`` |
 | Any other pattern that V8 would take as long to compile, e.g. 30 optional letters in a row | ``too many ways to read 8 characters in a row (e.g. 30 optional letters) - slow to compile`` |
+| A modifier group that names `i`, as `(?i:`, `(?is:` or `(?-i:` do, at any depth, e.g. `^(?i:admin)$` | ``a modifier group that names `i` (e.g. `^(?i:admin)$`) - V8 before 15.0, as on Node 24 and 25, Deno and Cloudflare Workers, does not always apply it, and each runtime folds letters past ASCII by its own Unicode tables; write both cases out, as `^[Aa][Dd][Mm][Ii][Nn]$` `` |
+| A repeated group a round of which can read nothing, e.g. `(?:a?){6}`, that takes the pattern past 500 million steps once each step counts 8 times | ``a repeated group a round of which can read nothing (e.g. `(?:a?){6}`), with many ways to split a value - slow on Bun; write `a{0,6}`, or spell the rounds out as `a?a?a?a?a?a?` `` |
 | Otherwise | `{ safe: true }` |
 
 `a{5}` (an exact count) is not a range. The pattern is read the way `RegExp` reads it, so the
@@ -426,7 +470,12 @@ to split the value between them before it answers no. That goes for repeats insi
 (`(\d+)(\d+)x`), for parts that can be left out (`(\w\d?)+$`), for a group repeated a fixed
 number of times (`(.*,){11}P`), and for a pattern without `^`, which is tried again from every
 character. The slowest patterns that stay under 500 million steps took up to 0.6 seconds on
-Node 22 to 26. On Bun 1.4 the slowest we found took 0.42 seconds. Steps that take V8 longer count as more: a class of more than 16 ranges, a
+Node 22 to 26. Bun takes about 8 times as long per step over a pattern that repeats a group a
+round of which can read nothing, such as `(?:a?){6}[a-z]+[a-z]$`, so every step of such a
+pattern counts 8 times. Up to 6.0.0 they counted once, and one such pattern took over a second
+of CPU a check on Bun. The slowest of that kind still accepted took 220 ms on Bun 1.4.3. A stored
+row that holds a pattern refused only for that weight is still read, and only that condition is
+refused when it runs. Steps that take V8 longer count as more too: a class of more than 16 ranges, a
 backreference that ignores case, and the ways V8 looks at when it compiles a pattern.
 
 If your pattern is refused, one of these usually helps:
@@ -437,8 +486,9 @@ If your pattern is refused, one of these usually helps:
   instead of every one.
 - **Write a part that reads nothing once.** `(?:\b)+` matches where `\b` does, and `()*` where
   nothing does: the repeat adds no character to read.
-- **Write `^` first.** A `^` after a part that can read a character, as in `a?^b`, can only
-  match where that part read nothing, so `^b` says the same. This goes for `(?m:^)` too: for
+- **Leave out what comes before `^`.** A `^` after a part that can read a character, as in
+  `a?^b`, can only match where that part read nothing, so `^b` says the same. Moving the `^`
+  first is not the same: `^a?b` also matches `ab`, so an allow written that way lets more in. This goes for `(?m:^)` too: for
   the start of a line after a part, write `(?<=^|\n)`.
 - **Say what stands between two repeats.** In `/.*/.*$` any `/` of the value could be the second
   one, and the matcher may have to try them all. In `/[^/]*/[^/]*$` there is only one.
@@ -450,6 +500,36 @@ evaluator runs the same screen before it compiles a pattern, so one that got int
 another way is not run either: it throws `IAM_CONDITION_PATTERN_REFUSED`, and its policy
 denies if it holds a deny rule, else it votes `defaultEffect`.
 
+### The pattern budget
+
+Each pattern is held under 500 million steps alone, and one check may run every pattern of a
+policy on the same value. So `validatePolicy` also holds a policy or a role to at most
+`POLICY_LIMITS.matchesPerPolicy` (256) literal `matches` patterns, and to 500 million steps for
+all of them together, compile cost included. Past either it answers `LIMIT_EXCEEDED`, and a
+save is refused. A stored row past them is still read.
+
+At run time the literal patterns of every policy one check reads share the same 500 million
+steps, counted in policy order before any pattern runs. The policy that would take the check
+past them is not evaluated: it fails with `IAM_POLICY_COMPILE_FAILED`, naming the policy, and
+it denies if it holds a deny rule, else it votes `defaultEffect`. This holds in production and
+development mode, in `explain()` and in the public evaluators. Up to
+6.0.0 nothing added patterns up, so one stored policy with many accepted patterns could cost
+about a second of CPU on every check.
+
+The role permissions a check holds share the same budget: those for its action and resource, of
+the roles the subject holds, at a scope where they hold, each conditions object once however many
+held roles pass it on. They are charged where the engine reads the roles: before the policies, or
+after them under `'first-applicable'`, where the roles' policy goes last. So a policy that would
+take the check past the budget together with them is not evaluated, as above. When the role
+permissions would take the check past it, every held permission whose conditions hold a pattern
+abstains, which can only lose access, and `onPolicyError` gets one `IAM_POLICY_COMPILE_FAILED`
+for `__rbac__`. A permission without a pattern still allows. `explain()` shows the permissions
+that abstain unmatched, each with the refusal as its `conditionError`. A conditions object
+charged once also runs once a check. Up to 6.0.0 the role permissions were left out, as each
+role is held to the limit when it is saved, so a subject holding two roles each just under it
+cost twice what one check may spend. An app that sees the error should give such a permission a
+narrower pattern.
+
 ## Exported constants
 
 Everything the module exports at runtime:
@@ -460,6 +540,7 @@ Everything the module exports at runtime:
 | `POLICY_LIMITS.actionsPerRule` | `number` | `100` | actions on one rule |
 | `POLICY_LIMITS.resourcesPerRule` | `number` | `100` | resources on one rule |
 | `POLICY_LIMITS.cartesianPerRule` | `number` | `1_000` | `actions x resources` per rule, and the target-reachability budget |
+| `POLICY_LIMITS.matchesPerPolicy` | `number` | `256` | literal `matches` patterns in one policy or role |
 | `MAX_FIELD_LENGTH` | `number` | `256` | condition `field` dot-path length |
 | `MAX_CONDITION_VALUE_LENGTH` | `number` | `1024` | string condition `value` length |
 | `MAX_UNBOUNDED_QUANTIFIERS` | `number` | `4` | unbounded quantifiers in one `matches` pattern |
@@ -490,7 +571,7 @@ importing half of it unprefixed from `./core/validate`.
 
 ## Result and issue types
 
-```ts
+```ts check=excerpt
 namespace IamValidate {
   interface IResult {
     readonly valid: boolean
@@ -540,12 +621,12 @@ validator that emits it, its severity, and the message template.
 | `INVALID_RULE` | `validatePolicy` | error | `Rule must be an object` |
 | `INVALID_TYPE` | `validatePolicy`, `validateRole`, `validateRoles` | error | `Policy must be a non-null object` / `Role must be a non-null object` / `Role at index <n> <why>` / `"description" must be a string if provided` / `"version" must be a number if provided` / `"targets" must be an object if provided` / `targets.<key> must be an array` / `targets.<key>[<i>] must be a string` / `targets.<key>[<i>] must not contain control characters` / `<Action\|Resource> must be a string` / `<Action\|Resource> must not contain control characters` / `Rule "priority" must be a finite number (NaN/Infinity break highest-priority ranking)` / `Rule "description" must be a string if provided` / `Rule "metadata" must be an object if provided` / `"inherits" must be an array of strings if provided` / `"inherits[<i>]" must be a string` / `Role "id" must not contain control characters` / `"scope" must be a non-empty string if provided (omit it for an unscoped role)` / `"permissions[<i>]" must be a non-null object` / `"permissions[<i>].<action\|resource>" must not contain control characters` / `"permissions[<i>].scope" must be a non-empty string if provided (omit it for a global permission)` / `"permissions[<i>].conditions" must be an object if provided` |
 | `LIMIT_EXCEEDED` | `validatePolicy`, `validateRole` (conditions only) | error | `Policy has <n> rules; limit is 1000` / `Rule has <n> actions; limit is 100` / `Rule has <n> resources; limit is 100` / `Rule actionxresource cartesian is <n>; limit is 1000` / `Condition field is <n> chars; limit is 256` / `Condition value is <n> chars; limit is 1024` / `Condition value[<i>] is <n> chars; limit is 1024` / `Condition nesting exceeds MAX_CONDITION_DEPTH (10)` |
-| `MISSING_FIELD` | `validatePolicy`, `validateRole` | error | `Policy must have a non-empty string "id"` / `Policy must have a non-empty string "name"` / `Policy must have a "rules" array` / `Rule must have a non-empty string "id"` / `Rule must have a non-empty "actions" array` / `Rule must have a non-empty "resources" array` / ``Rule must have a "conditions" object (use `{ all: [] }` for an unconditional rule)`` / `Condition must have a non-empty string "field"` / `Role must have a non-empty string "id"` / `Role must have a "permissions" array` / `"permissions[<i>].<action\|resource>" must be a non-empty string` |
+| `MISSING_FIELD` | `validatePolicy`, `validateRole` | error | `Policy must have a non-empty string "id"` / `Policy must have a non-empty string "name"` / `Policy must have a "rules" array` / `Rule must have a non-empty string "id"` / `Rule must have a non-empty "actions" array` / `Rule must have a non-empty "resources" array` / ``Rule must have a "conditions" object (use `{ all: [] }` for an unconditional rule)`` / `Condition must have a non-empty string "field"` / `Role must have a non-empty string "id"` / `"name" must be text with a character other than white space, which the SQL stores refuse` / `Role must have a "permissions" array` / `"permissions[<i>].<action\|resource>" must be a non-empty string` |
 | `MISSING_VALUE` | `validatePolicy`, `validateRole` | error | `Operator "<op>" requires a "value"` |
-| `OPERAND_TYPE_MISMATCH` | `validatePolicy`, `validateRole` | error | `Operator "<op>" expects a <scalar\|array\|number\|string> value` (`a number or ISO-8601 string` for `before` / `after`) |
-| `UNKNOWN_FIELD` | `validatePolicy`, `validateRole` (conditions only) | error | `Unknown field "<key>"; the policy schema forbids additional properties here` |
+| `OPERAND_TYPE_MISMATCH` | `validatePolicy`, `validateRole` | error | `Operator "<op>" expects <what>; the value <problem>`. `<what>` is `a string, a boolean, null or a finite number`, `a list of strings, booleans, null or finite numbers`, `a finite number`, `a string`, or for `before` / `after` `a finite number or a date string`. `<problem>` names it, as `is NaN`, `holds Infinity at index 1` or `has a hole at index 0`, since JSON writes each as `null`. For `before` / `after` text it is `is a date and time with no offset, ...` or `is text that is not a date; write YYYY-MM-DD, ...`. A stored row with such text is still read, since 6.0.0 took it |
+| `UNKNOWN_FIELD` | `validatePolicy`, `validateRole` (a role, a permission or a condition) | error | `Unknown field "<key>"; the policy schema forbids additional properties here` |
 | `UNREACHABLE_TARGET` | `validatePolicy`, `validateRoles` | error (warning in one case) | see below |
-| `UNRESOLVABLE_FIELD` | `validatePolicy`, `validateRole` | warning | `Condition field "<path>" does not resolve at evaluation time (expected a subject/resource/environment root or the shorthand action/scope, and no __proto__/constructor/prototype segment)` |
+| `UNRESOLVABLE_FIELD` | `validatePolicy`, `validateRole` | warning | `Condition field "<path>" does not resolve at evaluation time (expected a subject/resource/environment root or the shorthand action/scope, and no __proto__/constructor/prototype segment)`, with `; its operand holds null, so "<op>" is true for every request` (`false` for `neq` and `nin`) when the operand of `eq`, `in`, `neq` or `nin` is or holds `null`, or for a path with an empty segment `Condition field "<path>" has an empty segment, so it reads nothing and the condition is Indeterminate on every request: its policy votes deny if it carries any deny rule, and its default effect otherwise` |
 | `UNRESOLVABLE_VALUE` | `validatePolicy`, `validateRole` | warning | `Condition value "<value>" references an unresolvable path` |
 
 ## `UNREACHABLE_TARGET` in detail
@@ -561,7 +642,7 @@ a policy that covers a request and decides nothing votes `defaultEffect`, `deny`
 
 | Situation | Severity | Message |
 |---|---|---|
-| A targeted (action, resource) pair no allow rule covers | error | `Target admits "<action>" on "<resource>" but no allow rule covers it, so this policy can never allow it. Add a rule that allows it, or narrow the target.` |
+| A targeted (action, resource) pair no allow rule covers | error | `Target admits "<action>" on "<resource>" but no allow rule covers it, so this policy can never allow it. Add an allow for it only if a role grants it: where no role grants a pair, the allow of this policy is the only vote, and it admits everyone its conditions hold for, a subject with no roles included. Otherwise narrow the target to drop it.` |
 | The target's pair count exceeds `cartesianPerRule` (1000) | warning | `Target has <n> (action, resource) pairs, over the 1000 checked for unreachable coverage - skipping the check. Narrow the target to validate it.` |
 
 The same code carries a second, unrelated meaning on the config-bound forms, which have your
@@ -600,7 +681,9 @@ superseded 5.3.0 behaviour.
 
 Because the builders validate on `build()`, most authoring mistakes never reach a store:
 
-```ts
+```ts check=throws:IAM_VALIDATION_FAILED
+import { definePolicy } from '@gentleduck/iam'
+
 definePolicy('p1')
   .name('P1')
   .target({ actions: ['publish'], resources: ['post'] })
@@ -636,7 +719,8 @@ definePolicy('p1')
   are screened; a policy `id` or `name` and a rule `id` are not. Screen those in your admin form: a control
   character is invisible in a UI, so the id reads as a different id than it is.
 - **`parsePolicyRow` returns the row when only warnings fired.** It gates on `valid`, not
-  on `issues.length`.
+  on `issues.length`. It also returns a row whose only errors name what 6.1.0 newly refuses
+  on a write, so a store written by 6.0.0 still loads.
 - **The generics are not enforced.** `parsePolicyRow<TAction>` narrows the TypeScript
   type; the runtime never checks the strings.
 - **`conditions` is required on a rule.** Use `{ all: [] }` for an unconditional rule; the
@@ -650,5 +734,5 @@ definePolicy('p1')
 - [JSON schema](/duck-iam/advanced/json-schema): the out-of-band, non-TypeScript half of the same job.
 - [Utility helpers](/duck-iam/advanced/utilities): `parsePolicyRow` in an adapter, and the resolvers that decide what `UNRESOLVABLE_FIELD` means.
 - [Explain traces](/duck-iam/advanced/explain): what a config mistake looks like at request time.
-- [Custom adapters](/duck-iam/integrations/adapters/custom): where the row parsers belong.
+- [Custom adapters](/duck-iam/adapters/custom): where the row parsers belong.
 - [Role inheritance](/duck-iam/core/roles/inheritance): the 32-deep cap behind `INHERITANCE_TOO_DEEP`.

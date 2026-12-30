@@ -1,0 +1,496 @@
+---
+title: Vue client
+description: createIamVueAccess - reactive access state, a plugin, provide/inject, the useAccess composable, and Can/Cannot slot components
+section: Client
+---
+
+`@gentleduck/iam/client/vue` builds a Vue 3 access-control surface from a permission map. You inject Vue's own reactivity helpers into the factory, so duck-iam never imports Vue - it is not even a peer dependency.
+
+<Callout tone="warning" title="A client check is advisory, never authorisation">
+`can()` reads a map the user can edit, so it decides what to render, nothing more. Authorize the request the button fires on the server; see [the client overview](/duck-iam/client).
+</Callout>
+
+## When to use it
+
+| Need | Use |
+| --- | --- |
+| Whole-app setup, one subject per app instance | `createAccessPlugin` plus `app.use` |
+| Per-route or per-subtree map, SSR | `provideAccess` in a parent `setup()` |
+| Reactive state outside the injection system | `createAccessState` |
+| Map fetched in the browser, with `loading` and `error` | `usePermissions` |
+| Check in a template | `$can` / `$cannot`, or `useAccess` with `v-if` |
+| Declarative gate with a fallback | `Can` with a `fallback` slot |
+| Provide under your own wiring | `IAM_ACCESS_INJECTION_KEY` plus your own `provide` |
+
+## Install
+
+<PackageManagerTabs bun="bun add @gentleduck/iam" npm="npm i @gentleduck/iam" pnpm="pnpm add @gentleduck/iam" yarn="yarn add @gentleduck/iam" />
+
+```ts
+import {
+  createIamVueAccess,
+  IAM_ACCESS_INJECTION_KEY,
+  iamAllowedActions,
+  iamBuildPermissionKey,
+  iamHasAnyOn,
+} from '@gentleduck/iam/client/vue'
+```
+
+Those are the module's runtime exports; the last three are re-exports of the shared key helpers. The type `IamVuePermissionSource`, what `provideAccess` takes, is exported too. `useAccess`, `usePermissions`, `createAccessPlugin`, `provideAccess`, `createAccessState`, `Can`, and `Cannot` all come out of the factory - none of them is importable directly.
+
+## Set up
+
+Call the factory once and export the result, so the whole app shares one set of bindings.
+
+```ts
+// lib/access.ts
+import { computed, defineComponent, inject, provide, ref } from 'vue'
+import { createIamVueAccess } from '@gentleduck/iam/client/vue'
+
+type Action = 'create' | 'read' | 'update' | 'delete' | 'manage'
+type Resource = 'post' | 'team' | 'analytics'
+type Scope = 'org-1'
+
+export const {
+  createAccessState, provideAccess, useAccess, usePermissions,
+  createAccessPlugin, Can, Cannot, IAM_ACCESS_INJECTION_KEY,
+} = createIamVueAccess<Action, Resource, Scope>({ computed, ref, inject, provide, defineComponent })
+```
+
+`computed` is only needed for `provideAccess` to follow a ref, a getter or a reactive map; see [provideAccess](#provideaccess).
+
+The generics are, in order, `TAction`, `TResource`, `TScope`, all constrained to `string` and defaulting to `string`.
+
+## How a check resolves
+
+<MermaidDiagram chart={`flowchart TD
+    M["PartialPermissionMap from the server"] --> S["createAccessState(map)"]
+    S --> ST["State: permissions ref, can, cannot, update"]
+    ST --> PL["createAccessPlugin then app.use"]
+    ST --> PA["provideAccess in a parent setup"]
+    ST --> RAW["Keep the state, provide it yourself"]
+    PL --> INJ["Provided under IAM_ACCESS_INJECTION_KEY"]
+    PA --> INJ
+    RAW --> INJ
+    PL --> GP["Template globals for can and cannot"]
+    INJ --> UA["useAccess() injects the state"]
+    UA -- "nothing provided" --> ERR["Throws: useAccess called without provideAccess"]
+    UA -- "found" --> CHK["can reads permissions.value at call time"]
+    GP --> CHK
+    CHK --> OUT["Missing key gives false"]`} />
+
+Every path funnels into one state object. `createAccessPlugin` and `provideAccess` differ only in *when* and *where* the state is registered - the plugin registers it on the app instance at `app.use()` time, `provideAccess` registers it from a component's `setup()`. The `ERR` edge has no environment gate: Vue throws for a missing provider in every build. React was aligned to it, but only under `NODE_ENV=development`.
+
+## Check a permission
+
+Every member reads one reactive state, built from the map the server sent, and answers synchronously.
+
+### createIamVueAccess
+
+```ts check=excerpt
+function createIamVueAccess<
+  TAction extends string = string,
+  TResource extends string = string,
+  TScope extends string = string,
+>(vue: VueLike): {
+  createAccessState: (initialPermissions: IamClient.PartialPermissionMap<TAction, TResource, TScope>) => AccessState
+  provideAccess: (
+    source: IamVuePermissionSource<IamClient.PartialPermissionMap<TAction, TResource, TScope>>,
+  ) => AccessState
+  useAccess: () => AccessState
+  usePermissions: (
+    fetchFn: () => Promise<IamClient.PartialPermissionMap<TAction, TResource, TScope>>,
+  ) => AsyncAccessState
+  createAccessPlugin: (permissions: IamClient.PartialPermissionMap<TAction, TResource, TScope>) => {
+    install(app: VueApp): void
+  }
+  Can: DefineComponent<{ action: TAction; resource: TResource; resourceId?: string; scope?: TScope }>
+  Cannot: DefineComponent<{ action: TAction; resource: TResource; resourceId?: string; scope?: TScope }>
+  IAM_ACCESS_INJECTION_KEY: symbol
+}
+```
+
+The `vue` parameter is structurally typed as `VueLike` and must supply four members. Two more are accepted: `computed` is called only by `provideAccess` when it follows a source, and `h` is never called:
+
+| Member | Required by the type | Used at runtime |
+| --- | --- | --- |
+| `ref` | yes | yes - holds the permission map |
+| `computed` | no | only when `provideAccess` follows a ref, a getter or a reactive map |
+| `inject` | yes | yes - `useAccess` |
+| `provide` | yes | yes - `provideAccess` |
+| `defineComponent` | yes | yes - `Can` and `Cannot` |
+| `h` | no | no |
+
+Older setups pass `computed` and `h` too. They still compile. You can drop `h`, and drop `computed` if no `provideAccess` call follows a source.
+
+### createAccessState
+
+```ts check=excerpt
+function createAccessState(
+  initialPermissions: IamClient.PartialPermissionMap<TAction, TResource, TScope>,
+): {
+  permissions: Ref<IamClient.PartialPermissionMap<TAction, TResource, TScope>>
+  can: (action: TAction, resource: TResource, resourceId?: string, scope?: TScope) => boolean
+  cannot: (action: TAction, resource: TResource, resourceId?: string, scope?: TScope) => boolean
+  update: (newPerms: IamClient.PartialPermissionMap<TAction, TResource, TScope>, since?: number) => void
+  revision: () => number
+  allowedActions: (resource: TResource) => string[]
+  hasAnyOn: (resource: TResource) => boolean
+}
+```
+
+The lowest-level entry point. It wraps the map in a `ref` and returns seven members; it registers nothing.
+
+| Member | Type | Description |
+| --- | --- | --- |
+| `permissions` | `Ref<PartialPermissionMap>` | The reactive map. Read `permissions.value` |
+| `can` | `(action, resource, resourceId?, scope?) => boolean` | Reads `permissions.value` on every call, so it tracks the ref. `true` only for a key whose value is the boolean `true` |
+| `cannot` | `(action, resource, resourceId?, scope?) => boolean` | Strict `!can(...)` |
+| `update` | `(newPerms, since?) => void` | Assigns `permissions.value`, triggering every dependent effect. `since` matters only under a followed source, see [provideAccess](#provideaccess) |
+| `revision` | `() => number` | The source's revision, for `update`'s `since`. Always `0` on a map read once |
+| `allowedActions` | `(resource) => string[]` | Every action the map grants on that resource type |
+| `hasAnyOn` | `(resource) => boolean` | Whether the map grants any action on that resource type |
+
+The state keeps a frozen copy of the map, and `update` stores another one. Changing the object you passed does nothing, and neither does writing into `permissions.value`. Call `update` with a new map.
+
+Because `can` dereferences the ref at call time rather than closing over the map, calling it inside a template, a `computed`, or a render function registers a reactive dependency. Calling it once in `setup()` and storing the boolean does not - that value is a snapshot.
+
+```ts check=fragment
+const state = createAccessState(permissionsFromServer)
+
+state.can('delete', 'post') // boolean, right now
+state.permissions.value // the reactive map
+state.update(nextMap) // replaces it; templates re-render
+```
+
+`update` replaces the whole map. There is no `merge` on the Vue client - build the merged object yourself and pass it in:
+
+```ts
+state.update({ ...state.permissions.value, 'manage:team': true })
+```
+
+### createAccessPlugin
+
+```ts check=excerpt
+function createAccessPlugin(
+  permissions: IamClient.PartialPermissionMap<TAction, TResource, TScope>,
+): { install(app: VueApp): void }
+```
+
+The whole-app path. `install` builds a fresh state from the captured map, provides it on the app under `IAM_ACCESS_INJECTION_KEY`, and registers two global properties.
+
+```ts check=fragment
+// main.ts
+import { createApp } from 'vue'
+import { createAccessPlugin } from '@/lib/access'
+import App from './App.vue'
+
+const app = createApp(App)
+app.use(createAccessPlugin(permissionsFromServer))
+app.mount('#app')
+```
+
+| Registered | Value |
+| --- | --- |
+| `app.provide(IAM_ACCESS_INJECTION_KEY, state)` | The state object `useAccess` injects |
+| `app.config.globalProperties.$can` | `state.can`, callable directly in any template |
+| `app.config.globalProperties.$cannot` | `state.cannot` |
+
+```html
+<button v-if="$can('delete', 'post')">Delete</button>
+<p v-if="$cannot('read', 'analytics')">Upgrade to see analytics.</p>
+```
+
+`$can` and `$cannot` are bound to the state created at `install` time, so `update()` from `useAccess` inside a component reaches them too - they share one ref.
+
+### provideAccess
+
+```ts check=excerpt
+function provideAccess(
+  source: IamVuePermissionSource<IamClient.PartialPermissionMap<TAction, TResource, TScope>>,
+): AccessState
+
+// A map, read once; or a ref, a getter or a reactive object, which provideAccess follows.
+type IamVuePermissionSource<M> = M | { readonly value: M } | (() => M)
+```
+
+The component-tree path. It creates the state, calls Vue's `provide` with `IAM_ACCESS_INJECTION_KEY`, and returns the state so the providing component can use it too.
+
+```vue
+<script setup lang="ts">
+import { provideAccess } from '@/lib/access'
+
+const props = defineProps<{ permissions: Record<string, boolean> }>()
+// A getter, not `props.permissions`: Vue reuses this component when only the prop changes.
+const { can, update } = provideAccess(() => props.permissions)
+</script>
+```
+
+What you pass decides whether the subtree follows the map:
+
+- **A ref, a getter or a reactive object is followed.** `() => props.permissions`, `toRef(props, 'permissions')`, a `ref` you replace and a `reactive` map you edit in place all reach every `can()` below. The state rebuilds its frozen copy when the source changes, and only then, through `computed`, so `createIamVueAccess` must be given `computed`. Without it `provideAccess` throws the coded `IamError` `IAM_CLIENT_VUE_COMPUTED_MISSING` rather than read the source once. `permissions` is a read-only computed ref here.
+- **On a followed source, `update()` can revoke but not lastingly grant.** It answers in full only until the source runs again: a prop change, a ref replaced, an edit in place, or any read during a server render, where Vue does not cache a computed. From then on a key is granted only when both the update and the source grant it, until the next `update()`. Neither the same map object nor equal entries prove the subject is the same, since a store can hand two subjects one record, so a grant made for one subject never reaches the next. A revoke keeps hiding its key for every later map from the source, the next subject's included, until you call `update()` again. To grant, change the source.
+- **A fetch that lands late applies to whoever the source shows then.** `update()` cannot know which subject a map was fetched for. Read `revision()` when the fetch starts and pass it as `update(map, since)`: a map that lands after the source moved to another subject then only narrows that subject's map, so it grants nothing. Without `since`, it applies in full to the subject the source shows when it lands, until the source runs again. `revision()` and `since` are new in 6.1.0.
+- **A plain map is read once.** `provideAccess(props.permissions)` hands over the object the prop holds at setup time. When Vue reuses the component for another subject (a route param, a "view as" switch), the subtree keeps answering from the first subject's map until it remounts. Pass a getter instead, or put `:key="subjectId"` on the component.
+
+It calls `provide` internally, so it must run synchronously inside a component's `setup()`. Calling it from a module body, an event handler, or after an `await` in `setup` has no provider to attach to.
+
+Use it instead of the plugin when the map is per-route or per-subtree, or when one app renders more than one subject's view.
+
+### useAccess
+
+```ts check=excerpt
+function useAccess(): AccessState
+```
+
+Injects the state provided by the plugin, by `provideAccess`, or by your own `provide` call under the same key. Returns exactly what `createAccessState` returns: `permissions`, `can`, `cannot`, `update`, `revision`, `allowedActions`, and `hasAnyOn`.
+
+```vue
+<script setup lang="ts">
+import { useAccess } from '@/lib/access'
+
+const { can, cannot, permissions, revision, update } = useAccess()
+
+// Under provideAccess(() => props.permissions), refresh the source instead: there update() only revokes for good.
+async function refresh() {
+  // Read when the fetch starts, so a map that lands after a switch to another subject grants that subject nothing.
+  const since = revision()
+  const res = await fetch('/api/me/permissions')
+  // A 401, 403 or 500 answers JSON too: never read it as the map.
+  if (!res.ok) throw new Error(`permissions: ${res.status}`)
+  // The route answers the map itself, not `{ permissions }`.
+  update(await res.json(), since)
+}
+</script>
+
+<template>
+  <button v-if="can('update', 'post')">Edit</button>
+  <button v-if="can('delete', 'post', 'post-42')">Delete this post</button>
+  <button v-if="can('manage', 'team', undefined, 'org-1')">Team settings</button>
+  <p v-if="cannot('manage', 'team')">Contact an admin to manage teams.</p>
+</template>
+```
+
+<Callout tone="warning" title="useAccess throws when nothing is provided">
+With no plugin and no `provideAccess` above it, `useAccess` throws the coded `IamError` `IAM_CLIENT_PROVIDER_MISSING` (`meta: { framework: 'vue', detail }`, where `detail` says to use `provideAccess()` or install the plugin). That is deliberate: a missing provider is a wiring bug, and a loud failure beats a silently locked-down screen. There is no environment gate here - Vue throws in production builds too. React throws only under `NODE_ENV=development` and denies otherwise; see [behaviour outside the provider](/duck-iam/client/react#behaviour-outside-the-provider).
+</Callout>
+
+### usePermissions
+
+```ts check=excerpt
+function usePermissions(
+  fetchFn: () => Promise<IamClient.PartialPermissionMap<TAction, TResource, TScope>>,
+): {
+  permissions: Ref<IamClient.PartialPermissionMap<TAction, TResource, TScope>>
+  can: (action: TAction, resource: TResource, resourceId?: string, scope?: TScope) => boolean
+  cannot: (action: TAction, resource: TResource, resourceId?: string, scope?: TScope) => boolean
+  allowedActions: (resource: TResource) => string[]
+  hasAnyOn: (resource: TResource) => boolean
+  loading: Ref<boolean>
+  error: Ref<Error | null>
+  refetch: () => Promise<void>
+}
+```
+
+The async path, for a client-rendered app that fetches its own map. It is not wired to the injection system: `Can`, `Cannot` and `useAccess` read the provided state, which has `update` and no `loading`. Feed one into the other yourself.
+
+```vue
+<script setup lang="ts">
+import { usePermissions } from '@/lib/access'
+
+const { can, loading, error, refetch } = usePermissions(async () => {
+  const res = await fetch('/api/me/permissions')
+  // A 401, 403 or 500 answers JSON too. Throw, so `error` is set, rather than read it as a map that grants nothing.
+  if (!res.ok) throw new Error(`permissions: ${res.status}`)
+  return res.json()
+})
+</script>
+
+<template>
+  <Spinner v-if="loading" />
+  <ErrorMessage v-else-if="error" :error="error" @retry="refetch" />
+  <NewPostButton v-else-if="can('create', 'post')" />
+</template>
+```
+
+`permissions`, `loading` and `error` are `Ref`s - read `.value` in script, unwrapped in a template.
+
+Behaviour worth knowing:
+
+- **The first load fires synchronously in the composable body**, not from a lifecycle hook. Creating the composable starts the request, with nothing to defer or cancel it. React's equivalent runs its first load inside `useEffect`.
+- **Every load starts by resetting.** `permissions.value` goes back to the empty map and `error.value` is cleared before the fetch is awaited, so during any reload everything is denied, and after a failed reload everything is denied with `error` populated. Gate the UI on `loading`, never on a map left over from the previous subject - the sign-out and account-switch cases are exactly where the stale map is another user's grants.
+- **Supersession is a monotonic run id.** Two loads can be in flight and the earlier one can resolve last; a boolean cannot express that.
+- **There is no unmount guard.** A late response still writes to the ref of a disposed component. The ref is garbage by then, so the effect is a wasted write rather than a leak, but it is a real difference from React, which carries an `unmounted` flag set by its effect cleanup.
+- **There is no dependency list.** React's `usePermissions` takes one; Vue's does not. Re-run by calling `refetch`.
+- **`error` is normalised** to `err instanceof Error ? err : new Error(String(err))`, or to an `Error` that reads `a value that cannot be turned into text` when that throws, as `String()` does for an object with no prototype.
+
+### Can and Cannot
+
+Both are `defineComponent` results with `name: 'Can'` and `name: 'Cannot'`, and both call `useAccess` inside `setup` - so they inherit the throw above when no provider exists. They are typed as Vue components whose props are the permission, so `h(Can, props, slots)` and a template take them with no cast and check `action`, `resource` and `scope` against the binding's generics.
+
+```vue
+<template>
+  <Can action="delete" resource="post">
+    <button>Delete post</button>
+  </Can>
+
+  <Can action="read" resource="analytics">
+    <template #default>
+      <AnalyticsPanel />
+    </template>
+    <template #fallback>
+      <p>Upgrade to Pro to see analytics.</p>
+    </template>
+  </Can>
+
+  <Can action="update" resource="post" resource-id="post-42" scope="org-1">
+    <EditButton />
+  </Can>
+
+  <Cannot action="create" resource="post">
+    <p>You do not have permission to create posts.</p>
+  </Cannot>
+</template>
+```
+
+#### Props (identical on both)
+
+| Prop | Type | Required | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `action` | `String` | yes | - | The action to check |
+| `resource` | `String` | yes | - | The resource type to check |
+| `resourceId` | `String` | no | `undefined` | Pins the check to one instance |
+| `scope` | `String` | no | `undefined` | Scope segment for the key |
+
+In templates, write the optional props kebab-cased: `resource-id="post-42"`.
+
+#### Slots
+
+| Component | Condition | Renders |
+| --- | --- | --- |
+| `Can` | allowed | the `default` slot |
+| `Can` | denied | the `fallback` slot, or nothing when no `fallback` slot is passed |
+| `Cannot` | denied | the `default` slot |
+| `Cannot` | allowed | `null` |
+
+`Can` has no `fallback` prop - `fallback` is a named slot. `Cannot` has no fallback of any kind.
+
+<Callout tone="info" title="Props are declared as plain strings">
+Both components declare `action` and `resource` as Vue `String` props, so Vue's runtime validation is not union-aware. The generic narrowing happens where you build the factory, and the props are widened back to `string` at the component boundary. Nothing checks a typo in `<Can action="...">`. Call `can()` from `useAccess` in the template where you want that check.
+</Callout>
+
+### IAM_ACCESS_INJECTION_KEY
+
+```ts
+const IAM_ACCESS_INJECTION_KEY = Symbol.for('@gentleduck/iam:access')
+```
+
+Registry-global, exported directly from `@gentleduck/iam/client/vue` and also returned by the factory. `provideAccess`, `createAccessPlugin`, and `useAccess` all use it, so anything provided under this key satisfies `useAccess`.
+
+Reach for it when you want the state but not the helpers - for example, to provide the same state under an extra key of your own, or to wire duck-iam into a larger plugin:
+
+```ts check=fragment
+import { provide } from 'vue'
+import { IAM_ACCESS_INJECTION_KEY } from '@gentleduck/iam/client/vue'
+import { createAccessState } from '@/lib/access'
+
+const state = createAccessState(permissions)
+provide(IAM_ACCESS_INJECTION_KEY, state)
+```
+
+`Symbol.for` rather than `Symbol()` is the whole point. The package ships both ESM and CJS builds, and a plain symbol is per-module-instance: a mixed load would have `provide` and `inject` holding different keys and report "useAccess() called without provideAccess()" for a correctly wired app. The registry key survives that. The cost is that two Vue surfaces in one process collide on it, and the last `provide` wins.
+
+## SSR and hydration
+
+<Callout tone="warning" title="One app instance and one state per request">
+`createApp` must run per request in a Vue SSR server, and so must `createAccessPlugin(map)`. A plugin object built once at module scope captures one user's map, and `install` then hands that same map to every app it is used on. Build the plugin inside your request handler, or skip it and use `provideAccess` in the root component with the per-request map.
+</Callout>
+
+The safe pattern:
+
+<Steps>
+<Step>Build the map per request on the server</Step>
+
+Call `generateIamPermissionMap(engine, subjectId, checks, environment)` from `@gentleduck/iam/server/generic` in the request handler.
+
+<Step>Serialise it into the page payload</Step>
+
+The map is a flat `Record` of strings to booleans. Put it in your app's state payload alongside everything else you hydrate, through a serialiser that escapes `<`, such as devalue or the `htmlSafeJson` on the [vanilla page](/duck-iam/client/vanilla#ssr-and-non-browser-runtimes). The keys carry ids and scopes your users may choose, and with a bare `JSON.stringify` a key holding `</script>` ends the tag and runs script in another user's page.
+
+<Step>Provide it inside setup, not at module scope</Step>
+
+Either `app.use(createAccessPlugin(mapForThisRequest))` on the freshly created app, or `provideAccess(mapForThisRequest)` in the root component's `setup()`. Both must see the same map on the server and on the client.
+
+<Step>Refresh with update</Step>
+
+After a role or scope change, refetch and call `update(next)` from `useAccess`, or, when `provideAccess` follows a source, refetch into the source. Under a followed source, pass the `revision()` read when the fetch started as `update(next, since)`. Because `can` reads `permissions.value` at call time, every template that called it re-renders. No remount is needed. `usePermissions` is the other path, but it fires its first fetch synchronously on creation, which is the wrong shape for an SSR render.
+</Steps>
+
+Before hydration the state does not exist, so `useAccess` throws rather than denying. Do not call it above the provider - render the provider as high as the map is available, and gate on a `loading` flag of your own if the map arrives asynchronously.
+
+## Errors and fail-closed
+
+A check never throws on a bad map: a key that is absent, `false` or not a boolean denies, as on every client; see [fail-closed lookups](/duck-iam/client#errors-and-fail-closed).
+
+| Situation | What happens |
+| --- | --- |
+| `useAccess` with no plugin and no `provideAccess` above it | Throws `IAM_CLIENT_PROVIDER_MISSING`, in production builds too; see [useAccess](#useaccess) |
+| `provideAccess` given a ref, a getter or a reactive map, with no `computed` passed to the factory | Throws `IAM_CLIENT_VUE_COMPUTED_MISSING` |
+| `usePermissions`'s `fetchFn` rejects | `error` holds the error, `loading` turns `false`, and every check denies |
+| `Can` denied with no `fallback` slot | Renders nothing |
+
+## Limits
+
+- **The map decides what renders, never what a request may do.** Authorize every request on the server.
+- **A check sees only the keys the server batched,** with the same `resourceId` and `scope`.
+- **A map is a snapshot.** A revoke reaches the browser only when you load the map again and call `update`.
+- **`usePermissions` is not wired to the injection system.** `Can`, `Cannot` and `useAccess` read the provided state; feed one into the other yourself.
+
+## Testing
+
+Render through the bindings your app exports, with a map written in the test. `renderToString` needs no DOM:
+
+```ts check=needs-service:test-runner
+import { createSSRApp, h } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import { expect, it } from 'vitest'
+import { Can, createAccessPlugin, createAccessState } from '@/lib/access'
+
+it('renders what the map grants and hides the rest', async () => {
+  const app = createSSRApp({
+    render: () => [
+      h(Can, { action: 'delete', resource: 'post' }, { default: () => 'Delete' }),
+      h(Can, { action: 'manage', resource: 'team' }, { default: () => 'Manage' }),
+    ],
+  })
+  app.use(createAccessPlugin({ 'delete:post': true }))
+  const html = await renderToString(app)
+  expect(html).toContain('Delete')
+  expect(html).not.toContain('Manage')
+})
+
+it('checks outside a render', () => {
+  expect(createAccessState({ 'delete:post': true }).can('delete', 'post')).toBe(true)
+})
+```
+
+Build test maps with `iamBuildPermissionKey` when a key holds a scope or an id. To test the map itself, call `engine.permissions()` on the server, as [the overview](/duck-iam/client#producing-the-map-on-the-server) shows.
+
+## Gotchas
+
+- **Call the factory once.** Two calls still share `IAM_ACCESS_INJECTION_KEY`, so injection works across them, but you end up with two `Can` components and two composables for no benefit.
+- **`useAccess` throws.** Wrap the risky call site or, better, fix the provider. Do not swallow it - a caught throw becomes an invisible always-denied UI.
+- **There is no `merge`.** Spread into the current map and call `update`.
+- **A boolean captured in `setup()` is a snapshot.** Call `can` in the template, in a `computed`, or in a render function to keep it reactive.
+- **Four members of Vue are required.** Pass `ref`, `inject`, `provide` and `defineComponent`. Add `computed` when `provideAccess` follows a ref, a getter or a reactive map; `h` may be left out.
+- **`provideAccess(props.permissions)` reads the prop once.** Pass `() => props.permissions` so a reused component follows the next subject's map.
+- **`usePermissions` fires its first fetch synchronously.** Creating the composable starts the request; there is no lifecycle hook to defer or cancel it, which matters under SSR.
+- **`Can` renders nothing when denied without a `fallback` slot.** That is the intended "hide it" behaviour, not a bug.
+
+## See also
+
+- [PermissionMap reference](/duck-iam/client/permission-map) - key formats and partial maps
+- [Client overview](/duck-iam/client) - server-to-client sync and refresh
+- [React client](/duck-iam/client/react) - the same model, throwing only in development
+- [Vanilla JS client](/duck-iam/client/vanilla) - outside a Vue app
+- [Server integrations](/duck-iam/server) - producing the map

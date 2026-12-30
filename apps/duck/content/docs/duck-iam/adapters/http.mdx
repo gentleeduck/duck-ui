@@ -1,0 +1,419 @@
+---
+title: HTTP adapter
+description: Back the store with a remote REST API, covering the complete wire protocol, authentication, SSRF guards, retry, and circuit breaker.
+section: Adapters
+---
+
+`IamHttpAdapter` turns the fourteen adapter methods it implements into fourteen REST calls against a service you run. It moves *storage* behind a service boundary, not evaluation: the engine still resolves the subject and evaluates policies locally, it just fetches them over `fetch` instead of from a database. The adapter ships the SRE plumbing that implies: per-request timeout, exponential-backoff retry, a circuit breaker, response size caps, and construction-time SSRF validation of the base URL. The wire protocol below is the whole of what your server has to implement.
+
+## When to use it
+
+Good fits:
+
+- Authorization data another service owns, behind an API you run
+- A runtime with no database driver, where `fetch` is all there is
+
+Bad fits:
+
+- A store this app owns: a SQL adapter is one network hop fewer
+- Transactions: there is no `withClient`, so `engine.withTransaction` throws `IAM_ENGINE_ADAPTER_NOT_TRANSACTIONAL`
+- Code that runs in a browser: the adapter's token can write the store; see [Set up](#set-up)
+
+## Install
+
+<PackageManagerTabs bun="bun add @gentleduck/iam" npm="npm i @gentleduck/iam" pnpm="pnpm add @gentleduck/iam" yarn="yarn add @gentleduck/iam" />
+
+No dependencies beyond `fetch`.
+
+```ts
+import { IamHttpAdapter, iamHttpAdapter } from '@gentleduck/iam/adapters/http'
+import type { IamHttp } from '@gentleduck/iam/adapters/http'
+```
+
+## Set up
+
+```ts check=needs-service:server
+import { IamEngine } from '@gentleduck/iam'
+import { IamHttpAdapter } from '@gentleduck/iam/adapters/http'
+
+const adapter = new IamHttpAdapter({
+  baseUrl: 'https://iam.example.com/access',
+  allowedHosts: ['iam.example.com'],
+  headers: { Authorization: `Bearer ${process.env.IAM_SERVICE_TOKEN}` },
+  timeoutMs: 2_000,
+})
+
+const engine = new IamEngine({ adapter })
+```
+
+`iamHttpAdapter(config)` is the same constructor behind a factory function.
+
+Keep the adapter and its token on a server. The token can write to the store, so whoever holds it can grant themselves any role and read every subject's attributes. Never build this adapter into code that runs in a browser, and never put the token in a public variable such as `NEXT_PUBLIC_*` or `VITE_*`. A browser gets a permission map from your server instead; see [Client integrations](/duck-iam/client).
+
+## What it stores
+
+Nothing itself. Your service holds the store, and the adapter speaks the protocol below to it.
+
+### Wire protocol
+
+Fifteen endpoints, all relative to `baseUrl`. Every path segment interpolated from an id is `encodeURIComponent`-escaped. Every request carries `Content-Type: application/json`, unless your `headers` name one, and is sent with `redirect: 'manual'` and `cache: 'no-store'`; see [Base URL validation](#base-url-validation) for both. Your server must answer every request, a `404` included, with `Cache-Control: no-store`: the request's `cache: 'no-store'` reaches only the platform's own fetch cache, and a proxy or CDN between the adapter and your server does not read it.
+
+| Method | Path | Request body | Success response | Notes |
+| --- | --- | --- | --- | --- |
+| `GET` | `/policies` | — | JSON array of `AccessControl.IPolicy` | A body that is not an array is reported, and the read throws `IAM_HTTP_LIST_INVALID`. |
+| `GET` | `/policies/{id}` | — | one `IPolicy`, or `404` | `404` maps to `null`, the interface's "not found". |
+| `PUT` | `/policies` | the full `IPolicy` | any 2xx | Upsert keyed on `policy.id`. The id is in the body, not the path. |
+| `DELETE` | `/policies/{id}` | — | any 2xx | Must be idempotent: a `404` here **throws**, it is not treated as success. |
+| `GET` | `/roles` | — | JSON array of `AccessControl.IRole` | As `/policies`. |
+| `GET` | `/roles/{id}` | — | one `IRole`, or `404` | `404` maps to `null`. |
+| `PUT` | `/roles` | the full `IRole` | any 2xx | Upsert keyed on `role.id`. |
+| `DELETE` | `/roles/{id}` | — | any 2xx | Idempotent, **and your server must cascade**: strip the deleted role from every subject's assignments and from every other role's `inherits`. |
+| `GET` | `/subjects/{id}/roles` | — | JSON array of role-id strings | **Unscoped roles only.** See the contract callout below. An id carries no window, so leave out a grant that has ended or not started. |
+| `GET` | `/subjects/{id}/scoped-roles` | — | JSON array of `{ role, scope, attributes?, startsAt?, expiresAt? }` | **Scoped roles only**, `role` and `scope` non-empty strings. **Send each grant's attributes and window.** `attributes` is a flat bag, as on `/attributes`. `startsAt` and `expiresAt` are RFC 3339 text with a zone, such as `2027-01-05T00:00:00.000Z`, which is what `JSON.stringify` writes for a `Date`. A missing field or `null` means no bag or no bound. The adapter leaves out a grant whose window does not hold now, hands the engine the attributes of the rest, and ignores any other field, such as `id` or `createdAt`. **The engine reads this route twice per subject it loads**: once for the grants and once, through `getSubjectGrantBoundary`, for the earliest bound ahead, where it ends the cached subject so a grant stops or starts granting on time. Under `storesGrantWindows: false` only the first is sent. Since 6.1.0. Up to 6.0.0 it kept `role` and `scope` alone, and a cached subject kept a grant that ended for up to `cacheTTL`. |
+| `POST` | `/subjects/{id}/roles` | `{ "roleId": "...", "scope": "..." }` | any 2xx | `scope` is omitted from the JSON when undefined. Must be idempotent, **and must answer 4xx when `roleId` names no stored role** - the reference server answers 422. |
+| `DELETE` | `/subjects/{id}/roles/{roleId}` | — | any 2xx | Optional `?scope=…`. **Without the query param, delete every assignment of that role, at every scope.** |
+| `PATCH` | `/subjects/{id}/roles/{roleId}` | `{ "fromScope": "..." \| null, "toScope": "..." \| null }` | `{ "moved": true }` or `{ "moved": false }` | The scope move, since 6.1.0. `null` is no scope. **Move exactly the grant at `fromScope`, in one transaction**, keeping its window and attributes; when the subject already holds the role at `toScope`, drop the moved one. Holding no such grant, write nothing and answer `{ "moved": false }`, not a 404. |
+| `GET` | `/subjects/{id}/attributes` | — | a JSON object | `{}` for an unknown subject. An array, `null`, a scalar, or a bag with a value nested deeper than one flat record throws. |
+| `PATCH` | `/subjects/{id}/attributes` | the partial attribute object | any 2xx | **Merge, do not replace.** Keys absent from the body survive. |
+
+The answer to a write is not used, but its body has to be empty or valid JSON. A `200` with the text `OK` makes the call reject although your server stored the change.
+
+Every read must see every write that finished before it: no eventually consistent read, no replica that lags, and no queue that applies a write after it answers. On this protocol that means a 2xx to a write must mean the next `GET` sees it. Do not answer `202` and apply the write later, and do not serve the `GET` routes from a replica that can be behind the one the writes go to. The adapter takes any 2xx as applied, and the engine clears its caches when the write resolves. A `GET` that still finds the old row then caches it again, on every node that reads it, and a revoked grant keeps granting until `cacheTTL` runs out.
+
+`engine.admin.updateAssignmentScope` and `moveRoleScopes` send one `PATCH` per grant, since 6.1.0. Up to 6.0.0 the engine moved a grant here as a `DELETE` and then a `POST`: between the two the subject held neither grant, so a ban was lifted, and a `POST` that failed after the `DELETE` had landed left it lifted. Your server must apply the move whole, as the table says. A server with no `PATCH` route answers 404 or 405, which throws `IAM_HTTP_RESPONSE_ERROR` with nothing written, so add the route before you upgrade if you move scopes. An answer with no boolean `moved`, such as an empty `204`, throws `IAM_ENGINE_SCOPE_MOVE_FAILED` with `reason: 'unread'`: the subject holds the old grant or the new one. The adapter refuses, before sending, a move to a grant it could not send the revoke for; see [Input and response guards](#input-and-response-guards). The adapter has no `withClient` either, so `engine.withTransaction` throws the coded `IAM_ENGINE_ADAPTER_NOT_TRANSACTIONAL` against this adapter.
+
+Two of these obligations are the reason the compliance suite gives this adapter a flag of its own. The operator's server owns the role catalog, so the adapter cannot phrase the unstored-role refusal itself; `delegatesRoleExistence` waives the *wording* of that refusal and nothing else. The refusal itself is still asserted, and so is the `deleteRole` cascade.
+
+#### A cold read over the wire
+
+<MermaidDiagram chart={`sequenceDiagram
+    participant Engine as "IamEngine"
+    participant Adapter as "IamHttpAdapter"
+    participant API as "Your IAM API"
+    Engine->>Adapter: "getSubjectRoles(alice, { signal })"
+    Adapter->>Adapter: "circuit closed? id length ok?"
+    Adapter->>API: "GET /subjects/alice/roles"
+    Note over Adapter,API: "Content-Type plus your headers, redirect: manual, cache: no-store"
+    API-->>Adapter: "200 [viewer]"
+    Adapter->>Adapter: "narrow to string array"
+    Adapter-->>Engine: "[viewer]"
+    Engine->>Adapter: "listPolicies({ signal })"
+    Adapter->>API: "GET /policies"
+    API-->>Adapter: "503"
+    Adapter->>Adapter: "transient: back off, retry"
+    Adapter->>API: "GET /policies"
+    API-->>Adapter: "200 [ ... ]"
+    Adapter-->>Engine: "policies, or a throw when a row cannot be read"`} />
+
+#### The unscoped-roles contract
+
+<Callout tone="warning" title="SEC-059: your server must split scoped from unscoped">
+  `GET /subjects/{id}/roles` must return **global (unscoped) role ids only**. Scoped assignments belong to `GET /subjects/{id}/scoped-roles`. The adapter forwards whatever your server returns and cannot enforce this: it is the one adapter where the contract lives on your side. A server that collapses both into one list gives every subject their scoped roles in *every* scope, so the same subject evaluates with more permissions here than under the memory, file, redis, drizzle, or prisma adapter. The JSDoc on `IamAdapter.ISubjectStore.getSubjectRoles` states it; the compliance suite's reference server implements it.
+</Callout>
+
+#### Reference server
+
+The package's own compliance test wires a minimal in-memory server the adapter is held against, and it is the clearest executable specification of the protocol. The routing it implements, verbatim in behaviour:
+
+```ts check=excerpt
+// GET /subjects/:id/roles: unscoped only, deduplicated
+json([...new Set(entries.filter((e) => e.scope == null).map((e) => e.role))])
+
+// GET /subjects/:id/scoped-roles: scoped only, each with its window and attributes
+json(entries.filter((e) => e.scope != null))
+
+// POST /subjects/:id/roles: idempotent on (role, scope)
+if (!entries.some((e) => e.role === roleId && e.scope === scope)) entries.push({ role: roleId, scope })
+
+// DELETE /subjects/:id/roles/:roleId: no scope param means every scope
+scope === null
+  ? entries.filter((e) => e.role !== roleId)
+  : entries.filter((e) => !(e.role === roleId && e.scope === scope))
+
+// PATCH /subjects/:id/attributes: merge, never replace
+attributes.set(subjectId, { ...(attributes.get(subjectId) ?? {}), ...body })
+
+// GET /policies/:id and /roles/:id: 404 for a miss, never 200 with null
+hit ? json(hit) : json({ error: 'not found' }, 404)
+```
+
+A server you deploy should answer a `DELETE` under another spelling of a grant the subject holds, such as scope `Org-1` for a grant at `org-1`, with an error and remove nothing. A server that calls `engine.admin.revokeRole` on a shipped adapter does so: the adapter throws `IAM_ENGINE_PARAM_INVALID` with `reason: 'collides'`. The HTTP adapter passes the answer on, so the caller sees the refusal. The test server above does not check it.
+
+Note that it mounts under a path prefix (`baseUrl` ends in `/access`) and strips that prefix before routing: the adapter appends its paths to whatever `baseUrl` you give, so mounting the API at a subpath is supported.
+
+The test server answers in the same process, with no cache in between, so it sends no `Cache-Control`. A server you deploy sends `Cache-Control: no-store` on every answer, as the [wire protocol](#wire-protocol) says. A proxy or CDN with a rule that caches for a time, such as nginx's `proxy_cache_valid` or a CDN's "cache everything", otherwise keeps serving the roles a revoke took away until that time runs out.
+
+A store served from Next route handlers must also be dynamic on every read. A `Cache-Control` header does not make a route dynamic: under Cache Components, a `GET` handler that reads nothing of the request is built static, served with `s-maxage=31536000`, and never sees a new deny. Read the request in each handler, or call `await connection()` from `next/server` first.
+
+<Callout tone="info" title="The built-in admin router is not a drop-in server">
+  `iamAdminRouter` and friends cover part of the admin surface but not this contract: they lack the single-item lookups and deletes, both subject role reads, the subject-attribute endpoints, and the scope move, `PATCH /subjects/{id}/roles/{roleId}`, and their revoke route ignores `?scope=` and removes the role in every scope. An adapter pointed at one of them throws `IAM_HTTP_RESPONSE_ERROR` on a scope move, with nothing written, since the request reaches no route and the app answers 404 or 405. To serve `IamHttpAdapter`, implement the full set above or extend the admin router with what is missing. See [Server integrations](/duck-iam/server).
+</Callout>
+
+## Options
+
+`IamHttp.IConfig` is the single constructor argument.
+
+| Option | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `baseUrl` | `string` | required | Base URL of your IAM API. Validated at construction (see [Base URL validation](#base-url-validation)); a single trailing `/` is stripped. Every path below is appended to it verbatim. |
+| `allowedHosts` | `string[]` | `undefined` | Host allowlist for `baseUrl`. Omitted, any host is accepted and a one-time `console.warn` fires. An unknown option, such as a misspelt `allowedHost`, throws `IAM_ENGINE_INVALID_CONFIG` with the `nearest` option, as every adapter's does. |
+| `allowPrivateHosts` | `boolean` | `false` | Permits a `baseUrl` whose hostname is an IP literal outside the public internet: private, loopback, link-local, CGNAT, multicast, reserved or documentation, or an IPv6 form carrying an IPv4. |
+| `headers` | `Record<string, string>` or `() => Record<string, string> \| Promise<…>` | `{}` | Static headers, or a function awaited before every request. This is how the adapter authenticates. Only a plain object of header names to text is taken; see [Authentication](#authentication) for what is refused. |
+| `fetch` | `typeof globalThis.fetch` | `globalThis.fetch` | Custom fetch: a polyfill, or middleware for logging, tracing, or mTLS. It must not retry a write itself: when its first try is applied and its second is refused, the adapter sees `ECONNREFUSED` and sends the write once more, so a revoke made in between is undone. |
+| `timeoutMs` | `number >= 0`, at most `2_147_483_647` | `5_000` | Per-request abort for a read, the body included. A write gets one `timeoutMs` for all its tries, counted from the call's start. `0` disables it. A read is then bounded by the engine's `adapterTimeoutMs` alone, and a write by nothing, so a write is tried once. A longer value would make `setTimeout` run after 1 ms, so it throws. |
+| `storesGrantWindows` | `boolean` | `undefined` | `false` tells the engine that the server's store keeps no grant windows. It does not change what a move does: the adapter moves a grant itself, in one `PATCH`. Anything but a boolean throws `IAM_HTTP_OPTION_INVALID`. Under `false`, `getSubjectGrantBoundary` sends no request and answers `null`, and a scoped grant your server answers with a `startsAt` or `expiresAt` throws `IAM_HTTP_SUBJECT_SCOPED_ROLES_INVALID` with `reason: 'entry-window-undeclared'`, since nothing would end the engine's cache entry when its window does. Otherwise the adapter reads `/scoped-roles` twice per subject the engine loads; see the endpoint table. Since 6.1.0. |
+| `retries` | integer `>= 0` | `2` | Retries on a transient failure, so 3 attempts total. A write is sent again only when it cannot have reached the server: a refused connection, or a name that does not resolve. Once any status has come back, a 5xx included, or after a cut connection or a timeout, it is not. A write is also not sent again once its `timeoutMs` from the call's start has passed, and with `timeoutMs: 0` it is tried once. |
+| `backoffMs` | `number >= 0` | `100` | Base for exponential backoff: attempt N waits `backoffMs * 2^(N-1)` plus jitter. |
+| `circuitBreakerThreshold` | integer `>= 1` | `5` | Consecutive failures before the circuit opens. It cannot be disabled through configuration; set a high threshold instead. |
+| `circuitBreakerCooldownMs` | `number >= 0` | `30_000` | How long the circuit stays open before allowing a half-open probe, timed on a steady clock, so a wall clock that steps does not change it. A probe with no answer one cooldown later counts as failed. |
+| `onPolicyError` | `(err, ctx: { adapter: 'http'; rowId: string }) => void` | `console.warn` | Called for the first policy or role row of a read that fails shape validation, and for a list endpoint that answers a non-array. |
+
+### The numeric options are validated at construction
+
+`undefined` takes the default; anything else must be a number the adapter can act on, and a value outside the bounds above throws `IAM_HTTP_OPTION_INVALID` immediately (`meta: { field: 'retries', got: 'null', constraint: 'finite integer >= 0' }`). The failures being guarded against were severe and silent. `retries: NaN` made the retry loop's condition false on the first evaluation, so the adapter issued **no request at all** and then threw the `lastError` it had never assigned. `timeoutMs: NaN` is the same shape one layer down: `setTimeout(fn, NaN)` fires on the next tick, so every request aborts before it can answer. `NaN` arrives the ordinary way, from `Number(process.env.IAM_HTTP_RETRIES)` on an unset variable.
+
+<Callout tone="warning" title="`circuitBreakerThreshold: 0` throws">
+  `0` does not turn the breaker off. The constructor reads the field with `{ integer: true, min: 1 }`, so `0` throws `IAM_HTTP_OPTION_INVALID` (`meta: { field: 'circuitBreakerThreshold', got: '0', constraint: 'finite integer >= 1' }`). There is an internal disable path, but no accepted config value reaches it. To effectively turn the breaker off, set a threshold higher than any burst you expect.
+</Callout>
+
+## What it supports
+
+Every adapter page has these rows, in this order. [Choosing an adapter](/duck-iam/adapters/comparison#feature-matrix) sets all six side by side, and [the adapters overview](/duck-iam/adapters#optional-methods-and-their-fallbacks) says what the engine does when a method is missing.
+
+| Capability | HTTP |
+| --- | --- |
+| Survives a restart | Yes: the store is your service's. |
+| Several processes writing | Up to your service. |
+| Joins a transaction (`withClient`, for `engine.withTransaction`) | No: `engine.withTransaction` throws `IAM_ENGINE_ADAPTER_NOT_TRANSACTIONAL`. |
+| Grant windows (`startsAt`, `expiresAt`) | `assignRole` refuses one with `IAM_ASSIGN_OPTIONS_UNSUPPORTED`. A window your server sends on a scoped grant is honoured. |
+| Per-grant attributes | Read from your server, which writes them. |
+| `getSubjectGrantBoundary` | Yes, one more request per subject load. None under `storesGrantWindows: false`. |
+| Scoped grants (`getSubjectScopedRoles`) | Yes. |
+| Scope move in one write (`updateAssignmentScope`) | Yes, one `PATCH` your server answers. |
+| Batch assign (`assignRoleMany`) | No: the engine writes one row at a time. |
+| Batch revoke (`revokeRoleMany`) | No: the engine writes one row at a time. |
+| Two `setSubjectAttributes` at once | Your server merges: the adapter sends one `PATCH`. |
+| Import checks (`assertWritableId`, `assertWritableRow`, `assertWritableGrant`, `idsKeptAsOne`) | `assertWritableId` and `assertWritableGrant`. |
+| Unreadable rows reported (`onPolicyError`) | Yes, or `console.warn` without a hook. |
+| Cancels on `opts.signal` | Yes, through `fetch`. |
+
+## Authentication
+
+The adapter has no auth of its own; it merges whatever `headers` gives it into every request. Static headers for a fixed service token:
+
+```ts check=needs-service:server
+new IamHttpAdapter({
+  baseUrl: process.env.IAM_API!,
+  allowedHosts: ['iam.internal'],
+  headers: { Authorization: `Bearer ${process.env.IAM_SERVICE_TOKEN}` },
+})
+```
+
+A function for rotating credentials or per-request context. It is awaited before **every** request, including each retry attempt, so a token refreshed between attempts is picked up:
+
+```ts check=fragment
+new IamHttpAdapter({
+  baseUrl: process.env.IAM_API!,
+  allowedHosts: ['iam.internal'],
+  headers: async () => ({
+    Authorization: `Bearer ${await getServiceToken()}`,
+    'X-Request-Id': crypto.randomUUID(),
+  }),
+})
+```
+
+`Content-Type: application/json` is added unless your headers name a `Content-Type`, in any case. When they name one, yours is sent alone; do not, unless you mean to. There is deliberately no per-call header field: `HeadersInit` has three shapes, the merge handled one of them by spreading, and a `Headers` instance carrying `Authorization` spread to `{}`, so the write went out unauthenticated with nothing to see.
+
+The headers, static or what your function answers, must be a plain object of header names to text. Each of these throws `IAM_HTTP_OPTION_INVALID`, at construction for static headers and before the request for a function's answer, so nothing is sent:
+
+- a `Headers` object, a `Map`, a class instance, or an object with inherited or non-enumerable keys. Up to 6.0.0 the adapter spread such headers into a plain object, which drops those fields, so a token in one was never sent and every check was denied
+- a name that is not an HTTP token
+- a value holding a control character other than tab, DEL, or a character above U+00FF, such as a line break inside a wrapped Basic credential or a zero-width space pasted with a token
+
+Space and line breaks at either end of a value are taken off, as fetch does, so a token read from a file with its newline still works. `headers: null` means no headers. The refusal names the header, never its value. A fetch can still fail on a value for a reason of its own and quote it in its error. When the text of such an error holds a header value that was sent, the adapter throws `IAM_HTTP_OPTION_INVALID` for the headers in its place, with a copy of the error, the value taken out, as its `cause`. Up to 6.0.0 Node's fetch quoted a value it refused, a bearer token included, into `onError` and `healthCheck().lastError`.
+
+For mTLS or a proxy, supply `fetch` instead and do the transport work there:
+
+```ts check=fragment
+new IamHttpAdapter({
+  baseUrl: process.env.IAM_API!,
+  allowedHosts: ['iam.internal'],
+  fetch: async (url, init) => {
+    const started = Date.now()
+    const res = await undiciFetch(url, { ...init, dispatcher: mtlsAgent })
+    metrics.timing('iam.http', Date.now() - started, { status: String(res.status) })
+    return res
+  },
+})
+```
+
+## Base URL validation
+
+`baseUrl` is parsed and checked once, in the constructor. Each failure throws immediately rather than at first request.
+
+Every row throws `IAM_HTTP_BASE_URL_INVALID`, distinguished only by `meta.reason`:
+
+| Condition | `meta.reason` | Other `meta` fields |
+| --- | --- | --- |
+| Not parseable as a URL | `'unparseable'` | `baseUrl`, with any user and password taken out |
+| Scheme is not `http:` or `https:` | `'bad-scheme'` | `scheme` |
+| Contains a query string or fragment | `'has-query-or-fragment'` | — |
+| Host not in a non-empty `allowedHosts` | `'host-not-allowed'` | `host` |
+| An IP literal outside the public internet without `allowPrivateHosts` | `'private-host'` | `host` |
+
+`allowedHosts` matching is deliberate about its edges. Comparison is case-insensitive on both sides, a trailing FQDN dot is stripped, and internationalised names are punycoded through `new URL` before comparing. An entry may be a bare hostname or a `host:port` pair: a bare entry matches the hostname at any port, so `['example.com']` accepts `example.com`, `example.com:80`, and `example.com:8443`; a `host:port` entry matches only that exact port, so `example.com:8080` rejects both `example.com` and `example.com:9090`. An entry is compared with the port the request uses, the scheme's default included, so `example.com:443` matches `https://example.com`. Up to 6.0.0 it was compared with the host as the URL parser writes it, which drops the default port, so such an entry never matched and construction refused the host it named.
+
+Pass credentials in `headers`, such as `Authorization: Basic ...`, not as a user and password in `baseUrl`. Node and workerd refuse to fetch a URL that holds them, so every request fails there, and the adapter warns once when it sees one. It leaves them out of every error it throws, the cause included, so `onError` and `healthCheck().lastError` do not quote them. Up to 6.0.0 Node's `TypeError` reached both with the password in it.
+
+The private-host check refuses these IPv4 ranges: `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10` (CGNAT), `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.0.0.0/24`, `192.0.2.0/24`, `192.168.0.0/16`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `224.0.0.0/4` and `240.0.0.0/4`. In IPv6 it refuses `::`, `::1`, `fc00::/7`, `fe80::/10`, `fec0::/10`, `ff00::/8`, `100::/64`, `2001:2::/48`, `2001:db8::/32`, `3fff::/20` and `5f00::/16`, and every form that carries an IPv4 address inside an IPv6 literal, whichever address it carries: IPv4-mapped (`::ffff:7f00:1`), IPv4-compatible (`::7f00:1`), SIIT (`::ffff:0:7f00:1`), 6to4 (`2002::/16`), NAT64 (`64:ff9b::/32`) and Teredo (`2001::/32`). DNS names are never resolved, because that would need synchronous I/O at construction, so `localhost` and every other name pass it; constrain those with `allowedHosts`.
+
+<Callout tone="warning" title="SEC-042: redirects are refused, not followed">
+  Every request is sent with `redirect: 'manual'`, and an answer that is a redirect is refused with `IAM_HTTP_REDIRECT_REFUSED` (`meta: { status }`): a 3xx, as Node, Bun and workerd give one, or the status `0` of the `opaqueredirect` a browser gives instead. It is not followed and not sent again, and the breaker counts it as an answer. Before 2.1.0 the adapter followed redirects, so a `302` to `169.254.169.254` or an internal host bypassed the construction-time validation entirely: the guard ran once on `baseUrl` and never again. Up to 6.0.0 it sent `redirect: 'error'`, which workerd refuses at every compat date, so on Cloudflare Workers every request failed and every check was denied. If your API legitimately redirects, point `baseUrl` at the final location.
+</Callout>
+
+<Callout tone="warning" title="No fetch cache keeps the store's answers">
+  Every request is also sent with `cache: 'no-store'`, so the platform's own fetch cache does not keep what your server answered. It reaches no cache between the adapter and your server: nginx, a CDN and most proxies ignore what a request asks, so one with a rule that caches for a time, such as `proxy_cache_valid` or "cache everything", keeps serving the roles a revoke took away. Only your server answering `Cache-Control: no-store` keeps them out. Up to 6.0.0 Next's Data Cache kept the adapter's reads under `fetchCache = 'default-cache'` or `'force-cache'`, past restarts and past `cacheTTL`, so a revoke or a new deny never reached the checks. The adapter asks once, with a `Request` it never sends, whether the platform takes the field, and leaves it out where it does not: workerd before compat date 2024-11-11 throws on it. There, have your server answer with `Cache-Control: no-store`. Nothing is sent again without the field, so no retry changes an answer.
+
+  The field does not reach a cache the app puts around the engine. Next's `force-cache` segment option, `unstable_cache` and `"use cache"` keep what ran inside them for their cache life, a revoked grant included. Do not run the engine inside them; see [Next's own caches](/duck-iam/server/next#nexts-own-caches).
+</Callout>
+
+<Callout tone="warning" title="Always set `allowedHosts`">
+  Omitting it accepts any host and fires a one-time process-wide `console.warn`. It is defence in depth: if `baseUrl` is ever built from configuration an attacker can influence, the allowlist is what stops the adapter shipping your service token to their endpoint.
+</Callout>
+
+## Input and response guards
+
+The adapter refuses obviously bad input before it reaches the wire, and refuses obviously bad output before it reaches the engine.
+
+| Situation | Result |
+| --- | --- |
+| Any id that contains `/` or `\`, is all dots, or is over 1024 characters | **throws** `IAM_HTTP_ID_INVALID`, no request issued. Reads and writes share one guard, so a write cannot store an id a read could never fetch back. `assertWritableId` refuses the same ids, and `engine.admin.import` asks it of every id it would save or delete before its first write, so such an id, `team/a` for one, stops an import with the store as it was. In 6.0.0 a `replace` import had deleted the stale policies by then. A read used to return `null`, `[]` or `{}` instead; the `{}` was the sharp end, because a rule denying on `attributes.suspended === true` then evaluated as though the attribute were absent - a guard meant to bound a URL was quietly retiring deny rules |
+| An id, or a scope on `assignRole` or `revokeRole`, that holds half of a surrogate pair, such as `'x\uD800'` | **throws** `IAM_HTTP_ID_INVALID` (`meta: { field, reason: 'not-well-formed' }`), no request issued. Such text has no UTF-8 form for the URL, and 6.0.0 threw a bare `URIError` on it. Revokes and deletes are refused too. The SQL and Redis adapters look such an id up as its U+FFFD form, and this adapter does not send that form, since it names another id. So `engine.admin` cannot revoke or delete such a row or grant over HTTP: fix it on your server, in its own store |
+| `assignRole` with a scope over 1024 characters, or a grant whose revoke URL, `baseUrl` included, would pass 8 KiB (8192 bytes) | **throws** `IAM_HTTP_ID_INVALID` (`meta: { field: 'scope', reason: 'too-long' }` or `{ field: 'revoke url', reason: 'url-too-long', length, limit: 8192 }`), no request issued. The revoke puts the subject, the role and the scope in its URL, and a character outside ASCII takes 9 bytes there, so a long CJK subject and scope made an 18 KB URL that Node's server answers with `431`: the grant was given and could not be taken back by its scope. The guard measures the URL as fetch sends it, so an apostrophe in the scope, sent as `%27`, counts 3 bytes. 8 KiB fits nginx's default header buffers too. `revokeRole` measures nothing, so a grant stored before 6.1.0 can still be revoked, or revoked at every scope without one. Since 6.1.0 |
+| An id that is empty or not a string | a write **throws** `IAM_HTTP_ID_INVALID`. A read answers `null`, `[]` or `{}` without a request; the engine refuses such a subject id before it asks the adapter |
+| `assignRole` with `scope: ''` or `scope: '*'`, or with `startsAt` / `expiresAt` / `attributes` | throws, naming the option; this adapter writes none of them. It reads them where your server's store keeps them, on `/scoped-roles` |
+| `setSubjectAttributes` with a non-object `attrs` | throws `IAM_ATTRIBUTES_INVALID` (`meta: { adapter: 'http', subjectId, reason: 'not-object', got }`) - the same shared guard every adapter uses |
+| `setSubjectAttributes` with a class instance, `undefined`, a nested value, `NaN` or `Infinity` in `attrs` | throws the same `IAM_ATTRIBUTES_INVALID`, with `meta.reason` `'not-plain'`, `'not-storable'` or `'not-finite'` and the `key`. `JSON.stringify` drops an `undefined` value, so up to 6.0.0 the server kept the old value, where every other adapter removed the key |
+| `setSubjectAttributes` with a `__proto__` own key in `attrs` | throws the same `IAM_ATTRIBUTES_INVALID`, but `meta.reason: 'forbidden-key'` - `__proto__` cannot round-trip through `JSON.parse` intact, so it is refused rather than silently mishandled |
+| `GET /policies` or `/roles` returns a non-array, such as an envelope or an empty body | reported through `onPolicyError` with `rowId` set to the path, then the read **throws** `IAM_HTTP_LIST_INVALID` (`meta: { path, got }`). Read as `[]`, an unreadable `/policies` would drop every deny while the role grants stayed |
+| A **policy** row fails `parsePolicyRow` | reported, then the whole read **throws** `IAM_UNREADABLE_POLICY` (`meta: { adapter: 'http', policyId, detail }`) - a dropped policy may be the one that denies |
+| A **role** row fails `parseRoleRow` | reported, then the whole read **throws** `IAM_UNREADABLE_ROLE` (`meta: { adapter: 'http', roleId, detail }`). For both kinds of row the `rowId` is the row's own `id` when it has one, else its place in the list, such as `"/roles[3]"` |
+| `GET /subjects/{id}/roles` returns a non-array | throws `IAM_HTTP_SUBJECT_ROLES_INVALID` (`meta: { subjectId, reason: 'not-array', got }`) |
+| An entry in it is not a non-empty string | throws the same code with `reason: 'entry-invalid'` and the `index` of the entry |
+| `GET /subjects/{id}/scoped-roles` returns a non-array | throws `IAM_HTTP_SUBJECT_SCOPED_ROLES_INVALID` (`meta: { subjectId, reason: 'not-array', got }`) |
+| An entry is not an object, or lacks a non-empty string `role` or `scope` | throws the same code with `reason: 'entry-not-object'` or `'entry-fields-invalid'` and the `index` of the entry. A scoped role with no scope is not a global grant |
+| An entry's `startsAt` or `expiresAt` is not `null` and not RFC 3339 text with a zone: a number, a date with no time, a time with no zone, or a day that does not exist, such as February 30 | throws the same code with `reason: 'entry-window-invalid'`, the `index` of the entry, the `field`, and `got`, the value's type, never its text. A number is refused because epoch seconds and epoch milliseconds cannot be told apart, and text with no zone because each process would read it at its own. Since 6.1.0 |
+| An entry has a `startsAt` or `expiresAt` that is not `null` while the adapter was given `storesGrantWindows: false` | throws the same code with `reason: 'entry-window-undeclared'`, the `index` and the `field`. Under `false` no boundary is read, so nothing would end the engine's cache entry when the window does. Since 6.1.0 |
+| An entry's `attributes` is not `null` and not a flat bag, as `/attributes` must be | throws `IAM_ATTRIBUTES_CORRUPT` (`meta: { adapter: 'http', subjectId, reason: 'not-object', index }`), so the engine denies the subject. Up to 6.0.0 the bag was dropped and the role still granted, so a deny that reads `subject.grants.0.attributes.suspended` never fired. The bag of a grant left out by its window is not read |
+| `GET /subjects/{id}/attributes` returns an array, `null`, a scalar, or a value nested deeper than one flat record | throws `IAM_ATTRIBUTES_CORRUPT` (`meta: { adapter: 'http', subjectId, reason: 'not-object' }`) - the same shared read-path guard every adapter uses, which also fires on a stored `__proto__`-keyed bag |
+
+Every one of these throws, as it does on the other adapters. Returning the part that could be read would change decisions with no signal: a lost policy may be the one that denies, a lost role or grant may be what a deny selects on, and an empty attribute bag retires every deny rule that tests an attribute. See the same rule in a different store on the [Redis](/duck-iam/adapters/redis#row-validation) and [Prisma](/duck-iam/adapters/prisma#row-validation) pages.
+
+## Errors
+
+The codes every adapter shares are in [thrown errors](/duck-iam/adapters#thrown-errors). The HTTP adapter's own:
+
+| Code | When |
+| --- | --- |
+| `IAM_HTTP_OPTION_INVALID` | A numeric option, or `storesGrantWindows`, out of its bounds at construction. |
+| `IAM_HTTP_BASE_URL_INVALID` | A `baseUrl` the constructor refuses; see [base URL validation](#base-url-validation). |
+| `IAM_HTTP_ID_INVALID` | An id the adapter will not put in a path; see [input and response guards](#input-and-response-guards). |
+| `IAM_HTTP_RESPONSE_ERROR` | Your server answered with a status that is not 2xx, a `404` included, except on `getPolicy` and `getRole`. |
+| `IAM_HTTP_RESPONSE_TOO_LARGE` | An answer over the size cap. |
+| `IAM_HTTP_REDIRECT_REFUSED` | Your server answered with a redirect, which is not followed. |
+| `IAM_HTTP_CIRCUIT_OPEN` | The circuit breaker is open, or half-open with its one probe already out (`meta.state`). Nothing was sent. |
+| `IAM_HTTP_LIST_INVALID` | A list endpoint answered something other than an array. |
+| `IAM_HTTP_SUBJECT_ROLES_INVALID`, `IAM_HTTP_SUBJECT_SCOPED_ROLES_INVALID` | A subject's roles or scoped grants came back in the wrong shape, or, under `storesGrantWindows: false`, a scoped grant came with a window. |
+
+When every try of a transient failure fails, the last failure is thrown as it came. The sections below say how each answer is handled, what is retried, and when the breaker opens.
+
+### Response handling
+
+A non-2xx response throws `IAM_HTTP_RESPONSE_ERROR` (`meta: { status, body }`). The body is read as a stream with a 4 KiB hard ingest cap and truncated to 200 characters with a `...(truncated)` suffix before it lands in `meta.body`, so a hostile remote cannot exhaust memory building an error message. Successful bodies go through the same treatment at a larger scale: a body of exactly 4 MiB is read, and one byte more stops the read and throws `IAM_HTTP_RESPONSE_TOO_LARGE` (`meta: { capBytes }`). A response from your own `fetch` with no body stream is read whole and held to the same cap.
+
+`404` is special only for `getPolicy` and `getRole`, which return `null` for it. On every other endpoint a `404` is an error.
+
+### What counts as transient
+
+| Class | Transient? | Behaviour |
+| --- | --- | --- |
+| 5xx | for a read | A read is retried; the body is read once for the error message. A write is not sent again: a gateway that gave up on your server answers 502 or 504 after the server applied the write, and a second copy could land after a later write, such as a grant after its revoke. It throws `IAM_HTTP_RESPONSE_ERROR` with that status. |
+| 4xx | no | Thrown immediately as a definitive answer, and it **resets** the breaker's failure counter: the server answered. |
+| `AbortError` (including the adapter's own timeout) | for a read | A read is retried, unless the caller's own signal aborted, such as the engine's `adapterTimeoutMs`. That ends the call at once, since the signal stays aborted. A write is not sent again: it may have reached the server before the abort. |
+| A body cut off by the timeout or the network, after the headers came | for a read | A read is retried, like a request that got no answer. A write is not sent again: its status says the server applied or refused it, and a second copy could land after a later write. Its error is thrown. A body that arrives whole but is not JSON is an answer: it is thrown, not retried. |
+| `TypeError` (fetch's network-failure class) | for a read | A read is retried. A write is sent again only when the `cause` is a refused connection (`ECONNREFUSED`) or a name that does not resolve (`ENOTFOUND`, `EAI_AGAIN`), since then the request never left. A connection the server closed, `UND_ERR_SOCKET` in Node's fetch, is not one of them. |
+| `ECONNREFUSED`, `ENOTFOUND` | yes | Retried, a write included: the request never reached the server. A write is retried only until its `timeoutMs` from the call's start has passed, and with `timeoutMs: 0` it is tried once. |
+| A redirect: a 3xx, or an `opaqueredirect` with status `0` | no | Refused with `IAM_HTTP_REDIRECT_REFUSED`, not followed, and counted as an answer. A write that got one may have been applied. |
+| `ECONNRESET`, `ETIMEDOUT` | for a read | A read is retried. A write is not sent again: the connection may have broken after the server got the request. |
+| An error thrown by your `headers` function | if transient | Retried by the rules above, a write included, since nothing was sent, but a write only until its `timeoutMs` from the call's start has passed. |
+| Anything else | no | Thrown. Before the status it counts as a breaker failure; from the read of an answered body, such as `IAM_HTTP_RESPONSE_TOO_LARGE`, it counts as an answer. |
+
+A write that rejects with a 5xx or a network error may have been applied. Read the state back before you send it again, so the second copy cannot undo a later write. A write that timed out can also land later, after the adapter has given up on it, so a read made right after the timeout can miss it. Read again after a while, or make the write idempotent on your server, before you decide it was lost.
+
+Backoff for attempt N is `min(backoffMs * 2^(N-1), 60_000)` plus a random jitter of up to `min(backoffMs, 5000)` ms. The 60-second ceiling exists so a misconfigured `retries` cannot push the delay past `setTimeout`'s 32-bit limit. A backoff ends early when the caller's signal aborts, and nothing more is sent after it, nor after a backoff that ends past a write's deadline.
+
+### Circuit breaker
+
+<MermaidDiagram chart={`stateDiagram-v2
+    [*] --> Closed
+    Closed --> Open : "consecutive failures reach threshold"
+    Open --> HalfOpen : "cooldownMs elapsed"
+    HalfOpen --> Closed : "probe succeeds"
+    HalfOpen --> Open : "probe fails"
+    Closed --> Closed : "any response, 4xx included, resets the counter"`} />
+
+**Closed** passes traffic. Each request that ends with no answer, after its retries, increments a consecutive-failure counter: a network error, a timeout or a 5xx before any other status came back, and for a read, a body cut off by the network or by `timeoutMs` after the status. A write that got a 5xx counts too, though it is not sent again. An answer resets the counter to zero: a 2xx or 4xx, the error a body turns out to be (not JSON, too large), and the status below 500 of a write, whatever then happens to its body. When the caller's own signal ends a call, such as the engine's `adapterTimeoutMs`, the call counts as a failure if no status had come back, and as an answer if one had, so checks the engine gives up on while a slow body arrives do not open the circuit. At `circuitBreakerThreshold` the circuit opens.
+
+**Open** rejects immediately with `IAM_HTTP_CIRCUIT_OPEN` (`meta: { state: 'open' }`), without a fetch attempt, for `circuitBreakerCooldownMs`.
+
+**Half-open** begins when the cooldown elapses. Exactly one probe is allowed through; concurrent callers reject fast with the same `IAM_HTTP_CIRCUIT_OPEN` code (`meta: { state: 'half-open-busy' }`) so a recovering upstream is not flooded the instant it comes back. The probe's outcome closes the circuit or re-opens it for another cooldown. `timeoutMs` and the caller's signal cover its wait for `headers` too. A write the engine makes carries its signal; one called on the adapter with no `opts.signal` and `timeoutMs: 0` has nothing to bound it. A probe that still has no answer one cooldown after it went out counts as failed when the next call comes: the circuit opens again for another cooldown, that call is refused as `open`, and the probe's late answer changes nothing. Up to 6.0.0 such a probe held its place until it answered, and every check was refused as `half-open-busy` until then.
+
+The cooldown is timed on a steady clock. Up to 6.0.0 it used the wall clock, so a clock stepped back kept the circuit open, and one stepped forward half-opened it early.
+
+Breaker state is per adapter instance, not per process. It cannot be disabled by configuration - `0` is rejected at construction - so raise the threshold above any burst you expect instead.
+
+### Timeouts
+
+Two timeouts stack. The adapter's own `timeoutMs` aborts the fetch with a transient error (so a read is retried, and a write is not sent again); the engine's `adapterTimeoutMs` aborts the whole adapter call (so it is not). `timeoutMs` runs until the body is read, the capped read of an error body included, so a server that sends its headers and then stalls is aborted at `timeoutMs` and retried. It used to stop at the headers, and such a read then went on until `adapterTimeoutMs` with no retry. Whichever fires first wins, and `IReadOptions.signal` from the engine is composed with the per-request timer, so when `adapterTimeoutMs` runs out the HTTP request is cancelled for real rather than left running. The adapter does not leave either timeout to `fetch`: it stops waiting and reading as soon as the signal aborts, and cancels the body, which closes the connection. Node's own `fetch` can lose the signal of a request whose body is being read once a garbage collection runs, and the read then went on past both timeouts. A read that times out is tried again, so its whole budget is `timeoutMs` times `retries + 1` plus the backoff, and the engine's signal ends it at `adapterTimeoutMs` if that comes first. A write takes `opts.signal` too, which the engine fills for a single admin write and for each row of a batch it writes one at a time: once it aborts, at `adapterTimeoutMs` or when the caller's own signal does, the adapter sends nothing more, a try whose `headers` function is still pending included, and a write whose signal has already aborted is not sent at all. A write already sent is not aborted: it runs on under `timeoutMs`, so the engine still hears when it lands and clears its caches then. A call the signal stopped before anything was sent does not count against the circuit breaker, so callers that give up cannot open it. Up to 6.0.0 a write got no signal from the engine and ran on, so a grant the engine had reported as timed out could be sent after the caller's revoke. A write also has one deadline, `timeoutMs` from the call's start, for all its tries: each try gets only the time left, and nothing is sent past it, a try whose `headers` function answered late included. It is sent again only when it cannot have reached the server, after a refused connection or a name that does not resolve, and never after a timeout, whatever `retries` says. So the adapter gives up on a write `timeoutMs` after the call began. Up to 6.0.0 each try had a whole `timeoutMs` of its own, so a write whose `headers` function hung could go out after the engine had reported it failed, and land after the caller's revoke of the same grant. With `timeoutMs: 0` nothing bounds a write, so it is tried once, and one that hangs runs on after the engine has reported it timed out. For writes, keep `timeoutMs` above `adapterTimeoutMs`: the engine's timeout then fires first and clears its caches again once the write gets its answer. When the adapter gives up first, as with the default `timeoutMs`, which ties the default `adapterTimeoutMs` and wins, since its timer starts first, the engine only learns that the write failed. The server may still apply it, so the engine clears its caches once more twice `adapterTimeoutMs` later, and a server slower than that leaves the old answer cached until `cacheTTL`. This is the only built-in adapter that honours the signal. An invalidation does not cancel a load that is already running. Set `timeoutMs: 0` to rely solely on the engine's for reads. A write then has no bound at all, so keep `timeoutMs` above zero if you write through this adapter.
+
+## Limits
+
+- **Every cold read is a round trip**, and `getSubjectGrantBoundary` adds one more per subject load.
+- **The breaker is per adapter instance.** Build the adapter once.
+- **Writes are not retried once they may have reached your server.** See [what counts as transient](#what-counts-as-transient).
+- **Your server owns the guarantees** the adapter cannot enforce, such as `deleteRole` removing the role's grants.
+
+## Testing
+
+Pass `fetch` a function that answers the way your server does, and the tests send nothing over the network. The package's own compliance test runs the adapter against the in-memory [reference server](#reference-server) that way:
+
+```ts check=fragment
+const adapter = new IamHttpAdapter({
+  baseUrl: 'https://iam.test/access',
+  allowedHosts: ['iam.test'],
+  fetch: async (input, init) => myServer.handle(new Request(input, init)), // your server's handler, in process
+})
+```
+
+Then run your own server against the same calls, or through the shared [compliance suite](/duck-iam/adapters/custom#verify-with-the-compliance-suite), so the adapter and the server are held to one contract.
+
+## Gotchas
+
+- **Keep the engine out of the app's caches.** `force-cache`, `unstable_cache` and `"use cache"` keep a decision made inside them, a revoked grant included, for their cache life. The adapter's `cache: 'no-store'` cannot reach them.
+- **Evaluation stays local.** This adapter fetches authorization *data*; the engine still resolves subjects and evaluates policies in your process. It is not a remote-decision adapter. To evaluate on the server and consume the result on a client, expose `engine.permissions()` and use the [client integrations](/duck-iam/client) instead.
+- **Every cold read is a round trip.** Pair it with the engine's LRU (`cacheTTL`, `maxCacheSize`), and use the [Redis invalidator](/duck-iam/advanced/redis-invalidator) rather than a short TTL if you need fresh reads across nodes. On Cloudflare Workers no invalidator keeps a subscription across requests, so there a short `cacheTTL` is the way; see [Hono's edge runtimes](/duck-iam/server/hono#edge-runtimes).
+- **`headers` runs on every attempt, inside `timeoutMs`.** The attempt's timer and the caller's signal start before it, so a token fetch that hangs ends at `timeoutMs`, as a request that hangs does, and a call whose signal ends while it waits sends nothing. Give the token fetch a budget well inside `timeoutMs`. A write that waits for it past its `timeoutMs` from the call's start is not sent at all. Up to 6.0.0 the timer started once the headers were ready, so a token source that never answered held the half-open probe, and the breaker refused every check as `half-open-busy` until it did, minutes after the server was back.
+- **The breaker is per instance.** Constructing an adapter per request gives you no breaker at all, and re-fires the missing-`allowedHosts` warning check on a process-wide latch. Construct it once.
+- **`PUT` sends the whole object.** There is no partial update for policies or roles; the body is the full `IPolicy` or `IRole`, and your server upserts on its `id`.
+- **A `DELETE` of an unknown id must succeed.** The interface expects idempotent deletes, and the adapter turns a `404` on those paths into a thrown error.
+- **A write goes out once, unless it never reached your server.** Only a refused connection or a name that does not resolve sends it again, and only within its `timeoutMs` from the call's start. A write that rejects with a 5xx, a timeout or a cut connection may have been applied, so read the state back before you retry it yourself. One case breaks the rule. A custom `fetch` that retries on its own can have its first try applied and its second refused, and the adapter then sends the write once more, so such a `fetch` must not retry writes. A write that timed out is sent once too, but it can still land later, so a read right after the timeout can miss it.
+- **Your server owns the guarantees the adapter cannot enforce:** `DELETE /roles/{id}` also removes the role's grants and its id from every other role's `inherits`, and `POST /subjects/{id}/roles` refuses a role it does not hold. Both are contract; the adapter only surfaces the non-2xx as a throw. A 2xx to a write means the next `GET` sees it, and every answer carries `Cache-Control: no-store`; the adapter cannot check either.
+- **The numeric options throw at construction.** `retries: Number(process.env.X)` on an unset variable is `NaN`, and `NaN` used to mean no request was issued at all.
+
+## See also
+
+- [Adapters overview](/duck-iam/adapters) for how the four stores fit together
+- [Custom adapter](/duck-iam/adapters/custom) for the interface this protocol implements, and the compliance suite that pins it
+- [Server integrations](/duck-iam/server) for the admin router this protocol partly overlaps
+- [Client integrations](/duck-iam/client) for the permission-map path, which is the remote-evaluation alternative
+- [Caching](/duck-iam/advanced/engine/caching) for what the engine keeps in process on top of this adapter

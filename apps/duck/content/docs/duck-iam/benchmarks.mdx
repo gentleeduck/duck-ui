@@ -132,13 +132,13 @@ A policy with literal actions and resources is compiled into the table, so it co
 | 10 | ~315 ns | ~680 ns |
 | 50 | ~315 ns | ~2,100 ns |
 
-One wildcard rule makes the whole policy a wildcard policy. Adding an unrelated `deny admin:* on secret` rule to a policy of 51 literal rules takes a check from ~330 to ~395 ns. Put wildcard rules in a policy of their own, and keep the number of such policies small. See [rule matching](/duck-iam/core/rule-matching).
+One wildcard rule makes the whole policy a wildcard policy. Adding an unrelated `deny admin:* on secret` rule to a policy of 51 literal rules takes a check from ~330 to ~395 ns. Put wildcard rules in a policy of their own, and keep the number of such policies small, but move only a rule that decides alone, as that `deny admin:* on secret` does. A deny that limits an allow of the same policy, a catch-all allow, or a deny-only policy must stay whole: split, it denies everyone under `'and'`, and under `'allow-overrides'` or `'first-applicable'` it allows what it denied. See [rule matching](/duck-iam/core/rule-matching).
 
 A wildcard in a *role's* permission is different: it is looked up like any other role grant.
 
 ### Role inheritance
 
-Inheritance is worked out when the table is built, so a check costs the same at any depth. Development pays more, because the interpreter reads the roles as policy rules, and every role gets a copy of each permission it inherits: 20 roles in one chain with five permissions each become 1,050 rules.
+Inheritance is worked out when the table is built, so a check costs the same at any depth. Development pays more, because the interpreter reads the roles as policy rules, and every role gets a copy of each permission it inherits: 20 roles in one chain with five permissions each become 1,050 rules. `authorize()` also closes a subject you build over `inherits` on each call, where `can()` closes the subject it loads once per load. For a scoped role that inherits another, a production `authorize()` takes about a fifth longer than in 6.0.0, which dropped the inherited role, and allocates about as much, 3,430 bytes against 3,380.
 
 ### Batching
 
@@ -233,7 +233,7 @@ const request: IamRequest.IAccessRequest<Action, Resource> = {
 const allowed = iamEvaluatePolicyFast(policy, request) // boolean | null
 ```
 
-`iamEvaluatePolicyFast` returns `null` for NotApplicable (the policy's targets did not match), which is why it is `boolean | null` and not `boolean`. The `iam`-prefixed name is the public one: the raw `evaluatePolicyFast` is deliberately not re-exported, because it carries no `allowFailOpen` gate. `IPolicy.name`, `IRule.priority`, `IRule.conditions`, `ISubject.attributes`, and `IResource.attributes` are all required, and `conditions` must name one of `all` / `any` / `none`; a bare `{}` is a type error. Everything you do not import drops out: `IamEngine`, `explain`, the builder, the config layer, the validator, and every adapter.
+`iamEvaluatePolicyFast` returns `null` for NotApplicable (the policy's targets did not match), which is why it is `boolean | null` and not `boolean`. It keeps the policy's index for as long as its `rules` array holds the same rule objects, so reuse the policy object rather than build one per call, and give it a new rule object rather than edit one in place: an edit inside a rule is not seen. The `iam`-prefixed name is the public one: the raw `evaluatePolicyFast` is deliberately not re-exported, because it carries no `allowFailOpen` gate. `IPolicy.name`, `IRule.priority`, `IRule.conditions`, `ISubject.attributes`, and `IResource.attributes` are all required, and `conditions` must name one of `all` / `any` / `none`; a bare `{}` is a type error. Everything you do not import drops out: `IamEngine`, `explain`, the builder, the config layer, the validator, and every adapter.
 
 ## Why CASL is faster, and when that matters
 

@@ -37,7 +37,7 @@ Use a policy for:
 - **Maintenance mode** - deny all writes globally when a feature flag is on (`A5`).
 - **Attribute-gated grants** - only senior staff may publish (`A6`).
 
-Do not use a standalone policy when the condition belongs to a single role's permission. Use [`grantWhen()`](/duck-iam/core/roles/conditional) on the role instead; it compiles into the same rule shape.
+Do not use a standalone policy when the condition belongs to a single role's permission. Use [`grantWhen()`](/duck-iam/core/roles/conditional) on the role instead; it compiles into the same rule shape. The two do not decide the same, though. Under `'and'` a policy's allow only lets through what a role already grants, and its covering a pair denies every subject its allow does not match there, whatever their roles. A `grantWhen()` is a grant of its own, and leaves the other roles' grants alone. So moving a condition from one to the other changes who is allowed.
 
 Roles and policies share one pipeline: [`rolesToPolicy()`](/duck-iam/core/roles/roles-to-policy) turns roles into a synthetic policy (`id: '__rbac__'`, `algorithm: 'allow-overrides'`) that the engine evaluates next to yours. By default the engine combines policies with `policyCombine: 'and'` - a deny from any applicable policy is final. See [cross-policy combining](/duck-iam/core/cross-policy).
 
@@ -95,7 +95,13 @@ const weekendDeny = definePolicy('deny-weekends')
       .of('post', 'comment')
       .when((w) => w.env('dayOfWeek', 'in', [0, 6])),
   )
-  .rule('r-allow-weekdays', (r) => r.allow().on('create', 'update', 'delete').of('post', 'comment'))
+  .rule('r-allow-weekdays', (r) =>
+    r
+      .allow()
+      .on('create', 'update', 'delete')
+      .of('post', 'comment')
+      .when((w) => w.env('dayOfWeek', 'in', [1, 2, 3, 4, 5])),
+  )
   .build()
 ```
 
@@ -104,7 +110,7 @@ This policy:
 - Uses `deny-overrides` - any matching deny rule makes the policy deny.
 - Only has rules for writes to posts and comments, so a `read` request finds no rule shape and the policy is NotApplicable for it.
 - Denies when `environment.dayOfWeek` is Sunday (`0`) or Saturday (`6`). The value `[0, 6]` is a literal array; see [conditions](/duck-iam/core/policies/conditions) for how `in` treats arrays.
-- Lets the other days through with `r-allow-weekdays`. Without that rule the policy would vote `defaultEffect` on a weekday and deny every write. See [when no rule matched](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched).
+- Lets the other days through with `r-allow-weekdays`. Without that rule the policy would vote `defaultEffect` on a weekday and deny every write. It names the weekdays itself, so a check whose environment has no `dayOfWeek` matches neither rule and is denied. See [when no rule matched](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched).
 
 ## FAQ
 

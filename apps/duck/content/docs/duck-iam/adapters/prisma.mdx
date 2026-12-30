@@ -1,0 +1,554 @@
+---
+title: Prisma adapter
+description: Persist policies, roles, assignments, and subject attributes through Prisma Client, with the four reference models and their real behaviour.
+section: Adapters
+---
+
+`IamPrismaAdapter` takes a Prisma Client and maps the adapter interface onto four models: `AccessPolicy`, `AccessRole`, `AccessAssignment`, `AccessSubjectAttr`. It has no dependency on `@prisma/client`: the constructor accepts anything structurally matching `IamPrisma.ILike`, which is just those four delegates with the handful of methods the adapter calls.
+
+## When to use it
+
+Good fits:
+
+- Production on Postgres, MySQL or SQLite, in an app that already reaches its database through Prisma Client
+- Admin writes that must commit or roll back with your own, through `engine.withTransaction`
+
+Bad fits:
+
+- Grants with a window or attributes of their own: only the [Drizzle adapter](/duck-iam/adapters/drizzle) stores them, and this one refuses them
+- Two `setSubjectAttributes` on one subject at once, which can lose one: see [Transactions and consistency](#transactions-and-consistency)
+- Tests: the [memory adapter](/duck-iam/adapters/memory) needs no database
+
+## Install
+
+<PackageManagerTabs bun="bun add @gentleduck/iam @prisma/client" npm="npm i @gentleduck/iam @prisma/client" pnpm="pnpm add @gentleduck/iam @prisma/client" yarn="yarn add @gentleduck/iam @prisma/client" />
+
+`prisma` is a dev dependency (`bun add -D prisma`). Keep it on the same version as `@prisma/client`. Prisma 7 also needs a driver adapter for your database, such as `@prisma/adapter-pg`.
+
+```ts
+import { IamPrismaAdapter, iamPrismaAdapter } from '@gentleduck/iam/adapters/prisma'
+import type { IamPrisma } from '@gentleduck/iam/adapters/prisma'
+```
+
+## Set up
+
+<Steps>
+  <Step>
+    **Add the four models** to your `schema.prisma`. The package does not ship the schema file, so copy the models from here.
+
+    ```prisma
+    model AccessPolicy {
+      id          String   @id
+      name        String
+      description String?
+      version     Int      @default(1)
+      algorithm   String   @default("deny-overrides")
+      rules       Json
+      targets     Json?
+      createdBy   String?  @map("created_by")
+      updatedBy   String?  @map("updated_by")
+      createdAt   DateTime @default(now()) @map("created_at")
+      updatedAt   DateTime @updatedAt @map("updated_at")
+
+      @@map("iam_policies")
+    }
+
+    model AccessRole {
+      id          String             @id
+      name        String
+      description String?
+      permissions Json
+      inherits    String[]           @default([])
+      scope       String?
+      metadata    Json?
+      createdBy   String?            @map("created_by")
+      updatedBy   String?            @map("updated_by")
+      createdAt   DateTime           @default(now()) @map("created_at")
+      updatedAt   DateTime           @updatedAt @map("updated_at")
+      assignments AccessAssignment[]
+
+      @@index([scope])
+      @@map("iam_roles")
+    }
+
+    model AccessAssignment {
+      id        String     @id @default(cuid())
+      subjectId String     @map("subject_id")
+      roleId    String     @map("role_id")
+      scope     String?
+      role      AccessRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+      createdBy String?    @map("created_by")
+      updatedBy String?    @map("updated_by")
+      createdAt DateTime   @default(now()) @map("created_at")
+      updatedAt DateTime   @updatedAt @map("updated_at")
+
+      @@unique([subjectId, roleId, scope])
+      @@index([subjectId])
+      @@index([roleId])
+      @@index([subjectId, scope])
+      @@map("iam_assignments")
+    }
+
+    model AccessSubjectAttr {
+      subjectId String   @id @map("subject_id")
+      data      Json
+      createdBy String?  @map("created_by")
+      updatedBy String?  @map("updated_by")
+      createdAt DateTime @default(now()) @map("created_at")
+      updatedAt DateTime @updatedAt @map("updated_at")
+
+      @@map("iam_subject_attrs")
+    }
+    ```
+  </Step>
+  <Step>
+    **On MySQL or SQLite, change two lines.** Neither has arrays, so write `inherits Json` instead of `inherits String[] @default([])`. On SQLite that needs Prisma 6.2 or later: the SQLite connector of 6.0 and 6.1 has no `Json`, so `prisma generate` fails there. And leave `@@unique([subjectId, roleId, scope])` out: the next step makes that index by hand, and with the line still there every `prisma migrate dev` tries to create the plain one again. The adapter does not use it. On MySQL the next step also sets how ids compare.
+
+    SQL Server cannot hold these models, because Prisma has no `Json` type there.
+  </Step>
+  <Step>
+    **Create the migration, and write the unique index by hand.** This step is not hygiene: skip it and `assignRole` accumulates duplicate unscoped grants under concurrency.
+
+    ```bash
+    bunx prisma migrate dev --create-only --name add-iam-models
+    ```
+
+    `scope` is nullable, SQL unique indexes treat NULLs as distinct, and Prisma can express neither `NULLS NOT DISTINCT` nor a `coalesce` index. So `@@unique([subjectId, roleId, scope])` does **not** prevent two identical *unscoped* grants. `assignRole` is a read-then-write (the composite key includes a nullable column, so `upsert` cannot address the row) and a read cannot make a write atomic. The index is what actually decides the outcome: under the plain index each of several concurrent identical unscoped grants can insert its own row. Under `NULLS NOT DISTINCT` the e2e suite runs twenty at once and finds exactly one row.
+
+    Put the lines for your database at the end of the new `migration.sql`:
+
+    ```sql
+    -- Postgres 15+: replace the index Prisma generated
+    DROP INDEX "iam_assignments_subject_id_role_id_scope_key";
+    CREATE UNIQUE INDEX "iam_assignments_subject_id_role_id_scope_key"
+      ON "iam_assignments" ("subject_id", "role_id", "scope") NULLS NOT DISTINCT;
+
+    -- MySQL 8.0.17+, with no `@@unique` in the model: ids and scopes compared byte for byte, then the index
+    SET FOREIGN_KEY_CHECKS = 0;
+    ALTER TABLE `iam_policies` MODIFY `id` VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+    ALTER TABLE `iam_roles`
+      MODIFY `id` VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL,
+      MODIFY `scope` VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NULL;
+    ALTER TABLE `iam_assignments`
+      MODIFY `id` VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL,
+      MODIFY `subject_id` VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL,
+      MODIFY `role_id` VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL,
+      MODIFY `scope` VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NULL;
+    ALTER TABLE `iam_subject_attrs` MODIFY `subject_id` VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin NOT NULL;
+    SET FOREIGN_KEY_CHECKS = 1;
+    CREATE UNIQUE INDEX `iam_assignments_subject_id_role_id_scope_key`
+      ON `iam_assignments` (`subject_id`, `role_id`, (coalesce(`scope`, '')));
+
+    -- SQLite, with no `@@unique` in the model
+    CREATE UNIQUE INDEX "iam_assignments_subject_id_role_id_scope_key"
+      ON "iam_assignments" ("subject_id", "role_id", coalesce("scope", ''));
+    ```
+
+    On MySQL the `ALTER TABLE` lines matter as much as the index. Prisma creates MySQL tables in `utf8mb4_unicode_ci`, which ignores case, accents and trailing spaces. On those tables the database answers `ALICE`, `Alíce` and `alice ` with the rows of `alice`. Before 6.1.0 they read her grants and attributes, and saving a role as `ADMIN` overwrote `admin`. The adapter now checks the ids it gets back, as [Ids are compared exactly](#ids-are-compared-exactly) says, but a revoke still reaches every spelling until the columns change. Prisma cannot set a column's collation in the schema, so the migration does. The foreign key needs both of its columns on one collation, which is why the checks are off while they change. The index comes after them, so that it compares the same way.
+  </Step>
+  <Step>
+    **Apply it and generate the client.**
+
+    ```bash
+    bunx prisma migrate dev
+    bunx prisma generate
+    ```
+  </Step>
+  <Step>
+    **Construct the adapter.** The client is the only argument: there is no config object.
+
+    ```ts check=needs-module:@prisma/adapter-pg,@prisma/client
+    import { PrismaPg } from '@prisma/adapter-pg'
+    import { PrismaClient } from '@prisma/client'
+    import { IamEngine } from '@gentleduck/iam'
+    import { IamPrismaAdapter } from '@gentleduck/iam/adapters/prisma'
+
+    const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) })
+    const engine = new IamEngine({ adapter: new IamPrismaAdapter(prisma) })
+    ```
+
+    Prisma calls its database driver an adapter too. The one inside `PrismaClient` is theirs, the one in `IamEngine` is ours. On Prisma 6, `new PrismaClient()` is enough, and on SQLite that takes 6.2 or later, as above. If your generator writes the client to a folder of its own, import `PrismaClient` from there.
+  </Step>
+</Steps>
+
+`iamPrismaAdapter(prisma)` is the same thing for callers who prefer a factory to `new`.
+
+### MySQL tables that already hold rows
+
+Tables made from these models before 6.1.0 compare ids the way `utf8mb4_unicode_ci` does. Stop every 6.0.0 process that writes to these tables first, an admin API, an import or a script among them, and keep it stopped until the upgrade: such a process can write again a row these checks look for, and the upgraded processes answer from it. To make them exact:
+
+1. Run the four queries under [Upgrading MySQL to exact ids](/duck-iam/adapters/drizzle#upgrading-mysql-to-exact-ids) on the Drizzle page. The tables and columns have the same names here. Fix the rows of one user or role stored under two spellings first, with the SQL `UPDATE` that page gives, not through `engine.admin`, and leave those of two users until the migration, as that page says. Check the spelling your app passes too, with the last query, which finds a user whose only grant is a ban under another spelling. Prisma made these tables in `utf8mb4_unicode_ci`, so put that collation in both places of that query's join, as that page says. These tables also take `alice ` for `alice`, so a trailing space is one more way for two ids to collide.
+2. Run `bunx prisma migrate dev --create-only --name iam-exact-ids`, which makes an empty migration. Put the `SET` and `ALTER TABLE` lines from the MySQL part of the Setup step in it, then make the unique index again, since it keeps the old collation until it is rebuilt:
+
+   ```sql
+   DROP INDEX `iam_assignments_subject_id_role_id_scope_key` ON `iam_assignments`;
+   CREATE UNIQUE INDEX `iam_assignments_subject_id_role_id_scope_key`
+     ON `iam_assignments` (`subject_id`, `role_id`, (coalesce(`scope`, '')));
+   ```
+
+3. Apply it with `bunx prisma migrate dev`, then run the last check on that Drizzle page: every grant must still have its role. Then set the attributes of two users whose ids collided again from your app's own records, deny attributes such as `suspended` first. 6.0.0 kept one bag for the two, and after the migration it applies only to the id it is stored under, as step 1 on that page says.
+
+Do step 1 before you upgrade to 6.1.0. From that version the adapter compares ids exactly, as the next section says, so a spelling other than the stored one reads no grants as soon as you upgrade. If people choose their ids in your app, do steps 2 and 3 before the upgrade or in the same deploy too: until they run, someone else can lock a user out, as the next section says.
+
+### Ids are compared exactly
+
+From 6.1.0 the adapter checks the id of every row it reads, on every database, and keeps only the rows whose ids are exactly the ones it asked for. A column that ignores case, as the MySQL tables Prisma makes do until they are migrated, answers `ALICE` with the rows of `alice`. Then:
+
+- `getSubjectRoles` and `getSubjectScopedRoles` skip the grants of another spelling, and `getRole` and `getPolicy` read a row of another spelling as none.
+- Reading attributes stored under another spelling throws `IAM_ENGINE_PARAM_INVALID` with `reason: 'collides'`. Every check for `ALICE` is then denied while the attributes of `alice` are stored, even a check that only tests roles, since read as none they would pass a deny on her `suspended`. `setSubjectAttributes` for `ALICE` is refused too.
+- `savePolicy`, `saveRole`, `setSubjectAttributes`, `deletePolicy` and `deleteRole` under another spelling of a stored id throw the same refusal before they write. A delete under another spelling would remove that role and its grants, and leave the `inherits` edges that name it, so a role made again under that id would go to the holders of every role that inherits it. Half of a surrogate pair is not another spelling: a database that keeps text as UTF-8 keeps it as U+FFFD, so a delete by the U+FFFD form takes that row. On Prisma 6 one by the half throws, as [below](#text-that-is-not-well-formed) says.
+- `assignRole` throws it too while a grant or attributes are stored under another spelling of the subject, and when the create collides with a grant of another spelling at the same key. The grant would be stored under the spelling asked, which no read of the stored spelling counts, so a ban granted to `ALICE` would do nothing for `alice` while the call reported success. It also throws it when the row the create returns holds another spelling, as a Postgres `uuid` column stores `ABC` in lower case, and deletes that row first. `assignRoleMany` and `setSubjectAttributes` do the same with the rows they write.
+- `updateAssignmentScope` throws it too when a grant of another spelling sits at either scope, since its `deleteMany` and `updateMany` would reach that grant. That is another spelling of the subject, the role or the scope: a column that folds answers `editor` at `org-1` with a grant of `EDITOR`, or one at `ORG-1`. With only another spelling's grant to move, it returns `false`. Half of a surrogate pair in `fromScope` is not another spelling: a database that keeps text as UTF-8 keeps it as U+FFFD, so a move from `org\uFFFD` moves the grant kept there. On Prisma 6 a move from `org\uD800` throws, as below.
+
+Until the columns compare exactly:
+
+- `revokeRole` removes the grants of every spelling. A revoke of a role that a deny targets, such as `banned`, gives access, so revoking the ban of `ALICE` lifts the ban of `alice` too.
+- A grant stored only under another spelling, as 6.0.0 could write it, reads as no grant. That can widen access as well as narrow it: a deny that targets the role, such as a `banned` role, stops applying. Step 1 above finds such grants.
+
+<Callout tone="warning" title="Until the migration runs, someone else can lock a user out">
+  In an app that lets people choose their ids, one user can get another denied every check while the MySQL tables are not migrated. Sign up as `ALICE`, or as `alice ` with a trailing space, and once the app stores attributes for that id, `alice` is denied every check if she has no attributes stored, and the app cannot store hers. 6.0.0 read those attributes as hers, which is what 6.1.0 fixes, and reading none could let her past a deny that tests one, so the adapter refuses. The migration in [MySQL tables that already hold rows](#mysql-tables-that-already-hold-rows) ends it. If people choose their ids in your app, run it before you upgrade or in the same deploy, and right after it set the attributes of both users again, since 6.0.0 kept one bag for the two. Deleting the other user's attributes is not a safe way around it: the app may store them again, and until it does, a deny that tests them no longer applies to that user.
+</Callout>
+
+On Postgres and SQLite the columns from `schema.prisma` compare exactly, so nothing changes there. A column of your own that does not, such as a Postgres `citext`, or a `uuid` column given an id in capitals, now gets these refusals for every spelling but the stored one. Pass ids as they are stored, and give a `uuid` column lower-case ids: a capitalised one is refused with `collides`, since the column would store it in lower case, where no read of the capitalised id finds it. Use a column that ignores case only if your app treats two spellings as one person. In an app that lets people choose their ids, someone else can lock a user out on such a column, as on the MySQL tables in the callout above, and no migration on this page ends it: only changing the column to one that compares exactly, such as `text`, does. 6.0.0 kept one bag of attributes for two such ids too, so right after that change set the attributes of both users again from your app's own records, deny attributes such as `suspended` first.
+
+## What it stores
+
+Four models, one relation. `AccessAssignment.roleId` references `AccessRole.id` and cascades on delete; nothing else is related. The adapter does not rely on the relation: it deletes a role's grants itself, and looks a role up before it grants it, because `relationMode = "prisma"` checks no foreign key on a create. It looks again after the grant, and `deleteRole` deletes the grants before the role and again after it, so a grant made while the role is deleted does not stay. Inside a `$transaction` of your own, other connections still see the role until it commits, so in that mode, delete roles outside one.
+
+<MermaidDiagram chart={`erDiagram
+    AccessRole ||--o{ AccessAssignment : "roleId onDelete Cascade"
+    AccessPolicy {
+        String id PK
+        String name
+        String description "nullable"
+        Int version "default 1"
+        String algorithm "default deny-overrides"
+        Json rules
+        Json targets "nullable"
+        String createdBy "nullable"
+        String updatedBy "nullable"
+        DateTime createdAt
+        DateTime updatedAt
+    }
+    AccessRole {
+        String id PK
+        String name
+        String description "nullable"
+        Json permissions
+        StringList inherits "default empty"
+        String scope "nullable, NULL means global"
+        Json metadata "nullable"
+        String createdBy "nullable"
+        String updatedBy "nullable"
+        DateTime createdAt
+        DateTime updatedAt
+    }
+    AccessAssignment {
+        String id PK "cuid default"
+        String subjectId FK "indexed"
+        String roleId FK "cascades"
+        String scope "nullable, NULL means global"
+        String createdBy "nullable"
+        String updatedBy "nullable"
+        DateTime createdAt
+        DateTime updatedAt
+    }
+    AccessSubjectAttr {
+        String subjectId PK
+        Json data
+        String createdBy "nullable"
+        String updatedBy "nullable"
+        DateTime createdAt
+        DateTime updatedAt
+    }`} />
+
+The models map to the same physical table names the [Drizzle schemas](/duck-iam/adapters/drizzle#what-it-stores) use (`iam_policies`, `iam_roles`, `iam_assignments`, `iam_subject_attrs`) with snake-case column names via `@map`. Do not point both adapters at one database all the same: `inherits` and `algorithm` have different column types, and this adapter does not read `starts_at` / `expires_at`, so a grant that has ended under Drizzle would still count here.
+
+The Prisma schema is a reduced mirror. Prisma cannot express CHECK constraints or partial indexes, so the blank-string and date-ordering checks the Drizzle schemas carry are absent, and the adapter does not replace them: a name, subject id or scope of only spaces is stored. `iam_assignments` has no `starts_at` / `expires_at` / `attributes`.
+
+`inherits` is `String[]`, a native array, so this exact schema is for Postgres. With `Json` in its place, as on MySQL and SQLite, a role reads back the same: the adapter takes any JSON array and leaves an empty one out.
+
+The unique index over `subjectId`, `roleId` and `scope` is what `updateAssignmentScope` has to work around, and, once it is the one you wrote by hand, what makes `assignRole` idempotent under concurrency. `@@index([subjectId])` serves every subject read, `@@index([roleId])` backs the cascade and the role-wide revoke, and `@@index([subjectId, scope])` backs the scoped-subject lookup.
+
+### Method mapping
+
+| Adapter method | Prisma call |
+| --- | --- |
+| `listPolicies()` | `accessPolicy.findMany()`, each row through `parsePolicyRow` |
+| `getPolicy(id)` | `accessPolicy.findUnique({ where: { id } })`, kept only when the row's `id` is exactly `id` |
+| `savePolicy(p)` | `findUnique`, refused when it answers another spelling, then `accessPolicy.upsert({ where: { id }, create, update })` |
+| `deletePolicy(id)` | `findUnique`, refused when it answers another spelling, then `accessPolicy.deleteMany({ where: { id } })` |
+| `listRoles()` | `accessRole.findMany()`, each row through `parseRoleRow` |
+| `getRole(id)` | `accessRole.findUnique({ where: { id } })`, kept only when the row's `id` is exactly `id` |
+| `saveRole(r)` | `findUnique`, refused when it answers another spelling, then `accessRole.upsert({ where: { id }, create, update })` |
+| `getSubjectRoles(id)` | `accessAssignment.findMany({ where: { subjectId, scope: null } })`, other spellings skipped, deduplicated |
+| `getSubjectScopedRoles(id)` | `accessAssignment.findMany({ where: { subjectId } })`, then the rows with a `scope` and exactly this `subjectId` |
+| `assignRole(id, role, scope?)` | `findMany` for the subject's rows, refusing a grant while another spelling of the id is stored, then `findMany` for an existing row and `create` when there is none; a `P2002` from a racing writer is success only when a read then finds this exact grant |
+| `assignRoleMany(rows)` | `findUnique` for each role and the reads `assignRole` makes for each subject, refusing the batch before its first write; then, in one `prisma.$transaction`, `findMany` and `create` per row as `assignRole` does, reading each subject after the first again, and a `findUnique` for each role once more after the commit. Returns the indices of the rows it created. See [below](#transactions-and-consistency) |
+| `revokeRole(id, role, scope?)` | `accessAssignment.deleteMany({ where: { subjectId, roleId, ...(scope !== undefined && { scope }) } })` |
+| `updateAssignmentScope(…)` | `findMany` for each scope, then a `deleteMany` of the source when the target already holds the grant, else an `updateMany`: see [below](#moving-an-assignment-between-scopes) |
+| `getSubjectAttributes(id)` | `accessSubjectAttr.findUnique({ where: { subjectId } })`, refused when it answers another spelling |
+| `setSubjectAttributes(id, attrs)` | read, merge in JavaScript, `accessSubjectAttr.upsert` |
+| `assertWritableId(kind, id)`, `assertWritableRow(kind, row)` | none. On MySQL, where every `String` is `varchar(191)`, they refuse an id, a name, a description, a role scope or the import's actor over 191 characters, with `IAM_ENGINE_PARAM_INVALID` and `reason: 'too-long'`, and a `Json` field nested deeper than the 100 levels MySQL keeps, with `IAM_VALIDATION_FAILED` and `LIMIT_EXCEEDED`. On Postgres and CockroachDB they refuse an id or a role scope over 2,692 bytes of UTF-8, the largest key an index holds, and `assignRole`, `assignRoleMany` and `updateAssignmentScope` refuse a grant whose subject id, role id and scope pass 2,667 bytes together, with `name: 'subjectId, roleId, scope'`, since one entry of `@@unique([subjectId, roleId, scope])` holds all three. Up to 6.0.0 Postgres refused such a grant at the write with a raw error. The provider is the one the client was generated for (`_activeProvider`); a client that does not name one gets the MySQL limit. `import` asks them of every row before its first write, so such a row no longer stops it halfway. Every other write checks the same before it writes: `savePolicy` and `saveRole` the whole row, and `assignRole`, `assignRoleMany`, `updateAssignmentScope` and `setSubjectAttributes` each id, scope and actor they write, counted in characters as MySQL counts them, so 191 astral characters fit. Up to 6.0.0 only the import counted, so MySQL cut a longer subject id, role id or scope, which could fold two grants into one or move a ban to a shorter scope. |
+| `idsKeptAsOne(kind, ids)` | one `findUnique` an id, which `import` asks before its first write: an id answered with a row of another spelling is refused with `IAM_ENGINE_PARAM_INVALID` (`reason: 'collides'`, `with: 'stored'`). Two ids of one snapshot that the column folds together are not found, since nothing of either is stored, so the second save refuses its id with the rows before it written; run such an import in `withTransaction` |
+
+`deleteRole(id)` reads the role first and refuses one stored under another spelling. Then it deletes the role's grants with `accessAssignment.deleteMany`, the role with `accessRole.deleteMany({ where: { id } })`, and the grants again, so a grant made while it runs goes too. These are three statements with no transaction, and the adapter does not rely on the relation's `onDelete: Cascade`. A failure between them leaves the role without holders, which only denies: call `deleteRole` again. It then reads every role, and writes the `inherits` of each one that inherited the deleted id without that id, with `accessRole.updateMany`, only where the row still holds what was read. See [`deleteRole` and a write made meanwhile](#deleterole-and-a-write-made-meanwhile). Both deletes use `deleteMany` rather than `delete` because Prisma's `delete` raises `P2025` when nothing matches, so deleting a row that is already gone threw here and no-opped on the other five adapters.
+
+## Options
+
+There is no options object. `IamPrismaAdapter` is generic over `TAction`, `TResource`, `TRole`, `TScope` (all defaulting to `string`) and `TPrisma extends IamPrisma.ILike`, and the constructor takes one positional argument.
+
+| Parameter | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `prisma` | `TPrisma extends IamPrisma.ILike` | required | Any object exposing the `accessPolicy`, `accessRole`, `accessAssignment`, and `accessSubjectAttr` delegates. A generated `PrismaClient` satisfies it, and so do a transaction handle, an extended client and a test double. |
+
+<Callout tone="info" title="No `onPolicyError` hook">
+  Unlike the drizzle, redis, file, and http adapters, this one has no error hook and no configuration at all: there is nowhere to wire a handler without changing the constructor. Corrupt-row reports therefore go to `console.warn`, which is a fallback and not silence: see [Row validation](#row-validation).
+</Callout>
+
+`IamPrisma.ILike` is the contract your client has to satisfy, and it is deliberately narrow:
+
+```ts check=excerpt
+export namespace IamPrisma {
+  export interface ILike {
+    accessPolicy: {
+      findMany(args?: unknown): Promise<IPolicyRow[]>
+      findUnique(args: { where: { id: string } }): Promise<IPolicyRow | null>
+      upsert(args: { where: { id: string | undefined }; create: Record<string, unknown>; update: Record<string, unknown> }): Promise<IPolicyRow>
+      deleteMany(args: { where: { id: string } }): Promise<{ count: number }>
+    }
+    accessRole: {
+      /* findMany, findUnique, upsert, deleteMany over IRoleRow, and: */
+      updateMany?(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Promise<{ count: number }>
+    }
+    accessAssignment: {
+      findMany(args: { where: { subjectId: string; roleId?: string; scope?: string | null }; take?: number }): Promise<IAssignmentRow[]>
+      create(args: { data: Record<string, unknown> }): Promise<IAssignmentRow>
+      deleteMany(args: { where: Record<string, unknown> }): Promise<{ count: number }>
+      updateMany(args: { where: Record<string, unknown>; data: Record<string, unknown> }): Promise<{ count: number }>
+    }
+    accessSubjectAttr: {
+      findUnique(args: { where: { subjectId: string } }): Promise<IAttrRow | null>
+      upsert(args: { where: { subjectId: string | undefined }; create: Record<string, unknown>; update: Record<string, unknown> }): Promise<IAttrRow>
+    }
+  }
+}
+```
+
+`accessRole.updateMany` is optional, so a client of your own without it still fits. `deleteRole` takes the deleted role out of the roles that inherit it with it, so without it `deleteRole` rejects before it deletes anything. Every Prisma client has it.
+
+Row shapes are exported alongside it: `IamPrisma.IPolicyRow`, `IRoleRow`, `IAssignmentRow`, `IAttrRow`. Note that `IAssignmentRow` is only `{ subjectId, roleId, scope }`: the adapter never reads `id` or `createdAt`.
+
+## What it supports
+
+Every adapter page has these rows, in this order. [Choosing an adapter](/duck-iam/adapters/comparison#feature-matrix) sets all six side by side, and [the adapters overview](/duck-iam/adapters#optional-methods-and-their-fallbacks) says what the engine does when a method is missing.
+
+| Capability | Prisma |
+| --- | --- |
+| Survives a restart | Yes: Postgres, MySQL or SQLite. |
+| Several processes writing | Yes, except two `setSubjectAttributes` on one subject at once. |
+| Joins a transaction (`withClient`, for `engine.withTransaction`) | Yes. |
+| Grant windows (`startsAt`, `expiresAt`) | Refused with `IAM_ASSIGN_OPTIONS_UNSUPPORTED`. |
+| Per-grant attributes | Refused with `IAM_ASSIGN_OPTIONS_UNSUPPORTED`. |
+| `getSubjectGrantBoundary` | No: a subject is cached for the full `cacheTTL`. |
+| Scoped grants (`getSubjectScopedRoles`) | Yes. |
+| Scope move in one write (`updateAssignmentScope`) | Yes. |
+| Batch assign (`assignRoleMany`) | Yes. |
+| Batch revoke (`revokeRoleMany`) | No: the engine writes one row at a time. |
+| Two `setSubjectAttributes` at once | One can be lost: the merge reads, then writes. |
+| Import checks (`assertWritableId`, `assertWritableRow`, `assertWritableGrant`, `idsKeptAsOne`) | `assertWritableId`, `assertWritableRow` and `idsKeptAsOne`. |
+| Unreadable rows reported (`onPolicyError`) | No hook: `console.warn`, then the read throws. |
+| Cancels on `opts.signal` | Ignored. |
+
+## Transactions and consistency
+
+The adapter opens one transaction, for `assignRoleMany`, which `engine.admin.assignRoles` calls. Two spellings of one subject in a batch, as `alice` and `ALICE` with nothing stored for either, pass every read of the stored rows, and only a column that folds can tell they are one id. So the batch reads each subject again inside the transaction, after the rows before it, and a refusal there rolls them back: a refused batch writes nothing. Before, the engine wrote the batch row by row, and the rows before a refused one stayed. The batch reads each of its roles again after the commit. When one was deleted meanwhile, it deletes that role's grants and the rows it created for the other roles too, and throws `IAM_ROLE_NOT_FOUND`, so no row stays that the engine was told was not written. Where `$transaction` refuses an interactive transaction, as Neon's HTTP adapter and the old Data Proxy do, the batch is written row by row on the client, and a refused row takes back the rows the call wrote before it. So the batch is atomic only where interactive transactions run. There a check between two rows could see a grant without the ban beside it, so a batch that gives one subject more than one role is refused before any write, with `IAM_ENGINE_BATCH_NOT_ATOMIC` (`meta: { subjectId, constraint }`); make one call per role, a ban before the grant beside it. Prisma's D1 adapter takes a transaction and runs none: each write lands at once and a rollback undoes nothing, so there neither the batch nor any transaction recipe on these pages is atomic.
+
+The adapter has no `revokeRoleMany`, so `engine.admin.revokeRoles` revokes row by row, and outside `engine.withTransaction` a batch that takes more than one role from one subject is refused the same way, before any write. Run it in `engine.withTransaction`, or make one call per role, a grant's revoke before its ban's.
+
+Prisma ends an interactive transaction after 5 seconds by default, and the adapter passes no `timeout`, so a batch that takes longer fails whole, and runs out of time again when you retry it. Split such a batch, or run it inside a `prisma.$transaction` of your own with a longer `timeout`, through `engine.withTransaction`: the adapter then writes on your transaction, under your limit. A grant another writer stores meanwhile fails the batch with `P2002`; run it again. A `tx` has no `$transaction`, so inside `engine.withTransaction` the batch writes on your transaction, and your rollback undoes it. It does implement `withClient`, so `engine.withTransaction(tx)` re-binds it to your interactive-transaction handle: a `tx` exposes the same delegates as the base client minus `$transaction` itself, which is why the structural typing pays off here. `withClient` returns a **new** adapter; the original keeps writing to its own client. Cache invalidations buffer in `pending` and fire on `flush()` after the commit, so a rolled-back grant never evicts another node's cache.
+
+Otherwise every call is independent:
+
+| Operation | Statements | Atomic? |
+| --- | --- | --- |
+| `savePolicy` / `saveRole` | `findUnique`, then one `upsert` | the `upsert` is; the read only looks for another spelling |
+| `assignRole` | `findMany`, then `create` when absent | idempotent; atomicity comes from the unique index, not the read |
+| `assignRoleMany` | the reads above, then `findMany` and `create` per row in one `$transaction`, then a `findUnique` for each role | yes, where the client runs interactive transactions; where `$transaction` refuses one, row by row, and a refusal deletes the rows written |
+| `revokeRole` | one `deleteMany` | yes |
+| `deletePolicy` | `findUnique`, then one `deleteMany` | the `deleteMany` is; the read only looks for another spelling |
+| `deleteRole` | `findUnique`, a `deleteMany` of its grants, the `deleteMany` of the role, its grants again, `findMany`, then per role that inherited it one `updateMany`, and a `findUnique` when that row changed | **no**: a failure between the deletes leaves the role without holders |
+| `setSubjectAttributes` | `findUnique`, merge in JS, `upsert` | **no**: read-modify-write |
+| `updateAssignmentScope` | `findMany` for each scope, then one `deleteMany` or one `updateMany` | **no**: a grant stored at the target between the reads and the write fails the `updateMany` on the unique key, and nothing moves |
+
+<Callout tone="warning" title="The read is a fast path, not the guarantee">
+  `assignRole` reads first and creates only when it finds nothing. On the `P2002` a racing writer causes it reads again, and succeeds only when the exact grant asked for is stored, which is the whole of what `assignRole` promises. Where the key folds, the row in the way can be another spelling of the id, which no read counts as this grant, so that is refused with `IAM_ENGINE_PARAM_INVALID` (`reason: 'collides'`). Inside a transaction of your own, through `engine.withTransaction(tx)`, the read again is no use: Postgres has ended the transaction at the error, and MySQL reads the transaction's old snapshot. So there a `P2002` throws `IAM_ASSIGN_GRANT_RACED` (`meta: { adapter: 'prisma' }`, status 409), which says another connection committed this grant while your transaction ran, with the `P2002` as its `cause`. Run the transaction again. What makes that safe under concurrency is the unique index, which you have to install by hand for the unscoped case. Do not replace the read-then-write with a bare `create`: without the read, every repeat grant costs a round trip and a caught error.
+</Callout>
+
+<Callout tone="warning" title="Temporal grants and per-grant attributes are refused">
+  `schema.prisma` has no `starts_at` / `expires_at` / `attributes` columns, deliberately, and `assignRole` **throws** on those options rather than dropping them. A break-glass grant issued with an expiry against an adapter that discards it is permanent while the batch API still reports `ok: true, applied: 1`. Use the [Drizzle adapter](/duck-iam/adapters/drizzle) if you need either.
+</Callout>
+
+<Callout tone="warning" title="`setSubjectAttributes` can lose a concurrent write">
+  The merge is `{ ...existing, ...attrs }` computed in the adapter between a read and an upsert. Two concurrent patches to the same subject can leave only one. Where that matters, use the Serializable transaction with a retry on `P2034` that [Subject attributes](/duck-iam/advanced/engine/admin#subject-attributes) shows. A row lock such as `SELECT … FOR UPDATE` is not enough: a subject's first bag has no row to lock yet, so a write made at the same moment as the first one is lost.
+
+  A write of your own goes around the engine, so end it with a cache clear, as that recipe does. `engine.admin.invalidateSubjects([subjectId])` reaches every engine through the invalidator. Without it, every engine that already checked that subject, the writing one included, keeps the old bag for up to `cacheTTL`. On a subject column that ignores case, such as `citext`, call `engine.cache.invalidateRoles()` instead, which drops every cached subject.
+</Callout>
+
+### `deleteRole` and a write made meanwhile
+
+`deleteRole` reads every role once, then takes the deleted id out of each role that inherits it. It writes `inherits` alone, with `updateMany`, and only where the row still holds the `inherits` it read. `updateMany` creates no row, so a role another admin deleted meanwhile stays deleted, and a `saveRole` made meanwhile keeps what it saved. When the row has changed, the adapter reads it again and writes from what it holds now, five times at most. A row that changed before each of those writes is reported with `console.warn`, as `[@gentleduck/iam:prisma] unfinished sweep "roles:<id>": <message>`, and `deleteRole` rejects once the other roles are written. The role and its grants are gone by then. Call `deleteRole` again: it takes away the edges that are left.
+
+Postgres compares the shipped `String[]` as arrays, in order, under the column's collation: under a nondeterministic one, a save meanwhile that changes a parent only in case or width is written over, with the parent as it was read. MySQL compares a `Json` column as a set, so a save meanwhile that only reorders the parents, or names one twice, is written over, with the same parents. SQLite compares a `Json` column as the text it holds. A row whose `inherits` another writer stored with other spacing or escapes never equals what was read from it, so there the adapter compares the row's `updatedAt` instead. That misses any write that leaves `updatedAt` as it was: a second save within the same millisecond, or a write in SQL that does not set it. Such a write made meanwhile is undone, with no warning. So on SQLite, after a `deleteRole` that ran while something else wrote roles, read the roles that inherited the deleted one again, and save again what is missing. A table without `updatedAt` cannot be compared that way. `deleteRole` then reports the row and rejects: save that role again, which stores the text as Prisma writes it, then call `deleteRole` again.
+
+A role row the adapter cannot read is reported, the other roles are still written, and `deleteRole` rejects with `IAM_UNREADABLE_ROLE` once they are. Fix or delete that row, then call `deleteRole` again, since the row may inherit the deleted role too. A client without `accessRole.updateMany` cannot take the edges away, so `deleteRole` rejects before it deletes the role or its grants. Pass a client that has it.
+
+Up to 6.0.0 `deleteRole` upserted each of those roles whole, as it had read them. A `saveRole` that landed meanwhile was undone in every field: the permissions with their scopes and conditions, the role's scope, its inherits, name and metadata. So a save that scoped the role or a permission, or made a permission owner-only, was rolled back, and the wider grant held again. A role another admin deleted meanwhile was stored again. Any error stopped the rewrite, a row it could not read included, so the roles after that row kept their edge. To find edges left that way, fix or delete any role row the adapter cannot read, since `listRoles` throws on one, then run `validateRoles(await adapter.listRoles())` from `@gentleduck/iam/core/validate` and look for `DANGLING_INHERIT`. Call `deleteRole` with the missing id to take them away. If a role has been created under that id since, the edges no longer dangle and `deleteRole` would delete the new role: look at each role that inherits that id instead, and save the ones that should not inherit the new role without it.
+
+### Reading from replicas
+
+The adapter sends every call to the client you give it, and routes nothing itself. A client that sends reads to a replica, as Prisma's read replicas extension does with each read outside a transaction, can read rows the primary has already changed. Several writes here read first, outside a transaction: `setSubjectAttributes` reads the bag it merges into, `assignRole` reads the subject's grants and the role, and a scope move and `deleteRole` read the rows they change. On a replica that has not caught up, an attribute write can merge onto a bag that lacks the suspension written the moment before, and drop it for good. Checks read the replica too, and the engine caches what a check read for up to `cacheTTL`, also after the replica has the write.
+
+So give the adapter the primary, such as the extension's `prisma.$primary()`, unless all of that is acceptable, and keep the replicas for your own reads.
+
+## Scope
+
+`scope` is a nullable column. NULL is a global grant, a non-NULL string is a scoped one, and the unique index keeps one row per combination.
+
+`getSubjectRoles` filters in SQL (`where: { subjectId, scope: null }`) and deduplicates; `getSubjectScopedRoles` fetches every row for the subject and filters `scope != null` in JavaScript, mapping each to `{ role, scope }`. Per-grant `attributes` are not part of this schema, so the scoped roles this adapter returns never carry an `attributes` field.
+
+<Callout tone="warning" title="SEC-059: `getSubjectRoles` returns unscoped roles only">
+  Until 2.1.0 this adapter returned every assignment collapsed into one list, so a role granted only for `org-1` was visible in every scope and the same subject decided differently here than under the memory or file adapter. It now filters `scope: null` in the query. If you replace this adapter, keep the split: see [Custom adapter](/duck-iam/adapters/custom#subject-store).
+</Callout>
+
+`revokeRole` without a `scope` deletes **every** assignment of that role for the subject, scoped and unscoped; with a `scope` it deletes only that one row.
+
+### Moving an assignment between scopes
+
+`updateAssignmentScope(subjectId, roleId, fromScope, toScope, actor?)` (since 5.5.0) moves a grant without losing its row identity: `id` and `createdAt` survive, which a delete-then-create would not. It never writes two rows to one key of the unique constraint, so when the target already holds the grant it deletes the source row instead of moving it.
+
+<MermaidDiagram chart={`flowchart TD
+    A["updateAssignmentScope(subject, role, from, to)"] --> B["findMany where scope = from"]
+    B --> C{"the grant is there?"}
+    C -- "no" --> D["return false, nothing is written"]
+    C -- "yes" --> J{"from and to equal? compared in JavaScript"}
+    J -- "yes" --> F
+    J -- "no" --> E["findMany where scope = to"]
+    E --> K{"the grant is there, in a row that is not the source?"}
+    K -- "yes" --> L["deleteMany where scope = from, the target row stays"]
+    L --> G
+    K -- "no" --> F["updateMany where scope = from, set scope = to"]
+    F --> G{"count > 0?"}
+    G -- "yes" --> H["return true"]
+    G -- "no" --> I["return false"]`} />
+
+<Callout tone="warning" title="The grant at the target stays">
+  When the target scope already holds the grant, the move deletes the source row and keeps the row at the target, so the subject holds the grant at every step. Up to 6.0.0 it deleted the target row first and then updated the source, so a crash or a check between the two found the grant at neither scope, and a revoke of the source between them took the subject's last grant. A call with a stale `fromScope`, one that matches nothing, returns `false` before it writes anything.
+</Callout>
+
+<Callout tone="warning" title="The `NOT` clause is gone, and that was the fix">
+  The conflict-drop used to guard the source row with `NOT: { scope: fromScope }`. On a nullable column that is three-valued logic: moving `org-1` to global asked for `scope IS NULL AND NOT (scope = 'org-1')`, whose second half is `NULL` for exactly the rows the first half selected. The global row was never deleted, the update left two of them, and which reading Prisma emitted for `NOT` had varied across client versions. The two scopes are compared in JavaScript now, where `null` compares the way it reads, and the e2e suite runs both readings of `NOT` so it stays that way.
+</Callout>
+
+Since 6.1.0 the source read is not `take 1`. It reads every row the ids match, which on a column that ignores case can include grants of other spellings, and refuses the move when one sits at either scope, as [Ids are compared exactly](#ids-are-compared-exactly) says.
+
+A row at `to` does not count as the grant already there when it is a source row, which the adapter tells by the grant each row stores, not by the two scopes alone. A column that ignores case, such as `citext`, takes `ORG-1` for `org-1`, and the MySQL tables Prisma makes, until they are migrated, also take `orgé` for `orge` and `org-1 ` with a trailing space for `org-1`. A move between two scopes that differ only that way finds the grant being moved at the target. Before 6.1.0 the delete took it, the update then found nothing, and the move returned `false` with the grant gone. Now the row stays and takes the scope as you wrote it.
+
+Other behaviours the tests pin: a global assignment moves by matching `scope: null` and a scoped one moves back to global the same way; other subjects and other roles of the same subject are untouched; and the moved grant is visible through `getSubjectScopedRoles` immediately afterwards. `actor` lands in `updated_by`; `created_by` and `updated_by` are written from the actor a caller supplies and stay NULL when none is named.
+
+## Errors
+
+The codes every adapter shares are in [thrown errors](/duck-iam/adapters#thrown-errors). Prisma also raises:
+
+| Code | When |
+| --- | --- |
+| `IAM_ENGINE_PARAM_INVALID` | On MySQL, an id, a name, a description, a role scope or an import's actor over 191 characters (`reason: 'too-long'`). On any database, a row the database answers for another spelling of the id (`reason: 'collides'`); see [Ids are compared exactly](#ids-are-compared-exactly). |
+| `IAM_VALIDATION_FAILED` | A number in a `Json` field with more than 15 significant digits, or, on MySQL, a `Json` field nested deeper than 100 levels (`LIMIT_EXCEEDED`). |
+| `IAM_ASSIGN_GRANT_RACED` | Inside `engine.withTransaction`, another connection committed the same grant while your transaction ran. Status 409; run the transaction again. |
+| `IAM_ENGINE_BATCH_NOT_ATOMIC` | Outside a transaction, a batch that gives one subject more than one role. Nothing is written. |
+
+The adapter has no `onPolicyError` hook: it reports an unreadable row with `console.warn`, and then the read throws.
+
+### Row validation
+
+`listPolicies`, `getPolicy`, `listRoles`, and `getRole` all run the row through `parsePolicyRow` / `parseRoleRow` from `@gentleduck/iam/core/validate` before returning it, so a policy whose `rules` no longer match the current shape never reaches the engine. This was a real gap until 3.1.0, when these four methods still returned bare casts.
+
+A row that does not parse is refused, never skipped. It is `console.warn`'d with the actual validation issues (`` `[@gentleduck/iam:prisma] unreadable policy row "<id>": <issues>` ``, or `unreadable role row`), and the read **throws** `IAM_UNREADABLE_POLICY` (`meta: { adapter: 'prisma', policyId, detail }`) or `IAM_UNREADABLE_ROLE` (`meta: { adapter: 'prisma', roleId, detail }`), so the engine denies until the row is repaired. `getPolicy` and `getRole` throw on a corrupt row rather than returning `null`, so it cannot impersonate a deleted one.
+
+A dropped row may be the one that denies, as [row validation](/duck-iam/adapters/custom#row-validation) on the custom adapter page explains. Until 5.11.0 this adapter did drop it.
+
+Reporting is `console.warn` rather than `onPolicyError` for a structural reason: this adapter takes no options object, so there is nowhere to wire a handler without changing its constructor.
+
+Subject attributes behave differently on purpose.
+
+<Callout tone="warning" title="SEC-058: a corrupt attribute blob throws, it does not return `{}`">
+  `getSubjectAttributes` throws `IAM_ATTRIBUTES_CORRUPT` (`meta: { adapter: 'prisma', subjectId, reason: 'not-object' }`, whatever the stored value actually is - array, `null`, a bare string) rather than falling back to an empty bag. An empty bag would silently strip every ABAC condition and flip decisions with no operator signal. The engine routes the throw through `onError`, fails closed with a deny, and records it on `onMetrics`. Since 2.1.0.
+</Callout>
+
+The returned object is rebuilt key by key into a fresh `Record` rather than handed back as the Prisma-managed value, so the engine cannot hold a reference into Prisma's result. `setSubjectAttributes` on a bag the read refuses warns and throws the same `IAM_ATTRIBUTES_CORRUPT`, so a write of other keys cannot drop the deny keys the bag holds. A write that names every key the read refuses repairs the bag: the keys that still read are kept, and the named ones take the values it gives. So `setSubjectAttributes('u1', { profile: null })` repairs a bag whose only bad key is a nested `profile`, and keeps its `suspended`. A bag that is not an object has nothing to keep: fix that row in SQL. Up to 6.0.0 any write merged onto `{}`, so a deny attribute such as `suspended` was gone at the next write of any key. The adapter refuses a bag that would read back as corrupt or as other values, such as a nested value or `Infinity`, with `IAM_ATTRIBUTES_INVALID`, so the library's own writes no longer make one. A query that fails is not corruption: the call rejects and nothing is written.
+
+A store 6.0.0 wrote can hold such bags, a nested value among them. Each still holds its deny keys, but the app's next write to it is refused, so find and repair them when you upgrade. Every read of such a bag throws, so ask the adapter for each one:
+
+```ts
+import { hasIamErrorCode } from '@gentleduck/iam'
+
+for (const { subjectId } of await prisma.accessSubjectAttr.findMany({ select: { subjectId: true } })) {
+  try {
+    await adapter.getSubjectAttributes(subjectId)
+  } catch (err) {
+    if (!hasIamErrorCode(err, 'IAM_ATTRIBUTES_CORRUPT')) throw err
+    console.log(subjectId) // read its data, then write null to each nested key, or fix the row in SQL
+  }
+}
+```
+
+## Limits
+
+- **No grant windows and no per-grant attributes.** `assignRole` refuses them with `IAM_ASSIGN_OPTIONS_UNSUPPORTED`.
+- **No `getSubjectGrantBoundary`,** since nothing is time-boxed, so a subject stays cached for the full `cacheTTL`.
+- **Attribute merges are read-then-write,** so two at once on one subject can lose one.
+- **Text the database cannot keep is refused** by the engine before it reaches the store; see below.
+
+### Text that is not well-formed
+
+A database keeps a text column as UTF-8, where half of a UTF-16 surrogate pair on its own, such as `'\uD800'`, becomes U+FFFD. On Postgres through node-postgres, as the test suite runs this adapter, `x\uD800`, `x\uDBFF` and `x\uFFFD` are one subject id, and `jsonb` refuses such text in a policy's rules or targets, so that write fails. In 6.0.0 a check for `x\uD800` read the roles and attributes of `x\uFFFD`, and saving a policy `p\uDBFF` replaced `p\uD800`.
+
+The engine now refuses such text for every adapter, before the adapter is asked: a check for such a subject id denies with `IAM_VALIDATION_FAILED`, and `engine.admin` refuses it on a grant and on `setAttributes`. A save, an import and the adapter's own `savePolicy` and `saveRole` refuse it anywhere in a row, keys included, with U+0000, which Postgres refuses, so an import cannot stop at a row `jsonb` refuses with its allows written and its denies not. Revokes, deletes and scope moves still take such ids, so what 6.0.0 stored can go. On Prisma 6 the query engine refuses the half itself: a revoke, a delete or a move by `x\uD800` throws `PrismaClientUnknownRequestError` with `unexpected end of hex escape` before the database sees it, and removes nothing. Use the U+FFFD form, as the database keeps it: `revokeRole('x\uFFFD', ...)` revokes that role from `x\uFFFD`, and `deleteRole('r\uFFFD')` deletes the role kept as `r\uFFFD` with the `inherits` edges that name it in either form. 6.0.0 left those edges, so a role saved again as `r\uFFFD` was inherited again. To find what 6.0.0 wrote that way, stop every 6.0.0 process that writes to these tables, then look for U+FFFD in the id and scope columns of your four tables, with the queries on the [Drizzle page](/duck-iam/adapters/drizzle#text-that-is-not-well-formed).
+
+## Testing
+
+The adapter's own tests run the shared [compliance suite](/duck-iam/adapters/custom#verify-with-the-compliance-suite) against a mocked client, and against Postgres in a container. For your app's tests, use a database of its own, such as a Postgres schema per test run, migrated with `prisma migrate deploy`, and build the adapter on a `PrismaClient` pointed at it:
+
+```ts check=needs-module:@prisma/client
+import { PrismaClient } from '@prisma/client'
+import { afterAll } from 'vitest'
+import { IamEngine } from '@gentleduck/iam'
+import { IamPrismaAdapter } from '@gentleduck/iam/adapters/prisma'
+
+const prisma = new PrismaClient() // built as your app builds it, against the test database
+const engine = new IamEngine({ adapter: new IamPrismaAdapter(prisma), cacheTTL: 0 })
+
+afterAll(() => prisma.$disconnect())
+```
+
+Tests that do not touch the database are simpler on the [memory adapter](/duck-iam/adapters/memory), which takes the same calls.
+
+## Gotchas
+
+- **`IReadOptions.signal` is ignored.** The parameter is accepted for interface compatibility, but Prisma's delegates take no signal, so the engine's `adapterTimeoutMs` releases the request while the query keeps running. Set a database statement timeout as the real backstop.
+- **`listPolicies` and `listRoles` select the whole table.** The engine refuses result sets over `maxPolicies` / `maxRoles` (both default `10_000`); raise those rather than paginating inside the adapter.
+- **`deletePolicy` and `deleteRole` are idempotent,** because they use `deleteMany`. A `delete` would have raised `P2025` on a row that is already gone.
+- **An unstored `roleId` is refused, and the refusal is translated.** The relation always made the database reject it, but Prisma leaked ``Foreign key constraint failed on the field: `roleId` `` straight from the driver where the other five raise the shared message. The error *code* `P2003` is matched rather than the message text, because the code does not move with the server's locale.
+- **A number in a `Json` field must keep its value.** Prisma's query engine parses a `Json` value before any database and keeps some numbers that need 16 or 17 significant digits as a neighbour, so a deny on `risk gt 0.1 + 0.2` was stored as `gt 0.3`. `savePolicy`, `saveRole` and `setSubjectAttributes` now refuse a number with more than 15 significant digits, or one that needs a power of ten past 10^22 either way, such as 1.5e-30, unless it is a whole number below 2^63, with `IAM_VALIDATION_FAILED` (`INVALID_TYPE` at the number) for a policy or a role and `IAM_ATTRIBUTES_INVALID` (`reason: 'not-storable'`, with the `key`) for attributes. A whole number from 2^63 up to 10^21, such as 1e20, is refused too, since no run has shown the query engine keep it. This holds on every database. Store such a value as a whole number in a smaller unit, such as a score in basis points, or round it in the direction that keeps every deny on it true. Rounded to the nearest 15 digits, 0.9999999999999999 is 1, which gets past a deny on `score lt 1`; rounded down, it is 0.999999999999999, which does not. A value such as 1.5e-30 stays refused however you round it to 15 digits. Rows stored before still read. `setSubjectAttributes` writes the stored bag again with the keys you pass, so a stored number of that kind is refused there too, with its key: pass a corrected value for that key in the same call.
+- **Prisma hands back already-parsed JSON.** A `rules` column that arrives as a *string* (the shape a TEXT column migrated in from another adapter produces) is refused, not parsed. `'[]'` read loosely looks like a policy with no rules, which under `deny-overrides` denies nothing.
+- **Without the hand-written unique index,** duplicate unscoped grants accumulate under concurrency. The reads still answer one role and the revoke still clears all of them, so the damage is table growth rather than a wrong decision, but the fix is a migration, not a code change.
+- **The database.** The adapter works on Postgres, MySQL and SQLite. Only the two lines from [Setup](#set-up) differ, plus the collation lines in the MySQL migration, which need MySQL 8.0.17 or later.
+- **Ids compare exactly on every database.** A row the database answers for another spelling is skipped or refused with `IAM_ENGINE_PARAM_INVALID` and `reason: 'collides'`. Attributes stored under another spelling deny a subject every check, even one that only tests roles, and someone else can cause that until the MySQL migration runs, or on a column of your own that ignores case, until it compares exactly. See [Ids are compared exactly](#ids-are-compared-exactly).
+
+## See also
+
+- [Adapters overview](/duck-iam/adapters) for how the four stores fit together
+- [Drizzle adapter](/duck-iam/adapters/drizzle) for per-grant expiry, per-grant attributes, and an error hook
+- [Custom adapter](/duck-iam/adapters/custom) for the full interface contract and the compliance suite
+- [Scoped roles](/duck-iam/core/roles/scoped) for what a scope means at evaluation time
+- [Admin API](/duck-iam/advanced/engine/admin) for the calls that reach these methods

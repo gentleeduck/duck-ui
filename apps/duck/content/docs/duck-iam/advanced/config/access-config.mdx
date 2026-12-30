@@ -7,7 +7,7 @@ section: Advanced
 
 ## Signature
 
-```ts
+```ts check=excerpt
 export function createIam<
   const TActions extends readonly string[],
   const TResources extends readonly string[],
@@ -68,12 +68,12 @@ The four vocabulary parameters are declared `const`, so TypeScript preserves the
 
 The two branches are the whole story. Once an array has widened to `string[]` at its declaration site, nothing later in the pipeline can recover the literals, and every builder silently accepts any string. If you want the arrays in a separate module, annotate them there:
 
-```ts
-// vocabulary.ts
+```ts title="vocabulary.ts"
 export const ACTIONS = ['create', 'read', 'update', 'delete'] as const
 export const RESOURCES = ['post', 'comment'] as const
+```
 
-// access.ts
+```ts title="access.ts"
 import { createIam } from '@gentleduck/iam'
 import { ACTIONS, RESOURCES } from './vocabulary'
 

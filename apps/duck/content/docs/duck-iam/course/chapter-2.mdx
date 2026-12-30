@@ -217,7 +217,7 @@ defineRole('editor')
 
 ### What a permission and a role look like
 
-```ts
+```ts check=excerpt
 interface IPermission {
   readonly action: string | '*'
   readonly resource: string | '*'
@@ -269,7 +269,7 @@ import { validateRoles } from '@gentleduck/iam/core/validate'
 const result = validateRoles(roles)
 ```
 
-```ts
+```ts check=excerpt
 interface IResult {
   readonly valid: boolean            // false only when an error-level issue exists
   readonly issues: readonly IIssue[]

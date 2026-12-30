@@ -108,7 +108,7 @@ Three things to read carefully:
 - `cross-department-edit` is `NOT (admin OR (same department AND not locked))`. The nested `and()` inside the `not()` group is the second alternative; see [nesting](/duck-iam/core/policies/nesting#composing-a-real-tree) for the exact object this builds.
 - `allow-otherwise` is the catch-all that keeps this deny-only policy from voting `defaultEffect` on every request it does not object to. Without it, a plain `read` matches the `block-suspended` rule's `*`/`*` shape, no rule's conditions hold, and the policy votes `deny` through the fallback - denying reads for everyone. See [combining algorithms](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched).
 
-Under `deny-overrides` the catch-all cannot hide a deny: any matched deny still wins over it, regardless of order. It gives nothing away here either, because `admin` grants everything and so the roles vote on every request. Without such a role, the catch-all would be the only vote on an action and resource that no role grants, and would allow everyone. See [when no rule matched](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched).
+Under `deny-overrides` the catch-all cannot hide a deny: any matched deny still wins over it, regardless of order. It gives nothing away here either, because `admin` grants everything and so the roles vote on every request. Without such a role, the catch-all would be the only vote on an action and resource that no role grants, and would allow everyone. That holds under the `'and'` combine this page uses. Under `'first-applicable'` the roles are asked only when none of your policies applies, so the catch-all would decide alone on every request. See [when no rule matched](/duck-iam/core/policies/combining-algorithms#when-no-rule-matched).
 
 ## Policy 2: business hours (`first-match`)
 
@@ -134,9 +134,18 @@ const businessHours = access
       .priority(50)
       .when((w) => w.or((o) => o.env('hour', 'lt', 9).env('hour', 'gte', 17))),
   )
-  .rule('allow-in-hours', (r) => r.allow().on('*').of('*').priority(10))
+  .rule('allow-in-hours', (r) =>
+    r
+      .allow()
+      .on('*')
+      .of('*')
+      .priority(10)
+      .when((w) => w.env('hour', 'gte', 9).env('hour', 'lt', 17)),
+  )
   .build()
 ```
+
+`allow-in-hours` carries the hours too, so a write whose check has no `hour` matches no rule and the policy votes `defaultEffect`, a deny. Without that condition, `deny-off-hours` would not fire on it, since `hour lt 9` and `hour gte 17` are both false when there is no `hour`, and the catch-all would allow it. The server integrations send no `hour`: add it in `getEnvironment` or the [`beforeEvaluate` hook](/duck-iam/advanced/engine/hooks#beforeevaluate), on the business's clock.
 
 `target({ actions })` makes the whole policy NotApplicable for `read`, so reads never consult it - the explain trace below shows that as `not applicable to this request`. The three priorities are explicit and distinct, which is what makes `first-match` read top-to-bottom. See [targets](/duck-iam/core/policies/targets) and [combining algorithms](/duck-iam/core/policies/combining-algorithms#first-match).
 
@@ -169,7 +178,7 @@ const tenant = access
 `$scope` resolves to `request.scope`, or `null` when the request has none. Exactly one of the two rules can match for a given request, so the priorities are documentation rather than a real tie-break here - but they make the intent explicit if a third rule is ever added.
 
 <Callout tone="warning" title="This policy refuses to answer on an unscoped request">
-  `$scope` is on the operand side, so on a request with no scope it resolves to `null` and the first rule tested throws the coded `IamError` `IAM_CONDITION_OPERAND_TYPE`. The engine reports it once through `hooks.onPolicyError` and `tenant-isolation` becomes Indeterminate - which, because it carries `cross-tenant-deny`, is a `deny` vote. Every request in the table below therefore carries a scope. That is the deliberate answer, and it is stricter than the alternative it replaced: comparing `null` to `null` made `same-tenant` match and allowed cross-tenant access outright. If you want unscoped requests to pass this layer rather than be denied by it, put `.exists('scope')` ahead of each comparison so the rules decline to match, and add a rule that allows them: `.rule('unscoped', (r) => r.allow().on('*').of('*').priority(5).when((w) => w.check('scope', 'not_exists')))`. Without that third rule the policy would still vote `defaultEffect`, a deny. See [`$`-variable references](/duck-iam/core/policies/dollar-variables).
+  `$scope` is on the operand side, so on a request with no scope it resolves to `null` and the first rule tested throws the coded `IamError` `IAM_CONDITION_OPERAND_TYPE`. The engine reports it once through `hooks.onPolicyError` and `tenant-isolation` becomes Indeterminate - which, because it carries `cross-tenant-deny`, is a `deny` vote. Every request in the table below therefore carries a scope. That is the deliberate answer, and it is stricter than the alternative it replaced: comparing `null` to `null` made `same-tenant` match and allowed cross-tenant access outright. If you want unscoped requests to pass this layer rather than be denied by it, put `.exists('scope')` ahead of each comparison so the rules decline to match, and add a rule that allows them, but only on a row that belongs to no tenant: `.rule('unscoped', (r) => r.allow().on('*').of('*').priority(5).when((w) => w.check('scope', 'not_exists').check('resource.attributes.orgId', 'not_exists')))`. A caller who can choose the scope can choose none, so a rule that let every unscoped request through would let an `org-alpha` editor update an `org-beta` post by sending no scope. Without that third rule the policy would still vote `defaultEffect`, a deny. See [`$`-variable references](/duck-iam/core/policies/dollar-variables).
 </Callout>
 
 ## Wiring the engine
@@ -195,7 +204,7 @@ const engine = access.createEngine({
 })
 ```
 
-`IamMemoryAdapter` is for tests and prototypes; swap in a persistent adapter for anything real. To load the same objects into a running engine instead of seeding the adapter, use `engine.admin.saveRole(role)` and `engine.admin.savePolicy(policy)`, which also invalidate the relevant caches. See [adapters](/duck-iam/integrations/adapters) and [admin API](/duck-iam/advanced/engine/admin).
+`IamMemoryAdapter` is for tests and prototypes; swap in a persistent adapter for anything real. To load the same objects into a running engine instead of seeding the adapter, use `engine.admin.saveRole(role)` and `engine.admin.savePolicy(policy)`, which also invalidate the relevant caches. See [adapters](/duck-iam/adapters) and [admin API](/duck-iam/advanced/engine/admin).
 
 ## Decisions
 
@@ -222,6 +231,7 @@ Every request below carries scope `org-alpha` unless the row says otherwise, and
 | 7 | `u-ed` | `delete` its own post, `hour: 14` | **allow** | `isOwner()` held, so the guardrail did not fire |
 | 8 | `u-sus` (suspended editor) | `read` post, `hour: 14` | **deny** | `content-guardrails` / `block-suspended` |
 | 9 | `u-ed` | `update` a post with `locked: true` | **deny** | `content-guardrails` / `cross-department-edit` |
+| 10 | `u-ed` | `update` post, no `hour`, `org-alpha` | **deny** | `business-hours`: no rule matched, `defaultEffect` |
 
 Row 4 is the payoff of `target({ actions })` on `business-hours`: reads are untouched by the hours policy even at 22:00. Row 9 shows the nested `and()` doing its work - the subject is in the right department but the resource is locked, so the second alternative inside the `not()` group fails and the deny fires.
 
@@ -259,7 +269,7 @@ DENIED: "u-ed" attempting update on post [scope: org-alpha]
   Roles: [editor, viewer]
   __rbac__ [allow-overrides]: Allowed by rule "__rbac__#6" (1/17 rules matched)
   content-guardrails [deny-overrides]: Allowed by rule "allow-otherwise" (1/4 rules matched)
-  business-hours [first-match]: First match: rule "deny-off-hours" (deny) (2/3 rules matched)
+  business-hours [first-match]: First match: rule "deny-off-hours" (deny) (1/3 rules matched)
   tenant-isolation [highest-priority]: Highest priority: rule "same-tenant" (p=10) (1/2 rules matched)
   Result: First match: rule "deny-off-hours" (deny)
 ```
@@ -303,7 +313,7 @@ Field-by-field breakdown of `Explain.IResult` on [explain and debug](/duck-iam/a
 
 <Step>Swap the adapter</Step>
 
-Replace `IamMemoryAdapter` with a persistent one and keep the role and policy objects exactly as they are - they are plain data. See [adapters](/duck-iam/integrations/adapters).
+Replace `IamMemoryAdapter` with a persistent one and keep the role and policy objects exactly as they are - they are plain data. See [adapters](/duck-iam/adapters).
 
 <Step>Switch the mode</Step>
 

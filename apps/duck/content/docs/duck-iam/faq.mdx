@@ -1,0 +1,100 @@
+---
+title: FAQ
+description: Short answers to the questions asked before and while adopting duck-iam, each pointing at the page that covers it
+section: Getting Started
+---
+## Is it RBAC or ABAC?
+
+Both, in one evaluation. Roles and policies are compiled into one table, which gives the verdict. The roles a subject holds cast one vote together, each policy casts its own, and `policyCombine` joins them. See [Core overview](/duck-iam/core) and [Cross-policy combination](/duck-iam/core/cross-policy).
+
+## Is it for full-stack apps or backend services?
+
+Both. The engine runs on the server, and the package also ships server middleware, browser clients that read a permission map, and adapters for monoliths, APIs and a shared authorization service. See [Introduction](/duck-iam/introduction).
+
+## What frameworks and databases work with it?
+
+- Server: Express, Hono, Next.js and NestJS, plus generic helpers for anything else. See [Server integrations](/duck-iam/server).
+- Client: React, Vue and plain JavaScript. See [Client overview](/duck-iam/client).
+- Storage: memory, file, Prisma, Drizzle (Postgres, MySQL, SQLite), Redis and HTTP. See [Adapters](/duck-iam/adapters).
+
+Each is its own entry point, so you load only the ones you import.
+
+## What does it depend on?
+
+One small package, `@gentleduck/error`. The five declared peer dependencies are all optional, and Prisma and Redis are not peers at all: those adapters take your client as it is. Vue is not declared either. The server integrations read small request shapes instead of importing a framework, and the React and Vue clients take the framework's own module as an argument, so you pay only for the entry points you import. See [Installation](/duck-iam/installation).
+
+## How big is it?
+
+`IamEngine` is about 31 KB gzipped, with the compiled table. An adapter adds 1 to 4 KB and a server middleware about 3 KB. A browser client is under 3 KB and needs no engine.
+
+## Which adapter should I start with?
+
+The memory adapter for tests, local development and prototypes. Prisma or Drizzle when policies, roles and grants must persist, and HTTP when the catalog already lives behind another service. [Choosing an adapter](/duck-iam/adapters/comparison) sets them side by side.
+
+## Can the access tables live in my app's database?
+
+Yes. duck-iam needs four kinds of storage, policies, roles, grants and subject attributes, and they can sit beside the rest of your schema. See [the three stores](/duck-iam/adapters#the-three-stores).
+
+## Can one engine use two adapters?
+
+Not directly: `adapter` takes one. Write a small composite adapter that hands each method to the store that owns that data. See [Custom adapters](/duck-iam/adapters/custom).
+
+## Do I have to use `createIam()` on day one?
+
+No. `defineRole`, `definePolicy`, `defineRule` and `when` work without it, and so does `new IamEngine()`. Adopt `createIam()` when you want a typo in an action, resource, scope or role to be a type error. See [Type-safe config](/duck-iam/advanced/config).
+
+## Can it accidentally allow something?
+
+It fails closed by default. `defaultEffect` is `deny`, and setting it to `allow` throws unless you also pass `allowFailOpen: true`. A store that fails, an adapter that times out and a subject that cannot be loaded all deny. A policy that throws votes deny when it holds a deny rule, and `defaultEffect` otherwise; one that cannot be compiled denies every check until it is fixed. The `onPolicyError` hook names it either way. Watch your own catch-all: an allow on `'*'` lets everyone through wherever no role has a grant. See [Fail-closed defaults](/duck-iam/guides/production#fail-closed-defaults).
+
+## Is it safe for several tenants?
+
+Yes, when each check runs in the right scope and, for hostile tenants, each tenant has its own engine. A scope the request names, in a header or the path, is only a claim: take it from the session or the record, and check that the record belongs to it. See [where the scope comes from](/duck-iam/server#where-the-scope-comes-from) and [One engine per tenant](/duck-iam/guides/production#one-engine-per-tenant).
+
+## Can I trust a check in the browser?
+
+No. A client reads a map of answers the server already gave, in a browser the user controls. It decides what to render; the server authorizes every request. See [Client overview](/duck-iam/client).
+
+## Where should the subject id come from?
+
+From a session or a token your server verified, never from a header such as `x-user-id`. No wrapper reads one. See [identity sourcing](/duck-iam/guides/production#identity-sourcing-never-trust-client-headers).
+
+## Does every check hit my database?
+
+No. The engine keeps what it read for `cacheTTL`, 60 seconds by default, so with steady traffic each list is read about once a minute. See [Caching and invalidation](/duck-iam/advanced/engine/caching).
+
+## How do I make a change take effect at once?
+
+Write through `engine.admin`, which clears the caches in its own process. To reach every other process, pass the [Redis invalidator](/duck-iam/advanced/redis-invalidator) as `invalidator`. Otherwise call `engine.cache.invalidatePolicies()` after the write, or lower `cacheTTL`. See [invalidation](/duck-iam/advanced/engine/caching#invalidation).
+
+## How fast is it?
+
+`engine.can()` in production mode runs at about 3.1 million checks a second on one core, as measured for 6.0.0: far below a database round trip. CASL is faster at bare rule matching, because its rules are fixed when it is built and duck-iam's can change at run time. See [Benchmarks](/duck-iam/benchmarks), and run `bun run bench` in `packages/duck-iam` for your own figures.
+
+## When is it not fast?
+
+On the first request after boot, which `preload()` moves to start-up; with rules full of `*`, which cannot be indexed; with `matches` conditions; with very large policy sets, which are rebuilt on each cache refresh; and in development mode, which adds provenance to every check. See [Benchmarks](/duck-iam/benchmarks).
+
+## What are the built-in limits?
+
+A 60-second cache, 1,000 cached subjects, 5 seconds for each adapter call and each hook, 10,000 policies and 10,000 roles, 32 levels of role inheritance, conditions nested 10 deep, and 1,024 checks in one `permissions()` call. Passing a load cap fails closed. See [Engine configuration reference](/duck-iam/guides/production#engine-configuration-reference).
+
+## Why was my check denied?
+
+Run `engine.explain()` on an engine in development mode: it shows every policy, rule and condition the check visited, with the values it compared. If something threw, the error code names the cause. See [Troubleshooting](/duck-iam/guides/troubleshooting) and [Explain traces](/duck-iam/advanced/explain).
+
+## Why does `explain()` throw?
+
+It runs in development mode only, and throws `IAM_ENGINE_EXPLAIN_UNAVAILABLE` in production. Reproduce on an engine with the same options and `mode: 'development'`. See [Development vs production mode](/duck-iam/advanced/engine/modes).
+
+## Can I check in the middleware and in the handler?
+
+Yes, and it is the normal arrangement: a coarse gate in the middleware, then a check in the handler with the record's attributes for owner or status rules. The second check is cheap, since the subject and policies are cached. See [Server integrations](/duck-iam/server#can-i-check-permissions-both-in-middleware-and-in-the-handler).
+
+## How do I check who owns a record?
+
+Write a rule on `resource.attributes.ownerId`, and give the guard the record through `getResourceAttributes`, or check in the handler after loading it. Without the record the attribute is missing, so a deny on it does not fire. See [owner checks](/duck-iam/server#owner-checks).
+
+## How well tested is it?
+
+Run `bun run test` in `packages/duck-iam` for the current counts. Beyond the unit tests there are compliance suites every adapter passes, mutation testing and benchmarks. The package's `docs/TEST-INVENTORY.md` lists every test file.

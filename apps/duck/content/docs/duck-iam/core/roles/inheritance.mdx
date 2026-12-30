@@ -86,6 +86,8 @@ Which branch contributes a shared permission depends on the order of the `inheri
 If `a` inherits `b` and `b` inherits `a`, neither walk hangs or throws. The second time round the loop the role was already met, and the walk stops there.
 
 ```ts
+import { rolesToPolicy } from '@gentleduck/iam'
+
 const a = defineRole('a').name('A').inherits('b').grant('read', 'post').build()
 const b = defineRole('b').name('B').inherits('a').grant('write', 'post').build()
 
@@ -142,8 +144,8 @@ for (const issue of result.issues) {
 
 `result.valid` is `true` when no issue has `type: 'error'`; warnings do not flip it. `access.validateRoles(roles)` from [`createIam()`](/duck-iam/core/roles/type-safe) runs the same checks and also reports a grant that names an action, resource or scope you did not declare, as the error `UNREACHABLE_TARGET`.
 
-<Callout tone="info" title="Dangling parents fail closed">
-`collectPermissions()` returns an empty list for a role ID it cannot find and `resolveEffectiveRoles()` drops the id rather than adding it, so a dangling `inherits` grants nothing and cannot satisfy a `subject.roles contains "<id>"` condition either. It is an error because the intent - "this role should also get those permissions" - is silently unmet.
+<Callout tone="warning" title="A dangling parent drops the denies aimed at it">
+`collectPermissions()` returns an empty list for a role ID it cannot find and `resolveEffectiveRoles()` drops the id rather than adding it, so a dangling `inherits` grants nothing and cannot satisfy a `subject.roles contains "<id>"` condition either. So a deny aimed at the parent, through `targets.roles` or such a condition, no longer reaches the roles meant to inherit it: a misspelt parent lifts that deny. It is an error for that reason. `validateRoles()` finds it, and so does `engine.preload({ validator: true })`, which now runs the same checks over the stored roles.
 </Callout>
 
 ## Inherited permissions cannot be removed

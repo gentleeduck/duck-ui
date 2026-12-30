@@ -14,8 +14,8 @@ Both paths produce identical runtime data. The difference is entirely at compile
 | Untyped builders | `defineRole`, `definePolicy`, `defineRule`, `when` from `@gentleduck/iam` | Prototypes, scripts, library code that must stay generic |
 | Typed config | `createIam` from `@gentleduck/iam` | Production apps, anywhere a typo in a permission string costs money |
 
-<Callout tone="warning" title="A typo in an untyped permission is a silent deny">
-`engine.can('user-1', 'raed', ...)` compiles, runs, and returns `false` because no role grants `raed`. Nothing logs an error - the check fails closed. The typed config turns that into a compile error instead.
+<Callout tone="warning" title="A typo in an untyped permission fails silently, and in a deny it allows">
+`engine.can('user-1', 'raed', ...)` compiles, runs, and returns `false` because no role grants `raed`. A typo in a deny's action or resource, or in its policy's target, fails open: the deny never matches and the request is allowed. A typo in a grant or an allow often fails closed like that, but not always. An allow that narrows a granted action, in a policy with no target, no longer matches, so the narrowing is lifted. And a typo in a role's grant leaves that pair to the policies: where one allows it, its allow is the only vote and lets everyone in. Nothing logs an error either way. The typed config turns both into compile errors, `access.validatePolicy` reports both for a policy from JSON, and a test per deny catches what is left. See [typed vs untyped](/duck-iam/advanced/config/comparison).
 </Callout>
 
 ## How the types flow

@@ -61,7 +61,7 @@ reference is handing them the ability to retire a deny rule.
 | Withheld | What a consumer could do with it | Use instead |
 |---|---|---|
 | `ops` | `ops.eq = () => false` retires every `eq` deny rule, in both evaluation modes | `iamEvaluateOperator` |
-| `regexCache` | Seat a permissive `RegExp` under a pattern a deny rule relies on | `iamClearRegexCache()` |
+| `regexCache` | Seat a permissive `RegExp` under a pattern a deny rule relies on. `iamGetCachedRegex` hands out a new `RegExp` on each call for the same reason, so a caller that rewrites one with `compile()` changes no check | `iamClearRegexCache()` |
 | `pathCache` | Seat a bogus segment list under a path a deny rule resolves | `clearPathCache()` |
 | `ALLOWED_ROOTS` | Typed `ReadonlySet`, erases to a live `Set`; `.delete('subject')` makes every `subject.*` path unresolvable, and `pathCache` memoises that so it sticks | — |
 
@@ -97,7 +97,7 @@ diagram: it is exported for your own code, and nothing in the engine calls it.
 
 ### `matchesAction`
 
-```ts
+```ts check=excerpt
 function matchesAction(pattern: string, action: string): boolean
 ```
 
@@ -115,7 +115,7 @@ matchesAction('posts:*', 'users:read')  // false
 
 ### `matchesResource`
 
-```ts
+```ts check=excerpt
 function matchesResource(pattern: string, resourceType: string): boolean
 ```
 
@@ -143,7 +143,7 @@ bare parent and expecting children to match is a silent under-grant.
 
 ### `matchesResourceHierarchical`
 
-```ts
+```ts check=excerpt
 function matchesResourceHierarchical(pattern: string, resourceType: string): boolean
 ```
 
@@ -162,7 +162,7 @@ matchesResourceHierarchical('dashboard.*', 'dashboard')         // false - paren
 
 ### `matchesScope`
 
-```ts
+```ts check=excerpt
 function matchesScope(
   pattern: string | undefined | null,
   scope: string | undefined | null,
@@ -195,7 +195,7 @@ matchesScope('', 'org-1')         // false - '' is a scope, not "global"
 
 ### `resolve`
 
-```ts
+```ts check=excerpt
 function resolve(
   request: IamRequest.IAccessRequest,
   path: string,
@@ -234,15 +234,22 @@ resolve(request, 'action')                         // 'update'
 resolve(request, 'scope')                          // null
 resolve(request, 'invalid.path')                   // null - unknown root
 resolve(request, 'subject.__proto__.x')            // null - blocked segment
+resolve(request, 'resource.attributes.ownerId.')   // null - empty segment
 ```
 
 A `null` here is indistinguishable from a genuinely-null attribute, which is why
 `validatePolicy` warns with `UNRESOLVABLE_FIELD` at authoring time rather than leaving you
 to debug it at request time. See [validation](/duck-iam/advanced/validation).
 
+`resolve` throws `IAM_VALIDATION_FAILED` (`kind: 'request'`) for a path that reads an
+inherited value, or below a value that is there and is no object. With `meta` sent as the
+text `'{"locked":true}'`, `resolve(request, 'resource.attributes.meta.locked')` throws; up to
+6.0.0 it answered `null`, so a deny on that field never fired. A missing or `null` parent is
+still `null`.
+
 ### `PATH_CACHE_MAX` and `clearPathCache`
 
-```ts
+```ts check=excerpt
 const PATH_CACHE_MAX: number   // 10_000
 function clearPathCache(): void
 ```
@@ -257,13 +264,16 @@ The map itself (`pathCache`) and the root set (`ALLOWED_ROOTS`) are not exported
 [what is deliberately not exported](#what-is-deliberately-not-exported). `ALLOWED_ROOTS` is
 nevertheless the same set `isResolvablePath` in the validator consults, and the two share
 `BLOCKED_SEGMENTS` as well, which is what keeps the `UNRESOLVABLE_FIELD` warning honest
-about `__proto__` paths as well as typo'd roots.
+about `__proto__` paths as well as typo'd roots. It also warns about a path with an empty
+segment, such as `subject..id`. `resolve` reads that as nothing, even where the request
+holds a key `''`, and a condition on such a field, or with such a `$` reference, is
+Indeterminate on every request: its policy votes deny if it carries a deny rule.
 
 ## Condition primitives
 
 ### `iamEvaluateOperator`
 
-```ts
+```ts check=excerpt
 function iamEvaluateOperator(
   op: AccessControl.Operator,
   fieldValue: IamPrimitives.AttributeValue,
@@ -313,7 +323,7 @@ both evaluation modes.
 
 ### `iamResolveConditionValue` and `iamResolveValue`
 
-```ts
+```ts check=excerpt
 function iamResolveConditionValue(
   req: IamRequest.IAccessRequest,
   value: IamPrimitives.AttributeValue,
@@ -361,7 +371,7 @@ compile-time version.
 
 ### `iamIsUserSourcedValue`
 
-```ts
+```ts check=excerpt
 function iamIsUserSourcedValue(value: IamPrimitives.AttributeValue): boolean
 ```
 
@@ -378,6 +388,8 @@ Inside a `none` the negation turns it into a grant outright. Indeterminate is th
 answer that does not depend on which effect the rule carries.
 
 ```ts
+import { iamIsUserSourcedValue } from '@gentleduck/iam'
+
 iamIsUserSourcedValue('$subject.id')  // true
 iamIsUserSourcedValue('^user-\\d+$')  // false
 iamIsUserSourcedValue(42)             // false
@@ -385,7 +397,7 @@ iamIsUserSourcedValue(42)             // false
 
 ### `iamIsCondition`
 
-```ts
+```ts check=excerpt
 function iamIsCondition(
   item: AccessControl.ICondition | AccessControl.IConditionGroup,
 ): item is AccessControl.ICondition
@@ -396,7 +408,7 @@ walking a condition tree you built yourself.
 
 ### `iamEvalCondition` and `iamEvalConditionGroup`
 
-```ts
+```ts check=excerpt
 function iamEvalCondition(
   req: IamRequest.IAccessRequest,
   cond: AccessControl.ICondition,
@@ -412,9 +424,12 @@ function iamEvalConditionGroup(
 ```
 
 The real evaluation entry points, as opposed to the raw `iamEvaluateOperator`.
-`iamEvalCondition` refuses a user-sourced `matches` pattern, resolves both sides, applies
-the operand-type table, then dispatches. `iamEvalConditionGroup` walks `all` / `any` /
-`none`.
+`iamEvalCondition` refuses a leaf that also carries a group key and a user-sourced `matches`
+pattern, resolves both sides, applies the operand-type table, then dispatches. `iamEvalConditionGroup` walks `all` / `any` /
+`none`. Both read the request as the engine does: they throw `IAM_VALIDATION_FAILED` for a request the
+engine refuses, and give it the current time as `environment.now` when it has none or `null`.
+Up to 6.0.0 they read the request as given, so a deny on `environment.now after ...` in a
+hand-built request with no `now` read nothing and was skipped.
 
 | Group | Result |
 |---|---|
@@ -424,10 +439,16 @@ the operand-type table, then dispatches. `iamEvalConditionGroup` walks `all` / `
 | `{}` (literally no keys) | `true`: no conditions means unconditional |
 | `depth >= IAM_MAX_CONDITION_DEPTH` | **throws** `IAM_CONDITION_GROUP_INVALID` (`meta: { reason: 'depth', detail }`) |
 | none of the three keys but others (a typo'd `all`, a hand-edited row), or not an object | **throws** `IAM_CONDITION_GROUP_INVALID` (`meta: { reason: 'unknown-keys', detail }`) |
+| more than one of `all`, `any` and `none`, such as `{ all: [...], none: [...] }` | **throws** `IAM_CONDITION_GROUP_INVALID` (`meta: { reason: 'several-keys', detail }`) |
+| one of the three keys and another key beside it, such as `{ all: [...], nnone: [...] }` | **throws** `IAM_CONDITION_GROUP_INVALID` (`meta: { reason: 'unknown-keys', detail }`) |
+| an item with `field` that also carries `all`, `any` or `none` | **throws** `IAM_CONDITION_GROUP_INVALID` (`meta: { reason: 'leaf-and-group', detail }`) |
+| an item with `field` that carries any other key besides `operator` and `value` | **throws** `IAM_CONDITION_GROUP_INVALID` (`meta: { reason: 'unknown-keys', detail }`) |
+| an item in a list that is `null`, `undefined`, a hole or a primitive, such as `{ all: [null] }` | **throws** `IAM_CONDITION_GROUP_INVALID` (`meta: { reason: 'unknown-keys', detail }`) |
 | `all`, `any` or `none` holding something other than an array | **throws** `IAM_CONDITION_ITEMS_NOT_ARRAY` (`meta: { key }`) |
 
 <Callout tone="warning" title="These refuse rather than answering false">
-All three failure paths throw. Reading an uninterpretable group as "no conditions" turns a
+Every failure path throws. A group is refused in the shapes the validator refuses, so a key the
+evaluator does not read can never hold a restriction that is passed over. Reading an uninterpretable group as "no conditions" turns a
 conditional allow into an unconditional one; answering `false` retires a deny just as
 silently, and that one was measured through `engine.can`. Neither verdict is honest about a
 group nobody can interpret, so the group refuses and the engine fails closed on
@@ -436,8 +457,8 @@ Indeterminate.
 The same applies one level down: `iamEvalCondition` throws the coded `IamError`
 `IAM_CONDITION_USER_SOURCED_PATTERN` for a `$`-sourced `matches` pattern,
 `IAM_CONDITION_OPERATOR_UNKNOWN` for an operator that is not one of the nineteen,
-`IAM_CONDITION_OPERAND_TYPE` for an operand that is missing or of the wrong type, or a
-`$`-reference that resolved to nothing, `IAM_CONDITION_REGEX_INPUT_TOO_LARGE` for a value too long
+`IAM_CONDITION_OPERAND_TYPE` for an operand that is missing or of the wrong type, a number that
+is not finite or a list with a hole, or a `$`-reference that resolved to nothing, `IAM_CONDITION_REGEX_INPUT_TOO_LARGE` for a value too long
 to match, and `IAM_CONDITION_PATTERN_REFUSED` for a pattern that is too long, unsafe or not a valid
 regex.
 None of these are exported error classes - they are `IamError.Code` registry entries. Catch
@@ -456,17 +477,18 @@ refuses a stored policy under it, and `validatePolicy` answers `RESERVED_ID`.
 
 ### `iamMatchesUnconditionally`
 
-```ts
+```ts check=excerpt
 function iamMatchesUnconditionally(group: AccessControl.IConditionGroup | undefined): boolean
 ```
 
 `true` when `iamEvalConditionGroup` returns `true` for this group whatever the request holds: `{}`,
 an empty `all` or an empty `none`. A rule without a `conditions` key is not one of them, so
-`undefined` is `false`.
+`undefined` is `false`. Neither is a group the evaluator refuses, such as `{ all: [], none: [...] }`,
+so a fast path never answers it from a precomputed cell.
 
 ### `iamDetectCatastrophicRegex`, `iamGetCachedRegex`, `iamClearRegexCache`, and the regex constants
 
-```ts
+```ts check=excerpt
 function iamDetectCatastrophicRegex(pattern: string): { safe: boolean; reason?: string }
 function iamGetCachedRegex(pattern: string, cache?: Map<string, RegExp>): RegExp | null
 function iamClearRegexCache(): void
@@ -480,13 +502,30 @@ const IAM_MAX_CONDITION_DEPTH: number     // 10
 pattern. A refused pattern comes back as `safe: false` with a `reason`.
 
 `iamGetCachedRegex` compiles a `matches` pattern once and stores it in an LRU keyed by the
-pattern string; a hit re-inserts the entry to refresh recency. It returns `null` (rather
+pattern string; a hit re-inserts the entry to refresh recency. It returns a new `RegExp`
+with the source and flags of the cached one, never the cached object, which every check
+through that cache runs: a caller that rewrote it with `compile()` would have changed what a
+deny rule tests, to a pattern the screen never judged. It returns `null` (rather
 than a compiled regex) for any pattern `iamDetectCatastrophicRegex` rejects and for any
 pattern that does not compile, so a pattern the validator refuses is refused here as well,
 however it reached the store. Eviction is least-recently-used, bounded at
 `IAM_REGEX_CACHE_MAX`, so pattern churn from one tenant cannot grow memory without bound.
-Pass a per-engine cache to keep tenants from evicting each other, or call
-`iamClearRegexCache()` to flush the process-wide one.
+A new pattern goes through `new RegExp` first, which only checks its syntax, so one that
+does not compile is refused in microseconds without the screen. The screen still judges a
+pattern before it first runs, and that run is what compiles it. A refused pattern is
+remembered beside the cache, so asking again returns `null` without running the screen.
+Each cache remembers the first `IAM_REGEX_CACHE_MAX` refused patterns it meets and then
+takes no more, so a later one is judged again each time it is asked for. Evicting the
+oldest instead would let a policy holding one refused pattern more than that push out each
+one just before it comes round again, and every check would run the screen on all of them.
+The cache map itself still holds only compiled patterns. A pattern longer than
+`IAM_MAX_REGEX_LENGTH` is not remembered, since it is refused before anything reads it.
+A check does not pay for that churn: it keeps what the cache answered with the condition that
+holds the pattern, and asks the cache again only when that condition's pattern changes, so a
+policy with more distinct patterns than the cache holds compiles and judges each one once.
+Pass a per-engine cache to keep tenants from evicting each other, each with its own
+refusals, or call `iamClearRegexCache()` to flush the process-wide one and its refusals.
+Clearing a map of your own does not forget its refusals; pass a new map for that.
 
 The cache map itself is not exported: seating a permissive `RegExp` under a pattern a deny
 rule relies on is a one-line bypass.
@@ -495,7 +534,7 @@ rule relies on is a one-line bypass.
 
 ### `iamEscapeHtml`
 
-```ts
+```ts check=excerpt
 function iamEscapeHtml(s: string): string
 ```
 
@@ -505,7 +544,7 @@ condition `actual` / `expected` strings carry operator-supplied policy ids and
 request-derived attribute values verbatim, and the explain pipeline never escapes for any
 rendering target.
 
-```ts
+```ts check=fragment
 import { iamEscapeHtml } from '@gentleduck/iam/core/explain'
 
 const trace = await engine.explain('u-1', 'read', { type: 'post', attributes: {} })
@@ -518,7 +557,7 @@ These five are exported from the package root only.
 
 ### `IamLRUCache` and `iamLRUCache`
 
-```ts
+```ts check=excerpt
 class IamLRUCache<V> {
   constructor(maxSize: number, ttlMs: number)
   get(key: string): V | undefined
@@ -545,7 +584,7 @@ subject caches. `iamLRUCache` is the factory form for callers who prefer functio
 | `get` | Makes the entry the most recently used. A miss or an expired entry returns `undefined` and increments `misses`; an expired entry is also deleted. Costs the same however many entries are held. |
 | `peek` | The value without touching recency or the counters. |
 | `expiresAt` | When the entry lapses, in epoch milliseconds, or `undefined`. Touches neither recency nor the counters. |
-| `set` | Stores the value as the most recently used, with a fresh TTL. Evicts the least recently used entry at capacity. `notAfter` can only shorten the TTL, and a moment already past stores nothing. |
+| `set` | Stores the value as the most recently used, with a fresh TTL. Evicts the least recently used entry at capacity. `notAfter` can only shorten the TTL, and a moment already past stores nothing. The TTL runs on a clock that only moves forward as well as on the wall clock, so setting the wall clock back does not lengthen it. |
 | `clear` | Drops entries but keeps the hit/miss counters. |
 | `resetStats` | Zeroes the counters but keeps the entries. |
 | `entries` | Yields non-expired entries in the order they were stored, and does **not** refresh recency. |
@@ -561,7 +600,7 @@ cache.stats           // { hits: 1, misses: 0, size: 1 }
 
 ### `iamBuildPermissionKey`, `iamParsePermissionKey`, `iamSplitPermissionKey`
 
-```ts
+```ts check=excerpt
 function iamBuildPermissionKey(
   action: string,
   resource: string,
@@ -580,10 +619,8 @@ function iamSplitPermissionKey(key: string): string[]
 ```
 
 The permission-map key format is `[@scope:]action:resource[:resourceId]`. The `@` on the
-scope is load-bearing: without it, `('read', 'doc', '42')` and
-`('doc', '42', undefined, 'read')` both produced `read:doc:42`, so two different checks in
-one batch shared a map entry and one could answer for the other. A scoped key is the
-only one that may start with an unescaped `@`, which is what makes the arity unambiguous.
+scope keeps two different checks from sharing a key; the
+[PermissionMap reference](/duck-iam/client/permission-map#the-four-key-formats) says how.
 
 Within each segment a literal `\` becomes `\\`, a literal `:` becomes `\:`, and a leading
 `@` is escaped too, so a resource id containing a colon cannot forge an extra segment.
@@ -614,7 +651,7 @@ silently produces a key nothing will ever match: the same trap as `scope: ''` on
 which the validator refuses outright.
 </Callout>
 
-See [permission maps](/duck-iam/integrations/client/permission-map) for how these keys reach
+See [permission maps](/duck-iam/client/permission-map) for how these keys reach
 the client.
 
 ## Row parsers for adapter authors
@@ -622,8 +659,9 @@ the client.
 Writing a custom adapter means crossing from `unknown` (JSON, a SQL column, a Redis blob)
 into the typed domain. Do it through the parsers, never through a cast:
 
-```ts
+```ts check=fragment
 import { parsePolicyRow, parseRoleRow } from '@gentleduck/iam/core/validate'
+import { throwIamError } from '@gentleduck/iam'
 import type { AccessControl, IamAdapter } from '@gentleduck/iam'
 
 class MyAdapter implements IamAdapter.IAdapter {
@@ -635,7 +673,8 @@ class MyAdapter implements IamAdapter.IAdapter {
       if (policy === null) {
         // Refuse, do not skip: the dropped policy may have been the one that denies.
         this.onPolicyError?.(new Error(`policy "${row.id}" cannot be read`))
-        throw new Error(`policy "${row.id}" cannot be read`)
+        // The code the engine knows, so a save of the repaired row is let through.
+        throwIamError('IAM_UNREADABLE_POLICY', { adapter: 'my-store', policyId: String(row.id), detail: 'does not parse' })
       }
       out.push(policy)
     }
@@ -644,19 +683,19 @@ class MyAdapter implements IamAdapter.IAdapter {
 }
 ```
 
-`parsePolicyRow` returns `null` on any error-level validation failure; warnings still return
-the row, and on success it returns the identical object rather than a copy.
+`parsePolicyRow` returns `null` on an error-level validation failure; warnings still return
+the row, and on success it returns the identical object rather than a copy. An error that
+names only what 6.1.0 newly refuses on a write, such as a `matches` pattern with an `(?i:`
+group, still returns the row: the evaluator refuses that pattern on its own,
+so a store written by 6.0.0 loads and its policy denies where it would have used it.
 
 <Callout tone="warning" title="Refuse a bad row, policy or role">
 The shipped file, HTTP, Redis, Drizzle and Prisma adapters report a malformed row and then
 **throw**: `IAM_UNREADABLE_POLICY` for a policy, `IAM_UNREADABLE_ROLE` for a role. One bad
 row denies every request until it is repaired. A custom adapter should do the same.
 
-A skipped policy may have been the rule saying no, and under `policyCombine: 'and'` even an
-allow-only policy votes deny when none of its rules match. A skipped role looks harmless,
-because a role only grants. It is not: a deny can select on a role's **id**, through
-`targets.roles` or a `subject.roles contains` condition, and skipping the row can take that
-id, or the ids it inherits, out of what the subject holds.
+A skipped row may be the one that denies; [row validation](/duck-iam/adapters/custom#row-validation) on the custom adapter page
+says why no row can be skipped safely.
 
 Reporting goes through `onPolicyError` on drizzle, redis, file and http. Prisma's
 constructor takes no options object, so it reports through `console.warn`.
@@ -671,7 +710,7 @@ Typical reasons to need this:
 - A migration tool copying rows between stores, which can list the rows it could not read.
 - A staging endpoint that previews operator-proposed policies before commit.
 
-See [custom adapters](/duck-iam/integrations/adapters/custom) for the full interface and
+See [custom adapters](/duck-iam/adapters/custom) for the full interface and
 [validation](/duck-iam/advanced/validation) for what counts as malformed.
 
 ## Gotchas
@@ -692,9 +731,16 @@ See [custom adapters](/duck-iam/integrations/adapters/custom) for the full inter
 - **`IamLRUCache.clear()` keeps stats; `resetStats()` keeps entries.** They are deliberately
   independent.
 - **Engine-supplied policies are deep-frozen.** The synthetic RBAC policy the engine caches
-  is recursively `Object.freeze`d: the policy, its `rules` array, each rule, each rule's
-  `actions` and `resources` arrays, and the whole condition tree. Every development-mode check
-  and `explain` read the same reference, so mutating it would corrupt every later request. In strict mode the write throws; build your own copy instead.
+  is `Object.freeze`d: the policy, its `rules` array, each rule, each rule's `actions` and
+  `resources` arrays, and the condition tree down to the depth the evaluator reads
+  (`IAM_MAX_CONDITION_DEPTH`), that is each group, its list and each condition. A condition's
+  `value` list, the operand of `in`, `nin`, `subset_of` or `superset_of`, is not frozen, as it
+  was not in 6.0.0. A stored role nested deeper than that fails its own grant
+  and nothing else, as it does in production; up to 6.0.0 freezing it overflowed the stack, and
+  every check in development mode denied. Every development-mode check
+  and `explain` read the same reference, so mutating it would corrupt every later request. In
+  strict mode a write to a frozen part throws, and a write to a `value` list goes through
+  unnoticed; build your own copy instead.
 
 ## See also
 

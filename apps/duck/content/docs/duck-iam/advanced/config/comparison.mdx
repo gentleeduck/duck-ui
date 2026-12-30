@@ -9,14 +9,16 @@ duck-iam exports the same builders twice: as bare factories (`defineRole`, `defi
 
 | Concern | Untyped builders | `createIam()` |
 |---|---|---|
-| Action typo (`'raed'` for `'read'`) | Silent runtime deny | Compile error |
-| Unknown resource type | Silent runtime deny | Compile error |
+| Action typo (`'raed'` for `'read'`) | Silent: in a deny it allows; in an allow or a grant it usually denies, but can lift a restriction or let everyone in | Compile error |
+| Unknown resource type | Silent: in a deny or a target it allows; in an allow or a grant it usually denies, but can lift a restriction or let everyone in | Compile error |
 | Misspelled role ID in `defineRole` | Nothing; the role exists under that name | Compile error |
 | Misspelled role ID in `inherits` | `DANGLING_INHERIT` at validation time, if you validate | The same; the declared ids are only suggested |
+| Misspelled role in a condition (`w.role('banend')`) | The engine reports it through `onPolicyError` once, when the store holds roles; a deny written that way never fires | Compile error, and `access.validatePolicy` reports it as `UNREACHABLE_TARGET` |
 | Wrong scope string | Silent runtime miss | Compile error when `scopes` is declared |
 | Wrong field path in a condition | Resolves to `null`; comparison quietly wrong | Compile error, but only with a closed `context` |
 | Wrong value type for a field | The condition throws when its operator cannot use the value; an `eq` is otherwise just never true | Compile error with a closed `context`, except for a string, which may be a `$`-reference |
 | `engine.can()` argument checking | None | Constrained to the declared unions |
+| Server helper strings (`iamGuard`, middleware rules, a permission map row) | None | Constrained to the declared unions on a typed engine |
 | `engine.permissions()` batch checking | None | Constrained through `access.checks()` |
 | Wrong `$`-reference path | The condition throws, so its policy denies if it holds a deny rule and votes `defaultEffect` otherwise | Autocompleted, but not checked |
 | Setup cost | One import | One config object, plus `as const` on an array you declare in its own variable |
@@ -39,7 +41,9 @@ duck-iam exports the same builders twice: as bare factories (`defineRole`, `defi
     V -- "yes, policy shape" --> VP["Reported by validatePolicy"]
     V -- "no" --> SIL["Silent deny, or a condition that resolves to null"]`} />
 
-The right-hand path is the reason the typed config exists. A misspelled action does not throw and does not log; the rule never matches, the request is denied by `defaultEffect`, and the bug looks like a permissions-modelling problem until someone diffs the strings.
+The right-hand path is the reason the typed config exists. A misspelled action or resource does not throw and does not log; the rule never matches. In an allow, the request is denied by `defaultEffect`, and the bug looks like a permissions-modelling problem until someone diffs the strings. In a deny, the deny never fires and the request is **allowed**: a deny on `'delte'` stops no delete at all. A misspelled resource in a policy's target does the same to every deny in the policy, since the policy no longer applies. Nothing reports an allowed request, so this one can ship. An allow or a grant can fail open too. An allow that narrows a granted action, such as one owners-only rule in a policy with no target, no longer covers the granted action with a typo: the policy abstains there, the roles allow it, and the narrowing is lifted. A typo in a role's grant leaves that pair to the policies: where one of them allows it, its allow is the only vote and lets everyone in. `access.validatePolicy` catches the first and `access.validateRoles` the second, so run both, and write a test per restriction as well as per deny.
+
+Three things catch it. The builders of `createIam` refuse an undeclared action or resource at compile time. `access.validatePolicy` answers `UNREACHABLE_TARGET` for an action or resource outside the declared vocabulary, in a rule or in a target, which is the check to run on a policy that comes from JSON. And a test per deny, one request it must refuse, catches the rest.
 
 ## What each catches
 
@@ -97,7 +101,7 @@ Good for: prototypes, migration scripts, and library code that must stay generic
 
 ### Typed
 
-```ts
+```ts check=shows-error:TS2345
 import { createIam } from '@gentleduck/iam'
 
 const access = createIam({
@@ -170,8 +174,8 @@ Expect the first compile after the switch to surface real typos. Widen the vocab
 
 Static policies typed, dynamic policies untyped and validated, both handed to the same engine:
 
-```ts
-import { createIam } from '@gentleduck/iam'
+```ts check=fragment
+import { type AccessControl, createIam } from '@gentleduck/iam'
 
 const access = createIam({
   actions: ['read', 'update'] as const,
@@ -189,12 +193,17 @@ const myPolicy = access
 
 const raw: unknown = await loadPolicyFromAdminUi()
 const check = access.validatePolicy(raw)
-if (!check.valid) throw new Error(check.issues.map((i) => i.message).join('; '))
+// `valid` ignores warnings. A field or a value that resolves to nothing is one, so refuse those here too.
+const refused = check.issues.filter(
+  (i) => i.type === 'error' || i.code === 'UNRESOLVABLE_FIELD' || i.code === 'UNRESOLVABLE_VALUE',
+)
+if (refused.length > 0) throw new Error(refused.map((i) => i.message).join('; '))
 
 await engine.admin.savePolicy(myPolicy)
+await engine.admin.savePolicy(raw as AccessControl.IPolicy<'read' | 'update', 'post'>)
 ```
 
-The typed and untyped builders produce the same `AccessControl.IPolicy` object, so the engine cannot tell them apart. `validatePolicy()` is the boundary that has to hold for the untyped half. Reaching it without `createIam` means importing from `@gentleduck/iam/core/validate`; the root entry point does not re-export the validators.
+The typed and untyped builders produce the same `AccessControl.IPolicy` object, so the engine cannot tell them apart. `validatePolicy()` is the boundary that has to hold for the untyped half, so save the object it checked. Its `valid` is `true` when the only issues are warnings, and a misspelled root such as `subjct.attributes.suspended` is the warning `UNRESOLVABLE_FIELD`: a deny on it never fires. The sample refuses that at the boundary. Reaching it without `createIam` means importing from `@gentleduck/iam/core/validate`; the root entry point does not re-export the validators.
 
 ## Gotchas
 

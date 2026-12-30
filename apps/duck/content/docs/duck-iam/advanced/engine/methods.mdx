@@ -28,7 +28,7 @@ section: Advanced
 
 ### authorize
 
-```ts
+```ts check=excerpt
 authorize(
   request: IamRequest.IAccessRequest<TAction, TResource, TScope>,
 ): Promise<AccessControl.ModeResult<TMode>>
@@ -40,13 +40,14 @@ The full-request entry point. `can` and `check` funnel into it.
 
 What it does, in order:
 
-1. If `request.scope` is set and the subject has any `scopedRoles`, merges the matching grants into `subject.roles` per `scopeMode` / `scopeCombine`.
-2. Awaits `beforeEvaluate` if configured, and adopts whatever request it returns.
-3. Denies a request it cannot read: `action`, `resource.type`, `resource.id`, `scope` or `subject.id` is not text, or `subject.roles` is not a list of text. `onError` gets `IAM_VALIDATION_FAILED`. The hook may have repaired the request by now, except for a scope or roles that step 1 could not read.
-4. Defaults `environment.now` to `Date.now()` **only if the caller (or the hook) did not set one**, so a pinned clock survives.
-5. Refuses outright if `action` or `resource.type` is the reserved refusal token `'unknown'`, with `failure: 'input'`. The framework adapters hand the engine that token for a request they could not map, and it has to lose to a wildcard grant rather than match one.
-6. Gets the verdict from the [compiled table](/duck-iam/advanced/engine/compiled), in **both** modes. Development additionally runs the interpreter for provenance and throws if the two disagree.
-7. Fires the trailing hooks outside the evaluation `try`, so a throwing hook cannot rewrite the verdict.
+1. Adds to `subject.roles` every role they inherit, from the role catalog the engine loads, as `can()` does for the subject it loads. With `request.scope` set, each of `subject.scopedRoles` gets the roles its role inherits too, each held at its own declared scope, else at the grant's. So an inherited role that declares a scope of its own is held at that scope even when no grant you passed is in it, and its permissions and the policies that target it apply there. A grant of `editor` in `org-1`, where `editor` inherits `org2-admin` declared at `org-2`, answers in `org-2` with what `org2-admin` grants. `can()` has always done this (see [scope and inheritance](/duck-iam/core/roles/scoped#scope-and-inheritance)), and up to 6.0.0 `authorize()` did not, so look for roles that inherit a role scoped elsewhere. The roles you gave keep their places, and the inherited ones come after them. A role more than 32 levels up denies the request, with `IAM_INHERITANCE_TOO_DEEP` to `onError`. With `beforeEvaluate` wired this happens before the hook, so the hook sees them, and again in step 7. Without it, in step 7 alone.
+2. If `request.scope` is set and the subject has any `scopedRoles`, merges the matching grants into `subject.roles` per `scopeMode` / `scopeCombine`. It sets `subject.grants` to the grants it merged, in their order in `subject.scopedRoles`, an empty list with no scope, and so replaces a `grants` the subject you pass holds. A condition reads a grant's attributes there, as `subject.grants.0.attributes.risk`; a place in `subject.scopedRoles` counts every tenant's grants. Since 6.1.0.
+3. Awaits `beforeEvaluate` if configured, and adopts whatever request it returns, each field read once. The hook gets a copy of the request, its subject, `environment` and `resource` copied at any depth, so what it writes stays in this check. A field it leaves out is the one it was handed: `scope`, `environment`, and for a subject with the same id, `subject.attributes` and `subject.scopedRoles`. Set one to `undefined` to drop it. A hook that returns nothing, or a request with no subject, is refused with `IAM_VALIDATION_FAILED`.
+4. Denies a request it cannot read: `action`, `resource.type`, `resource.id`, `scope` or `subject.id` is not text, or `subject.roles` is not a list of text. It also denies a `scope` or a `resource.id` that is not well-formed text, with half of a UTF-16 surrogate pair on its own: a store keeps such text as U+FFFD, so a ban kept in that scope would be skipped. It denies one that holds U+0000, or starts with U+FEFF or U+FFFE, too: Node's `node:sqlite` reads a text only up to U+0000, and `bun:sqlite` drops a U+FEFF or U+FFFE at its start, so an app that looks `\uFEFFsecret` up there reads the row `secret`, which a deny on `secret` did not cover. A subject you hand over must hold well-formed text in its `id`, its `roles` and its `scopedRoles` too, and an `id` with no U+0000 and no U+FEFF or U+FFFE at its start. `onError` gets `IAM_VALIDATION_FAILED`. The hook may have repaired the request by now, except for a scope or roles that step 2 could not read. Roles the hook repaired get what they inherit added in step 7, since step 1 could not read them.
+5. Defaults `environment.now` to `Date.now()` **only if the caller (or the hook) did not set one**, so a pinned clock survives.
+6. Refuses outright if `action` or `resource.type` is the reserved refusal token `'unknown'`, with `failure: 'input'`. The framework adapters hand the engine that token for a request they could not map, and it has to lose to a wildcard grant rather than match one.
+7. Closes the roles over `inherits` again, against the role list of the rows it evaluates, and merges the scoped roles at the scope the request holds now, read once. So a role the hook pushed gets what it inherits, an `inherits` edge removed while the hook ran or the rows loaded grants nothing, and a hook that set another scope gets the scoped roles of that scope. A role the hook took away stays away, unless a role still held inherits it. A scoped role given stays merged unless the hook drops it: it returns a `subject.scopedRoles` list and takes the role out of `subject.roles`, or returns a list without the grant and evaluates another scope. A hook that takes out of `subject.roles` a role only a grant at the scope holds, and leaves `subject.scopedRoles` out, says two things: the check is denied with `IAM_VALIDATION_FAILED`, which names the role. A subject the hook returns with another id keeps none of what the engine added for the one it was handed, unless the hook made it a new list of roles. It sets `subject.grants` again from the `subject.scopedRoles` the request holds now, so what the hook set in `subject.grants` is not read, and a grant whose attributes the hook changed in `subject.scopedRoles` is read as the hook returned it. A hook that returns one more or one fewer grant of a role and scope held at the scope, or a grant there with attributes nobody can read, is refused with `IAM_VALIDATION_FAILED`; see [the hook ordering](/duck-iam/advanced/engine/hooks#firing-order). Then gets the verdict from the [compiled table](/duck-iam/advanced/engine/compiled), in **both** modes. Development additionally runs the interpreter for provenance and throws if the two disagree.
+8. Fires the trailing hooks outside the evaluation `try`, so a throwing hook cannot rewrite the verdict.
 
 ```ts
 const decision = await engine.authorize({
@@ -58,19 +59,22 @@ const decision = await engine.authorize({
 })
 ```
 
+The check reads what decides it as it was at the call. With `beforeEvaluate`, `afterEvaluate`, `onDeny` or `onError` wired, the engine makes one plain copy of the request then, every own key kept, and hands each hook that copy or one of its own (see [hooks](/duck-iam/advanced/engine/hooks#firing-order)). With none, it copies one level deep: the subject's id, its roles, its scoped roles and each grant in them, and its attributes, the resource's type, id and attributes, and the environment. `can()` and `check()` copy their arguments the same way before they load the subject. A value nested deeper, such as an object inside the attributes, is read when the conditions run, so do not change it until the check has answered. The engine sets `environment.now` on its own copy, never on yours. Up to 6.0.0 nothing was copied without a hook, so an app that reused one request object and changed it for the next check while one ran had the first checked with the other's roles or attributes.
+
 <Callout tone="warning" title="authorize never rejects">
   Any throw inside the evaluation - a broken adapter, a throwing
-  `beforeEvaluate`, an over-cap policy load - is caught, routed to `onError`,
+  `beforeEvaluate`, an over-cap policy load, a development rule that cannot be
+  copied for you - is caught, routed to `onError`,
   and turned into a fail-closed result: `false` in production, a
   `reason: 'Evaluation error'` deny decision in development. `onError` is itself
   wrapped, so a buggy `onError` cannot escape and cannot flip the deny.
 </Callout>
 
-There is no public `engine.resolveSubject`. Subject resolution is internal; build the `subject` yourself from your session, or call [`getEffectiveRoles`](#geteffectiveroles) to get the same role list the engine would compute. The roles you list bring every permission they inherit, but a policy that targets a role, or has a condition on `subject.roles`, sees only the ids you listed. `getEffectiveRoles` and `resolveEffectiveRoles` include the inherited ones, as `can()` does.
+There is no public `engine.resolveSubject`. Subject resolution is internal, and `authorize()` loads nothing: it checks the `subject` you hand it, which is only as fresh as where you got it. A subject kept in a session misses every revoke, suspension and ban until the session ends. Build it on each request from the store instead: the grants as the adapter keeps them, from `getSubjectRoles(id)` and `getSubjectScopedRoles(id)`, and the attributes from `engine.admin.getAttributes(id)`, as the [auth bridge](/duck-iam/guides/auth-bridge#projecttosubject) does. Or call `can()`, which loads the subject itself, when the roles live in the iam store. Do not hand over the list [`getEffectiveRoles`](#geteffectiveroles) gives: it leaves out roles a deny can still be aimed at. List the roles the subject holds: step 1 adds the ones they inherit, so a policy that targets a role, or has a condition on `subject.roles`, sees the inherited ones too, as in `can()`. Up to 6.0.0 it saw only the ids you listed, and a deny on an inherited role was skipped. A role that a hook adds to `subject.roles` is taken as it is, in `can()` as well.
 
 ### can
 
-```ts
+```ts check=excerpt
 can(
   subjectId: string,
   action: TAction,
@@ -83,16 +87,18 @@ can(
 Resolves the subject through the adapter, then calls `authorize`. **Always returns `boolean`, in both modes** - it unwraps the decision when there is one.
 
 ```ts
-if (!(await engine.can('user-1', 'update', { type: 'post', attributes: {} }))) {
+if ((await engine.can('user-1', 'update', { type: 'post', attributes: {} })) !== true) {
   throw new Error('Forbidden')
 }
 ```
+
+Compare with `!== true` rather than negate. `can()` answers a promise, and with the `await` left out `!engine.can(...)` is always `false`, so the guard lets everyone through and still compiles. The `!== true` form is a type error then (TS2367), and a promise is not `true`, so it denies. typescript-eslint's `no-misused-promises` also catches a promise used as a condition, in `!`, and in a `filter`, `some` or `every` callback.
 
 Returns `false` without touching the adapter when `subjectId` is not a string, is empty, or exceeds 1024 characters. Nothing failed, so `onError` does not fire and a dashboard built on it will not see this. `afterEvaluate`, `onDeny` and `onMetrics` do fire, with `failure: 'input'`. A subject that cannot be loaded goes to `onError` with a synthetic request carrying `roles: []`, then to the same three hooks with `failure: 'resolution'`, and the answer is `false`.
 
 ### check
 
-```ts
+```ts check=excerpt
 check(
   subjectId: string,
   action: TAction,
@@ -102,7 +108,7 @@ check(
 ): Promise<AccessControl.ModeResult<TMode>>
 ```
 
-Identical to `can` except that it returns the mode-dependent result rather than unwrapping it. Use it when you want to log the deciding rule and policy alongside the verdict.
+Identical to `can` except that it returns the mode-dependent result rather than unwrapping it. Use it when you want to log the deciding rule and policy alongside the verdict. The decision is yours to change: its `rule` is a copy of the stored one, so redacting it for a log changes no later check. A rule that cannot be copied, such as one whose adapter reads a column in a getter that throws, is an evaluation error: the check denies with `failure: 'evaluation'`, and `onError` gets the error.
 
 ```ts
 const decision = await engine.check('user-1', 'delete', {
@@ -111,7 +117,7 @@ const decision = await engine.check('user-1', 'delete', {
   attributes: { ownerId: 'user-2' },
 })
 
-if (!decision.allowed) log.warn('denied', { reason: decision.reason, policy: decision.policy })
+if (!decision.allowed) console.warn('denied', { reason: decision.reason, policy: decision.policy })
 ```
 
 Failure modes are fail-closed and mode-shaped:
@@ -126,24 +132,24 @@ Read `failure` rather than string-matching `reason`: it is what separates a 403 
 
 ### getEffectiveRoles
 
-```ts
+```ts check=excerpt
 getEffectiveRoles(subjectId: string, scope?: TScope): Promise<readonly TRole[]>
 ```
 
-Returns the roles a subject effectively holds: directly assigned roles closed over `inherits`, plus any scoped grants that match `scope` under the engine's `scopeMode` / `scopeCombine`. This is exactly the list `can` and `check` evaluate against, so it is the honest answer to "why did that check pass?" without running an evaluation.
+Returns the roles a subject effectively holds: directly assigned roles closed over `inherits`, plus any scoped grants that match `scope` under the engine's `scopeMode` / `scopeCombine`. It is the list `can` and `check` start from, without running an evaluation. A `beforeEvaluate` hook that adds or takes away roles makes a check use another list, and this method does not run the hook. And it leaves out the roles between a scoped grant's role and a role it inherits that declares a scope of its own: they grant nothing there, but a deny aimed at one of them counts there (see [scope and inheritance](/duck-iam/core/roles/scoped#scope-and-inheritance)). For the roles a check used, read [`explain()`](#explain). Do not hand this list to `authorize()` or `iamEvaluate` as the subject's roles.
 
 ```ts
 await engine.getEffectiveRoles('user-1')            // ['editor', 'viewer']
 await engine.getEffectiveRoles('user-1', 'org-1')   // ['editor', 'viewer', 'org-admin']
 ```
 
-Returns `[]` for an invalid `subjectId`. It goes through the same subject cache, so repeated calls cost a cache read rather than an adapter round trip. Unlike `can`/`check` it does **not** swallow errors. It rejects when the adapter fails, when `scope` is not text, and when a role that the subject holds has an `inherits` that cannot be read, since the list would then have a hole. Wrap it if you are wiring it into a UI.
+Returns `[]` for an invalid `subjectId`. It goes through the same subject cache, so repeated calls cost a cache read rather than an adapter round trip. Unlike `can`/`check` it does **not** swallow errors. It rejects when the adapter fails, when `scope` is not text or not well-formed text, and when a role that the subject holds has an `inherits` that cannot be read, since the list would then have a hole. It also rejects with `IAM_POLICY_COMPILE_FAILED`, as `explain()` does, when a stored policy or role cannot be read or two of them share an id, whoever holds it: every check denies then, so there is no list they evaluate against. `onPolicyError` names the row. It loads the stored rows as a check does, from the same cache. So it also rejects where that load stops at a cap and every check denies: with `IAM_TABLE_TOO_LARGE` when the [compiled table](/duck-iam/advanced/engine/compiled) would hold more than `IAM_MAX_TABLE_PAIRS` pairs, and with `IAM_ENGINE_ROW_CAP_EXCEEDED` past `maxPolicies`. 6.0.0 read no policies here and returned the roles in both cases. Wrap it if you are wiring it into a UI.
 
 It also calls `enrichSubjectWithScopedRoles` unconditionally, where `can`/`check` call it only when the request carries a scope; the function returns the subject unchanged when `scope` is absent or nothing matches, so the result is the same either way.
 
 ### permissions
 
-```ts
+```ts check=excerpt
 permissions(
   subjectId: string,
   checks: readonly IamClient.IPermissionCheck<TAction, TResource, TScope>[],
@@ -154,7 +160,7 @@ permissions(
 
 Batch check for one subject. Resolves the subject once and loads policies once, then evaluates each entry with its own scope, its own `beforeEvaluate` pass, and its own trailing hooks.
 
-```ts
+```ts check=excerpt
 interface IPermissionCheck<TAction, TResource, TScope> {
   readonly action: TAction
   readonly resource: TResource
@@ -164,7 +170,7 @@ interface IPermissionCheck<TAction, TResource, TScope> {
 }
 ```
 
-`attributes` are the instance's own, as `can` would get them. Leave them out and the check runs against a resource that has none: a rule conditioned on `resource.attributes.*` cannot fire, so the map may say yes where `can` says no.
+`attributes` are the instance's own, as `can` would get them. Leave them out and the check runs against a resource that has none: a condition on `resource.attributes.*` that needs a value is false and a negated one (`neq`, `nin`, `not_contains`, `not_exists`) is true, so the map may differ from `can` either way. The key of the map leaves them out, so checks that differ only in their attributes share one key. It holds `true` only when each of those checks is allowed.
 
 ```ts
 const perms = await engine.permissions('user-1', [
@@ -189,7 +195,7 @@ Keys come from `iamBuildPermissionKey(action, resource, resourceId, scope)`, whi
 | + `scope` | `@scope:action:resource` |
 | + both | `@scope:action:resource:resourceId` |
 
-The `@` on the scope is what makes a three-segment key unambiguous. Without it `('read', 'doc', '42')` and `('doc', '42', undefined, 'read')` both produced `read:doc:42`, so two different checks in one batch shared a map entry and one answered for the other.
+The `@` on the scope is what makes a three-segment key unambiguous: without it two different checks in one batch could share a map entry. The [PermissionMap reference](/duck-iam/client/permission-map#the-four-key-formats) gives the formats and why.
 
 Inside a segment, `:` and `\` are backslash-escaped, and a leading `@` is escaped too so a segment cannot pose as the scope marker. An **empty-string** `scope` or `resourceId` is still a real segment - only `undefined` and `null` are none - so `{ scope: '' }` produces `@:action:resource`, distinct from the unscoped key.
 
@@ -202,6 +208,8 @@ Inside a segment, `:` and `\` are backslash-escaped, and a leading `@` is escape
   under a plain `Record<string, boolean>`.
 </Callout>
 
+A key the batch did not check is not in the map, and reads `undefined`. Read a key with `=== true`, or with the client's `iamCan(map, action, resource, resourceId, scope)`, never with `!== false` or `in`: both read a key that was never checked as a grant. The keys are plain text, checked when the batch runs: the type does not tie a key to the checks you passed.
+
 `opts.telemetry` defaults to `true`. Passing `{ telemetry: false }` skips the per-check `onMetrics` emission and its `performance.now()` calls, for hot UI gates where an outer `authorize()` already records the signal. It saves about a tenth of the time with the package's own metrics aggregator wired, and nothing when the hook is not. Available since 2.2.0.
 
 Throws - unlike `can` and `check`, an invalid batch is a caller bug, not a fail-closed deny:
@@ -213,13 +221,25 @@ Throws - unlike `can` and `check`, an invalid batch is a caller bug, not a fail-
 | `checks.length > 1024` | `IAM_ENGINE_BATCH_TOO_LARGE`, `meta: { count, limit }` |
 | the `action`, `resource`, `resourceId` or `scope` of a check is not text | `IAM_VALIDATION_FAILED`, `meta: { kind: 'request', issues }`. The issue names the check, such as `` `checks[1].resourceId` is not a string `` |
 
+A check whose `scope` or `resourceId` is text that is not well-formed, or holds U+0000 or starts with U+FEFF or U+FFFE, does not throw: that key is `false`, the other checks are answered, and `onError` gets `IAM_VALIDATION_FAILED`, as `can` would.
+
 If the subject or the policies cannot be loaded, or the table cannot be built, it does **not** throw: it returns an all-`false` map covering every requested key and fires `onError` once. If a single check throws mid-loop, only that key becomes `false` and the loop continues. Either way each denied check reaches `afterEvaluate`, `onDeny` and `onMetrics`: see [hooks](/duck-iam/advanced/engine/hooks#in-permissions).
 
 ### explain
 
-```ts
+```ts check=excerpt
+// An engine typed 'development'.
 explain(
   this: IamEngine<TAction, TResource, TRole, TScope, 'development'>,
+  subjectId: string,
+  action: TAction,
+  resource: IamRequest.IResource<TResource>,
+  environment?: IamRequest.IEnvironment,
+  scope?: TScope,
+): Promise<Explain.IResult>
+explain<TSelf extends IamEngine<TAction, TResource, TRole, TScope, AccessControl.Mode>>(
+  // Any engine not typed production: 'development', or both modes for one whose mode follows NODE_ENV.
+  this: TSelf & (TSelf extends IamEngine<any, any, any, any, 'production'> ? never : unknown),
   subjectId: string,
   action: TAction,
   resource: IamRequest.IResource<TResource>,
@@ -240,14 +260,16 @@ const trace = await engine.explain('user-1', 'delete', {
 console.log(trace.summary)
 ```
 
-The `this` parameter pins the method to a development-mode engine, so calling it on an engine declared `IamEngine<..., 'production'>` is a compile error. At runtime it throws regardless of the static type.
+The `this` parameter refuses an engine typed `IamEngine<..., 'production'>` at compile time. An engine typed `'development'`, or `AccessControl.Mode` because its mode follows `NODE_ENV`, may call it. At runtime it throws in production mode regardless of the static type. The first signature names the engine's own unions, so a server helper that infers them from the engine refuses a typo: `iamGuard(engine, 'delte', 'post')` is a type error on a typed engine. In 6.0.0 such a call compiled, and the misspelt guard never matched.
 
 | Condition | Throws |
 | --- | --- |
 | engine is in production mode | `IAM_ENGINE_EXPLAIN_UNAVAILABLE` |
 | `subjectId` invalid | `IAM_ENGINE_PARAM_INVALID`, as in `permissions` |
-| the request cannot be read, as in step 3 of [`authorize`](#authorize) | `IAM_VALIDATION_FAILED`, `meta: { kind: 'request', issues }` |
+| the request cannot be read, as in step 4 of [`authorize`](#authorize) | `IAM_VALIDATION_FAILED`, `meta: { kind: 'request', issues }` |
+| the store answers a grant for the subject whose role or scope is not well-formed text, which every check of the subject denies | `IAM_VALIDATION_FAILED`, `meta: { kind: 'request', issues }` |
 | a stored policy or role cannot be read | `IAM_POLICY_COMPILE_FAILED`, `meta: { policyId, detail }` |
+| a rule the trace names cannot be copied, as when a getter of it throws | the error it threw |
 
 Hook behaviour is deliberately narrow: `beforeEvaluate` **runs** because it changes the evaluation. `afterEvaluate`, `onDeny`, `onError` and `onMetrics` do not fire, and `onPolicyError` fires only for a broken row found while loading. Explain is read-only diagnostics.
 
@@ -257,24 +279,24 @@ The trace also reports scope work: it captures the subject's roles before enrich
 
 ### preload
 
-```ts
+```ts check=excerpt
 preload(opts?: { validator?: boolean }): Promise<void>
 ```
 
 Loads the policies and roles and builds the compiled table, so the first request after boot does not pay for any of it. Call once at startup.
 
-```ts
+```ts check=fragment
 await engine.preload()
 server.listen(PORT)
 ```
 
-`{ validator: true }` also runs the [validators](/duck-iam/advanced/validation) over every stored policy and role, and throws `IAM_ENGINE_PRELOAD_VALIDATION_FAILED` when one is invalid. Its `meta` is `{ count, problems }`, with at most ten rows named, and a row without a text `id` named by its place. A row that the table cannot build from is among them, so you see every broken row at once and not only the first `IAM_POLICY_COMPILE_FAILED`. Use it when the rows come from a memory adapter's seed or an adapter of your own: nothing else checks those. The validators are a chunk of their own (about 7 KB gzipped), otherwise loaded on the first `admin.savePolicy` / `admin.saveRole` / `admin.import`.
+`{ validator: true }` also runs the [validators](/duck-iam/advanced/validation) over every stored policy and role, and throws `IAM_ENGINE_PRELOAD_VALIDATION_FAILED` when one is invalid. The roles are also checked against each other, as `validateRoles` does: a parent that `inherits` names and no role defines, two roles with one id, and a chain too deep. A misspelt parent drops every deny aimed at that parent, so this is where it is found. Up to 6.0.0 the roles were checked one by one alone. Its `meta` is `{ count, problems }`, with at most ten rows named, and a row without a text `id` named by its place. A row that the table cannot build from is among them, so you see every broken row at once and not only the first `IAM_POLICY_COMPILE_FAILED`. Use it when the rows come from a memory adapter's seed or an adapter of your own: nothing else checks those. The validators are a chunk of their own (about 7 KB gzipped), otherwise loaded on the first `admin.savePolicy` / `admin.saveRole` / `admin.import`.
 
 Both modes evaluate through the table, so both build it here. With `policyCombine: 'first-applicable'` there is no table, and `preload` loads what the interpreter reads instead. That is not only warm-up: a policy the table cannot compile makes `preload()` throw, at boot, where an orchestrator sees a failed start, rather than inside the first authorization request.
 
 ### healthCheck
 
-```ts
+```ts check=excerpt
 healthCheck(): Promise<IamEngineTypes.IHealth>
 ```
 
@@ -299,27 +321,27 @@ interface IHealth {
 | `adapter` | Outcome of the probe. |
 | `cacheHitRate` | Hits divided by hits plus misses, summed across all five caches. `0` when there has been no traffic. |
 | `adapterLatencyMs` | Probe round trip, rounded to a whole millisecond. |
-| `lastError` | The probe's error message. Present only when `adapter === 'fail'`. |
+| `lastError` | The probe's error message, as the adapter or the driver wrote it. Present only when `adapter === 'fail'`. It can name a host, a user or a table, so keep it off an unauthenticated route, or answer `ok` alone there. |
 | `invalidator` | Present only when the attached invalidator says it is not receiving, so a revocation made on another node stays cached here for up to `cacheTTL`. `ok` stays `true`, since failing every replica at once would be an outage. A subscription that drops later is not noticed. |
 
-```ts
+```ts check=fragment
 app.get('/healthz', async (_req, res) => {
   const h = await engine.healthCheck()
   res.status(h.ok ? 200 : 503).json(h)
 })
 ```
 
-The probe goes through the same `adapterTimeoutMs` budget as every other read, so a hung adapter reports `fail` after that window rather than hanging the probe.
+The probe goes through the same `adapterTimeoutMs` budget as every other read, so a hung adapter reports `fail` after that window rather than hanging the probe. That holds when it joins a table build already in flight, too.
 
 ### setInvalidator
 
-```ts
+```ts check=excerpt
 setInvalidator(invalidator: IamEngineTypes.IInvalidator<TRole> | null): void
 ```
 
 `IConfig.invalidator` is constructor-only, but engines are commonly built at module import time, before any replica-specific Redis client exists. This closes that gap.
 
-```ts
+```ts check=fragment
 const engine = new IamEngine({ adapter, mode: 'production' })   // at import time
 // ...later, once the client exists
 engine.setInvalidator(createIamRedisInvalidator({ client: redis, channel: 'iam' }))
@@ -329,35 +351,57 @@ It throws the coded `IamError` `IAM_ENGINE_INVALIDATOR_SHAPE_INVALID` if the arg
 
 ### withTransaction
 
-```ts
+```ts check=excerpt
 withTransaction(client: unknown): Bound.IamEngine<TAction, TResource, TRole, TScope, TMode>
 ```
 
 Returns a facade whose reads and writes run against a transaction-bound adapter. Throws the coded `IAM_ENGINE_ADAPTER_NOT_TRANSACTIONAL` when the adapter has no `withClient`, rather than silently leaving the writes outside your transaction.
 
-```ts
-const pending = await db.transaction(async (tx) => {
-  const perms = iam.withTransaction(tx)
-  await perms.admin.assignRole(userId, 'admin', orgId)
-  await tx.insert(members).values({ userId, orgId })
-  return perms.pending
-})
-await pending.flush()   // invalidate + broadcast only after the commit
+```ts check=fragment
+try {
+  const pending = await db.transaction(async (tx) => {
+    const perms = iam.withTransaction(tx)
+    await perms.admin.assignRole(userId, 'admin', orgId)
+    await tx.insert(members).values({ userId, orgId })
+    return perms.pending
+  })
+  await pending.flush()   // invalidate + broadcast only after the commit
+} catch (err) {
+  iam.cache.invalidate()   // the COMMIT may have landed: clear every cache, here and on the peers
+  throw err
+}
 ```
 
-The bound engine is built from the same config with the adapter swapped and **caches of its own**, which start empty. So its first read reaches the transaction, and uncommitted data never enters the shared caches. Each `perms.admin` write clears what it touches, so the next check sees it. A row you write with `tx` itself after a read is not seen. The invalidator is dropped from the bound config; a bound engine must never broadcast mid-transaction, and must not subscribe either, or a facade built per transaction leaks a subscription each time. Invalidations and `onMutation` events buffer until `pending.flush()`. A rollback needs no cleanup; call `pending.discard()` to say so explicitly.
+A `COMMIT` that fails, as when the database fails over, is an unknown outcome, not a rollback: the writes may have landed, and the callback never hands back `pending`. The `catch` clears every cache, here and through the invalidator on every other engine, so the next checks read the store; after a real rollback that costs only a reload. No `onMutation` event is sent for those writes.
+
+better-sqlite3 and `bun:sqlite` run a transaction synchronously, so they cannot hold an async callback like the one above, and the writes land outside the transaction. On those drivers write through `engine.admin` without a transaction; [Drizzle's transactions](/duck-iam/adapters/drizzle#transactions-and-consistency) give the detail, a `sqlite-proxy` included.
+
+The bound engine is built from the same config with the adapter swapped and **caches of its own**, which start empty. So its first read reaches the transaction, and uncommitted data never enters the shared caches. Each `perms.admin` write clears what it touches, so the next check sees it. A row you write with `tx` itself after a read is not seen. The invalidator is dropped from the bound config; a bound engine must never broadcast mid-transaction, and must not subscribe either, or a facade built per transaction leaks a subscription each time. Invalidations and `onMutation` events buffer until `pending.flush()`. `flush()` clears this engine for every entry at once, then waits for the broadcasts, each for at most `adapterTimeoutMs`. When one fails or times out, `flush()` rejects with an `AggregateError` and keeps that entry, so a later `flush()` sends it again. A rollback needs no cleanup, unless the shared engine reads on the transaction's connection, as on one SQLite connection. There it may have cached a row the rollback undid, such as a grant that never happened, so call `pending.discard()` on rollback: it clears on this engine what the transaction's writes touched, and tells no peer.
+
+On one connection shared by the process, as one SQLite connection, an open transaction takes in every statement the process sends, from other requests too, and its rollback undoes their writes. Give each transaction a connection of its own; see [Drizzle's transactions](/duck-iam/adapters/drizzle#transactions-and-consistency).
+
+A transaction nested in another, `perms.engine.withTransaction(savepoint)`, also writes into the outer one. Its writes clear the outer view at once and sit in the outer `pending` too, so the outer `flush()` after the commit clears the shared caches for them. Only the outermost flush, after the real commit, clears the shared caches, tells the peers and sends events. Flush the nested `pending` once its savepoint is released: that hands its `onMutation` events to the outer `pending`. Discard it after a rollback to the savepoint: that drops its events, takes back what an earlier flush of it handed up, and clears this engine and the outer view. An outer `discard()` drops them all. The outer `flush()` sends no event of a nested `pending` neither flushed nor discarded, and logs that it found one. The engine copies its config at construction, reading each option by name, so a config built from a class with getters or from `Object.create(defaults)` keeps every option, in the engine and in each transaction. Up to 6.0.0 a transaction's engine was built from a spread of the config, which lost such options. A field changed on that object afterwards reaches neither the engine nor a later transaction. The `hooks` object is the one the engine reads, so both see a change to it.
 
 ### dispose
 
-```ts
+```ts check=excerpt
 dispose(): void
 ```
 
-Calls the teardown function returned by `invalidator.subscribe(...)` and lets go of the invalidator, so a later write is not published either. A no-op when no `invalidator` was configured, and safe to call repeatedly. A teardown that throws is logged with `console.warn` and goes no further - the process is already shutting down.
+Calls the teardown function returned by `invalidator.subscribe(...)` and lets go of the invalidator, so a later write is not published either. A no-op when no `invalidator` was configured, and safe to call repeatedly. A teardown that throws is logged with `console.warn` and goes no further.
 
-```ts
-process.on('SIGTERM', () => engine.dispose())
+Checks still run after `dispose()`, but the engine hears no revoke from its peers, so call it after the server has stopped taking requests. Once an engine that had an invalidator is disposed, `healthCheck()` reports `invalidator: { subscribed: false }`.
+
+```ts check=needs-service:server
+process.once('SIGTERM', () => {
+  server.close(() => {
+    engine.dispose()
+    process.exit(0)
+  })
+})
 ```
+
+A bare `process.on('SIGTERM', () => engine.dispose())` takes away Node's default exit on SIGTERM, so the process keeps serving, deaf to revokes, until it is killed.
 
 `dispose` does not clear caches or close the adapter. Close the adapter's own connection yourself.
 
@@ -365,7 +409,7 @@ process.on('SIGTERM', () => engine.dispose())
 
 Four targeted flushes, grouped as a facet since 3.0.0 (they were flat `engine.invalidate*` methods in 2.x).
 
-```ts
+```ts check=excerpt
 engine.cache.invalidate(opts?: { broadcast?: boolean }): void
 engine.cache.invalidateSubject(subjectId: string, opts?: { broadcast?: boolean }): void
 engine.cache.invalidatePolicies(opts?: { broadcast?: boolean }): void
@@ -376,7 +420,7 @@ All four are synchronous and idempotent. Pass `{ broadcast: false }` when applyi
 
 ### engine.stats
 
-```ts
+```ts check=excerpt
 engine.stats.get(): {
   policies: { hits: number; misses: number; size: number }
   roles: { hits: number; misses: number; size: number }
@@ -389,7 +433,7 @@ engine.stats.reset(): void
 
 Counters accumulate from construction. `reset()` zeroes hits and misses on all five caches **without evicting their entries**, so call it on a sampling interval if you want windowed metrics.
 
-```ts
+```ts check=fragment
 setInterval(() => {
   const s = engine.stats.get()
   metrics.gauge('iam.subject_cache.size', s.subjects.size)
@@ -402,7 +446,7 @@ setInterval(() => {
 
 ### engine.admin
 
-```ts
+```ts check=excerpt
 get admin(): IamEngineTypes.IAdmin<TAction, TResource, TRole, TScope>
 ```
 
@@ -421,5 +465,5 @@ A lazily-constructed CRUD facet over the adapter that invalidates the right cach
 - [Engine overview](/duck-iam/advanced/engine)
 - [Hooks](/duck-iam/advanced/engine/hooks)
 - [Caching and invalidation](/duck-iam/advanced/engine/caching)
-- [Permission maps on the client](/duck-iam/integrations/client/permission-map)
+- [Permission maps on the client](/duck-iam/client/permission-map)
 - [Explain and debug](/duck-iam/advanced/explain)

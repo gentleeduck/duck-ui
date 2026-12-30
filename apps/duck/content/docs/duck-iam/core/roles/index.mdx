@@ -28,13 +28,13 @@ Use a role when the answer to "may this subject do this?" is a property of **who
 - **Role with a condition** - "authors may update posts they own". The ownership check belongs to the role's meaning, so it goes on the role via [`grantWhen()`](/duck-iam/core/roles/conditional).
 - **Policy** - "nobody writes during maintenance mode", "deny requests from untrusted IPs", "block this specific subject". These span roles and have their own lifecycle.
 
-Roles are additive by construction: the generated policy uses `allow-overrides`, so giving a subject another role can only grant more. Defining a role can still narrow access: once some role grants an action and resource that only a policy allowed until then, a subject without that role is denied. To subtract on purpose, write a deny rule in a separate policy - see [combining algorithms](/duck-iam/core/policies/combining-algorithms) and [cross-policy combining](/duck-iam/core/cross-policy).
+Roles are additive by construction: the generated policy uses `allow-overrides`, so giving a subject another role grants more, unless a role's condition reads `subject.roles`. A grant that asks for a role to be absent, such as `subject.roles` `not_contains` `'contractor'`, stops applying once the subject holds that role. Defining a role can still narrow access: once some role grants an action and resource that only a policy allowed until then, a subject without that role is denied. To subtract on purpose, write a deny rule in a separate policy - see [combining algorithms](/duck-iam/core/policies/combining-algorithms) and [cross-policy combining](/duck-iam/core/cross-policy).
 
 ## The two shapes
 
 Copied from `src/core/types/access-control.ts`:
 
-```ts
+```ts check=excerpt
 interface AccessControl.IRole<
   TAction extends string = string,
   TResource extends string = string,

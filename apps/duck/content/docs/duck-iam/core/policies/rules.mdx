@@ -24,7 +24,7 @@ Every rule has the same six parts. The diagram shows which builder call sets eac
 
 Built shape (copied from `src/core/types/access-control.ts`):
 
-```ts
+```ts check=excerpt
 interface AccessControl.IRule<TAction extends string = string, TResource extends string = string> {
   readonly id: string
   readonly effect: AccessControl.Effect            // 'allow' | 'deny'
@@ -40,12 +40,14 @@ interface AccessControl.IRule<TAction extends string = string, TResource extends
 ## Effect
 
 ```ts
+import { defineRule } from '@gentleduck/iam'
+
 defineRule('owner-allow').allow().on('update').of('post').when((w) => w.isOwner()).build()
 
 defineRule('banned-deny').deny().on('*').of('*').when((w) => w.attr('status', 'eq', 'banned')).build()
 ```
 
-`allow` is the default *effect*, but a rule that configures nothing at all is refused by `build()` - the defaults are the broadest possible grant, `allow * on *` unconditional, so returning one silently is not an option. Any of `allow()`, `deny()`, `on()`, `of()`, `forScope()`, `whenAny()`, or a `when()` that actually added a condition counts as configuring the rule. `allow()` is also how you override an earlier `deny()` on the same builder. How a deny interacts with an allow depends on the policy's [combining algorithm](/duck-iam/core/policies/combining-algorithms).
+`allow` is the default *effect*, but a rule that configures nothing at all is refused by `build()` - the defaults are the broadest possible grant, `allow * on *` unconditional, so returning one silently is not an option. Any of `allow()`, `deny()`, `on()`, `of()`, `forScope()`, or a `when()` or `whenAny()` that actually added a condition counts as configuring the rule. A group that holds only empty groups, as `w.and((a) => a)` builds from a list that came out empty, adds none, since it holds for everyone, and neither does a condition that holds for everyone, such as `nin` against an empty list or `not` of `in` against one. A `whenAny()` that is empty still counts, since `{ any: [] }` holds for no one. `allow()` is also how you override an earlier `deny()` on the same builder. How a deny interacts with an allow depends on the policy's [combining algorithm](/duck-iam/core/policies/combining-algorithms).
 
 An unconfigured builder throws the coded `IamError` `IAM_BUILDER_RULE_UNCONFIGURED` (`meta: { ruleId }`) - not the validator path at all, since there is no rule object yet to validate.
 
@@ -101,8 +103,9 @@ defineRule('emergency-override')
     W -- "whenAny(): { any: [...] }" --> B["{ all: [scopeCondition, { any: [...] }] }"]
     W -- "neither" --> C["{ all: [scopeCondition] }"]`} />
 
-- One scope emits `{ field: 'scope', operator: 'eq', value }`; two or more emit `operator: 'in'` (`SC`).
+- One scope emits `{ field: 'scope', operator: 'eq', value }`; two or more emit `operator: 'in'` (`SC`). A scope is text: one that starts with `$` is written as `{ operator: 'in', value: [scope] }`, so it is never read as a [`$` reference](/duck-iam/core/policies/dollar-variables) to the request. Before 6.1.0, `forScope('$scope')` held in every scope.
 - `'*'` entries are removed; `forScope('*')` alone is a no-op and `forScope('*', 'org-1')` keeps `org-1`.
+- A scope that is not text, such as `null` or the `undefined` of a row that lacks it, throws `IAM_BUILDER_ARGUMENT_INVALID`. `forScope(null)` used to build `scope eq null`, which holds for every request that names no scope. `When.scope()` and `When.scopes()` refuse it the same way.
 - With `when()`, the scope condition is prepended to the `all` list (`A`). With `whenAny()`, the whole `any` group becomes the second element of a new `all` group (`B`), so the rule reads "scope matches AND (any of ...)".
 - Order independence is pinned by the test "forScope is order-independent relative to when()".
 

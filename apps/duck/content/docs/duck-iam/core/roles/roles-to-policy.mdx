@@ -7,7 +7,7 @@ section: Core
 
 ## API reference
 
-```ts
+```ts check=excerpt
 import { rolesToPolicy, resolveEffectiveRoles, MAX_INHERITANCE_DEPTH, IAM_RBAC_POLICY_ID } from '@gentleduck/iam'
 
 function rolesToPolicy(
@@ -50,7 +50,7 @@ Step by step, from `src/core/rbac/rbac.ts`:
 
 1. **Index.** Every role goes into a `Map` keyed by `id`, so `inherits` lookups are constant time.
 2. **Flatten** (`FLAT`, `ORDER`). `collectPermissions(roleId)` walks the `inherits` graph and returns `[...inherited, ...own]` as `{ owner, perm }` pairs - the role that declared each permission travels with it, which is what makes a declared scope belong to the declarer. The memo records the shallowest depth each role was reached at, so cycles terminate and a diamond contributes once. Past depth 32 the walk returns an empty list. See [role inheritance](/duck-iam/core/roles/inheritance).
-3. **Build the base conditions** (`COND`). Always `subject.roles contains "<roleId>"`. Then `scope eq "<effectiveScope>"` where `effectiveScope` is `perm.scope ?? owner.scope`, unless there is no scope or it is `'*'`. Both texts are compared as they are written. A condition looks a value that starts with `$` up in the request, so such a text becomes a list of one (`in`) or a pattern (`matches`) instead. Under `scopeMode: 'hierarchical'` that one condition becomes `{ any: [scope eq S, scope starts_with "S."] }` so a declared scope covers its descendants - without that arm, an *assignment* at `org-1` reached `org-1.team-a` while an identical role-declared `scope: 'org-1'` did not, and one engine flag meant two different things.
+3. **Build the base conditions** (`COND`). Always `subject.roles contains "<roleId>"`. Then `scope eq "<effectiveScope>"` where `effectiveScope` is `perm.scope ?? owner.scope`, unless there is no scope or it is `'*'`. Both texts are compared as they are written. A condition looks a value that starts with `$` up in the request, so such a text becomes a list of one (`in`) instead, whose items never are. What is below such a scope is a `starts_with` the package marks as plain text, as no pattern could be: one stops at 128 characters, and the scope it reads at 2048. The mark is not data, so a JSON or `structuredClone` copy of the policy reads the text as a path again. Another copy of the package in the same process, such as the CJS build in an ESM app, reads the mark, since it is made with `Symbol.for`. That text ends with `.`, an empty segment, and a `$`-reference with one resolves to nothing, so the copy's test is Indeterminate and denies below that scope. Build such a policy again from the roles rather than store it. Under `scopeMode: 'hierarchical'` that one condition becomes `{ any: [scope eq S, scope starts_with "S."] }` so a declared scope covers its descendants - without that arm, an *assignment* at `org-1` reached `org-1.team-a` while an identical role-declared `scope: 'org-1'` did not, and one engine flag meant two different things.
 4. **Nest the permission's own conditions** (`NEST`). A permission with no `conditions`, or with `null`, gets `{ all: [...base] }`. One that has them gets `{ all: [{ all: [...base] }, perm.conditions] }` - the author's group is passed through **whole**, never enumerated, and the base conditions get their own `all` wrapper so the author's group always sits one level down whatever its key is. Both details fixed silent bugs; see below.
 5. **Emit the rule** (`RULE`). `effect: 'allow'`, `priority: 10`, `actions: [perm.action]`, `resources: [perm.resource]`, and an `id` from a monotonic counter. The description is `"<role.name>: <action> on <resource>"`, with `" (via <owner.name>)"` appended when the permission was inherited. The `"<role.name>: "` prefix identifies the holder and is filtered on, so the inherited-from note goes after it.
 6. **Wrap** (`WRAP`). One policy, `algorithm: 'allow-overrides'`, no `targets`, no `version`.
@@ -198,7 +198,7 @@ Adapter ETags and external caches key on `rule.id`, so the shape is locked by a 
 
 ## Why allow-overrides
 
-`allow-overrides` means any matching allow rule decides the policy. That is the RBAC contract: holding more roles can only widen access, never narrow it, and a subject with two roles gets the union of their permissions rather than the intersection.
+`allow-overrides` means any matching allow rule decides the policy. That is the RBAC contract: holding more roles widens access, and a subject with two roles gets the union of their permissions rather than the intersection. The one exception is a role's condition that reads `subject.roles`: a grant that asks for a role to be absent, as with `not_contains`, stops applying once the subject holds that role, so another role narrows access there.
 
 ```ts
 await engine.admin.assignRole('u-1', 'viewer')
@@ -229,7 +229,7 @@ Only the interpreter reads the converted policy, so the engine builds it in deve
 
 `Q` is the empty-role-set shortcut, `FIRST` is why `__rbac__` appears at the head of an [explain trace](/duck-iam/advanced/explain), and `INV` rebuilds the conversion at once. Otherwise it is rebuilt when `cacheTTL` passes.
 
-Invalidation is driven by `engine.cache.invalidateRoles(roleId?)`, which `engine.admin.saveRole()` and `deleteRole()` call for you. It clears the role cache, the converted RBAC policy cache, the merged-policy cache and the compiled table; then it evicts either every cached subject (when no `roleId` is given, or the role list is not cached at that moment) or just the subjects holding that role, or one that inherits it, in `roles` or in `scopedRoles`. When an [invalidator](/duck-iam/integrations/invalidators/redis) is configured the event is broadcast so every other engine instance does the same. Entries also expire on the configured `cacheTTL`. See [engine caching](/duck-iam/advanced/engine/caching).
+Invalidation is driven by `engine.cache.invalidateRoles(roleId?)`, which `engine.admin.saveRole()` and `deleteRole()` call for you. It clears the role cache, the converted RBAC policy cache, the merged-policy cache and the compiled table; then it evicts either every cached subject (when no `roleId` is given, or the role list is not cached at that moment) or just the subjects holding that role, or one that inherits it, in `roles` or in `scopedRoles`. When an [invalidator](/duck-iam/advanced/redis-invalidator) is configured the event is broadcast so every other engine instance does the same. Entries also expire on the configured `cacheTTL`. See [engine caching](/duck-iam/advanced/engine/caching).
 
 ## Calling it yourself
 

@@ -1,0 +1,497 @@
+---
+title: File adapter
+description: Single-JSON-file adapter for CLIs, dev fixtures, and single-process apps - options, on-disk format, path hardening, and the durability and concurrency caveats
+section: Adapters
+---
+
+`IamFileAdapter` persists the whole authorization store as one human-editable JSON file. It reads through an in-memory copy, which it reads again whenever the file changed, and rewrites the entire document on every mutation. That makes it ideal for a CLI that ships pre-baked policies or a fixture committed to a repo, and a poor fit for anything that writes often from more than one process.
+
+## When to use it
+
+Good fits:
+
+- CLI tools that ship pre-baked policies alongside the binary
+- Dev fixtures committed to a repo and reviewed as a diff
+- Single-process apps: Electron, desktop daemons, sidecars
+- Tests that need persistence between assertions but not between runs
+
+Bad fits:
+
+- Several processes or instances that write - a write that keeps meeting another's is refused with `IAM_FILE_STORE_CHANGED`, and with no lock another process's write that lands just before a rename is lost
+- A Next app that builds an engine per bundle - keep one on `globalThis` instead, as the Next setup shows
+- Write-heavy workloads - every mutation serialises the whole document
+- Anything needing transactional updates across policies, roles, and assignments - there is no `withClient` here, so `engine.withTransaction` throws the coded `IAM_ENGINE_ADAPTER_NOT_TRANSACTIONAL`
+- Anywhere the store must survive a crash on a driver with no `rename`
+
+## Install
+
+No dependency beyond the package - you supply the filesystem driver yourself.
+
+<PackageManagerTabs bun="bun add @gentleduck/iam" npm="npm i @gentleduck/iam" pnpm="pnpm add @gentleduck/iam" yarn="yarn add @gentleduck/iam" />
+
+```ts
+import { IamFileAdapter, iamFileAdapter } from '@gentleduck/iam/adapters/file'
+import type { IamFile } from '@gentleduck/iam/adapters/file'
+```
+
+## Set up
+
+```ts check=needs-service:file-system
+import * as path from 'node:path'
+import { IamEngine } from '@gentleduck/iam'
+import { IamFileAdapter } from '@gentleduck/iam/adapters/file'
+
+const stateDir = '/var/lib/myapp'
+
+const adapter = new IamFileAdapter({
+  fs: await import('node:fs/promises'),
+  path: path.join(stateDir, 'iam.json'),
+  rootDir: stateDir,
+  onPolicyError: (err, ctx) => console.error('unreadable iam row', ctx.rowId, err),
+})
+
+const engine = new IamEngine({ adapter })
+
+await adapter.savePolicy({
+  id: 'allow-read',
+  name: 'Allow Read',
+  algorithm: 'deny-overrides',
+  rules: [
+    { id: 'r1', effect: 'allow', priority: 10, actions: ['read'], resources: ['post'], conditions: { all: [] } },
+  ],
+})
+
+const allowed = await engine.can('user-1', 'read', { type: 'post', attributes: {} })
+```
+
+<Callout tone="warning" title="Only the last directory is created">
+  The adapter calls `mkdir` on the immediate parent **without** `{ recursive: true }`, so a missing grandparent is an error rather than a silently created deep tree. Here the first write creates `/var/lib/myapp` when it is missing. If `/var/lib` is missing too, that write fails with `IAM_FILE_MKDIR_FAILED` (`meta: { path: '/var/lib/myapp', code: 'ENOENT' }`). Create the deeper path in your deploy step.
+
+  The folder is made with mode `0700`, as a new store is made `0600`. Up to 6.0.0 it was made with no mode, so under umask 0 it was `0777` with no sticky bit, and another local user could replace the store in it. A driver whose `mkdir` takes no options makes it as before.
+</Callout>
+
+## What it stores
+
+One JSON object with four maps, and a `policyOrder` list when it is needed, indented by two spaces so it stays diffable and hand-editable. Indentation stops at twelve levels, and a value nested deeper is written on one line, so a row nested near the depth limit does not grow the file a hundred times its size. A store of ordinary depth is written as `JSON.stringify(state, null, 2)` writes it, byte for byte.
+
+```json
+{
+  "policies": {
+    "allow-read": {
+      "id": "allow-read",
+      "name": "Allow Read",
+      "algorithm": "deny-overrides",
+      "rules": [
+        {
+          "id": "r1",
+          "effect": "allow",
+          "priority": 10,
+          "actions": ["read"],
+          "resources": ["post"],
+          "conditions": { "all": [] }
+        }
+      ]
+    }
+  },
+  "roles": {
+    "viewer": {
+      "id": "viewer",
+      "name": "Viewer",
+      "permissions": [{ "action": "read", "resource": "post" }]
+    }
+  },
+  "assignments": {
+    "user-1": [{ "role": "viewer" }, { "role": "editor", "scope": "org-acme" }]
+  },
+  "attributes": {
+    "user-1": { "department": "engineering", "status": "active" }
+  }
+}
+```
+
+Points that matter when you edit it by hand:
+
+- **`policies` and `roles` are keyed by id**, and the adapter reads rows back by their *map key*, not by the `id` field inside the row. Keep them the same: a row whose `id` is not its key is refused like a broken row, so the file does not load and every check is denied until you fix it. It used to load, and a role block copied under a new key that kept the old `id` replaced the original for everyone who held it.
+- **Policies list in the order they were saved.** A new policy goes last, and a policy saved again keeps its place; one deleted and saved again goes last. That order matters under `policyCombine: 'first-applicable'`, where the first policy that applies decides. A JSON object lists whole-number keys such as `"2024"` first whatever their place in the file, so when the keys alone would not keep the order, the adapter writes it as a top-level `"policyOrder": ["deny-drafts", "2024"]`. An id it names that is not in `policies`, or names twice, is skipped, and a policy it leaves out lists after the rest in key order. A `policyOrder` that is not a list of strings is refused with `IAM_FILE_STORE_FIELD_INVALID`, `field: 'policyOrder'`, so the file does not load. A file without it, as 6.0.0 wrote them all, lists in key order, as 6.0.0 did; the next write keeps that order and adds the list if it needs one. Up to 6.0.0 a policy `2024` saved after a deny listed before it, and under first-applicable its allow won.
+- **Assignments carry the scope inline.** An entry with no `scope` is a global grant and surfaces through `getSubjectRoles`; an entry with a `scope` surfaces only through `getSubjectScopedRoles`. A `scope` must be a non-empty string when present. An entry with any other key, such as a misspelt `Scope` or an `expiresAt` the store has no place for, makes its row corrupt: reads of that subject throw `IAM_FILE_ASSIGNMENTS_CORRUPT`. Up to 6.0.0 such an entry loaded as a global grant with no end, and the next write erased the key.
+- **Missing top-level keys are fine.** `{}` is a valid store; every map that is absent or `null` defaults to empty with no warning.
+- **Unknown top-level keys are not.** The store holds `policies`, `roles`, `assignments`, `attributes` and `policyOrder`. Any other key, such as a misspelt `Assignments`, makes the store refused as `IAM_FILE_STORE_CORRUPT` with `got: 'unknown key'`, and the key is reported. Up to 6.0.0 it was read as if it were not there, so a ban kept under the misspelt key lifted with no report.
+- **Give each key once.** A key given twice in one object, at any depth, makes the store refused as `IAM_FILE_STORE_CORRUPT` with `got: 'duplicate key'`, and the key is reported. `JSON.parse` keeps the later copy with no word, so up to 6.0.0 a grant pasted below a subject's suspension lifted it, and the next write erased the lost copy.
+- **A byte-order mark is fine.** One leading U+FEFF, as a Windows editor saves UTF-8, is dropped before the file is parsed, and the next write leaves it out. A store that still does not parse is reported as not JSON, with a BOM or UTF-16 named as a likely cause. Up to 6.0.0 the mark made the store refused as corrupt.
+- **A hand edit is picked up at the next adapter call.** The adapter stats the file on every call and reads it again when its inode, size or modification time changed, and a write starts from the file as it is, so it keeps your edit. The engine's caches still answer until their entries expire after `cacheTTL`, or until `engine.cache.invalidate()`. With a driver that has no `stat`, or whose `stat` reports no `size` or `mtimeMs`, the adapter reads the file once and the next write overwrites your edit: edit while the process is stopped. Up to 6.0.0 that was so with every driver.
+- **A damaged attributes or assignments row is written back verbatim.** The `corruptAttributes` and `corruptAssignments` markers are runtime-only and never reach the file; the raw value stays exactly as it was on every flush. Otherwise an unrelated write would quietly repair a store the adapter had refused to read.
+
+## Options
+
+### `IamFile.IInit`
+
+| Option | Type | Default | Meaning |
+|---|---|---|---|
+| `path` | `string` | required | **Absolute** path of the JSON store. Rejected if it is not absolute, or if any segment is `..`, or if `rootDir` is set and it escapes it. The file is created on first write. |
+| `rootDir` | `string` | `undefined` | Absolute containment root. When set, `path` must resolve inside it, re-checked through `realpath` on every write, and on a read that goes to disk. When omitted the adapter accepts any absolute path and logs one `console.warn` per process. |
+| `fs` | `IamFile.IFS` | required | The filesystem driver. Pass `await import('node:fs/promises')` in Node or Bun, or any object with the same shape. Left out, the constructor throws a `TypeError`; up to 6.0.0 the adapter was built and every check failed. |
+| `onPolicyError` | `(err: Error, ctx: { adapter: 'file'; rowId: string }) => void` | `undefined` | Called for every malformed row found at load time. Without it the adapter falls back to `console.warn` with the message ``[@gentleduck/iam:file] malformed row "<id>": <reason>``. |
+
+<Callout tone="info" title="Set rootDir whenever the path is derived from input">
+  `rootDir` is what stops a caller-supplied path component from steering the store somewhere else, and it is the only defence against a symlink swapped in after the first read. Since 2.1.0 the containment check runs before **every** write and on every read that goes to disk, not just the first.
+</Callout>
+
+### `new IamFileAdapter(init)`
+
+```ts check=excerpt
+class IamFileAdapter<
+  TAction extends string = string,
+  TResource extends string = string,
+  TRole extends string = string,
+  TScope extends string = string,
+  TFS extends IamFile.IFS = IamFile.IFS,
+> implements IamAdapter.IAdapter<TAction, TResource, TRole, TScope> {
+  constructor(init: IamFile.IInit<TFS>)
+}
+```
+
+The constructor is synchronous and does no I/O, but it does validate `init.path` and **throws** on a bad one - see [Path hardening](#path-hardening). The factory `iamFileAdapter(init)` is equivalent and propagates the same constructor errors.
+
+### `IamFile.IFS`
+
+The minimal `node:fs/promises` surface the adapter uses. `realpath` is optional; when it is absent - as in most test fakes - the symlink half of the containment check is skipped and only the constructor's textual check applies.
+
+```ts
+export interface IFS {
+  readFile(path: string, encoding: 'utf8'): Promise<string>
+  /**
+   * Gets `{ encoding: 'utf8', mode }` when it creates a file and the driver has `stat` and `chmod`, and plain 'utf8'
+   * otherwise. With `flag: 'wx'` it must fail with EEXIST when anything is at `path`, a link included.
+   */
+  writeFile(
+    path: string,
+    data: string,
+    options: 'utf8' | { encoding: 'utf8'; mode?: number; flag?: 'wx' },
+  ): Promise<void>
+  /** Gets `{ mode: 0o700 }`, never `recursive`, so it creates the store's own folder and nothing above it. */
+  mkdir(path: string, options?: { recursive?: boolean; mode?: number }): Promise<unknown>
+  /** Optional. Used for the rootDir symlink check when available. */
+  realpath?(path: string): Promise<string>
+  /** Optional, used with realpath. Tells a link whose target is not there yet from nothing at all. */
+  lstat?(path: string): Promise<{ isSymbolicLink(): boolean }>
+  /** Optional. Its absence turns the tmp-file-plus-rename write into an in-place overwrite. */
+  rename?(from: string, to: string): Promise<void>
+  /**
+   * Optional, used with chmod. Without both, a write gives the store the driver's default mode.
+   * `ino`, `size` and `mtimeMs` tell the adapter that the file changed since it read it.
+   */
+  stat?(path: string): Promise<{ mode: number; uid?: number; gid?: number; ino?: number; size?: number; mtimeMs?: number }>
+  /** Optional, used with stat. Sets the temp file's mode before the rename. */
+  chmod?(path: string, mode: number): Promise<void>
+  /** Optional, used with stat and chmod. Gives the temp file the store's owner and group before the rename. */
+  chown?(path: string, uid: number, gid: number): Promise<void>
+  /** Optional. Removes the temp file when the store changed while it was written, so the write can start again. */
+  unlink?(path: string): Promise<void>
+}
+```
+
+Each optional member disables a protection when absent, which is the reason to pass the real `node:fs/promises` rather than a hand-rolled driver in production. A driver written for 6.0.0, with none of the new members, still works as it did.
+
+A driver that adds `stat` and `chmod` takes on a few things with them:
+
+- **`writeFile` gets an options object** for a file it creates, `{ encoding: 'utf8', mode }`, instead of `'utf8'`, so it has to accept both.
+- **Errors fail the write.** An error from `stat` other than `ENOENT`, or from `chmod`, rejects the admin call, and as for any failed write nothing of it stays in memory. An error from `stat` fails a read too, with `IAM_FILE_READ_FAILED`, since the adapter stats the store on every call. A refused `chown` does not fail the write: the store loses its group bits instead.
+- **`stat` should report `size` and `mtimeMs`,** as `node:fs/promises` does, and `ino` too. Without them the adapter cannot see that another process or another adapter wrote the file, and reads it once, as up to 6.0.0.
+- **The temp file is only as narrow as the driver makes it.** The adapter creates it with the owner's bits alone and widens it to the store's mode after `chown`, but a `writeFile` that ignores `mode` leaves it at the driver's default until the `chmod`.
+- **`stat` should report `uid` and `gid`.** Without `gid` the adapter cannot tell whether the temp file is in the store's group, so the store loses its group bits at every write.
+
+`realpath` answers `ENOENT` for a link whose target is not there yet, the same as for nothing at all. So with `rootDir` set, the adapter asks `lstat` about each part of the path that `realpath` reports missing, and refuses one that is a link, with `meta.reason: 'dangling-symlink'`. A driver without `lstat` and without `rename` creates a new store with `flag: 'wx'`, which fails on such a link rather than follow it, and the adapter refuses the write the same way. Up to 6.0.0 neither happened, and a link inside `rootDir` that pointed out of it took the first write.
+
+An in-memory driver, the shape the package's own tests use:
+
+```ts
+import { type IamFile, IamFileAdapter } from '@gentleduck/iam/adapters/file'
+
+function makeMemoryFS(initial?: string): IamFile.IFS {
+  const files = new Map<string, string>()
+  if (initial) files.set('/store.json', initial)
+  return {
+    async readFile(p) {
+      const v = files.get(p)
+      if (v == null) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+      return v
+    },
+    async writeFile(p, data) {
+      files.set(p, data)
+    },
+    async mkdir() {},
+  }
+}
+
+const adapter = new IamFileAdapter({ path: '/store.json', fs: makeMemoryFS('{}'), rootDir: '/' })
+```
+
+The same seam takes an S3-backed or encrypted driver. Give it `rename` and the adapter does the atomic swap itself - see [Write durability](#write-durability).
+
+### `IamFile.IState`
+
+The on-disk shape, exported so you can type a migration script. It is not a wire API and the adapter does not version it.
+
+```ts check=excerpt
+export interface IState<TAction extends string, TResource extends string, TRole extends string, TScope extends string> {
+  policies: Record<string, AccessControl.IPolicy<TAction, TResource, TRole>>
+  /** Policy ids in the order they were saved. On disk only when the keys of `policies` alone would not keep it. */
+  policyOrder?: string[]
+  roles: Record<string, AccessControl.IRole<TAction, TResource, TRole, TScope>>
+  assignments: Record<string, Array<{ role: TRole; scope?: TScope }>>
+  attributes: Record<string, IamPrimitives.Attributes>
+  /** Runtime only, never serialised: subject id to the raw corrupt value, written back verbatim on every flush. */
+  corruptAttributes?: Map<string, unknown>
+  /** The same for a malformed assignments row. */
+  corruptAssignments?: Map<string, unknown>
+}
+```
+
+## What it supports
+
+Every adapter page has these rows, in this order. [Choosing an adapter](/duck-iam/adapters/comparison#feature-matrix) sets all six side by side, and [the adapters overview](/duck-iam/adapters#optional-methods-and-their-fallbacks) says what the engine does when a method is missing.
+
+| Capability | File |
+| --- | --- |
+| Survives a restart | Yes, one JSON file. |
+| Several processes writing | No. Keep writes to one process: a write that keeps meeting another is refused with `IAM_FILE_STORE_CHANGED`, and there is no lock. |
+| Joins a transaction (`withClient`, for `engine.withTransaction`) | No: `engine.withTransaction` throws `IAM_ENGINE_ADAPTER_NOT_TRANSACTIONAL`. |
+| Grant windows (`startsAt`, `expiresAt`) | Refused with `IAM_ASSIGN_OPTIONS_UNSUPPORTED`. |
+| Per-grant attributes | Refused with `IAM_ASSIGN_OPTIONS_UNSUPPORTED`. |
+| `getSubjectGrantBoundary` | No: a subject is cached for the full `cacheTTL`. |
+| Scoped grants (`getSubjectScopedRoles`) | Yes. |
+| Scope move in one write (`updateAssignmentScope`) | Yes. |
+| Batch assign (`assignRoleMany`) | No: the engine writes one row at a time. |
+| Batch revoke (`revokeRoleMany`) | No: the engine writes one row at a time. |
+| Two `setSubjectAttributes` at once | Both land within one process, since writes are queued. Keep writes to one process. |
+| Import checks (`assertWritableId`, `assertWritableRow`, `assertWritableGrant`, `idsKeptAsOne`) | None. |
+| Unreadable rows reported (`onPolicyError`) | Yes, or `console.warn` without a hook. |
+| Cancels on `opts.signal` | Ignored. |
+
+## Write durability
+
+Every mutation is a full read-modify-write of the entire document.
+
+<MermaidDiagram chart={`sequenceDiagram
+    participant E as "IamEngine admin"
+    participant A as "IamFileAdapter"
+    participant C as "in-memory cache"
+    participant F as "fs driver"
+    E->>A: "savePolicy(policy)"
+    A->>F: "stat(path)"
+    A->>C: "the state, read again if the file changed"
+    C-->>A: "the state as it is on disk"
+    A->>A: "copy of the state, with the policy"
+    A->>A: "_assertWithinRoot() via realpath"
+    A->>F: "mkdir(parentDir) - non recursive"
+    F-->>A: "EEXIST is the happy path"
+    A->>F: "writeFile(path + .tmp, JSON.stringify(copy, null, 2))"
+    A->>F: "stat(path) - changed? unlink the tmp and start again"
+    A->>F: "rename(tmp, path) - when the driver has it"
+    F-->>A: "ok"
+    A->>C: "the copy becomes the state"
+    A-->>E: "resolved"
+    Note over A,C: "a rejected write leaves the state as it was"`} />
+
+When the driver exposes `rename`, the write is not an overwrite: the adapter writes `${path}.<base36-time>-<random>.tmp` and renames it over the store, so a crash mid-write leaves the previous file intact rather than a truncated one that would load as zero policies - that is, as if every deny had been deleted. Without `rename` it writes in place, which a crash can truncate. That is the reason to pass the real `node:fs/promises`.
+
+When the store's path is a link to the file, as a deploy that links shared files into each release makes it, the write lands on the file the link leads to: the temp file is made beside that file and renamed over it, so the link stays a link. Under a `rootDir`, a target outside the root is refused, and checked again right before the write. Up to 6.0.0 the rename replaced the link with a plain file at the first write, the next deploy linked the shared file back, and every grant revoked since was back.
+
+A write keeps the store's file mode, owner and group when the driver has `stat` and `chmod`, as `node:fs/promises` does. The rename gives the store the temp file's, so the adapter reads the store's first. It creates the temp file with the owner's bits alone, gives it the store's owner and group with `chown`, and then sets the store's mode, since the umask can clear bits when a file is created. Only a process running as root can keep another user as the owner; any other process becomes the store's owner, and keeps its group when the process is in that group. When the group cannot be kept, because the process is not in it or the driver has no `chown`, the store loses its group bits. It would otherwise be readable by the group the temp file got: the process's group, or the folder's on macOS and BSD and under a setgid folder. A new store is created `0600`, also by a driver without `rename`, and a write in place keeps an existing store's mode, owner and group.
+
+Before this, the temp file got the process default, so a store kept at `0600` became `0644`, readable by every local user, after the first admin write, and a store kept at `0640` for a small group of readers moved to the process's group. ACLs and extended attributes are still not copied: a store that relies on an ACL for its readers loses it at the first write, as it always has. A driver without `stat` and `chmod` still gets the default mode. A store that an earlier version wrote to may already be `0644`, or in the wrong group: check its mode and group after you upgrade and set them back with `chmod` and `chgrp`, because a write now keeps whatever the file has.
+
+Stop every 6.0.0 process that uses the file before the first 6.1.0 process writes to it, and check the mode and group only after the last one has stopped. A 6.0.0 process answers from the copy it read when it started, so its next write puts back what that copy had, a revoke made through 6.1.0 included, and it gives the store the default mode again.
+
+Three consequences either way:
+
+- **Write cost is proportional to the whole store, not the change.** Assigning one role serialises every policy, role, assignment, and attribute. A store with thousands of policies pays that on every admin call.
+- **The realpath containment check runs on every write**, not only the first, so a file swapped for a symlink after startup cannot steer later writes outside `rootDir`.
+- **A write is seen only once it is on disk.** Every mutating method - `savePolicy`, `deletePolicy`, `saveRole`, `deleteRole`, `assignRole`, `revokeRole`, `updateAssignmentScope`, `setSubjectAttributes` - builds its change on a copy of the state and makes the copy the state reads see only after the rename. A failed write rejects with the driver's errno and leaves nothing behind. Up to 6.0.0 a write changed the state first, so a read in between answered from a write that could still fail, and a failed write discarded the whole state.
+
+A write queued behind a failing one starts from the file as it is and lands normally. Up to 6.0.0 it rejected with `IAM_FILE_STATE_DISCARDED`, which the file adapter no longer throws.
+
+### Attribute reads are copies
+
+`getSubjectAttributes` returns a copy of the cached bag, and `setSubjectAttributes` copies the patch you pass in. That matters more here than on the other adapters: the cache *is* the store, and every write puts the whole of it on disk, so an edit to a shared bag would reach the file on the next write of any kind, for any subject. Editing what you got back changes nothing in the adapter.
+
+## Concurrency
+
+**Readers in other processes see a write at their next adapter call.** Every adapter call stats the file, and the adapter reads it again when its inode, size or modification time changed. Every write renames a new file into place, so its inode changes each time. A reader's next adapter call comes when its engine's cache entry expires after `cacheTTL`, when an [invalidator](/duck-iam/advanced/redis-invalidator) message arrives, or after `engine.cache.invalidate()`. Up to 6.0.0 the adapter read the file once and answered from that copy until the process ended, so a revoke made by another process was honored there with no time limit, invalidator and `engine.cache.invalidate()` included.
+
+**A write starts from the file as it is.** The adapter applies its one change to the store as it is on disk, and checks again just before it renames its temp file into place. When another write landed meanwhile, it removes its temp file and starts over, up to five times, and then refuses with `IAM_FILE_STORE_CHANGED` (`meta: { path, attempts }`) and writes nothing. So a write from a process that read the file before another process's revoke no longer puts the grant back. There is still no lock: another process's write that lands in the instant between that last check and the rename is lost, a revoke included, so the grant is back on disk. A driver without `unlink` checks only before it writes its temp file. So keep writes to one process. Other processes may read the file, and see each write at their next adapter call; several processes that write belong on a database adapter.
+
+**Adapters over one file in one process share one state.** They share what they read, and every read of the file and every write goes through one queue, in the order they came, through a registry on `globalThis`, so every copy of the package in the process finds it: each Next bundle, and the ESM and the CommonJS build. A write through one is seen by the others at once, and their writes do not race. They share when they are given the same driver: `await import('node:fs/promises')` and `require('node:fs/promises')` count as one, a driver object of your own as another. They share by the file's own path, with every link resolved, so a path through a link, or in another case on a case-insensitive volume, finds the same state. Until the file is there, an adapter uses its folder's own path with the name joined on, and looks again at each call; it looks again at every write too, so a link pointed elsewhere moves it at its next write. A driver without `realpath` shares by the path as written. Up to 6.0.0 two spellings of one path kept two states and two queues, and one's write could put back a grant the other revoked. Each still checks its own `rootDir` before it answers. A Next app holds one adapter per bundle, and up to 6.0.0 each was a separate copy of the file: a revoke through one was honored through the others with no time limit, and a write through another put the grant back on disk.
+
+**What needs `stat`.** A driver whose `stat` reports `size` and `mtimeMs`, as `node:fs/promises` does, sees every change. Without them, or without `stat`, each adapter reads the file once, as up to 6.0.0; adapters over one file in one process still share what they read and write.
+
+Within one process:
+
+- **Concurrent reads are coalesced.** A read that finds the file unchanged answers from the shared state without waiting. Reads that must read the file wait their turn in the queue, and those behind the first find it read, so a burst of cold reads reads the file once; the tests assert this. A failed read is not kept, so a transient failure, a symlink-escape rejection included, cannot pin the adapter in a broken state - a later read retries from scratch.
+- **Writes are serialised and independent.** One write finishes its rename before the next begins, so at most one `.tmp` file is being written at a time. Each builds its own copy of the state, and readers keep answering from what is on disk until the rename is done.
+- **Reads of the file and writes wait for each other.** That is the cost of the queue: a write waits for a read of the file that came before it, and such a read waits for a write in progress. In return the file only gets newer from one to the next, so no read can put back a state from before a revoke. Up to the queue, a read that began before a revoke and finished after it could hand that state to a write, which put the grant back.
+- **The engine adds its own coalescing on top.** Cold subject loads for the same subject collapse into one adapter call. Each adapter call costs one `stat`, and a read of the file only when it changed.
+
+**Next.js.** The file adapter fits a Next app only when the app keeps one engine on `globalThis`, as the [Next setup](/duck-iam/server/next#set-up) shows. The adapters in the bundles share one state, but each bundle's engine has its own caches, so without it a revoke stays granted in the other bundles until their `cacheTTL` runs out. The adapter cannot run in Edge middleware at all, since it needs `node:fs`.
+
+If you need concurrent writers, the answer is a different adapter, not a lock file:
+
+- Several processes that write, on one machine or on several instances - [Redis](/duck-iam/adapters/redis), [Prisma](/duck-iam/adapters/prisma), or [Drizzle](/duck-iam/adapters/drizzle).
+- Hand-editable JSON *and* horizontal scale - keep the JSON in version control as the source, and write a [custom adapter](/duck-iam/adapters/custom) that reads a deployed artefact while writes go through your CI pipeline.
+
+## Path hardening
+
+The constructor rejects a bad `path` before any I/O happens. Every row below throws `IAM_FILE_PATH_INVALID`, distinguished by `meta.reason`:
+
+| Input | `meta.reason` | Other `meta` fields |
+|---|---|---|
+| A segment equal to `..` | `'dotdot-segment'` | `path` |
+| `path.resolve(path)` does not land on an absolute path | `'not-resolvable-absolute'` | `path` |
+| A relative path | `'not-absolute'` | `path` |
+| A `rootDir` that is not absolute | `'rootdir-not-absolute'` | `rootDir` |
+| A `path` outside `rootDir` | `'escapes-rootdir'` | `path` (resolved), `rootDir` (resolved) |
+| At read or write time: the path resolves outside `rootDir` | `'symlink-escapes-rootdir'` | `path` (canonical), `rootDir` (canonical) |
+| At read or write time: a part of the path is a link whose target is not there yet | `'dangling-symlink'` | `path` (that part) |
+
+`..` is checked textually *before* `path.resolve`, because `resolve` would collapse it and hide the intent. At read and write time `_assertWithinRoot` canonicalises through `realpath` (falling back to the parent directory when the file does not exist yet, and to the folder above when the parent is missing too) and throws the same `IAM_FILE_PATH_INVALID` with `meta.reason: 'symlink-escapes-rootdir'` if the canonical path is outside. A write that makes the parent directory checks again before it writes into it. Up to 6.0.0 a missing parent skipped the check, so a link inside `rootDir` that pointed out of it took the first write outside the root. Only a whole `..` segment leaves the root: since 6.1.0 a folder named `..data` inside it is accepted. A non-`ENOENT` `realpath` failure - `ELOOP`, `EACCES` - propagates rather than falling through to the parent, so a hostile link cannot bypass the check by failing.
+
+Omitting `rootDir` logs once per process:
+
+```
+[@gentleduck/iam:file] IamFileAdapter constructed without rootDir. Any caller deriving the path from request data should set rootDir for defence in depth.
+```
+
+The warning deliberately does not echo the resolved path, so log scrapers cannot use it as a path-existence oracle, and it fires at most once so operators do not learn to filter it out.
+
+## Errors
+
+The codes every adapter shares are in [thrown errors](/duck-iam/adapters#thrown-errors). The file adapter's own:
+
+| Code | When |
+| --- | --- |
+| `IAM_FILE_PATH_INVALID` | A `path` or `rootDir` the constructor refuses, or a path that resolves outside `rootDir` at read or write time. `meta.reason` says which; see [path hardening](#path-hardening). |
+| `IAM_FILE_READ_FAILED` | The file cannot be read, or is gone after this process read or wrote it. |
+| `IAM_FILE_MKDIR_FAILED` | The store's folder cannot be made, as when the folder above it is missing. |
+| `IAM_FILE_STORE_CORRUPT` | The file is not JSON, gives a key twice, or its root is not an object. |
+| `IAM_FILE_STORE_FIELD_INVALID` | `policies`, `roles`, `assignments`, `attributes` or `policyOrder` has the wrong shape. |
+| `IAM_FILE_ASSIGNMENTS_CORRUPT` | One subject's assignments row is malformed. Only that subject's reads and writes throw. |
+| `IAM_FILE_STORE_CHANGED` | Another process kept writing the file while a write ran, five times over. Nothing was written. |
+
+The table below says which of them each kind of bad data gives, and what is reported through `onPolicyError`.
+
+### Loading and validation
+
+Every read goes through `_loadState`, which is where the adapter decides what to trust. Not every problem is treated the same way: a missing file is normal, a damaged assignments or attributes row refuses the reads of that one subject, and a damaged policy row, role row or *file* refuses to load.
+
+<MermaidDiagram chart={`flowchart TD
+    START["first read"] --> ROOT{"realpath inside rootDir?"}
+    ROOT -- "no" --> ESC["throw: IAM_FILE_PATH_INVALID (symlink-escapes-rootdir)"]
+    ROOT -- "yes" --> RD["fs.readFile"]
+    RD -- "ENOENT" --> EMPTY["empty store, cached"]
+    RD -- "other errno" --> IOERR["throw: IAM_FILE_READ_FAILED"]
+    RD -- "ok" --> JSONP{"valid JSON?"}
+    JSONP -- "no" --> CORRUPT["report + throw: IAM_FILE_STORE_CORRUPT"]
+    JSONP -- "yes" --> ISOBJ{"root is an object?"}
+    ISOBJ -- "no" --> CORRUPT
+    ISOBJ -- "yes" --> FIELDS{"each field an object, null or missing?"}
+    FIELDS -- "no" --> BADFIELD["throw: IAM_FILE_STORE_FIELD_INVALID"]
+    FIELDS -- "yes" --> ROWS["validate each policy and role row"]
+    ROWS -- "a bad one" --> BADROW["report + throw: IAM_UNREADABLE_POLICY or IAM_UNREADABLE_ROLE"]
+    ROWS -- "all good" --> PARSE["parse assignments and attributes, mark the subject of a bad row"]
+    PARSE --> CACHE["cache the state"]`} />
+
+Reading the branches from the top: the containment check runs first, so a hostile symlink is rejected before any bytes are read. `ENOENT` is the only recoverable read error - a file never seen in this process becomes an empty store. Once the file has been read or written in the process, a missing file is refused as `IAM_FILE_READ_FAILED` with `code: 'ENOENT'` and a `detail` that says to replace the store by a rename. Nothing is cached and nothing is written, and the store reads again once the file is back. A deploy that removes the store and then copies the new one in leaves a moment with no file, and up to 6.0.0 a read in that moment cached an empty store: no policies, so a suspended user was let in for a `cacheTTL`. Any other errno (`EACCES`, `EISDIR`, `EIO`) throws `IAM_FILE_READ_FAILED` (`meta: { code, detail }`) rather than presenting an empty store, because an empty store means "deny everything" under `defaultEffect: 'deny'` and "allow everything" under `'allow'`. A file that exists but is not parseable JSON, or whose root is not an object, throws `IAM_FILE_STORE_CORRUPT` (`meta: { path, reason: 'parse-failed' | 'not-object', got? }`) and - crucially - does **not** populate the cache, so a later write cannot overwrite a recoverable file: a write starts from the file, so it throws too. A bad policy or role row throws the same way, with the cache left empty.
+
+### What happens to bad data
+
+| Situation | Result | Reported |
+|---|---|---|
+| File does not exist, and was never read or written in this process | empty store, then created on first write | no |
+| File is gone after it was read or written in this process | throws `IAM_FILE_READ_FAILED` (`meta: { code: 'ENOENT', detail }`); nothing is cached or written, and it reads again once the file is back. Replace a store by a rename, never by removing it first | no |
+| `readFile` fails with a non-`ENOENT` errno | throws `IAM_FILE_READ_FAILED` (`meta: { code, detail }`); nothing is cached, so a later read can still succeed | no |
+| File is not valid JSON, after one leading byte-order mark is dropped | throws `IAM_FILE_STORE_CORRUPT` (`meta: { path, reason: 'parse-failed' }`) | yes, with the path as `rowId` |
+| A key is given twice in one object, or the root has a key besides the five the store holds | throws `IAM_FILE_STORE_CORRUPT` (`meta: { path, reason: 'parse-failed', got: 'duplicate key' \| 'unknown key' }`) | yes, with the path as `rowId` and the key named |
+| Root is an array, string, or `null` | throws `IAM_FILE_STORE_CORRUPT` (`meta: { path, reason: 'not-object', got }`) | yes |
+| `policies`, `roles`, `assignments` or `attributes` is present, not `null`, and not an object | throws `IAM_FILE_STORE_FIELD_INVALID` (`meta: { field, got }`). An empty list counts too: write `{}`, or leave the field out | no |
+| `policyOrder` is present, not `null`, and not a list of strings | throws `IAM_FILE_STORE_FIELD_INVALID` with `field: 'policyOrder'`, since the order decides under first-applicable | no |
+| A **policy** row fails `parsePolicyRow` | reported, then the read **throws** `IAM_UNREADABLE_POLICY` (`meta: { adapter: 'file', policyId, detail }`) - no policy is returned | yes, with the row's key and the validator's issues |
+| A **role** row fails `parseRoleRow` | reported, then the read **throws** `IAM_UNREADABLE_ROLE` (`meta: { adapter: 'file', roleId, detail }`) - no role is returned | yes, with the row's key and the validator's issues |
+| A policy or role row is valid, but its `id` is not the key it is stored under | the same as a row that fails to parse: reported, then the read **throws** `IAM_UNREADABLE_POLICY` or `IAM_UNREADABLE_ROLE`, with the key as `policyId` or `roleId` | yes, with the row's key, and a `detail` that names the `id` |
+| One `assignments` entry is malformed, or has a key besides `role` and `scope` | that subject is marked corrupt: reading or changing its roles **throws** `IAM_FILE_ASSIGNMENTS_CORRUPT` (`meta: { subjectId }`). The row stays in the file as it was, so repair it there | yes, with the index of the entry |
+| One `attributes` row is not an object, or holds a value nested deeper than one flat record | that subject is marked corrupt; `getSubjectAttributes` **throws** `IAM_ATTRIBUTES_CORRUPT` (`meta: { adapter: 'file', subjectId, reason: 'not-object' }`) until it is repaired, as the sample below shows. `setSubjectAttributes` refuses such a value, so only an edit of the file or a 6.0.0 write makes one. In 6.0.0 the write took it, a restart found the row corrupt, and the next write replaced the row, a deny attribute such as `suspended` with it | yes |
+| Subject id is `__proto__` or `constructor` | reads return `[]` / `{}`; writes do not touch `Object.prototype` | no |
+
+The throws are deliberate. A corrupt `policies` field throws rather than loading empty, because zero policies reads as "no denies exist", and a malformed policy *row* throws for the same reason. A malformed role row or assignments entry throws because a deny can select on a role's id: lose the role, and that deny can stop applying. And a corrupt attributes row throws instead of returning `{}`, because `{}` would silently strip every ABAC condition about that subject - which usually widens access. An `assignments` or `attributes` field that is not an object would do both to everybody, so it throws too, and no write replaces it.
+
+A write repairs an attributes row only when the row is an object and the write names each key that does not read. It keeps the keys that do, so a `suspended` beside the broken key stays. Say the row is `{ "suspended": true, "team": { "lead": { "id": "u-1" } } }`, where `team` nests one level too deep:
+
+```ts
+await adapter.setSubjectAttributes('user-bad', { tier: 'pro' }) // throws IAM_ATTRIBUTES_CORRUPT, nothing written
+await adapter.setSubjectAttributes('user-bad', { team: 'platform' })
+await adapter.getSubjectAttributes('user-bad') // { suspended: true, team: 'platform' } - repaired
+```
+
+Any other write onto a corrupt row throws `IAM_ATTRIBUTES_CORRUPT` and writes nothing, and a row that is not an object at all is repaired by hand in the file. Up to 6.0.0 a write of any key merged onto an empty bag, so the next write dropped every key of a corrupt row, `suspended` among them, and the subject was let in. To find such rows, read each subject in `attributes` with `adapter.getSubjectAttributes(id)` and note the ones that throw; each is also reported at load through `onPolicyError`, with the subject id as `rowId`.
+
+All the maps built during a load use `Object.create(null)`, so an attacker-controlled row id such as `__proto__` can neither read `Object.prototype` back nor pollute the prototype chain.
+
+## Limits
+
+- **Every write rewrites the whole file**, so its cost grows with the store, not with the change; see [write durability](#write-durability).
+- **One process writes.** Others may read, and see each write at their next adapter call; see [concurrency](#concurrency).
+- **No transactions.** There is no `withClient`.
+- **A crash can truncate the store** on a driver without `rename`.
+- **No Edge runtime.** The adapter needs `node:fs`.
+
+## Testing
+
+Give each test a folder of its own under the system's temp folder, and set `rootDir` to it:
+
+```ts check=needs-service:test-runner
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { IamEngine } from '@gentleduck/iam'
+import { IamFileAdapter } from '@gentleduck/iam/adapters/file'
+
+import { afterEach, beforeEach, expect, it } from 'vitest'
+
+let dir: string
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'iam-'))
+})
+afterEach(() => rm(dir, { recursive: true, force: true }))
+
+it('writes a grant to the file', async () => {
+  const fs = await import('node:fs/promises')
+  const adapter = new IamFileAdapter({ fs, path: join(dir, 'iam.json'), rootDir: dir })
+  await adapter.saveRole({ id: 'viewer', name: 'Viewer', permissions: [{ action: 'read', resource: 'post' }] })
+  await adapter.assignRole('alice', 'viewer')
+
+  const stored = JSON.parse(await fs.readFile(join(dir, 'iam.json'), 'utf8'))
+  expect(stored.assignments.alice).toEqual([{ role: 'viewer' }])
+})
+```
+
+Pass the real `node:fs/promises`: a fake without `realpath`, `stat` or `rename` turns off the checks this page describes. For engine tests that need no file, the [memory adapter](/duck-iam/adapters/memory) is simpler.
+
+## Gotchas
+
+- **The parent directory is not created recursively.** This is the most common first-run failure; create it in your deploy step.
+- **Keep writes to one process.** There is no lock, so another process's write can be lost, a revoke included.
+- **Replace a store by a rename, never by removing it first.** Once a process has read the file, a moment with no file makes its reads throw `IAM_FILE_READ_FAILED` until the file is back.
+- **A hand edit made while the process is running is kept** with a driver whose `stat` reports `size` and `mtimeMs`. With any other driver the next write overwrites it.
+- **A failed write leaves nothing behind,** and a write queued behind it starts from the file and lands.
+- **`IAM_FILE_STORE_CHANGED` means the file kept changing under a write.** Nothing was written; issue the write again, or move the writers to a database adapter.
+- **`assignRole` refuses a role that is not stored,** and refuses `scope: ''` and `scope: '*'` on a grant.
+- **`deleteRole` takes the subject grants with it,** and its id out of every other role's `inherits`.
+- **`revokeRole` without a scope removes every grant of that role**, scoped and unscoped, matching the cross-adapter contract.
+- **`IamAdapter.IAssignOptions` is refused, not ignored.** `startsAt` / `expiresAt` / `attributes` throw and name the option rather than being dropped. Use [Drizzle](/duck-iam/adapters/drizzle) for temporal grants.
+- **`IReadOptions.signal` is ignored.** There is nothing to cancel; the engine still enforces `adapterTimeoutMs`.
+
+## See also
+
+- [Memory adapter](/duck-iam/adapters/memory) - the same shape without persistence
+- [Custom adapter](/duck-iam/adapters/custom) - implement `IamAdapter.IAdapter` for any backend
+- [Choosing an adapter](/duck-iam/adapters/comparison) - the feature matrix across all six
+- [Validation](/duck-iam/advanced/validation) - the `parsePolicyRow` / `parseRoleRow` helpers behind the row checks

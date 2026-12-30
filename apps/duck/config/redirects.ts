@@ -27,6 +27,26 @@ export const redirects: Record<string, { redirect: { status: 301 | 302; to: stri
   '/duck-ui/components/faqs.md': { redirect: { status: 301, to: '/duck-ui/faqs.md' } },
   '/duck-ui/components/changelog.md': { redirect: { status: 301, to: '/duck-ui/changelog.md' } },
   '/sitemap-0.xml': { redirect: { status: 301, to: '/sitemap.xml' } },
+  // duck-iam's integration pages moved to top-level sections, as duck-auth's are.
+  '/duck-iam/integrations/adapters': { redirect: { status: 301, to: '/duck-iam/adapters' } },
+  '/duck-iam/integrations/adapters.md': { redirect: { status: 301, to: '/duck-iam/adapters.md' } },
+  '/duck-iam/integrations/adapters/**': { redirect: { status: 301, to: '/duck-iam/adapters/**' } },
+  '/duck-iam/integrations/server': { redirect: { status: 301, to: '/duck-iam/server' } },
+  '/duck-iam/integrations/server.md': { redirect: { status: 301, to: '/duck-iam/server.md' } },
+  '/duck-iam/integrations/server/**': { redirect: { status: 301, to: '/duck-iam/server/**' } },
+  '/duck-iam/integrations/client': { redirect: { status: 301, to: '/duck-iam/client' } },
+  '/duck-iam/integrations/client.md': { redirect: { status: 301, to: '/duck-iam/client.md' } },
+  '/duck-iam/integrations/client/**': { redirect: { status: 301, to: '/duck-iam/client/**' } },
+  '/duck-iam/integrations/observability/metrics': { redirect: { status: 301, to: '/duck-iam/advanced/metrics' } },
+  '/duck-iam/integrations/observability/metrics.md': { redirect: { status: 301, to: '/duck-iam/advanced/metrics.md' } },
+  '/duck-iam/integrations/invalidators/redis': {
+    redirect: { status: 301, to: '/duck-iam/advanced/redis-invalidator' },
+  },
+  '/duck-iam/integrations/invalidators/redis.md': {
+    redirect: { status: 301, to: '/duck-iam/advanced/redis-invalidator.md' },
+  },
+  '/duck-iam/integrations': { redirect: { status: 301, to: '/duck-iam/introduction' } },
+  '/duck-iam/integrations.md': { redirect: { status: 301, to: '/duck-iam/introduction.md' } },
   // A page's markdown was served from /llm/<page>; it is now a file at /<page>.md.
   '/llm/**': { redirect: { status: 301, to: '/**.md' } },
 }

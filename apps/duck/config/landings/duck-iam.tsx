@@ -55,7 +55,6 @@ export default function Landing() {
       packageName="@gentleduck/iam"
       slug="duck-iam"
       source="https://github.com/gentleeduck/duck-iam"
-      status="wip"
       title={title}
     />
   )

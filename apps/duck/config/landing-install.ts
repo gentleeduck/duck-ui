@@ -38,11 +38,13 @@ import { useDebounce } from '@gentleduck/hooks/use-debounce'`,
   'duck-iam': `# Install
 bun add @gentleduck/iam
 
-# Define a policy
-import { createEngine } from '@gentleduck/iam'
+# Define your actions, resources and roles
+import { createIam } from '@gentleduck/iam/core'
 
-export const iam = createEngine({
-  roles: { admin: ['*'], editor: ['post:write'] },
+export const access = createIam({
+  actions: ['read', 'update'] as const,
+  resources: ['post'] as const,
+  roles: ['viewer', 'editor'] as const,
 })`,
   'duck-lazy': `# Install
 bun add @gentleduck/lazy

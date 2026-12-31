@@ -45,8 +45,8 @@
   "name": "@gentleduck/registry-build",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/gentleeduck/gentleduck.git",
-    "directory": "packages/registry-build"
+    "url": "git+https://github.com/gentleeduck/duck-ui.git",
+    "directory": "packages/duck-registry-build"
   },
   "packageManager": "bun@1.3.10",
   "private": false,

@@ -65,9 +65,9 @@
     "access": "public"
   },
   "repository": {
-    "directory": "packages/duck-gen",
+    "directory": "packages/deprecated/duck-gen",
     "type": "git",
-    "url": "git+https://github.com/gentleeduck/duck-gen.git"
+    "url": "git+https://github.com/gentleeduck/duck-ui.git"
   },
   "scripts": {
     "build": "tsdown",

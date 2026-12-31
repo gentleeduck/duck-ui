@@ -80,6 +80,15 @@ Results published to the OpenSSF Scorecard API.
 
 | Secret | Purpose |
 |---|---|
-| `NPM_TOKEN` | Publish releases (Changesets) |
 | `TURBO_TOKEN` | Remote cache (optional) |
 | `TURBO_TEAM` | Remote cache team (optional) |
+
+Publishing needs no secret. The publish job of `.github/workflows/publish.yml` signs in to npm through trusted
+publishing: each package on npmjs.com names `gentleeduck/duck-ui`, `publish.yml` and the `npm` environment as its
+trusted publisher. A new package needs that once, as its owner:
+
+```sh
+npm trust github @gentleduck/<name> --repo gentleeduck/duck-ui --file publish.yml --env npm
+```
+
+A package's `repository.url` has to name `gentleeduck/duck-ui`, or npm refuses the publish.

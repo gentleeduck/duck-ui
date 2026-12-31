@@ -62,7 +62,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/gentleeduck/gentleduck.git",
+    "url": "git+https://github.com/gentleeduck/duck-ui.git",
     "directory": "packages/duck-variants"
   },
   "scripts": {

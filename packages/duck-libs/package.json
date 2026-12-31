@@ -52,7 +52,7 @@
   "repository": {
     "directory": "packages/duck-libs",
     "type": "git",
-    "url": "git+https://github.com/gentleeduck/gentleduck.git"
+    "url": "git+https://github.com/gentleeduck/duck-ui.git"
   },
   "scripts": {
     "build": "tsdown",

@@ -56,8 +56,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/gentleeduck/gentleduck.git",
-    "directory": "packages/duck-state"
+    "url": "git+https://github.com/gentleeduck/duck-ui.git",
+    "directory": "packages/wip/duck-state"
   },
   "scripts": {
     "build": "tsdown",

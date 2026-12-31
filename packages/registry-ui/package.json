@@ -48,7 +48,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/gentleeduck/gentleduck.git",
+    "url": "git+https://github.com/gentleeduck/duck-ui.git",
     "directory": "packages/registry-ui"
   },
   "packageManager": "bun@1.3.10",

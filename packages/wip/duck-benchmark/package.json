@@ -74,8 +74,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/gentleeduck/gentleduck.git",
-    "directory": "packages/duck-benchmark"
+    "url": "git+https://github.com/gentleeduck/duck-ui.git",
+    "directory": "packages/wip/duck-benchmark"
   },
   "scripts": {
     "build": "tsdown",

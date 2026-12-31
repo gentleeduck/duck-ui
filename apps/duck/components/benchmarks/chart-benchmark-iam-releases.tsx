@@ -10,8 +10,8 @@ import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import data from '~/data/benchmarks/iam.json'
 
 const config = {
-  v513: { label: '5.13.0', color: 'var(--chart-3)' },
-  v600: { label: '6.0.0', color: 'var(--chart-2)' },
+  v513: { label: '5.13.0', color: 'var(--chart-5)' },
+  v600: { label: '6.0.0', color: 'var(--chart-3)' },
   v610: { label: '6.1.0', color: 'var(--chart-1)' },
 } satisfies ChartConfig
 
@@ -24,13 +24,13 @@ export default function IamReleases() {
       <ChartContainer className="h-[540px] w-full" config={config}>
         <BarChart data={data.calls} layout="vertical" margin={{ left: 20, right: 20, top: 10, bottom: 10 }}>
           <CartesianGrid horizontal={false} />
-          <YAxis dataKey="name" type="category" width={210} tickLine={false} axisLine={false} fontSize={11} />
+          <YAxis dataKey="name" type="category" width={240} tickLine={false} axisLine={false} fontSize={11} />
           <XAxis
             type="number"
             tickLine={false}
             axisLine={false}
             fontSize={10}
-            tickFormatter={(v: number) => `${v} ns`}
+            tickFormatter={(v: number) => `${v.toLocaleString()} ns`}
           />
           <ChartTooltip
             content={

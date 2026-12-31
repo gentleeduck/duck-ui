@@ -15,8 +15,8 @@ const tabs = ['Plain grant', 'Grant with a condition'] as const
 type Tab = (typeof tabs)[number]
 
 const config = {
-  v513: { label: '5.13.0', color: 'var(--chart-3)' },
-  v600: { label: '6.0.0', color: 'var(--chart-2)' },
+  v513: { label: '5.13.0', color: 'var(--chart-5)' },
+  v600: { label: '6.0.0', color: 'var(--chart-3)' },
   v610: { label: '6.1.0', color: 'var(--chart-1)' },
 } satisfies ChartConfig
 
@@ -58,14 +58,7 @@ export default function IamRoleScaling() {
           />
           <ChartLegend content={<ChartLegendContent />} />
           {(['v513', 'v600', 'v610'] as const).map((key) => (
-            <Line
-              key={key}
-              dataKey={key}
-              type="monotone"
-              stroke={`var(--color-${key})`}
-              strokeWidth={2}
-              dot={{ r: 4 }}
-            />
+            <Line key={key} dataKey={key} type="linear" stroke={`var(--color-${key})`} strokeWidth={2} dot={{ r: 4 }} />
           ))}
         </LineChart>
       </ChartContainer>

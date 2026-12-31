@@ -8,7 +8,7 @@ const tabs = ['engine.can()', 'Rule matching', 'Bundle size'] as const
 type Tab = (typeof tabs)[number]
 
 const config = {
-  value: { label: 'Value', color: 'var(--chart-2)' },
+  value: { label: 'Value', color: 'var(--chart-3)' },
 } satisfies ChartConfig
 
 const views: Record<
@@ -51,11 +51,12 @@ export default function IamVsLibraries() {
             type="number"
             scale={view.log ? 'log' : 'auto'}
             domain={view.log ? [5, 5_000] : [0, 'auto']}
+            ticks={view.log ? [10, 100, 1_000] : undefined}
             allowDataOverflow={view.log}
             tickLine={false}
             axisLine={false}
             fontSize={10}
-            tickFormatter={(v: number) => `${v} ${view.unit}`}
+            tickFormatter={(v: number) => `${v.toLocaleString()} ${view.unit}`}
           />
           <ChartTooltip
             content={
@@ -67,7 +68,7 @@ export default function IamVsLibraries() {
           />
           <Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={14}>
             {view.rows.map((row) => (
-              <Cell key={row.name} fill={row.duck ? 'var(--chart-1)' : 'var(--chart-2)'} />
+              <Cell key={row.name} fill={row.duck ? 'var(--chart-1)' : 'var(--chart-3)'} />
             ))}
           </Bar>
         </BarChart>

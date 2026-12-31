@@ -10,7 +10,7 @@ import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import data from '~/data/benchmarks/iam.json'
 
 const config = {
-  v600: { label: '6.0.0', color: 'var(--chart-2)' },
+  v600: { label: '6.0.0', color: 'var(--chart-3)' },
   v610: { label: '6.1.0', color: 'var(--chart-1)' },
 } satisfies ChartConfig
 

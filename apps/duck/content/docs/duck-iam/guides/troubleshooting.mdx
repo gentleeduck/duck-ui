@@ -225,7 +225,7 @@ that declares the scope, counts there too.
 - **High `subjects` miss rate** - only the subject cache is bounded by `maxCacheSize` (default 1000). If you have more active subjects than that, raise it.
 - **High miss rate everywhere** - `cacheTTL` (default 60 seconds, not milliseconds) is too short, or an invalidator is flushing more than it needs to.
 - **`size` at zero after a while** - something is calling `engine.cache.invalidate()` or publishing broad invalidation events. Check the invalidator channel.
-- **Good hit rates but still slow** - you are in `mode: 'development'`, which runs the interpreter next to the table on every check. Production mode is roughly 5x faster. See [modes](/duck-iam/advanced/engine/modes) and [benchmarks](/duck-iam/benchmarks).
+- **Good hit rates but still slow** - you are in `mode: 'development'`, which runs the interpreter next to the table on every check. Production mode is two to four times faster. See [modes](/duck-iam/advanced/engine/modes) and [benchmarks](/duck-iam/benchmarks).
 - **A UI permission map dominating the profile** - pass `{ telemetry: false }` to `engine.permissions()` to skip per-check `onMetrics`.
 
 Cold-start latency is a separate problem: call `await engine.preload()` at boot so the first real request does not pay the adapter round trip.

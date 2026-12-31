@@ -91,9 +91,9 @@ Rows marked "docs" are read from the other project's documentation rather than t
 | Measured here | Yes | Yes | Yes | No | No | Yes |
 | License | MIT | Apache 2.0 | MIT | Apache 2.0 | Apache 2.0 | MIT |
 
-The duck-iam column is read from the 6.0.0 source and `package.json`. Competitor dependency counts and licenses come from each project's own published metadata, checked 2026-03-30, and go stale when they release. For the numbers behind the "measured here" row, see [benchmarks](/duck-iam/benchmarks).
+The duck-iam column is read from the 6.1.0 source and `package.json`. Competitor dependency counts and licenses come from each project's own published metadata, checked 2026-03-30, and go stale when they release. For the numbers behind the "measured here" row, see [benchmarks](/duck-iam/benchmarks).
 
-Two smaller libraries appear in the benchmark suite without a column here, because their surface is too narrow for the axes above. `easy-rbac` is roughly 2 KB and needs no configuration beyond a hierarchical role object: a good fit when hierarchical RBAC is the entire requirement, and its check is faster than `engine.can()`. `@rbac/rbac` is around 4 KB, allows role updates at runtime, and ships Express, NestJS, and Fastify middleware. Neither supports attribute conditions, so neither appears in the ABAC scenarios. Both size figures are bundlephobia numbers checked 2026-03-30.
+Two smaller libraries appear in the benchmark suite without a column here, because their surface is too narrow for the axes above. `easy-rbac` is 1.8 KB and needs no configuration beyond a hierarchical role object: a good fit when hierarchical RBAC is the entire requirement, and its check is faster than `engine.can()`. `@rbac/rbac` is 17.9 KB with its `zod` dependency, allows role updates at runtime, and ships Express, NestJS, and Fastify middleware. Neither supports attribute conditions, so neither appears in the ABAC scenarios. Both sizes are gzipped and were measured the way the [benchmarks](/duck-iam/benchmarks#bundle-size) measure duck-iam's.
 
 ## When to pick duck-iam
 
@@ -107,7 +107,7 @@ Two smaller libraries appear in the benchmark suite without a column here, becau
 ## When to pick something else
 
 - **OPA or Cedar** when policies must be enforced from more than one language. duck-iam is TypeScript only, and a shared policy set across a Go and a Python service is exactly what a DSL sidecar is for.
-- **CASL** when your rules are static, your bundle budget is tight, or your main need is scoping ORM queries. CASL has mature TypeORM, Sequelize, and Mongoose integrations, ships around 6 KB, and is faster per check because it compiles at `build()` time.
+- **CASL** when your rules are static, your bundle budget is tight, or your main need is scoping ORM queries. CASL has mature TypeORM, Sequelize, and Mongoose integrations, ships 6.3 KB gzipped, and is faster per check because it compiles at `build()` time.
 - **Casbin** when you want a long-established engine with adapters for practically every database and language, and stringly-typed models are acceptable.
 - **A hosted policy service** such as Permit.io or Cerbos Cloud when you would rather not run a policy runtime at all and want a managed editing UI.
 - **Nothing at all** when your app has three roles and no conditions. A `switch` statement is a legitimate answer, and adding a policy engine to it is a cost with no return.
@@ -126,7 +126,7 @@ Two smaller libraries appear in the benchmark suite without a column here, becau
 Feature rows are not weighted. Casbin's twenty-plus adapters matter more than duck-iam's six if you are on a database duck-iam has no adapter for, and the "one pipeline" row matters not at all if you only ever needed RBAC. Match the row to your problem before counting them.
 </Callout>
 
-- duck-iam's check costs the same however many roles exist, but it does grow with how many roles one **person** holds. Someone holding a thousand roles that all miss takes about 10 microseconds instead of 0.4.
+- duck-iam's check costs the same however many roles exist, but it does grow with how many roles one **person** holds. Someone holding a thousand roles that all miss takes about 10 microseconds instead of 0.5.
 - Competitor versions above are the ones the benchmark suite pins. A newer release of any of them can move the numbers, so re-run `bun run bench` rather than trusting the table's age.
 
 ## See also

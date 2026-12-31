@@ -1,525 +1,305 @@
 {
-  "corePerformance": [
+  "version": "6.1.0",
+  "measured": "2026-12-31",
+  "machine": "Apple M4, Node 25.8",
+  "roleScaling": {
+    "plain": [
+      {
+        "roles": "14",
+        "v513": 509,
+        "v600": 431,
+        "v610": 509
+      },
+      {
+        "roles": "32",
+        "v513": 502,
+        "v600": 412,
+        "v610": 485
+      },
+      {
+        "roles": "33",
+        "v513": 35016,
+        "v600": 408,
+        "v610": 481
+      },
+      {
+        "roles": "100",
+        "v513": 93345,
+        "v600": 417,
+        "v610": 486
+      },
+      {
+        "roles": "1,000",
+        "v513": 805802,
+        "v600": 422,
+        "v610": 495
+      }
+    ],
+    "conditional": [
+      {
+        "roles": "14",
+        "v513": 659,
+        "v600": 574,
+        "v610": 657
+      },
+      {
+        "roles": "32",
+        "v513": 651,
+        "v600": 597,
+        "v610": 663
+      },
+      {
+        "roles": "33",
+        "v513": 47726,
+        "v600": 569,
+        "v610": 659
+      },
+      {
+        "roles": "100",
+        "v513": 143308,
+        "v600": 568,
+        "v610": 673
+      },
+      {
+        "roles": "1,000",
+        "v513": 1373626,
+        "v600": 598,
+        "v610": 685
+      }
+    ]
+  },
+  "calls": [
     {
-      "label": "evaluatePolicy (simple rule)",
-      "us": 0.66
+      "name": "can(), allowed",
+      "v513": 623,
+      "v600": 520,
+      "v610": 663
     },
     {
-      "label": "evaluatePolicy (conditions)",
-      "us": 0.83
+      "name": "can(), denied",
+      "v513": 617,
+      "v600": 536,
+      "v610": 652
     },
     {
-      "label": "evaluatePolicy (target match)",
-      "us": 0.5
+      "name": "can() with environment and attributes",
+      "v513": 734,
+      "v600": 673,
+      "v610": 872
     },
     {
-      "label": "evaluatePolicy (target skip)",
-      "us": 0.19
+      "name": "permissions(), per check of 20",
+      "v513": 536,
+      "v600": 519,
+      "v610": 659
     },
     {
-      "label": "evaluate (2 policies)",
-      "us": 0.92
+      "name": "authorize()",
+      "v513": 546,
+      "v600": 583,
+      "v610": 1028
     },
     {
-      "label": "evaluate (deny path)",
-      "us": 0.57
+      "name": "can() with onDeny and afterEvaluate",
+      "v513": 805,
+      "v600": 862,
+      "v610": 1031
+    },
+    {
+      "name": "authorize() with the same hooks",
+      "v513": 706,
+      "v600": 739,
+      "v610": 1417
+    },
+    {
+      "name": "can(), development mode",
+      "v513": 2423,
+      "v600": 2027,
+      "v610": 2258
+    },
+    {
+      "name": "authorize(), development mode",
+      "v513": 2522,
+      "v600": 2385,
+      "v610": 3318
     }
   ],
-  "enginePerformance": [
-    {
-      "label": "engine.can() (cached)",
-      "us": 4.53
-    },
-    {
-      "label": "engine.check() (cached)",
-      "us": 3.73
-    },
-    {
-      "label": "engine.permissions() (20 checks)",
-      "us": 36.98
-    },
-    {
-      "label": "engine.explain()",
-      "us": 11.06
-    }
-  ],
-  "moduleSizes": [
-    {
-      "name": "Core (full)",
-      "entry": "index.js",
-      "sizeBytes": 42730,
-      "sizeKB": 41.7
-    },
-    {
-      "name": "Core only",
-      "entry": "core/index.js",
-      "sizeBytes": 675,
-      "sizeKB": 0.7
-    },
-    {
-      "name": "Adapter: Memory",
-      "entry": "adapters/memory/index.js",
-      "sizeBytes": 1707,
-      "sizeKB": 1.7
-    },
-    {
-      "name": "Adapter: Prisma",
-      "entry": "adapters/prisma/index.js",
-      "sizeBytes": 1908,
-      "sizeKB": 1.9
-    },
-    {
-      "name": "Adapter: Drizzle",
-      "entry": "adapters/drizzle/index.js",
-      "sizeBytes": 3049,
-      "sizeKB": 3
-    },
-    {
-      "name": "Adapter: HTTP",
-      "entry": "adapters/http/index.js",
-      "sizeBytes": 6110,
-      "sizeKB": 6
-    },
-    {
-      "name": "Adapter: Redis",
-      "entry": "adapters/redis/index.js",
-      "sizeBytes": 4591,
-      "sizeKB": 4.5
-    },
-    {
-      "name": "Server: Express",
-      "entry": "server/express/index.js",
-      "sizeBytes": 2427,
-      "sizeKB": 2.4
-    },
-    {
-      "name": "Server: Next.js",
-      "entry": "server/next/index.js",
-      "sizeBytes": 3199,
-      "sizeKB": 3.1
-    },
-    {
-      "name": "Server: Hono",
-      "entry": "server/hono/index.js",
-      "sizeBytes": 2407,
-      "sizeKB": 2.4
-    },
-    {
-      "name": "Server: NestJS",
-      "entry": "server/nest/index.js",
-      "sizeBytes": 2942,
-      "sizeKB": 2.9
-    },
-    {
-      "name": "Server: Generic",
-      "entry": "server/generic/index.js",
-      "sizeBytes": 3816,
-      "sizeKB": 3.7
-    },
-    {
-      "name": "Client: React",
-      "entry": "client/react/index.js",
-      "sizeBytes": 1297,
-      "sizeKB": 1.3
-    },
-    {
-      "name": "Client: Vue",
-      "entry": "client/vue/index.js",
-      "sizeBytes": 1237,
-      "sizeKB": 1.2
-    },
-    {
-      "name": "Client: Vanilla",
-      "entry": "client/vanilla/index.js",
-      "sizeBytes": 2012,
-      "sizeKB": 2
-    }
-  ],
-  "bundleComparison": [
-    {
-      "name": "@gentleduck/iam (full)",
-      "sizeKB": 41.7,
-      "deps": 0,
-      "treeshakeable": true,
-      "note": "Full package (engine + evaluate + explain + builder + conditions + rbac + config + validate)"
-    },
+  "engine": [
     {
       "name": "@casl/ability",
-      "sizeKB": 6,
-      "deps": 0,
-      "treeshakeable": true,
-      "note": "bundlephobia 2026-03-30"
+      "ns": 12,
+      "duck": false
+    },
+    {
+      "name": "engine.can(), production",
+      "ns": 448,
+      "duck": true
+    },
+    {
+      "name": "engine.can(), development",
+      "ns": 1879,
+      "duck": true
+    }
+  ],
+  "matcher": [
+    {
+      "name": "@casl/ability",
+      "ns": 12,
+      "duck": false
+    },
+    {
+      "name": "easy-rbac",
+      "ns": 39,
+      "duck": false
+    },
+    {
+      "name": "@rbac/rbac",
+      "ns": 78,
+      "duck": false
+    },
+    {
+      "name": "iamEvaluatePolicyFast()",
+      "ns": 220,
+      "duck": true
+    },
+    {
+      "name": "iamEvaluate()",
+      "ns": 485,
+      "duck": true
     },
     {
       "name": "accesscontrol",
-      "sizeKB": 8.2,
-      "deps": 1,
-      "treeshakeable": false,
-      "note": "bundlephobia 2026-03-30"
+      "ns": 551,
+      "duck": false
     },
     {
-      "name": "casbin (node-casbin)",
-      "sizeKB": 30,
-      "deps": 5,
-      "treeshakeable": false,
-      "note": "bundlephobia 2026-03-30"
+      "name": "casbin",
+      "ns": 1561,
+      "duck": false
     }
   ],
-  "features": [
+  "librarySizes": [
     {
-      "feature": "RBAC",
-      "gentleduck": true,
-      "casl": true,
-      "casbin": true,
-      "accesscontrol": true
+      "name": "easy-rbac",
+      "kb": 1.8,
+      "duck": false
     },
-    {
-      "feature": "ABAC (conditions)",
-      "gentleduck": true,
-      "casl": true,
-      "casbin": true,
-      "accesscontrol": false
-    },
-    {
-      "feature": "Policy-based engine",
-      "gentleduck": true,
-      "casl": false,
-      "casbin": true,
-      "accesscontrol": false
-    },
-    {
-      "feature": "Deny-overrides",
-      "gentleduck": true,
-      "casl": false,
-      "casbin": true,
-      "accesscontrol": false
-    },
-    {
-      "feature": "Multiple algorithms",
-      "gentleduck": "4",
-      "casl": "1",
-      "casbin": "custom",
-      "accesscontrol": "1"
-    },
-    {
-      "feature": "Scoped roles (multi-tenant)",
-      "gentleduck": true,
-      "casl": false,
-      "casbin": false,
-      "accesscontrol": false
-    },
-    {
-      "feature": "Explain / debug trace",
-      "gentleduck": true,
-      "casl": false,
-      "casbin": false,
-      "accesscontrol": false
-    },
-    {
-      "feature": "Lifecycle hooks",
-      "gentleduck": true,
-      "casl": false,
-      "casbin": false,
-      "accesscontrol": false
-    },
-    {
-      "feature": "LRU caching built-in",
-      "gentleduck": true,
-      "casl": false,
-      "casbin": false,
-      "accesscontrol": false
-    },
-    {
-      "feature": "Database adapters",
-      "gentleduck": "5",
-      "casl": "3",
-      "casbin": "20+",
-      "accesscontrol": "0"
-    },
-    {
-      "feature": "Server middleware",
-      "gentleduck": "5",
-      "casl": "0",
-      "casbin": "2",
-      "accesscontrol": "0"
-    },
-    {
-      "feature": "React integration",
-      "gentleduck": true,
-      "casl": true,
-      "casbin": false,
-      "accesscontrol": false
-    },
-    {
-      "feature": "Vue integration",
-      "gentleduck": true,
-      "casl": true,
-      "casbin": false,
-      "accesscontrol": false
-    },
-    {
-      "feature": "Type-safe config",
-      "gentleduck": true,
-      "casl": true,
-      "casbin": false,
-      "accesscontrol": true
-    },
-    {
-      "feature": "Zero runtime deps",
-      "gentleduck": true,
-      "casl": true,
-      "casbin": false,
-      "accesscontrol": false
-    },
-    {
-      "feature": "Framework-agnostic",
-      "gentleduck": true,
-      "casl": true,
-      "casbin": true,
-      "accesscontrol": true
-    },
-    {
-      "feature": "Batch permissions",
-      "gentleduck": true,
-      "casl": false,
-      "casbin": false,
-      "accesscontrol": false
-    },
-    {
-      "feature": "Resource hierarchy",
-      "gentleduck": true,
-      "casl": false,
-      "casbin": true,
-      "accesscontrol": true
-    },
-    {
-      "feature": "Wildcard patterns",
-      "gentleduck": true,
-      "casl": true,
-      "casbin": true,
-      "accesscontrol": true
-    }
-  ],
-  "libraryComparisons": [
     {
       "name": "@casl/ability",
-      "comparison": [
-        {
-          "metric": "Bundle size",
-          "gentleduck": "41.7 KB",
-          "competitor": "6.0 KB",
-          "winner": "competitor"
-        },
-        {
-          "metric": "Runtime deps",
-          "gentleduck": "0",
-          "competitor": "0",
-          "winner": "tie"
-        },
-        {
-          "metric": "Authorization model",
-          "gentleduck": "Policy engine (ABAC+RBAC)",
-          "competitor": "Ability-based (ABAC)",
-          "winner": "gentleduck"
-        },
-        {
-          "metric": "Scoped roles",
-          "gentleduck": "Built-in",
-          "competitor": "Manual",
-          "winner": "gentleduck"
-        },
-        {
-          "metric": "Explain / debug",
-          "gentleduck": "Full trace",
-          "competitor": "None",
-          "winner": "gentleduck"
-        },
-        {
-          "metric": "Server middleware",
-          "gentleduck": "5 frameworks",
-          "competitor": "None built-in",
-          "winner": "gentleduck"
-        },
-        {
-          "metric": "Database adapters",
-          "gentleduck": "5 (Memory, Prisma, Drizzle, Redis, HTTP)",
-          "competitor": "3 (Prisma, Mongoose, TypeORM)",
-          "winner": "tie"
-        },
-        {
-          "metric": "React hooks",
-          "gentleduck": "useCan, usePermissions",
-          "competitor": "Can component",
-          "winner": "tie"
-        },
-        {
-          "metric": "Maturity",
-          "gentleduck": "New",
-          "competitor": "Established (2017)",
-          "winner": "competitor"
-        },
-        {
-          "metric": "Weekly downloads",
-          "gentleduck": "Growing",
-          "competitor": "~900K/week",
-          "winner": "competitor"
-        },
-        {
-          "metric": "TypeScript",
-          "gentleduck": "Full",
-          "competitor": "Full",
-          "winner": "tie"
-        }
-      ]
+      "kb": 6.3,
+      "duck": false
     },
     {
-      "name": "casbin (node-casbin)",
-      "comparison": [
-        {
-          "metric": "Bundle size",
-          "gentleduck": "41.7 KB",
-          "competitor": "30 KB",
-          "winner": "gentleduck"
-        },
-        {
-          "metric": "Runtime deps",
-          "gentleduck": "0",
-          "competitor": "5",
-          "winner": "gentleduck"
-        },
-        {
-          "metric": "Authorization model",
-          "gentleduck": "Policy engine (TypeScript)",
-          "competitor": "Model file (PERM DSL)",
-          "winner": "tie"
-        },
-        {
-          "metric": "Database adapters",
-          "gentleduck": "5",
-          "competitor": "20+",
-          "winner": "competitor"
-        },
-        {
-          "metric": "Language support",
-          "gentleduck": "JS/TS only",
-          "competitor": "15+ languages",
-          "winner": "competitor"
-        },
-        {
-          "metric": "Type safety",
-          "gentleduck": "Full generics",
-          "competitor": "String-based",
-          "winner": "gentleduck"
-        },
-        {
-          "metric": "Explain / debug",
-          "gentleduck": "Full trace",
-          "competitor": "None",
-          "winner": "gentleduck"
-        },
-        {
-          "metric": "Scoped roles",
-          "gentleduck": "Built-in",
-          "competitor": "Via domains",
-          "winner": "tie"
-        },
-        {
-          "metric": "Server middleware",
-          "gentleduck": "5 frameworks",
-          "competitor": "Express, Koa",
-          "winner": "gentleduck"
-        },
-        {
-          "metric": "Client libraries",
-          "gentleduck": "React, Vue, Vanilla",
-          "competitor": "None",
-          "winner": "gentleduck"
-        },
-        {
-          "metric": "Maturity",
-          "gentleduck": "New",
-          "competitor": "Battle-tested (2018)",
-          "winner": "competitor"
-        },
-        {
-          "metric": "Ecosystem",
-          "gentleduck": "Focused",
-          "competitor": "Multi-language, admin UI",
-          "winner": "competitor"
-        }
-      ]
+      "name": "@rbac/rbac",
+      "kb": 17.9,
+      "duck": false
     },
     {
       "name": "accesscontrol",
-      "comparison": [
-        {
-          "metric": "Bundle size",
-          "gentleduck": "41.7 KB",
-          "competitor": "8.2 KB",
-          "winner": "competitor"
-        },
-        {
-          "metric": "Authorization model",
-          "gentleduck": "ABAC + RBAC + policies",
-          "competitor": "RBAC only",
-          "winner": "gentleduck"
-        },
-        {
-          "metric": "Conditions (ABAC)",
-          "gentleduck": "18 operators",
-          "competitor": "None",
-          "winner": "gentleduck"
-        },
-        {
-          "metric": "Scoped roles",
-          "gentleduck": "Built-in",
-          "competitor": "None",
-          "winner": "gentleduck"
-        },
-        {
-          "metric": "Explain / debug",
-          "gentleduck": "Full trace",
-          "competitor": "None",
-          "winner": "gentleduck"
-        },
-        {
-          "metric": "Database adapters",
-          "gentleduck": "5",
-          "competitor": "0 (in-memory only)",
-          "winner": "gentleduck"
-        },
-        {
-          "metric": "Server middleware",
-          "gentleduck": "5 frameworks",
-          "competitor": "None",
-          "winner": "gentleduck"
-        },
-        {
-          "metric": "API style",
-          "gentleduck": "Engine + policies",
-          "competitor": "Fluent grants",
-          "winner": "tie"
-        },
-        {
-          "metric": "Maturity",
-          "gentleduck": "New",
-          "competitor": "Established (2016)",
-          "winner": "competitor"
-        },
-        {
-          "metric": "Simplicity",
-          "gentleduck": "Policy-based",
-          "competitor": "Very simple API",
-          "winner": "competitor"
-        },
-        {
-          "metric": "Maintenance",
-          "gentleduck": "Active",
-          "competitor": "Unmaintained since 2020",
-          "winner": "gentleduck"
-        }
-      ]
+      "kb": 28.9,
+      "duck": false
+    },
+    {
+      "name": "casbin",
+      "kb": 43.9,
+      "duck": false
+    },
+    {
+      "name": "IamEngine",
+      "kb": 69.7,
+      "duck": true
     }
   ],
-  "generatedAt": "2026-05-25T17:41:04.803Z"
+  "importSizes": [
+    {
+      "name": "IamEngine",
+      "v600": 36.6,
+      "v610": 69.7
+    },
+    {
+      "name": "Everything from the root",
+      "v600": 39.5,
+      "v610": 74
+    },
+    {
+      "name": "Engine + memory",
+      "v600": 37.7,
+      "v610": 71.5
+    },
+    {
+      "name": "Engine + file",
+      "v600": 39.7,
+      "v610": 76.3
+    },
+    {
+      "name": "Engine + Prisma",
+      "v600": 38.4,
+      "v610": 75.1
+    },
+    {
+      "name": "Engine + Drizzle",
+      "v600": 40.3,
+      "v610": 83.2
+    },
+    {
+      "name": "Engine + Redis",
+      "v600": 39,
+      "v610": 78
+    },
+    {
+      "name": "Engine + HTTP",
+      "v600": 40.8,
+      "v610": 77.9
+    },
+    {
+      "name": "Engine + Express",
+      "v600": 40.3,
+      "v610": 80.4
+    },
+    {
+      "name": "Engine + Hono",
+      "v600": 40.5,
+      "v610": 79.1
+    },
+    {
+      "name": "Engine + NestJS",
+      "v600": 40.6,
+      "v610": 80.4
+    },
+    {
+      "name": "Engine + Next.js",
+      "v600": 40.8,
+      "v610": 78
+    },
+    {
+      "name": "core/validate",
+      "v600": 10.4,
+      "v610": 15.1
+    },
+    {
+      "name": "core/builder",
+      "v600": 11.9,
+      "v610": 17.6
+    },
+    {
+      "name": "iamEvaluatePolicyFast()",
+      "v600": 12.6,
+      "v610": 20.2
+    },
+    {
+      "name": "client/react",
+      "v600": 2.7,
+      "v610": 3.2
+    },
+    {
+      "name": "client/vue",
+      "v600": 2.7,
+      "v610": 3.5
+    },
+    {
+      "name": "client/vanilla",
+      "v600": 2.3,
+      "v610": 2.6
+    }
+  ]
 }
